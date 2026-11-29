@@ -207,6 +207,7 @@ def test_components_can_be_switched_off() -> None:
         "argo-rollouts",
         "gateway",
         "tool-routes",
+        "agent-access",
     }
     routes = next(a for a in _render(*ALL_OFF) if a["metadata"]["name"] == "tool-routes")
     assert routes["spec"]["source"]["directory"]["include"] == "argocd.yaml"

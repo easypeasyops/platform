@@ -359,3 +359,16 @@ spec:
   destination: { server: {{ $dest }}, namespace: monitoring }
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
 {{- end }}
+---
+# An AI agent's read access (deploy/platform/agent-access/): a ServiceAccount and the
+# cluster-wide read it has, Secrets excepted. scripts/agent-kubeconfig.sh mints its tokens.
+# Nothing runs in its namespace.
+{{ include "platform.meta" (dict "name" "agent-access" "wave" 0) }}
+spec:
+  project: platform
+  source:
+    repoURL: {{ $v.repoURL }}
+    targetRevision: {{ $v.revision }}
+    path: deploy/platform/agent-access
+  destination: { server: {{ $dest }}, namespace: agent-access }
+  {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "restricted")) | nindent 2 }}
