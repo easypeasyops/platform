@@ -88,7 +88,7 @@ def test_the_drill_fires_the_alert_then_lets_the_scrape_back(
     assert drill.verdict(run) == []
     assert run.ready == 10
     assert run.fired == 660
-    assert run.resolved == run.restored == 660
+    assert run.resolved == run.restored == 660 + drill.NOTIFY_HOLD
 
 
 def test_a_drill_whose_alert_doesnt_fire_fails_and_lets_the_scrape_back(
@@ -119,6 +119,15 @@ def test_the_drill_holds_the_component_down_for_longer_than_the_alert_needs() ->
     assert rule["for"] == "10m"
     assert "external-secrets-metrics" in rule["expr"]
     assert drill.FIRE_WITHIN >= 10 * 60 + 120
+
+
+def test_the_drill_holds_the_outage_past_alertmanagers_group_wait() -> None:
+    """Let back in sooner, the alert resolves before the group's first flush: no Slack."""
+    values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+    group_wait = values["alertmanager"]["config"]["route"]["group_wait"]
+    assert group_wait.endswith("s")
+    hold: int = drill.NOTIFY_HOLD
+    assert hold >= 2 * int(group_wait[:-1])
 
 
 def _manifests() -> dict[tuple[str, str], dict[str, Any]]:
@@ -169,7 +178,7 @@ def test_the_drill_runs_weekly_once_and_within_its_deadlines() -> None:
     assert cronjob["concurrencyPolicy"] == "Forbid"
     job = cronjob["jobTemplate"]["spec"]
     assert job["backoffLimit"] == 0
-    total = drill.FIRE_WITHIN + drill.READY_WITHIN + drill.RESOLVE_WITHIN
+    total = drill.FIRE_WITHIN + drill.READY_WITHIN + drill.NOTIFY_HOLD + drill.RESOLVE_WITHIN
     assert job["activeDeadlineSeconds"] > total
     pod = job["template"]["spec"]
     assert pod["serviceAccountName"] == "chaos-drill"
