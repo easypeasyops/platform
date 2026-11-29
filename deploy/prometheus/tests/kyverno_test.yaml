@@ -164,6 +164,41 @@ tests:
         alertname: KyvernoWebhookCallsFailing
         exp_alerts: []
 
+  # A wake (PT-123): the API server starts at 0 and calls Kyverno before its pods are Ready.
+  # A blip of failed calls (at 1m) and provenance errors (at 1m) stays quiet; calls that go
+  # on failing (from 2m, one more every minute) warn once the 20 minutes are past.
+  - name: failures in the minutes after the cluster starts stay quiet unless they go on
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="apiserver",instance="172.19.0.6:6443"}'
+        values: '0x40'
+      - series: 'kyverno_image_validating_policy_results_total{job="kyverno-svc-metrics",namespace="kyverno",policy_name="require-release-provenance",resource_kind="Pod",resource_namespace="provenance-canary",resource_request_operation="create",result="error"}'
+        values: '_ 1x40'
+      - series: 'apiserver_admission_webhook_rejection_count{job="apiserver",name="ivpol.validate.kyverno.svc-fail-finegrained-require-release-provenance",type="validating",operation="CREATE",error_type="calling_webhook_error",rejection_code="0"}'
+        values: '_ 1+1x40'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KyvernoWebhookCallsFailing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: KyvernoProvenanceCheckErrors
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: KyvernoWebhookCallsFailing
+        exp_alerts: []
+      # The one error at 1m is out of the window by the time the quiet ends.
+      - eval_time: 21m
+        alertname: KyvernoProvenanceCheckErrors
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: KyvernoWebhookCallsFailing
+        exp_alerts:
+          - exp_labels: {namespace: kyverno, severity: warning}
+            exp_annotations:
+              summary: The API server couldn't call Kyverno's provenance webhook
+              description: In the last 15 minutes the API server refused a request in an app's namespace because Kyverno's provenance webhook didn't answer (a timeout, or Kyverno unreachable). While that lasts no Pod can be created there.
+              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
+
   # The canary's last success, as kube-state-metrics has it (a Unix time; the test's clock
   # starts at 0). It passes at 0 and 15m, fails once at 30m, passes at 45m, then every run
   # is refused (Sigstore unreachable) until one passes again at 100m.

@@ -44,15 +44,17 @@ groups:
       # a series that is new in the window counts too (the `unless ... offset` half).
       - alert: KyvernoProvenanceCheckErrors
         expr: |
-          sum by (resource_namespace) (
-            increase(kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",result="error"}[15m])
-          ) > 0
-          or
-          sum by (resource_namespace) (
-            kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",result="error"}
-            unless
-            kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",result="error"} offset 15m
-          )
+          (
+            sum by (resource_namespace) (
+              increase(kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",result="error"}[15m])
+            ) > 0
+            or
+            sum by (resource_namespace) (
+              kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",result="error"}
+              unless
+              kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",result="error"} offset 15m
+            )
+          ) unless on () (time() - max(process_start_time_seconds{job="apiserver"}) < 1200)
         labels:
           severity: warning
           namespace: kyverno
@@ -64,17 +66,23 @@ groups:
       # timeout at 30s, Kyverno unreachable) and, failing closed, refused the request. Only
       # this policy's webhook: its namespaceSelector is the apps' namespaces. A refusal
       # Kyverno itself answers is error_type="no_error", not this. Counted as above.
+      # Both alerts stay quiet for the 20 minutes after the cluster starts (the API server's
+      # start): at every wake the API server calls Kyverno for a few seconds before its pods
+      # are Ready (2026-11-28: 2 s, refused), which used to warn for 15 minutes each time
+      # (PT-123). A blip then has left the window; a failure that goes on fires at 20m.
       - alert: KyvernoWebhookCallsFailing
         expr: |
-          sum(
-            increase(apiserver_admission_webhook_rejection_count{name="ivpol.validate.kyverno.svc-fail-finegrained-require-release-provenance",error_type="calling_webhook_error"}[15m])
-          ) > 0
-          or
-          sum(
-            apiserver_admission_webhook_rejection_count{name="ivpol.validate.kyverno.svc-fail-finegrained-require-release-provenance",error_type="calling_webhook_error"}
-            unless
-            apiserver_admission_webhook_rejection_count{name="ivpol.validate.kyverno.svc-fail-finegrained-require-release-provenance",error_type="calling_webhook_error"} offset 15m
-          )
+          (
+            sum(
+              increase(apiserver_admission_webhook_rejection_count{name="ivpol.validate.kyverno.svc-fail-finegrained-require-release-provenance",error_type="calling_webhook_error"}[15m])
+            ) > 0
+            or
+            sum(
+              apiserver_admission_webhook_rejection_count{name="ivpol.validate.kyverno.svc-fail-finegrained-require-release-provenance",error_type="calling_webhook_error"}
+              unless
+              apiserver_admission_webhook_rejection_count{name="ivpol.validate.kyverno.svc-fail-finegrained-require-release-provenance",error_type="calling_webhook_error"} offset 15m
+            )
+          ) unless on () (time() - max(process_start_time_seconds{job="apiserver"}) < 1200)
         labels:
           severity: warning
           namespace: kyverno
