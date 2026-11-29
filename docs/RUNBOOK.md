@@ -852,8 +852,9 @@ Every Monday at 10:00 (America/Los_Angeles) the CronJob `monitoring/chaos-drill`
 NetworkPolicy `external-secrets/chaos-drill`, which lets nothing in to the External Secrets
 controller's pods (the controller serves only its metrics), and deletes the controller's
 pod. It checks the new pod is Ready within 5 minutes, waits for the alert in Alertmanager
-(the rule's 10 minutes, about 11 in all), removes the policy and checks the alert resolves
-within 5 more. The controller runs throughout, unscraped; one pod restart in all. A Monday
+(the rule's 10 minutes, about 11 in all), holds the outage one more minute so Slack gets
+the firing message (past Alertmanager's 30 s `group_wait`), removes the policy and checks
+the alert resolves within 5 more. The controller runs throughout, unscraped; one pod restart in all. A Monday
 the laptop slept through runs on wake.
 
 A run that passes shows in #platform-alerts as `ExternalSecretsDown` firing, then resolved,
