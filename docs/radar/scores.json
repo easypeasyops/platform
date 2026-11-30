@@ -323,6 +323,60 @@
       "evidence": "The GCP side is written as code and checked in CI with no credentials: Terraform for the project, state bucket, Workload Identity Federation, a budget with alerts, and a zonal GKE module, with fmt, validate and tflint in the required ci gate (PT-118, PT-119). A plan on main, the weekly GKE run and its reaper are ready but dormant. The apps' ApplicationSet is in the platform chart, off (PT-119).",
       "gaps": "None of the GCP automation has run yet: it waits on the foundation's bootstrap by hand. Unchanged: nothing alerts when Slack's token or an app's hand-loaded key goes missing later. cluster.sh wake is still manual after the laptop sleeps. Tools use the admin login with no SSO. The root Application is applied by cluster.sh, not synced from git.",
       "next": "Alert when a hand-loaded secret the platform expects is missing from the store."
+    },
+    {
+      "week": "2026-11-29",
+      "commit": "a498404",
+      "axis": "Supply-chain security",
+      "score": 4.5,
+      "evidence": "Unchanged at the core: images by digest with SLSA provenance, checked at deploy and at admission in Deny, Trivy, SHA-pinned actions and the signed chart. Since the last scoring: Renovate moved six platform charts by version and digest (Prometheus stack, Argo CD, CloudNativePG, the log charts), and the provenance alerts no longer warn for the first 20 minutes after a wake (PT-123).",
+      "gaps": "Unchanged: no e2e step applies a foreign or unsigned image and expects it refused, so Deny is proven only by offline tests. The local-build exception admits an image nothing verifies. The Argo Rollouts plugin checksums were still computed here, not published upstream.",
+      "next": "Add an e2e step that applies a foreign image and an image without provenance to an app namespace and fails unless both are refused."
+    },
+    {
+      "week": "2026-11-29",
+      "commit": "a498404",
+      "axis": "Reliability and recovery",
+      "score": 3.5,
+      "evidence": "Unchanged: a daily generated restore drill for every database with backups, with alerts and a RUNBOOK section (PT-44). New: the apps' ApplicationSet is never pruned or deleted by a sync, so a sync can't take every app's Application with it, and it syncs in wave 2, after the platform's components (PT-119).",
+      "gaps": "Unchanged: no CI run proves a drill passes: the kind e2e doesn't back up a database and run its drill. One kind node is still one failure domain for every replica, database and the backup bucket, and each Argo CD component runs one replica. The GKE run that would give a second cluster is dormant.",
+      "next": "Run the generated restore drill in the kind e2e: back up the template app's database, run its drill, and fail unless it passes."
+    },
+    {
+      "week": "2026-11-29",
+      "commit": "a498404",
+      "axis": "Observability",
+      "score": 4.0,
+      "evidence": "The weekly chaos drill now holds the outage a minute past firing, so the alert reaches Slack instead of resolving before Alertmanager's group_wait, with a test that keeps the hold past it (PT-110). The Kyverno provenance alerts stay quiet for 20 minutes after the API server starts, with promtool tests, so a wake no longer warns (PT-123). Metrics, logs, probes and burn-rate SLO alerts are unchanged.",
+      "gaps": "Unchanged: no trace backend, so the chart's otel endpoint sends nowhere. The 30-day error budget looks back at most 10 days. Alerting still can't report its own outage; the heartbeat is only planned (PT-14). The drill doesn't check that Slack got the message, only that it had time to.",
+      "next": "Run an OpenTelemetry collector and a trace store, and set otel.endpoint for every app."
+    },
+    {
+      "week": "2026-11-29",
+      "commit": "a498404",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "Unchanged: app-e2e deploys the template app on kind with the PR's own platform and chart, the ci gate waits on it, and a nightly e2e runs real apps on main. aipostit and rust-hello prod moved to chart 1.8.0 by their own PRs, staging first. The weekly GKE e2e is still dormant.",
+      "gaps": "The GKE run hasn't run: no repository variable for Workload Identity is set, so it is skipped. Unchanged: the PR e2e runs only the template app, so aipostit's database and workers are checked nightly, after a merge. A merge reaches the cluster, prod included, within a minute, with no staged rollout of the platform itself.",
+      "next": "Run aipostit's e2e in the PR's app-e2e too, so a real app with a database and workers gates a platform merge."
+    },
+    {
+      "week": "2026-11-29",
+      "commit": "a498404",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "New: an agent reads the cluster through scripts/agent-kubeconfig.sh, a kubeconfig with no token that mints a one-hour one through your own context and checks it reads pods and not Secrets, with tests and a RUNBOOK section (PT-124). new-app.py, the profiles and the cluster contract are unchanged.",
+      "gaps": "Unchanged: adding a new app's repo to Renovate and loading its keys are still by hand. A new app's first deploy is proven only by the end-to-end runs done when it was built, not on a schedule.",
+      "next": "Have new-app.py add the new repo to Renovate and load its keys, so onboarding has no step by hand."
+    },
+    {
+      "week": "2026-11-29",
+      "commit": "a498404",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "Unchanged: the GCP side is code checked in CI with no credentials, the plan, weekly GKE run and reaper are ready but dormant. New: an AI agent gets read-only access as a ServiceAccount, never the admin kubeconfig, and the RUNBOOK says how to grant and revoke it (PT-124).",
+      "gaps": "None of the GCP automation has run yet: it waits on the foundation's bootstrap by hand. Unchanged: nothing alerts when Slack's token or an app's hand-loaded key goes missing later. cluster.sh wake is still manual after the laptop sleeps. Tools use the admin login with no SSO. The root Application is applied by cluster.sh, not synced from git.",
+      "next": "Alert when a hand-loaded secret the platform expects is missing from the store."
     }
   ],
   "meta": [

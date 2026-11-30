@@ -46,6 +46,10 @@ SA = "/var/run/secrets/kubernetes.io/serviceaccount"
 FIRE_WITHIN = int(os.environ.get("DRILL_FIRE_WITHIN", "900"))
 READY_WITHIN = 300  # the new pod scheduled, started and Ready
 RESOLVE_WITHIN = 300  # scraped again (30 s), evaluated (15 s), resolved in Alertmanager
+# Fired, the outage goes on this long before the scrape is let back in: past Alertmanager's
+# group_wait (30 s), so Slack gets the firing message. Let back in at once, the alert
+# resolved before the group's first flush and nothing reached Slack (2026-11-24).
+NOTIFY_HOLD = 60
 
 
 @dataclass
@@ -162,6 +166,8 @@ def drill() -> Run:
         kill_pods()
         run.ready = wait_for(ready, READY_WITHIN, start)
         run.fired = wait_for(alert_active, max(0, FIRE_WITHIN - int(run.ready or 0)), start)
+        if run.fired is not None:
+            time.sleep(NOTIFY_HOLD)
     finally:  # whatever happened, Prometheus scrapes the controller again
         restore_scrape()
     run.restored = time.monotonic() - start

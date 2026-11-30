@@ -119,6 +119,55 @@ Argo CD installs the platform from `deploy/argocd/platform/` in sync waves:
 On a fresh cluster the waves overlap: a child that has never synced doesn't hold its wave,
 and what orders them is each child's sync retry (every 5 s, doubling to 30 s).
 
+## An agent's access to the cluster
+
+An AI agent (Claude, through an MCP server on the laptop) reads the cluster as the
+ServiceAccount `agent-access/agent`, never with the admin kubeconfig. What it may do is
+`deploy/platform/agent-access/agent-access.yaml`: get, list and watch on the core group's
+resources by name (no Secrets) and on every other group the platform runs. No exec, no
+port-forward, no proxy, no token minting, no writes. `tests/test_agent_access.py` keeps it
+so: widening it is a reviewed PR. Changes still go through git and Argo CD.
+
+Once, after Argo CD has synced the `agent-access` Application:
+
+```bash
+scripts/agent-kubeconfig.sh        # writes ~/.kube/agent.yaml, then checks it reads pods and not Secrets
+```
+
+The file holds no token: each time the MCP server needs one it runs
+`scripts/agent-kubeconfig.sh token`, which mints a one-hour token through your own context. So
+it keeps working across `cluster.sh down`/`up`, and it stops working when this checkout moves
+(the file names the script by its path): run the script again.
+
+Then add the server to the Claude desktop app (Settings, Developer, Edit Config,
+`claude_desktop_config.json`), and restart the app:
+
+```json
+{
+  "mcpServers": {
+    "kubernetes": {
+      "command": "npx",
+      "args": ["-y", "kubernetes-mcp-server@0.1.3", "--read-only"],
+      "env": {
+        "KUBECONFIG": "/Users/<you>/.kube/agent.yaml",
+        "PATH": "/opt/homebrew/bin:/usr/bin:/bin"
+      }
+    }
+  }
+}
+```
+
+`--read-only` hides the tools that write; the role is what refuses them. `PATH` is there
+because the app starts servers without your shell's, and the token step needs `kubectl`.
+
+**It answers 403**: the role doesn't grant that. Check with
+`KUBECONFIG=~/.kube/agent.yaml kubectl auth can-i <verb> <resource> -A`; if the agent should
+read it, add it to the role in a PR. **It answers 401 or "getting credentials"**: the token
+step failed. Run `scripts/agent-kubeconfig.sh token` yourself: the cluster is down, or
+`agent-access` isn't synced (`kubectl -n argocd get application agent-access`). **To take
+the access away**: remove the server from the app's config; to revoke it for every client,
+delete `agent-access` from the platform in a PR.
+
 ## A platform PR's app e2e
 
 `ci.yml`'s `app-e2e` runs app-template's python-template in staging through
@@ -803,8 +852,9 @@ Every Monday at 10:00 (America/Los_Angeles) the CronJob `monitoring/chaos-drill`
 NetworkPolicy `external-secrets/chaos-drill`, which lets nothing in to the External Secrets
 controller's pods (the controller serves only its metrics), and deletes the controller's
 pod. It checks the new pod is Ready within 5 minutes, waits for the alert in Alertmanager
-(the rule's 10 minutes, about 11 in all), removes the policy and checks the alert resolves
-within 5 more. The controller runs throughout, unscraped; one pod restart in all. A Monday
+(the rule's 10 minutes, about 11 in all), holds the outage one more minute so Slack gets
+the firing message (past Alertmanager's 30 s `group_wait`), removes the policy and checks
+the alert resolves within 5 more. The controller runs throughout, unscraped; one pod restart in all. A Monday
 the laptop slept through runs on wake.
 
 A run that passes shows in #platform-alerts as `ExternalSecretsDown` firing, then resolved,
