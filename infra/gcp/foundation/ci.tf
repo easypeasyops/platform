@@ -6,6 +6,9 @@ resource "google_service_account" "ci" {
   account_id   = "platform-ci"
   display_name = "Platform CI"
   description  = "GitHub Actions in ${var.github_repository}, through Workload Identity Federation"
+
+  # The IAM API is turned on in the same apply (apis.tf).
+  depends_on = [google_project_service.this]
 }
 
 # Whatever the provider admits (wif.tf) may act as it, from this repository only.
@@ -69,6 +72,9 @@ resource "google_service_account" "gke_nodes" {
   account_id   = "gke-nodes"
   display_name = "GKE nodes"
   description  = "The weekly GKE run's nodes (PT-119)"
+
+  # The IAM API is turned on in the same apply (apis.tf).
+  depends_on = [google_project_service.this]
 }
 
 resource "google_project_iam_member" "gke_nodes" {
