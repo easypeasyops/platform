@@ -67,8 +67,9 @@ jobs:
           kubectl kustomize deploy/platform/chaos-drill | kc -
           # The dev tools' routes on the kind Gateway.
           kc deploy/kind/tools
-          # The event exporter and the provenance canary, plain manifests Argo CD syncs as they are.
-          kc deploy/kind/event-exporter.yaml deploy/kind/provenance-canary.yaml
+          # The event exporter, the provenance canary and an agent's access: plain manifests
+          # Argo CD syncs as they are.
+          kc deploy/kind/event-exporter.yaml deploy/kind/provenance-canary.yaml deploy/platform/agent-access
 
       # A manifest fetched or edited after it was pinned would be unreviewed code running
       # with cluster-admin (see deploy/platform/metrics-server/kustomization.yaml).
