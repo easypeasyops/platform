@@ -139,7 +139,15 @@ The file holds no token: each time the MCP server needs one it runs
 it keeps working across `cluster.sh down`/`up`, and it stops working when this checkout moves
 (the file names the script by its path): run the script again.
 
-Then add the server to the Claude desktop app (Settings, Developer, Edit Config,
+Then give the server its settings in `~/.kube/agent-mcp.toml` (it takes them from a TOML
+file, not flags):
+
+```toml
+read_only = true
+toolsets = ["core", "config"]
+```
+
+add the server to the Claude desktop app (Settings, Developer, Edit Config,
 `claude_desktop_config.json`), and restart the app:
 
 ```json
@@ -147,7 +155,7 @@ Then add the server to the Claude desktop app (Settings, Developer, Edit Config,
   "mcpServers": {
     "kubernetes": {
       "command": "npx",
-      "args": ["-y", "kubernetes-mcp-server@0.1.3", "--read-only"],
+      "args": ["-y", "kubernetes-mcp-server@0.1.3", "--config", "/Users/<you>/.kube/agent-mcp.toml"],
       "env": {
         "KUBECONFIG": "/Users/<you>/.kube/agent.yaml",
         "PATH": "/opt/homebrew/bin:/usr/bin:/bin"
@@ -157,8 +165,10 @@ Then add the server to the Claude desktop app (Settings, Developer, Edit Config,
 }
 ```
 
-`--read-only` hides the tools that write; the role is what refuses them. `PATH` is there
+`read_only` hides the tools that write; the role is what refuses them. `PATH` is there
 because the app starts servers without your shell's, and the token step needs `kubectl`.
+Not the app's Extensions directory's Kubernetes server: it reads `~/.kube/config`, the
+admin one, and has tools that write.
 
 **It answers 403**: the role doesn't grant that. Check with
 `KUBECONFIG=~/.kube/agent.yaml kubectl auth can-i <verb> <resource> -A`; if the agent should
