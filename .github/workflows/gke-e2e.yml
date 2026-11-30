@@ -129,6 +129,9 @@ jobs:
         run: |
           kubectl -n argocd get applications -o wide || true
           kubectl get pods -A | grep -vE "Running|Completed" || true
+          # A hook Job whose pod was never created leaves no pod: its events say why.
+          kubectl get jobs -A || true
+          kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -40 || true
 
       # Teardown, whatever happened above: a failed or cancelled run deletes what it made.
       - name: Drain what Kubernetes made in GCP
