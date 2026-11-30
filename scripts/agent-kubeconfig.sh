@@ -20,6 +20,10 @@ CLUSTER=shortly # scripts/cluster.sh's
 CONTEXT=${CONTEXT:-kind-$CLUSTER}
 NS=agent-access SA=agent
 OUT=${AGENT_KUBECONFIG:-$HOME/.kube/agent.yaml}
+# Your kubeconfig, the one that has $CONTEXT. The token step runs under the agent's
+# KUBECONFIG (kubectl passes its environment to an exec plugin), which has no $CONTEXT, so
+# the file below names this one for it.
+ADMIN_KUBECONFIG=${KUBECONFIG:-$HOME/.kube/config}
 
 die() { echo "agent-kubeconfig: $*" >&2; exit 1; }
 
@@ -57,7 +61,7 @@ users:
         apiVersion: client.authentication.k8s.io/v1
         command: $ROOT/scripts/agent-kubeconfig.sh
         args: [token]
-        env: [{ name: CONTEXT, value: $CONTEXT }]
+        env: [{ name: CONTEXT, value: $CONTEXT }, { name: KUBECONFIG, value: $ADMIN_KUBECONFIG }]
         interactiveMode: Never
 contexts:
   - name: agent@$CLUSTER
