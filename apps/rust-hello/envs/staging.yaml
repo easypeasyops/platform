@@ -6,8 +6,8 @@ env: staging
 # only to a released digest whose provenance verifies (the release's notes say how); move
 # staging's first.
 chart:
-  version: 1.9.0
-  digest: sha256:8e342180ca9c82e8c7dabdef32ffb1ba83d316cbf6c41ac52ee23a700db4d834
+  version: 1.9.1
+  digest: sha256:81ebbe1e91dc468e54a59f8f047a13283a5cbf7c582dc3a6fbc58541347e1432
 # rust-hello's values, from its repo at this revision, layered in this order.
 values:
   repoURL: https://github.com/easypeasyops/rust-hello.git
