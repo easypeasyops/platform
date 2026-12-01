@@ -195,7 +195,7 @@ a.tile:hover { border-color: var(--ink-2) }
 
 <main class="wrap">
 <nav class="tabs" aria-label="View">
-{% for name, href in (("Overview", "/"), ("Monitors", "/monitors")) %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}</a>
+{% for name, href in (("Overview", "/"), ("Monitors", "/monitors"), ("Graph", "/graph")) %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}</a>
 {% endfor %}
 </nav>
 

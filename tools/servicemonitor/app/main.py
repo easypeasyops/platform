@@ -24,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 from prometheus_client import Counter, Histogram, start_http_server
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app import components, environments, history, monitors, pages, radar, status
+from app import components, environments, graph, history, monitors, pages, radar, status
 
 REQUESTS = Counter("http_requests_total", "Requests served", ["method", "route", "status"])
 # The default buckets; an SLO's latency threshold must be one of their edges
@@ -64,6 +64,14 @@ async def monitors_tab(
         datetime.now(UTC),
     )
     return templates.TemplateResponse(request, "monitors.html", view)
+
+
+@api.get("/graph", response_class=HTMLResponse)
+async def graph_tab(request: Request) -> HTMLResponse:
+    """The cluster as a graph: its entry point, the request path, its nodes and pods."""
+    view = pages.graph(await monitors.read(), await status.read(), datetime.now(UTC))
+    view["graph"] = await graph.read()
+    return templates.TemplateResponse(request, "graph.html", view)
 
 
 @api.get("/api/monitors")
