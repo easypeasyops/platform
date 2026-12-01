@@ -68,8 +68,8 @@ def test_the_recording() -> None:
     assert len(routes) == 7
     assert routes[("servicemonitor-ops", "servicemonitor")]["rate"] == "0.09 req/s"
     assert routes[("monitoring", "grafana")]["errors"] == "0.0%"  # a 5xx class at rate 0
-    (monitoring,) = (ns for ns in view["path"] if ns["namespace"] == "monitoring")
-    assert [r["name"] for r in monitoring["routes"]] == ["alertmanager", "grafana", "prometheus"]
+    monitoring = [b for b in view["path"] if b["namespace"] == "monitoring"]
+    assert [b["routes"][0]["name"] for b in monitoring] == ["alertmanager", "grafana", "prometheus"]
     # servicemonitor is slow, not failing: no 5xx, but its latency budget is overspent.
     slow = routes[("servicemonitor-ops", "servicemonitor")]
     assert (slow["errors"], slow["p95"], slow["budget"], slow["tone"]) == (
@@ -158,7 +158,71 @@ def test_a_route_with_no_request_to_measure(graph_prometheus: GraphPrometheus) -
         if s["metric"]["route"] == "argocd/argocd":
             s["value"][1] = "NaN"
     assert route(read(), "argocd", "argocd")["p95"] is None
-    assert "route argocd/argocd: 0.02 req/s, 0.0% 5xx, p95 none, to namespace argocd" in page()
+    assert (
+        "route argocd/argocd (argocd.localhost): 0.02 req/s, 0.0% 5xx, p95 none, "
+        "to Service argocd/argocd-server (1 ready pods)"
+    ) in page()
+
+
+def box(view: dict[str, Any], namespace: str, name: str) -> dict[str, Any]:
+    (found,) = (
+        b for b in view["path"] if (b["namespace"], b["routes"][0]["name"]) == (namespace, name)
+    )
+    return found  # type: ignore[no-any-return]
+
+
+def test_each_route_leads_to_its_hostname_service_and_pods() -> None:
+    """From the HTTPRoute objects (PT-129), not the route's whole namespace."""
+    view = read()
+    grafana = box(view, "monitoring", "grafana")
+    assert grafana["services"] == ["grafana"]
+    assert [p["name"] for p in grafana["pods"]] == ["grafana-79c857b7dd-b7t8f"]
+    assert [
+        route(view, ns, "rust-hello")["hostnames"]
+        for ns in ("rust-hello-prod", "rust-hello-staging")
+    ] == [
+        ["rust-hello.localhost"],
+        ["staging.rust-hello.localhost"],
+    ]
+    on_routes = {p["name"] for b in view["path"] for p in b["pods"]}
+    assert not {p for p in on_routes if p.startswith("chaos-drill-")}  # a Job's pods
+    assert "kube-state-metrics-9566db48c-86p7h" not in on_routes  # no route leads there
+    text = page()
+    assert ">staging.rust-hello.localhost</text>" in text
+    assert ">monitoring/grafana</text>" in text
+
+
+def test_a_route_with_no_traffic(graph_prometheus: GraphPrometheus) -> None:
+    """A route Envoy has served nothing through still shows, from its object."""
+    routes = graph_prometheus.series("routes")
+    routes[:] = [s for s in routes if "/argocd/argocd/" not in s["metric"]["envoy_cluster_name"]]
+    argocd = route(read(), "argocd", "argocd")
+    assert (argocd["rate"], argocd["errors"], argocd["tone"]) == ("0.00 req/s", "0%", "ok")
+    assert argocd["hostnames"] == ["argocd.localhost"]
+
+
+def test_a_route_with_no_healthy_backend(graph_prometheus: GraphPrometheus) -> None:
+    """Envoy has no healthy endpoint for it (0), or no cluster at all (no series): down."""
+    healthy = graph_prometheus.series("healthy")
+    (grafana,) = (s for s in healthy if s["metric"]["route"] == "monitoring/grafana")
+    grafana["value"][1] = "0"
+    healthy[:] = [s for s in healthy if s["metric"]["route"] != "argocd/argocd"]
+    view = read()
+    assert [route(view, *r)["tone"] for r in (("monitoring", "grafana"), ("argocd", "argocd"))] == [
+        "down",
+        "down",
+    ]
+    assert route(view, "monitoring", "prometheus")["tone"] == "ok"
+    assert "0.0% 5xx, p95 0.9 ms, no healthy backend, to Service monitoring/grafana" in page()
+
+
+def test_route_objects_not_answering(graph_prometheus: GraphPrometheus) -> None:
+    graph_prometheus.down = {"backends", "endpoints", "healthy"}
+    view = read()
+    grafana = box(view, "monitoring", "grafana")
+    assert (grafana["services"], grafana["pods"], grafana["routes"][0]["healthy"]) == (None,) * 3
+    assert grafana["routes"][0]["tone"] == "ok"
+    assert "to Services unknown (pods unknown)" in page()
 
 
 def test_latency_and_budgets_not_answering(graph_prometheus: GraphPrometheus) -> None:
@@ -270,8 +334,9 @@ def test_the_page() -> None:
     assert f"node {NODE}" in text and "54 pods" in text
     assert "rust-hello-57589f7bdb-wq9tl" in text
     assert (
-        "route servicemonitor-ops/servicemonitor: 0.09 req/s, 0.0% 5xx, p95 369 ms, "
-        "-189% of its namespace's error budget left, to namespace servicemonitor-ops"
+        "route servicemonitor-ops/servicemonitor (servicemonitor.localhost): 0.09 req/s, "
+        "0.0% 5xx, p95 369 ms, -189% of its namespace's error budget left, "
+        "to Service servicemonitor-ops/servicemonitor (1 ready pods)"
     ) in text
     assert "budget -189%" in text and "0.09 req/s · 0.0% 5xx · p95 369 ms" in text
     assert '<details id="graph-shortly-control-plane-kyverno">' in text

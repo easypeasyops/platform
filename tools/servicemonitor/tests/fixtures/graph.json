@@ -69,6 +69,91 @@
   },
   "status": "success"
  },
+ "backends": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "backend_service": "argocd-server",
+      "route": "argocd",
+      "route_namespace": "argocd"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "backend_service": "kps-alertmanager",
+      "route": "alertmanager",
+      "route_namespace": "monitoring"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "backend_service": "grafana",
+      "route": "grafana",
+      "route_namespace": "monitoring"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "backend_service": "kps-prometheus",
+      "route": "prometheus",
+      "route_namespace": "monitoring"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "backend_service": "rust-hello",
+      "route": "rust-hello",
+      "route_namespace": "rust-hello-prod"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "backend_service": "rust-hello",
+      "route": "rust-hello",
+      "route_namespace": "rust-hello-staging"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "backend_service": "servicemonitor",
+      "route": "servicemonitor",
+      "route_namespace": "servicemonitor-ops"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
  "balancers": {
   "data": {
    "result": [
@@ -192,6 +277,313 @@
       "namespace": "dbcanary-ops",
       "phase": "Succeeded",
       "pod": "dbcanary-write-29935005-swqxc"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "endpoints": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "argocd-server",
+      "namespace": "argocd",
+      "targetref_name": "argocd-server-868cdf4dc-jnfx7"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "kps-alertmanager",
+      "namespace": "monitoring",
+      "targetref_name": "alertmanager-kps-alertmanager-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "grafana",
+      "namespace": "monitoring",
+      "targetref_name": "grafana-79c857b7dd-b7t8f"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "kps-prometheus",
+      "namespace": "monitoring",
+      "targetref_name": "prometheus-kps-prometheus-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "rust-hello",
+      "namespace": "rust-hello-prod",
+      "targetref_name": "rust-hello-57589f7bdb-wq9tl"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "rust-hello",
+      "namespace": "rust-hello-prod",
+      "targetref_name": "rust-hello-57589f7bdb-xn26f"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "rust-hello",
+      "namespace": "rust-hello-staging",
+      "targetref_name": "rust-hello-57589f7bdb-pth44"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "servicemonitor",
+      "namespace": "servicemonitor-ops",
+      "targetref_name": "servicemonitor-6547dd8cc9-2d757"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "kube-state-metrics",
+      "namespace": "monitoring",
+      "targetref_name": "kube-state-metrics-9566db48c-86p7h"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "blackbox-exporter",
+      "namespace": "monitoring",
+      "targetref_name": "blackbox-exporter-6df5c87846-lwh66"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "alertmanager-operated",
+      "namespace": "monitoring",
+      "targetref_name": "alertmanager-kps-alertmanager-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "prometheus-operated",
+      "namespace": "monitoring",
+      "targetref_name": "prometheus-kps-prometheus-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "label_kubernetes_io_service_name": "argocd-repo-server",
+      "namespace": "argocd",
+      "targetref_name": "argocd-repo-server-85f9d7bd4d-k2s7r"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "healthy": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "route": "argocd/argocd"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "route": "monitoring/alertmanager"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "route": "monitoring/grafana"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "route": "monitoring/prometheus"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "route": "rust-hello-prod/rust-hello"
+     },
+     "value": [
+      1796104800.0,
+      "2"
+     ]
+    },
+    {
+     "metric": {
+      "route": "rust-hello-staging/rust-hello"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "route": "servicemonitor-ops/servicemonitor"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "hostnames": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "hostname": "argocd.localhost",
+      "route": "argocd",
+      "route_namespace": "argocd"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "hostname": "alertmanager.localhost",
+      "route": "alertmanager",
+      "route_namespace": "monitoring"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "hostname": "grafana.localhost",
+      "route": "grafana",
+      "route_namespace": "monitoring"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "hostname": "prometheus.localhost",
+      "route": "prometheus",
+      "route_namespace": "monitoring"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "hostname": "rust-hello.localhost",
+      "route": "rust-hello",
+      "route_namespace": "rust-hello-prod"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "hostname": "staging.rust-hello.localhost",
+      "route": "rust-hello",
+      "route_namespace": "rust-hello-staging"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "hostname": "servicemonitor.localhost",
+      "route": "servicemonitor",
+      "route_namespace": "servicemonitor-ops"
      },
      "value": [
       1796104800.0,
