@@ -388,8 +388,10 @@ def test_the_stack_hands_kube_state_metrics_the_route_config() -> None:
     (deployment,) = [d for d in docs if d["kind"] == "Deployment"]
     (container,) = deployment["spec"]["template"]["spec"]["containers"]
     (flag,) = [a for a in container["args"] if a.startswith("--custom-resource-state-config-file=")]
+    # Both entries: the EndpointSlices' Service (PT-129) and every pod's labels (PT-132).
     assert (
-        "--metric-labels-allowlist=endpointslices=[kubernetes.io/service-name]" in container["args"]
+        "--metric-labels-allowlist=endpointslices=[kubernetes.io/service-name],pods=[*]"
+        in container["args"]
     )
     (config_map,) = [d for d in docs if d["kind"] == "ConfigMap"]
     resources = yaml.safe_load(config_map["data"][Path(flag.split("=")[1]).name])["spec"][

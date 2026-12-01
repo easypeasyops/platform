@@ -89,8 +89,13 @@ kube-state-metrics:
   # Which Service each EndpointSlice belongs to, as kube_endpointslice_labels{endpointslice,
   # label_kubernetes_io_service_name}: with kube_endpointslice_endpoints, a Service's pods
   # (servicemonitor's Graph, PT-129). The slice's `service` label is the scrape's.
+  # Every pod's labels, as kube_pod_labels{namespace, pod, label_<key>} (keys sanitised:
+  # app.kubernetes.io/name is label_app_kubernetes_io_name): what a NetworkPolicy's pod
+  # selector matches, for servicemonitor's Graph to say which pods no policy selects
+  # (PT-132). One series per pod.
   metricLabelsAllowlist:
     - endpointslices=[kubernetes.io/service-name]
+    - pods=[*]
   # Every HTTPRoute's status conditions as series (custom resource state): the route's
   # status is the one place that says a route has no backend to send to. Envoy counts those
   # answers per listener only, and only when someone asks (docs/RUNBOOK.md, A route with no
