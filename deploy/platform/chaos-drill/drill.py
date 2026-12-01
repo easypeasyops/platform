@@ -12,12 +12,16 @@ needs: a NetworkPolicy that lets nothing in to the controller's pods (the contro
 makes connections, it serves none but its metrics), then one delete, so the new pod starts
 behind it. Deleting each new pod instead churned 3-4 pods a second and most of the node's
 CPU (run 1, 2026-11-19). Argo CD doesn't track the policy, and the Deployment is never
-changed. The drill removes the policy when it stops, SIGTERM included; a policy left
-behind keeps the alert firing (RUNBOOK says what to delete).
+changed. The drill removes the policy when it stops, SIGTERM included. Only a drill killed
+outright (the node lost, 2026-11-30) leaves it, and the alert firing: the next run removes a
+policy older than the Job's deadline, which no live drill can own, waits for the alert to
+resolve, then drills (PT-127). A younger one may be a drill still running (one started by
+hand skips the CronJob's Forbid): the run leaves it and refuses.
 
 Runs in the cluster (the CronJob beside this file), with the standard library only.
 """
 
+import calendar
 import json
 import os
 import signal
@@ -50,6 +54,9 @@ RESOLVE_WITHIN = 300  # scraped again (30 s), evaluated (15 s), resolved in Aler
 # group_wait (30 s), so Slack gets the firing message. Let back in at once, the alert
 # resolved before the group's first flush and nothing reached Slack (2026-11-24).
 NOTIFY_HOLD = 60
+# The Job's activeDeadlineSeconds: a drill this old has been stopped, its policy with it, so
+# a policy older than this was left by one that died.
+STALE_AFTER = 2400
 
 
 @dataclass
@@ -112,14 +119,22 @@ def ready() -> bool:
     return bool(want >= 1 and d["status"].get("readyReplicas", 0) >= want)
 
 
-def policy_exists() -> bool:
+def policy_age() -> float | None:
+    """Seconds since the policy was made; None: there is none."""
     try:
-        _kube("GET", f"/apis/networking.k8s.io/v1/namespaces/{NAMESPACE}/networkpolicies/{POLICY}")
+        policy = _kube(
+            "GET", f"/apis/networking.k8s.io/v1/namespaces/{NAMESPACE}/networkpolicies/{POLICY}"
+        )
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return False
+            return None
         raise
-    return True
+    return age(policy["metadata"]["creationTimestamp"], time.time())
+
+
+def age(created: str, now: float) -> float:
+    """Seconds from an object's creationTimestamp (UTC, e.g. 2026-11-30T19:02:38Z) to `now`."""
+    return now - calendar.timegm(time.strptime(created, "%Y-%m-%dT%H:%M:%SZ"))
 
 
 def cut_scrape() -> None:
@@ -182,14 +197,23 @@ def _stop(signum: int, frame: object) -> None:
 
 def main() -> int:
     signal.signal(signal.SIGTERM, _stop)  # PID 1 ignores SIGTERM unless it handles it
+    left = policy_age()
+    if left is not None and left < STALE_AFTER:
+        print(
+            f"not starting: NetworkPolicy {NAMESPACE}/{POLICY} is {left:.0f}s old: a drill may run"
+        )
+        return 1
+    if left is not None:
+        print(f"removing NetworkPolicy {NAMESPACE}/{POLICY}, left {left:.0f}s ago by a dead drill")
+        restore_scrape()
+        if wait_for(lambda: not alert_active(), RESOLVE_WITHIN, time.monotonic()) is None:
+            print(f"not starting: {ALERT} didn't resolve within {RESOLVE_WITHIN}s of the removal")
+            return 1
     if not ready():
         print(f"not starting: {NAMESPACE}/{DEPLOYMENT} isn't Ready")
         return 1
     if alert_active():
         print(f"not starting: {ALERT} is already active")
-        return 1
-    if policy_exists():
-        print(f"not starting: NetworkPolicy {NAMESPACE}/{POLICY} is left from a drill that died")
         return 1
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     print(f"drill: {started}, killing {NAMESPACE}/{DEPLOYMENT}'s pod, scrape cut", flush=True)
