@@ -35,6 +35,7 @@
       "properties": { "name": { "type": "string" }, "partOf": { "type": "string" } }
     },
     "environment": { "type": "string" },
+    "suspended": { "type": "boolean" },
     "image": {
       "type": "object",
       "additionalProperties": false,

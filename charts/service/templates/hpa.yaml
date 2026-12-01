@@ -1,4 +1,4 @@
-{{- if .Values.autoscaling.enabled }}
+{{- if and .Values.autoscaling.enabled (not .Values.suspended) }}
 {{- if not .Values.resources.requests.cpu }}
 {{- fail "autoscaling.enabled needs resources.requests.cpu: utilization is a percentage of it" }}
 {{- end }}

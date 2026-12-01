@@ -25,7 +25,7 @@ metadata:
     app.kubernetes.io/component: redis
 spec:
   serviceName: {{ $name }}
-  replicas: 1
+  replicas: {{ if .Values.suspended }}0{{ else }}1{{ end }}
   revisionHistoryLimit: 5
   selector:
     matchLabels:
