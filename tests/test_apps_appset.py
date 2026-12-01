@@ -76,3 +76,25 @@ def test_a_cluster_s_values_reach_every_app_over_its_own() -> None:
             }
         },
     }
+
+
+def test_suspended_apps_widen_the_off_condition_and_only_it() -> None:
+    (appset,) = _appsets(
+        "--set", "components.apps=true", "--set-json", 'suspendedApps=["deploybot-ops","a-b"]'
+    )
+    original = yaml.safe_load(FILE.read_text())
+    patch = appset["spec"].pop("templatePatch")
+    original_patch = original["spec"].pop("templatePatch")
+    assert appset == original
+    off = '{{- if and (hasKey . "enabled") (not .enabled) }}'
+    widened = (
+        '{{- if or (and (hasKey . "enabled") (not .enabled))'
+        ' (has (printf "%s-%s" .app .env) (list "deploybot-ops" "a-b")) }}'
+    )
+    assert off in original_patch
+    assert patch == original_patch.replace(off, widened)
+
+
+def test_the_gke_profile_suspends_deploybot() -> None:
+    gke = yaml.safe_load((ROOT / "deploy/profiles/gke/platform.yaml").read_text())
+    assert gke["suspendedApps"] == ["deploybot-ops"]

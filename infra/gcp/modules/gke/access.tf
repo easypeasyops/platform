@@ -40,6 +40,18 @@ resource "google_storage_bucket_iam_member" "backups" {
   depends_on = [google_container_cluster.this] # the pool exists once a cluster uses it
 }
 
+# Barman Cloud checks that the bucket exists before it writes (storage.buckets.get), which
+# objectUser doesn't grant: without this its first WAL archive fails with a 403.
+resource "google_storage_bucket_iam_member" "backups_bucket" {
+  for_each = toset(local.backup_members)
+
+  bucket = google_storage_bucket.backups.name
+  role   = "roles/storage.legacyBucketReader"
+  member = each.value
+
+  depends_on = [google_container_cluster.this]
+}
+
 # The run's secrets: made empty here, each readable by its store's service account only.
 # Named as the ExternalSecrets' remote keys are (grafana-admin), so no consumer changes; a
 # failed run's leftover makes the next apply fail until the reaper (PT-120) removes it.

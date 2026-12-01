@@ -44,6 +44,11 @@ components:
   # cluster's own values (`cluster`, below) to every app (PT-119). Off: the apps root
   # (deploy/argocd/apps-root.yaml) still owns it, from apps/applicationset.yaml.
   apps: false
+# Environments (<app>-<env>) this cluster runs suspended, whatever their env file says: the
+# chart's `suspended`, as `enabled: false` gives (no pods, no ExternalSecret). For an app
+# whose keys only a person can load, on a cluster nobody loads them into (the gke profile:
+# deploybot). Read only with components.apps.
+suspendedApps: []
 
 # What the blackbox exporter asks for through the front door, every minute, as a user would
 # (templates/monitoring.yaml: one Probe each; docs/RUNBOOK.md, The front door): the tools'
