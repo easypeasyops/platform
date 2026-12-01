@@ -1,0 +1,298 @@
+"""The Graph tab (PT-125): how the cluster fits together, from nine Prometheus queries.
+
+* The entry point: every LoadBalancer Service and the address its load balancer gave it
+  (kube-state-metrics: an `ip`, or a `hostname` on a cloud that hands out names), the front
+  door first. On kind that address is on Docker's network, so a kind node (its provider ID)
+  adds where the laptop reaches it: scripts/cluster.sh's FRONT_DOOR_PORTS, kept the same here.
+* The request path: the front door to each HTTPRoute Envoy serves (its clusters are named
+  `httproute/<namespace>/<route>/rule/<n>`), with its requests per second and their 5xx
+  share over 5 minutes, to the route's namespace and that namespace's pods.
+* The nodes: each one's pods, by namespace and workload (a ReplicaSet's pods under its
+  Deployment or Rollout), and the API server the cluster reports.
+
+Like app/environments.py, there is no last good answer: a query that fails leaves what it
+says unknown, with the error. A pod is ready, completed (a Job's), failed, or not ready.
+"""
+
+import asyncio
+import time
+from typing import Any
+
+import httpx
+
+from app import monitors
+
+FRONT_DOOR = ("envoy-gateway-system", "front-door")  # deploy/kind/gateway.yaml's EnvoyProxy
+LAPTOP_PORTS = (("8080", "80", "apps"), ("8090", "8081", "tools"))  # cluster.sh FRONT_DOOR_PORTS
+QUERIES = {
+    "balancers": "max by (namespace, service, ip, hostname) "
+    "(kube_service_status_load_balancer_ingress)",
+    "nodes": "max by (node, internal_ip, provider_id) (kube_node_info)",
+    "pods": "max by (namespace, pod, node, created_by_kind, created_by_name) (kube_pod_info)",
+    "ready": 'max by (namespace, pod) (kube_pod_status_ready{condition="true"})',
+    "ended": "max by (namespace, pod, phase) "
+    '(kube_pod_status_phase{phase=~"Succeeded|Failed"} == 1)',
+    "owners": "max by (namespace, replicaset, owner_kind, owner_name) (kube_replicaset_owner)",
+    "apiserver": 'max by (instance) (up{job="apiserver"})',
+    "api_codes": 'sum by (class) (label_replace(rate(apiserver_request_total[5m]), "class", "$1", '
+    '"code", "(.).*"))',
+    "routes": "sum by (envoy_cluster_name, envoy_response_code_class) "
+    '(rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[5m]))',
+}
+
+transport: httpx.AsyncBaseTransport | None = None  # the tests' stand-in for the network
+_cache: tuple[float, dict[str, Any]] | None = None
+
+Series = list[dict[str, Any]]
+
+
+def _rate(per_second: float) -> str:
+    return f"{per_second:.2f} req/s" if per_second < 10 else f"{per_second:.0f} req/s"
+
+
+def _share(part: float, whole: float) -> str:
+    return f"{100 * part / whole:.1f}%" if whole else "0%"
+
+
+def _traffic(codes: dict[str, float]) -> dict[str, Any]:
+    """Requests per second by status class ("2", "5"): the total, and the 4xx and 5xx share."""
+    total = sum(codes.values())
+    errors = codes.get("5", 0.0)
+    return {
+        "rate": _rate(total),
+        "client_errors": _share(codes.get("4", 0.0), total),
+        "errors": _share(errors, total),
+        "tone": "warn" if errors > 0 else "ok",
+    }
+
+
+def _entry(balancers: Series | None, nodes: Series | None) -> dict[str, Any] | None:
+    if balancers is None:
+        return None
+    found = []
+    for s in balancers:
+        m = s["metric"]
+        address = m.get("ip") or m.get("hostname")
+        found.append(
+            {
+                "name": f"{m['namespace']}/{m['service']}",
+                "front_door": (m["namespace"], m["service"]) == FRONT_DOOR,
+                "address": address,
+                "tone": "ok" if address else "down",
+            }
+        )
+    found.sort(key=lambda b: (not b["front_door"], b["name"]))
+    # kube-state-metrics reports a LoadBalancer Service with no address with no series at all.
+    if not any(b["front_door"] for b in found):
+        found.insert(0, {"name": "/".join(FRONT_DOOR), "front_door": True, "address": None})
+        found[0]["tone"] = "down"
+    kind = nodes is not None and any(
+        s["metric"].get("provider_id", "").startswith("kind://") for s in nodes
+    )
+    laptop = [f"localhost:{host} → :{port} ({what})" for host, port, what in LAPTOP_PORTS]
+    return {"balancers": found, "laptop": laptop if kind else []}
+
+
+def _pods(answers: dict[str, Series | None]) -> dict[str, list[dict[str, Any]]] | None:
+    """Every pod by node, each with its namespace, workload and state."""
+    if answers["pods"] is None:
+        return None
+    owners = {
+        (s["metric"]["namespace"], s["metric"]["replicaset"]): (
+            s["metric"]["owner_kind"],
+            s["metric"]["owner_name"],
+        )
+        for s in answers["owners"] or []
+        if s["metric"].get("owner_kind") not in (None, "", "<none>")
+    }
+    ready = {
+        (s["metric"]["namespace"], s["metric"]["pod"]): s["value"][1] == "1"
+        for s in answers["ready"] or []
+    }
+    ended = {
+        (s["metric"]["namespace"], s["metric"]["pod"]): s["metric"]["phase"]
+        for s in answers["ended"] or []
+    }
+    nodes: dict[str, list[dict[str, Any]]] = {}
+    for s in answers["pods"]:
+        m = s["metric"]
+        key = (m["namespace"], m["pod"])
+        kind, name = m.get("created_by_kind", ""), m.get("created_by_name", "")
+        kind, name = (
+            owners.get((m["namespace"], name), (kind, name))
+            if kind == "ReplicaSet"
+            else (kind, name)
+        )
+        if key in ended:
+            state = ("completed", "") if ended[key] == "Succeeded" else ("failed", "down")
+        elif answers["ready"] is None:
+            state = ("unknown", "")
+        else:
+            state = ("ready", "ok") if ready.get(key) else ("not ready", "warn")
+        nodes.setdefault(m.get("node") or "(not scheduled)", []).append(
+            {
+                "namespace": m["namespace"],
+                "name": m["pod"],
+                "node": m.get("node") or "(not scheduled)",
+                "workload": f"{kind}/{name}" if kind and kind != "<none>" else "no owner",
+                "state": state[0],
+                "tone": state[1],
+            }
+        )
+    for pods in nodes.values():
+        pods.sort(key=lambda p: (p["namespace"], p["workload"], p["name"]))
+    return nodes
+
+
+def _routes(routes: Series | None) -> list[dict[str, Any]] | None:
+    if routes is None:
+        return None
+    codes: dict[tuple[str, str], dict[str, float]] = {}
+    for s in routes:
+        _, namespace, name, *_ = s["metric"]["envoy_cluster_name"].split("/")
+        by_class = codes.setdefault((namespace, name), {})
+        klass = s["metric"].get("envoy_response_code_class", "")
+        by_class[klass] = by_class.get(klass, 0.0) + float(s["value"][1])
+    return [
+        {"namespace": ns, "name": name, **_traffic(c)} for (ns, name), c in sorted(codes.items())
+    ]
+
+
+def _apiserver(up: Series | None, api_codes: Series | None) -> dict[str, Any] | None:
+    if up is None:
+        return None
+    found = [
+        {
+            "address": s["metric"].get("instance", "?"),
+            "up": s["value"][1] == "1",
+            "tone": "ok" if s["value"][1] == "1" else "down",
+        }
+        for s in up
+    ]
+    traffic = None
+    if api_codes is not None:
+        traffic = _traffic({s["metric"].get("class", ""): float(s["value"][1]) for s in api_codes})
+    return {"instances": found, "traffic": traffic}
+
+
+def shape(answers: dict[str, Series | None]) -> dict[str, Any]:
+    """The tab's view from each query's series (None: the query failed)."""
+    pods = _pods(answers)
+    nodes = None
+    if answers["nodes"] is not None:
+        names = {s["metric"]["node"]: s["metric"].get("internal_ip", "") for s in answers["nodes"]}
+        nodes = []
+        for name in sorted(set(names) | set(pods or {})):
+            here = None if pods is None else pods.get(name, [])
+            groups: dict[str, list[dict[str, Any]]] = {}
+            for pod in here or []:
+                groups.setdefault(pod["namespace"], []).append(pod)
+            nodes.append(
+                {
+                    "name": name,
+                    "ip": names.get(name, ""),
+                    "pods": None if here is None else len(here),
+                    "namespaces": [
+                        {"name": ns, "id": f"graph-{name}-{ns}", "pods": p, "tone": _worst(p)}
+                        for ns, p in sorted(groups.items())
+                    ],
+                }
+            )
+    routes = _routes(answers["routes"])
+    in_namespace: dict[str, list[dict[str, Any]]] = {}
+    for pods_here in (pods or {}).values():
+        for pod in pods_here:
+            in_namespace.setdefault(pod["namespace"], []).append(pod)
+    path = None
+    if routes is not None:
+        path = [
+            {
+                "namespace": ns,
+                "routes": [r for r in routes if r["namespace"] == ns],
+                "pods": None if pods is None else in_namespace.get(ns, []),
+            }
+            for ns in sorted({r["namespace"] for r in routes})
+        ]
+    return {
+        "entry": _entry(answers["balancers"], answers["nodes"]),
+        "apiserver": _apiserver(answers["apiserver"], answers["api_codes"]),
+        "path": path,
+        "drawing": None if path is None else draw(path),
+        "nodes": nodes,
+        "multi_node": nodes is not None and len(nodes) > 1,
+    }
+
+
+def _worst(pods: list[dict[str, Any]]) -> str:
+    tones = {p["tone"] for p in pods}
+    return next((t for t in ("down", "warn") if t in tones), "ok")
+
+
+# The request path's drawing: three columns in a 900-wide viewBox.
+DOOR_X, ROUTE_X, NS_X, WIDTH = 10, 230, 520, 900
+ROUTE_H, POD_H, HEAD_H, GAP = 38, 15, 22, 14
+
+
+def draw(path: list[dict[str, Any]]) -> dict[str, Any]:
+    """Each namespace's box and its routes' boxes, top to bottom, the front door centred
+    on them, and an edge from the door to each route and from each route to its box."""
+    y, boxes = 0, []
+    for ns in path:
+        pods = ns["pods"] or []
+        height = max(len(ns["routes"]) * (ROUTE_H + 6) - 6, HEAD_H + max(len(pods), 1) * POD_H + 6)
+        routes = [
+            {**r, "y": y + i * (ROUTE_H + 6), "mid": y + i * (ROUTE_H + 6) + ROUTE_H // 2}
+            for i, r in enumerate(ns["routes"])
+        ]
+        boxes.append(
+            {
+                "namespace": ns["namespace"],
+                "y": y,
+                "height": height,
+                "routes": routes,
+                "pods": [{**p, "y": y + HEAD_H + i * POD_H + 11} for i, p in enumerate(pods)],
+                "unknown": ns["pods"] is None,
+                "tone": _worst(pods) if pods else "",
+            }
+        )
+        y += height + GAP
+    height = max(y - GAP, ROUTE_H)
+    return {
+        "width": WIDTH,
+        "height": height,
+        "door": {"x": DOOR_X, "y": height // 2 - 24, "mid": height // 2},
+        "boxes": boxes,
+        "x": {"route": ROUTE_X, "ns": NS_X},
+    }
+
+
+async def _query(client: httpx.AsyncClient, query: str) -> Series:
+    response = await client.get("/api/v1/query", params={"query": query})
+    result: Series = response.raise_for_status().json()["data"]["result"]
+    return result
+
+
+async def read() -> dict[str, Any]:
+    """The view and each failed query's `errors`. Cached for monitors.TTL when every query
+    answers."""
+    global _cache
+    if _cache and time.monotonic() - _cache[0] < monitors.TTL:
+        return _cache[1]
+    async with httpx.AsyncClient(base_url=monitors.PROMETHEUS_URL, transport=transport) as client:
+        found = await asyncio.gather(
+            *(_query(client, q) for q in QUERIES.values()), return_exceptions=True
+        )
+    answers: dict[str, Series | None] = {}
+    errors = []
+    for name, answer in zip(QUERIES, found, strict=True):
+        if isinstance(answer, httpx.HTTPError):
+            errors.append(f"{name}: {str(answer) or type(answer).__name__}")
+            answers[name] = None
+        elif isinstance(answer, BaseException):
+            raise answer
+        else:
+            answers[name] = answer
+    view = {**shape(answers), "errors": errors}
+    if not errors:
+        _cache = (time.monotonic(), view)
+    return view

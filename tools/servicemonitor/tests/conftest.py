@@ -1,6 +1,7 @@
 """For every test: the Platform Radar's scores file (app/radar.py) answered from
 tests/fixtures/scores.json, as raw.githubusercontent.com served it from main on
-2026-11-16, never fetched from GitHub. And the environments' queries, from a recording."""
+2026-11-16, never fetched from GitHub. And the environments' and the Graph tab's queries,
+from recordings."""
 
 import json
 from collections.abc import Iterator
@@ -10,7 +11,7 @@ from typing import Any
 import httpx
 import pytest
 
-from app import environments, radar
+from app import environments, graph, radar
 
 
 class GitHub:
@@ -62,4 +63,33 @@ def env_prometheus(monkeypatch: pytest.MonkeyPatch) -> Iterator[Prometheus]:
     prometheus = Prometheus()
     monkeypatch.setattr(environments, "transport", httpx.MockTransport(prometheus))
     monkeypatch.setattr(environments, "_cache", None)
+    yield prometheus
+
+
+class GraphPrometheus:
+    """The Graph tab's nine queries (app/graph.py), answered from tests/fixtures/graph.json,
+    recorded from the laptop cluster on 2026-11-30. A test changes `bodies`, or names a
+    query in `down`."""
+
+    def __init__(self) -> None:
+        self.bodies: dict[str, Any] = json.loads(
+            (Path(__file__).parent / "fixtures/graph.json").read_text()
+        )
+        self.down: set[str] = set()
+
+    def series(self, name: str) -> list[dict[str, Any]]:
+        return self.bodies[name]["data"]["result"]  # type: ignore[no-any-return]
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        name = {q: n for n, q in graph.QUERIES.items()}[request.url.params["query"]]
+        if name in self.down:
+            raise httpx.ConnectError("connection refused")
+        return httpx.Response(200, json=self.bodies[name])
+
+
+@pytest.fixture(autouse=True)
+def graph_prometheus(monkeypatch: pytest.MonkeyPatch) -> Iterator[GraphPrometheus]:
+    prometheus = GraphPrometheus()
+    monkeypatch.setattr(graph, "transport", httpx.MockTransport(prometheus))
+    monkeypatch.setattr(graph, "_cache", None)
     yield prometheus

@@ -1,0 +1,153 @@
+"""The Graph tab, over Prometheus's answers recorded from the laptop cluster on 2026-11-30
+(tests/fixtures/graph.json, served by tests/conftest.py's GraphPrometheus): one kind node
+with 54 pods, the front door at 172.19.0.6, seven routes. Each test changes one thing."""
+
+import asyncio
+from typing import Any
+
+import pytest
+
+from app import graph
+from tests.conftest import GraphPrometheus
+
+NODE = "shortly-control-plane"
+
+
+def read() -> dict[str, Any]:
+    return asyncio.run(graph.read())
+
+
+def pods(view: dict[str, Any], namespace: str) -> list[tuple[str, str, str]]:
+    return [
+        (p["name"], p["workload"], p["state"])
+        for node in view["nodes"]
+        for ns in node["namespaces"]
+        if ns["name"] == namespace
+        for p in ns["pods"]
+    ]
+
+
+def test_the_recording() -> None:
+    view = read()
+    assert view["errors"] == []
+    (door,) = view["entry"]["balancers"]
+    assert (door["name"], door["address"], door["tone"]) == (
+        "envoy-gateway-system/front-door",
+        "172.19.0.6",
+        "ok",
+    )
+    assert view["entry"]["laptop"] == [
+        "localhost:8080 → :80 (apps)",
+        "localhost:8090 → :8081 (tools)",
+    ]
+    (node,) = view["nodes"]
+    assert (node["name"], node["ip"], node["pods"], view["multi_node"]) == (
+        NODE,
+        "172.19.0.5",
+        54,
+        False,
+    )
+    (api,) = view["apiserver"]["instances"]
+    assert (api["address"], api["up"]) == ("172.19.0.5:6443", True)
+    assert view["apiserver"]["traffic"]["errors"] == "0.0%"
+    assert pods(view, "rust-hello-prod") == [
+        ("rust-hello-57589f7bdb-wq9tl", "Deployment/rust-hello", "ready"),
+        ("rust-hello-57589f7bdb-xn26f", "Deployment/rust-hello", "ready"),
+    ]
+    # A Job's pod that finished is completed, not "not ready".
+    assert {state for _, kind, state in pods(view, "backups") if kind.startswith("Job/")} <= {
+        "completed"
+    }
+    routes = {(r["namespace"], r["name"]): r for ns in view["path"] for r in ns["routes"]}
+    assert len(routes) == 7
+    assert routes[("servicemonitor-ops", "servicemonitor")]["rate"] == "0.09 req/s"
+    assert routes[("monitoring", "grafana")]["errors"] == "0.0%"  # a 5xx class at rate 0
+    (monitoring,) = (ns for ns in view["path"] if ns["namespace"] == "monitoring")
+    assert [r["name"] for r in monitoring["routes"]] == ["alertmanager", "grafana", "prometheus"]
+
+
+def test_two_nodes(graph_prometheus: GraphPrometheus) -> None:
+    (node,) = graph_prometheus.series("nodes")
+    second = {**node, "metric": {**node["metric"], "node": "worker", "internal_ip": "172.19.0.7"}}
+    graph_prometheus.series("nodes").append(second)
+    moved = next(
+        p for p in graph_prometheus.series("pods") if p["metric"]["pod"].startswith("rust-hello-")
+    )
+    moved["metric"]["node"] = "worker"
+    view = read()
+    assert [(n["name"], n["pods"]) for n in view["nodes"]] == [(NODE, 53), ("worker", 1)]
+    assert view["multi_node"]
+
+
+def test_a_front_door_with_no_address(graph_prometheus: GraphPrometheus) -> None:
+    graph_prometheus.series("balancers").clear()  # kube-state-metrics: no series at all
+    (door,) = read()["entry"]["balancers"]
+    assert (door["address"], door["tone"]) == (None, "down")
+
+
+def test_a_cloud_load_balancer_with_a_hostname(graph_prometheus: GraphPrometheus) -> None:
+    (door,) = graph_prometheus.series("balancers")
+    door["metric"] = {**door["metric"], "hostname": "a1b2.elb.amazonaws.com"}
+    del door["metric"]["ip"]
+    for node in graph_prometheus.series("nodes"):
+        node["metric"]["provider_id"] = "aws:///us-east-1a/i-0abc"
+    view = read()
+    assert view["entry"]["balancers"][0]["address"] == "a1b2.elb.amazonaws.com"
+    assert view["entry"]["laptop"] == []  # not kind: no laptop forwarders
+
+
+def test_another_load_balancer_comes_after_the_front_door(
+    graph_prometheus: GraphPrometheus,
+) -> None:
+    (door,) = graph_prometheus.series("balancers")
+    other = {**door, "metric": {**door["metric"], "namespace": "aaa", "service": "opened"}}
+    graph_prometheus.series("balancers").append(other)
+    names = [b["name"] for b in read()["entry"]["balancers"]]
+    assert names == ["envoy-gateway-system/front-door", "aaa/opened"]
+
+
+def test_a_route_with_5xx(graph_prometheus: GraphPrometheus) -> None:
+    for s in graph_prometheus.series("routes"):
+        if s["metric"] == {
+            "envoy_cluster_name": "httproute/monitoring/alertmanager/rule/0",
+            "envoy_response_code_class": "5",
+        }:
+            s["value"][1] = "0.014814705076258695"
+    (route,) = (r for ns in read()["path"] for r in ns["routes"] if r["name"] == "alertmanager")
+    assert (route["errors"], route["tone"]) == ("50.0%", "warn")
+
+
+def test_a_pod_not_ready_and_unknown_readiness(
+    graph_prometheus: GraphPrometheus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready = next(
+        s
+        for s in graph_prometheus.series("ready")
+        if s["metric"]["pod"].startswith("rust-hello-57589f7bdb-wq9tl")
+    )
+    ready["value"][1] = "0"
+    (prod,) = (
+        ns for n in read()["nodes"] for ns in n["namespaces"] if ns["name"] == "rust-hello-prod"
+    )
+    assert prod["tone"] == "warn"
+    monkeypatch.setattr(graph, "_cache", None)
+    graph_prometheus.down = {"ready"}
+    view = read()
+    assert {state for _, _, state in pods(view, "rust-hello-prod")} == {"unknown"}
+    assert view["errors"] == ["ready: connection refused"]
+
+
+def test_prometheus_not_answering(graph_prometheus: GraphPrometheus) -> None:
+    graph_prometheus.down = set(graph.QUERIES)
+    view = read()
+    assert (view["entry"], view["path"], view["nodes"], view["apiserver"]) == (None,) * 4
+    assert len(view["errors"]) == len(graph.QUERIES)
+
+
+def test_only_a_full_answer_is_cached(graph_prometheus: GraphPrometheus) -> None:
+    graph_prometheus.down = {"routes"}
+    assert read()["path"] is None
+    graph_prometheus.down = set()
+    assert read()["path"] is not None  # the failure wasn't cached
+    graph_prometheus.down = {"routes"}
+    assert read()["path"] is not None  # the full answer was
