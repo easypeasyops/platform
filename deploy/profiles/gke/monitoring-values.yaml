@@ -1,11 +1,14 @@
-# Over deploy/kind/monitoring-values.yaml: no StorageClass named, so the cluster's default
-# (GKE: standard-rwo; cluster contract, default StorageClass).
+# Over deploy/kind/monitoring-values.yaml: GKE's default StorageClass (cluster contract,
+# default StorageClass), named. A null here would not remove kind's: Helm drops a null only
+# where the chart's own values have the key, and this chart's storageSpec is {}. The null
+# reached the Prometheus resource, and Argo CD's server-side apply refused it on every
+# retry (GKE run 46550011423).
 prometheus:
   prometheusSpec:
     storageSpec:
       volumeClaimTemplate:
         spec:
-          storageClassName: null
+          storageClassName: standard-rwo
 
 # A list is replaced whole, not merged: kind's extraManifests, without the class
 # (tests/test_profiles.py checks they stay the same otherwise).
