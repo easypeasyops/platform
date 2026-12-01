@@ -127,7 +127,9 @@ async def read() -> dict[str, Any]:
         return _cache[1]
     try:
         with upstream.timed("radar"):
-            async with httpx.AsyncClient(transport=transport, timeout=3.0) as client:
+            async with httpx.AsyncClient(
+                verify=upstream.TLS, transport=transport, timeout=3.0
+            ) as client:
                 body = (await client.get(URL)).raise_for_status().json()
         answer: dict[str, Any] = {"radar": _view(_weeks(body)), "error": None}
     except httpx.HTTPStatusError as exc:

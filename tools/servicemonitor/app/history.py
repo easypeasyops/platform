@@ -155,7 +155,7 @@ async def read(now: datetime) -> list[dict[str, Any]]:
     end = (int(now.timestamp()) // HOUR + 1) * HOUR  # the end of the hour in progress
     with upstream.timed("history"):
         async with httpx.AsyncClient(
-            base_url=monitors.PROMETHEUS_URL, transport=monitors.transport
+            base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=monitors.transport
         ) as client:
             rows = await asyncio.gather(*(_row(client, key, end) for key in QUERIES))
     if not any(row["error"] for row in rows):  # a failure is retried on the next load

@@ -123,7 +123,7 @@ async def read() -> list[dict[str, Any]]:
         return _cache[1]
     with upstream.timed("components"):
         async with httpx.AsyncClient(
-            base_url=monitors.PROMETHEUS_URL, transport=monitors.transport
+            base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=monitors.transport
         ) as client:
             readings = await asyncio.gather(*(_reading(client, c) for c in COMPONENTS))
     components = [{**c, "reading": r} for c, r in zip(COMPONENTS, readings, strict=True)]

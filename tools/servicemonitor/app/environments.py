@@ -122,7 +122,7 @@ async def read() -> dict[str, Any]:
         return _cache[1]
     with upstream.timed("environments"):
         async with httpx.AsyncClient(
-            base_url=monitors.PROMETHEUS_URL, transport=transport
+            base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=transport
         ) as client:
             answers = await asyncio.gather(
                 _query(client, IMAGES), _query(client, APPLICATIONS), return_exceptions=True

@@ -13,6 +13,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+import httpx
 from prometheus_client import Histogram
 from starlette.types import Scope
 
@@ -23,6 +24,10 @@ SECONDS = Histogram(
     "Time a page waits on one read of an upstream source",
     ["route", "source"],
 )
+
+# One TLS context for every client: httpx builds a new one for each client by default, and
+# loading its CA bundle takes ~2.5 ms of CPU, about 20 times per page load.
+TLS = httpx.create_ssl_context()
 
 request: ContextVar[Scope | None] = ContextVar("request", default=None)
 
