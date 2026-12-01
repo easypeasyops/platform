@@ -313,11 +313,35 @@ def _route_status_series() -> str:
         "route_namespace": ["metadata", "namespace"],
         "route": ["metadata", "name"],
     }
-    (metric,) = resource["metrics"]
+    (metric,) = [m for m in resource["metrics"] if m["name"] == "status_condition"]
     gauge = metric["each"]["gauge"]
     assert gauge["labelsFromPath"] == {"type": ["type"], "reason": ["reason"]}
     assert gauge["valueFrom"] == ["status"]  # "True" is 1, "False" 0
     return f"{resource['metricNamePrefix']}_{metric['name']}"
+
+
+def _route_path_series() -> dict[str, str]:
+    """The series kube-state-metrics makes of where each HTTPRoute leads (servicemonitor's
+    Graph, PT-129): one per hostname, and one per backend Service of the first rule, with
+    the route's labels."""
+    values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+    (resource,) = [
+        r
+        for r in values["kube-state-metrics"]["customResourceState"]["config"]["spec"]["resources"]
+        if r["groupVersionKind"]["kind"] == "HTTPRoute"
+    ]
+    infos = {
+        m["name"]: m["each"]["info"] for m in resource["metrics"] if m["each"]["type"] == "Info"
+    }
+    assert infos["hostname_info"] == {
+        "path": ["spec", "hostnames"],
+        "labelsFromPath": {"hostname": []},
+    }
+    assert infos["backend_info"] == {
+        "path": ["spec", "rules", "0", "backendRefs"],
+        "labelsFromPath": {"backend_service": ["name"]},
+    }
+    return {name: f"{resource['metricNamePrefix']}_{name}" for name in infos}
 
 
 def _gateway_series() -> dict[str, str]:
@@ -369,7 +393,7 @@ def test_the_stack_hands_kube_state_metrics_the_route_config() -> None:
         "resources"
     ]
     names = {f"{r['metricNamePrefix']}_{m['name']}" for r in resources for m in r["metrics"]}
-    assert {series, *_gateway_series().values()} <= names
+    assert {series, *_gateway_series().values(), *_route_path_series().values()} <= names
     (role,) = [d for d in docs if d["kind"] == "ClusterRole"]
     assert {
         "apiGroups": ["gateway.networking.k8s.io"],

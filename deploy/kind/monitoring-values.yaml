@@ -132,6 +132,26 @@ kube-state-metrics:
                     path: [status, parents, "0", conditions]
                     labelsFromPath: { type: [type], reason: [reason] }
                     valueFrom: [status]
+              # Where each route leads, for servicemonitor's Graph (PT-129): Envoy's series name
+              # the route only, and a route that has served nothing has none.
+              # gateway_httproute_hostname_info{route_namespace, route, hostname}, one series per
+              # hostname; gateway_httproute_backend_info{route_namespace, route, backend_service},
+              # one per backendRef of the first rule (every route here has one rule; the
+              # backend is a Service in the route's namespace).
+              - name: hostname_info
+                help: A hostname the HTTPRoute serves
+                each:
+                  type: Info
+                  info:
+                    path: [spec, hostnames]
+                    labelsFromPath: { hostname: [] }
+              - name: backend_info
+                help: A backend Service of the HTTPRoute's first rule
+                each:
+                  type: Info
+                  info:
+                    path: [spec, rules, "0", backendRefs]
+                    labelsFromPath: { backend_service: [name] }
           # What each Argo CD Application's last sync deployed: the dashboards' deploy marks
           # (docs/RUNBOOK.md, The front door). Argo CD's own metrics carry no revision.
           # argocd_application_synced_revision_info{name, project, revision} for an
