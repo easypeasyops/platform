@@ -120,6 +120,7 @@ install() {
   trap startup_report EXIT # on success and on failure
   install_argocd
   platform
+  refresh_argocd_api_list
   take_over_from_helm
 
   echo "cluster ready"
@@ -137,6 +138,7 @@ install() {
         "$(grep -qx 'enabled: false' "$f" && echo Synced/Suspended)"
     done
     kubectl -n argocd get applications
+    check_canary_analysis
   fi
 
   # Last of all, so everything else is up: Slack on without its token is an error.
@@ -336,6 +338,58 @@ json.dump(app, sys.stdout)' \
     done
   fi
   echo "platform ready: $(echo "$children" | wc -l | tr -d ' ') Applications Synced and Healthy"
+}
+
+# Rebuild Argo CD's list of the cluster's API types once every CRD is in. Helm renders each
+# chart against that list (.Capabilities.APIVersions), not against the API server: the
+# service chart renders a canary's analysis steps, its ServiceMonitor and its PodMonitor
+# only where it has monitoring.coreos.com/v1. The application controller builds the list
+# on start, then only adds a CRD its CRD watch sees Added; a CRD created while that watch
+# re-lists (it does when a CRD's storage changes) enters its resource cache but never the
+# list, until the next full resync hours later (gitops-engine v3.5.6, pkg/cache/cluster.go;
+# related: argoproj/argo-cd#30381, deploy/kind/argocd-values.yaml). On a fresh cluster about
+# 100 CRDs arrive at once, and ServiceMonitor sometimes fell in that gap: shortly's prod
+# Rollout came out with plain 60 s pauses, no analysis, and its canaries checked nothing
+# (links' kind e2e, runs 45891449949 and 46725349702). A restart lists everything again.
+# Only when a CRD is newer than the controller: on a cluster that had them all, nothing.
+# Then a hard refresh of the apps' Applications (the ApplicationSets'), so no render made
+# with the old list is kept: an Application that changed syncs (auto-sync).
+refresh_argocd_api_list() {
+  local controller=argocd-application-controller newest started apps app pending
+  kubectl wait crd --all --for=condition=Established --timeout=120s >/dev/null
+  newest=$(kubectl get crd -o jsonpath='{range .items[*]}{.metadata.creationTimestamp}{"\n"}{end}' | sort | tail -1)
+  started=$(kubectl -n argocd get pod "$controller-0" -o jsonpath='{.status.startTime}')
+  # RFC 3339 times in UTC sort as strings. Started in the same second: restart, to be sure.
+  [[ "$started" > "$newest" ]] && return 0
+  kubectl -n argocd rollout restart statefulset "$controller" >/dev/null
+  kubectl -n argocd rollout status statefulset "$controller" --timeout=180s >/dev/null
+  apps=$(kubectl -n argocd get applications \
+    -o jsonpath='{range .items[?(@.metadata.ownerReferences[0].kind=="ApplicationSet")]}{.metadata.name}{"\n"}{end}')
+  for app in $apps; do
+    kubectl -n argocd annotate application "$app" argocd.argoproj.io/refresh=hard --overwrite >/dev/null
+  done
+  # Argo CD removes the annotation once it has refreshed: wait for that (2 minutes: the
+  # restarted controller first lists every resource again).
+  for _ in $(seq 1 60); do
+    pending=$(kubectl -n argocd get applications \
+      -o jsonpath='{range .items[*]}{.metadata.annotations.argocd\.argoproj\.io/refresh}{end}')
+    [[ -z "$pending" ]] && break
+    sleep 2
+  done
+  echo "argocd: application controller restarted after the last CRD ($newest), so its API list has every one;" \
+    "$(echo "$apps" | grep -c . || true) app Applications hard-refreshed"
+}
+
+# Every canary that should run analysis does (scripts/check-canary-analysis.py): the
+# service chart falls back to plain pauses, quietly, when Argo CD's API list lacks the
+# ServiceMonitor kind (refresh_argocd_api_list). Where uv isn't installed (a CI runner
+# without it), say so and go on.
+check_canary_analysis() {
+  if ! command -v uv >/dev/null; then
+    echo "canary analysis: not checked (no uv)"
+    return 0
+  fi
+  uv run --script "$ROOT/scripts/check-canary-analysis.py"
 }
 
 # A cluster built before the platform moved under Argo CD has Helm releases for the same
