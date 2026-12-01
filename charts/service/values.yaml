@@ -19,8 +19,10 @@ environment: ""
 # workers and Redis at 0 replicas, with no HPA and no PDB; CronJobs suspended; no migration
 # Job; the database hibernated (its PVCs kept) with no scheduled backup; no ExternalSecret
 # (its Secret goes with it, and comes back from the store when on); no PrometheusRule (its
-# Down alert would fire on purpose). The Service, route, network policies and dashboards
-# stay.
+# Down alert would fire on purpose); no HTTPRoute (a route with no ready backend alerts:
+# FrontDoorRouteWithoutBackend), so the front door answers 404 for its hostnames; with
+# canary.enabled, the Deployment rather than a Rollout, whose traffic routing needs the
+# route. The Service, network policies and dashboards stay.
 suspended: false
 
 image:

@@ -1,4 +1,4 @@
-{{- if .Values.canary.enabled }}
+{{- if and .Values.canary.enabled (not .Values.suspended) }}
 {{- if not .Values.gateway.enabled }}
 {{- fail "canary.enabled needs gateway.enabled: the canary's share of traffic is set on the HTTPRoute" }}
 {{- end }}

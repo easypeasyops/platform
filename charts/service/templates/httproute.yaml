@@ -1,4 +1,4 @@
-{{- if .Values.gateway.enabled }}
+{{- if and .Values.gateway.enabled (not .Values.suspended) }}
 # Users reach the app through the cluster's Gateway (Gateway API), by hostname. In prod,
 # Argo Rollouts shifts this route's weights between the stable and canary Services during
 # a canary release.

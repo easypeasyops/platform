@@ -7,6 +7,16 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## 1.9.1
+
+A suspended environment raised an alert after all (PT-126): its HTTPRoute stayed, its
+Service had no ready pod, and the platform's FrontDoorRouteWithoutBackend fired for it
+(aipostit-staging, 2026-12-01). Suspended now renders no HTTPRoute, so the front door
+answers 404 for its hostnames, and with `canary.enabled` the Deployment rather than the
+Rollout (with its stable and canary Services and AnalysisTemplate), whose traffic routing
+names the route. Turned on again, the Rollout comes back and takes over the pods. Only a
+suspended render differs from 1.9.0: every other golden is byte for byte the same.
+
 ## 1.9.0
 
 An environment can be turned off and kept (PT-126). A new optional value, `suspended`
