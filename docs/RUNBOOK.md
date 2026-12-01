@@ -211,9 +211,11 @@ Helm repo, the runner image). It isn't part of the `ci` gate; a red job is a sig
   hotel_social_posts at `HOTEL_SOCIAL_POSTS_REF` with the chart
   `apps/aipostit/envs/staging.yaml` pins. The `matrix` job reads both files; renaming
   `app-e2e` or its inputs breaks it, loudly.
-- **A failure reaches you** by GitHub's email: for a scheduled run, to the account that last
-  changed the `cron:` line; for a manual run, to whoever started it. Both need Actions email
-  on, failed runs only (github.com/settings/notifications).
+- **A failure reaches you** as the issue "Nightly app e2e is red": a red scheduled night
+  opens it, or comments on it while it's open (the `report` job). Close it once a night is
+  green again. GitHub's email alone was easy to miss (PT-96): it goes, for a scheduled run, to
+  the account that last changed the `cron:` line, for a manual run to whoever started it
+  (manual runs open no issue).
 - **Run it by hand:** `gh workflow run nightly-app-e2e.yml --ref <branch>` runs that
   branch's head.
 - **Red:** the failing job's log, as for a PR's app e2e above. Red on one app only: that
