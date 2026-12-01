@@ -19,6 +19,11 @@
 .node { border: 1.5px solid var(--ink-2); border-radius: 10px; background: var(--surface) }
 .node > h3 { margin: 0; padding: 6px 12px; font-size: 12px; background: var(--head); border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0 }
 .node details { border-bottom: 1px solid var(--border-soft) }
+.mem { padding: 6px 12px; display: grid; gap: 4px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--ink-2) }
+.mem .bar { position: relative; height: 8px; overflow: visible; border-radius: 4px; background: var(--border-soft); border: 1px solid var(--border) }
+.mem .used { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--border-strong) }
+.mem .used.ok { background: var(--ok-dot) } .mem .used.warn { background: var(--warn-dot) } .mem .used.down { background: var(--down-dot) }
+.mem .requested { position: absolute; top: -3px; bottom: -3px; height: auto; width: 2px; margin-left: -1px; background: var(--ink) }
 .node summary { padding: 4px 12px; display: flex; gap: 8px; align-items: center }
 .pods { margin: 0 12px 6px 28px; padding: 0; list-style: none; display: grid; gap: 1px }
 .pods li { display: grid; grid-template-columns: 10px minmax(0, 1fr) minmax(0, 0.8fr) 80px; gap: 8px; align-items: center }
@@ -90,6 +95,10 @@
 {% for node in graph.nodes %}
 <article class="node" data-node="{{ node.name }}">
 <h3><span class="mono">node {{ node.name }}</span> <span class="note">{{ node.ip }} · {% if node.pods is none %}pods unknown{% else %}{{ node.pods }} pods{% endif %}</span></h3>
+{% set m = node.memory %}<div class="mem" data-memory>
+{% if m.used_bar is not none %}<div class="bar" aria-hidden="true"><span class="used {{ m.tone }}" style="width: {{ m.used_bar }}%"></span>{% if m.requested_bar is not none %}<span class="requested" style="left: {{ m.requested_bar }}%"></span>{% endif %}</div>{% endif %}
+<p>Memory: {{ m.used or "unknown" }} used{% if m.used_pct is not none %} ({{ m.used_pct }}%){% endif %} · {{ m.requested or "unknown" }} requested{% if m.requested_pct is not none %} ({{ m.requested_pct }}%){% endif %} · of {{ m.allocatable or "unknown" }} allocatable · {{ m.left or "unknown" }} left{% if m.why %} <span class="pill {{ m.tone }}">{{ m.why }}</span>{% endif %}</p>
+</div>
 {% for ns in node.namespaces %}
 <details id="{{ ns.id }}">
 <summary><span class="dot {{ ns.tone }}" aria-hidden="true"></span><span class="mono">{{ ns.name }}</span><span class="note">{{ ns.pods | length }} {{ "pod" if ns.pods | length == 1 else "pods" }}</span></summary>

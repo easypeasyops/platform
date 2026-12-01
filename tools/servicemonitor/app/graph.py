@@ -1,4 +1,4 @@
-"""The Graph tab (PT-125): how the cluster fits together, from eleven Prometheus queries.
+"""The Graph tab (PT-125): how the cluster fits together, from fourteen Prometheus queries.
 
 * The entry point: every LoadBalancer Service and the address its load balancer gave it
   (kube-state-metrics: an `ip`, or a `hostname` on a cloud that hands out names), the front
@@ -11,7 +11,8 @@
   error budget its namespace has left (app/status.py's BUDGET: below 25% warn, below 0
   down): a route can be slow without failing, and that spends a latency budget.
 * The nodes: each one's pods, by namespace and workload (a ReplicaSet's pods under its
-  Deployment or Rollout), and the API server the cluster reports.
+  Deployment or Rollout), its memory (PT-130: used, requested by running pods, against
+  allocatable), and the API server the cluster reports.
 
 Like app/environments.py, there is no last good answer: a query that fails leaves what it
 says unknown, with the error. A pod is ready, completed (a Job's), failed, or not ready.
@@ -47,7 +48,15 @@ QUERIES = {
     'rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/.+"}[5m]), '
     '"route", "$1", "envoy_cluster_name", "httproute/([^/]+/[^/]+)/.*")))',
     "budgets": status.BUDGET,
+    "mem_allocatable": 'max by (node) (kube_node_status_allocatable{resource="memory"})',
+    "mem_requested": 'sum by (node) (kube_pod_container_resource_requests{resource="memory"} '
+    "* on (namespace, pod) group_left () "
+    'max by (namespace, pod) (kube_pod_status_phase{phase="Running"} == 1))',
+    # node-exporter's series name its pod, not its node: kube_pod_info says where it runs.
+    "mem_used": "sum by (node) ((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) "
+    "* on (namespace, pod) group_left (node) max by (namespace, pod, node) (kube_pod_info))",
 }
+MEM_WARN, MEM_DOWN = 0.85, 0.95  # a node with more of its allocatable memory used is warn, down
 BUDGET_WARN = 0.25  # a route whose namespace has less of an SLO's budget left is warn
 
 transport: httpx.AsyncBaseTransport | None = None  # the tests' stand-in for the network
@@ -222,6 +231,48 @@ def _apiserver(up: Series | None, api_codes: Series | None) -> dict[str, Any] | 
     return {"instances": found, "traffic": traffic}
 
 
+def _gib(size: float) -> str:
+    return f"{size / 2**30:.1f} GiB"
+
+
+def _memory(answers: dict[str, Series | None], node: str) -> dict[str, Any]:
+    """A node's memory in GiB (None: its query failed, or has no series for the node), the
+    share of allocatable used and requested, and the room left: allocatable less the larger of
+    the two. Used above MEM_WARN, or requests above allocatable, is warn; above MEM_DOWN is
+    down; with allocatable or usage unknown there is no tone."""
+    got: dict[str, float | None] = {}
+    for what in ("allocatable", "requested", "used"):
+        found = {
+            s["metric"].get("node"): float(s["value"][1]) for s in answers[f"mem_{what}"] or []
+        }
+        got[what] = found.get(node)
+    alloc, requested, used = got["allocatable"], got["requested"], got["used"]
+    share = {
+        what: None if size is None or not alloc else size / alloc
+        for what, size in (("used", used), ("requested", requested))
+    }
+    tone, why = "", ""
+    if share["used"] is not None:
+        tone, why = "ok", ""
+        for limit, worse in ((MEM_DOWN, "down"), (MEM_WARN, "warn")):
+            if share["used"] > limit:
+                tone, why = worse, f"over {limit:.0%} used"
+                break
+    if share["requested"] is not None and share["requested"] > 1:
+        tone, why = _worse(tone, "warn"), why or "overcommitted: requests above allocatable"
+    left = None
+    if alloc is not None and requested is not None and used is not None:
+        left = _gib(max(alloc - max(requested, used), 0))
+    return {
+        **{what: None if size is None else _gib(size) for what, size in got.items()},
+        **{f"{w}_pct": None if s is None else round(100 * s) for w, s in share.items()},
+        **{f"{w}_bar": None if s is None else min(100, round(100 * s)) for w, s in share.items()},
+        "left": left,
+        "tone": tone,
+        "why": why,
+    }
+
+
 def shape(answers: dict[str, Series | None]) -> dict[str, Any]:
     """The tab's view from each query's series (None: the query failed)."""
     pods = _pods(answers)
@@ -239,6 +290,7 @@ def shape(answers: dict[str, Series | None]) -> dict[str, Any]:
                     "name": name,
                     "ip": names.get(name, ""),
                     "pods": None if here is None else len(here),
+                    "memory": _memory(answers, name),
                     "namespaces": [
                         {"name": ns, "id": f"graph-{name}-{ns}", "pods": p, "tone": _worst(p)}
                         for ns, p in sorted(groups.items())

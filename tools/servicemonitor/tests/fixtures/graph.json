@@ -274,6 +274,57 @@
   },
   "status": "success"
  },
+ "mem_allocatable": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "node": "shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "12480258048"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "mem_requested": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "node": "shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "6327107584"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "mem_used": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "node": "shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "7262818304"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
  "nodes": {
   "data": {
    "result": [
