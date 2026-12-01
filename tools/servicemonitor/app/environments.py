@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-from app import monitors, status, upstream
+from app import monitors, refresh, status, upstream
 
 IMAGES = 'count by (namespace, image_id) (kube_pod_container_info{container="app", image_id!=""})'
 APPLICATIONS = "max by (name, dest_namespace, sync_status, health_status) (argocd_app_info)"
@@ -117,9 +117,11 @@ def table(
 async def read() -> dict[str, Any]:
     """`rows` (None: which apps there are is unknown) and each query's `errors`. Cached
     for monitors.TTL when both queries answer."""
+    return await refresh.cached("environments", _cache, monitors.TTL, _read)
+
+
+async def _read() -> dict[str, Any]:
     global _cache
-    if _cache and time.monotonic() - _cache[0] < monitors.TTL:
-        return _cache[1]
     with upstream.timed("environments"):
         async with httpx.AsyncClient(
             base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=transport
@@ -139,6 +141,5 @@ async def read() -> dict[str, Any]:
             found.append(answer)
     labels = (monitors.last_good("kubernetes") or {}).get("labels")
     view = {"rows": table(labels, *found), "errors": errors}
-    if not errors:
-        _cache = (time.monotonic(), view)
+    _cache = None if errors else (time.monotonic(), view)  # a failure is read again
     return view

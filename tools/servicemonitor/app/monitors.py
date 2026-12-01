@@ -23,7 +23,7 @@ from typing import Any
 
 import httpx
 
-from app import upstream
+from app import refresh, upstream
 
 # Defaults for a pod on the platform's cluster. Outside it: `kubectl proxy`'s address, and
 # Prometheus through the API server's service proxy.
@@ -171,9 +171,11 @@ def last_good(source: str) -> Any:
 
 
 async def read() -> dict[str, Any]:
+    return await refresh.cached("monitors", _cache, TTL, _read)
+
+
+async def _read() -> dict[str, Any]:
     global _cache
-    if _cache and time.monotonic() - _cache[0] < TTL:
-        return _cache[1]
     sources = dict(
         zip(
             ("kubernetes", "prometheus"),

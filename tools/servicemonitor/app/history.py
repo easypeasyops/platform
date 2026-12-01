@@ -33,7 +33,7 @@ from typing import Any
 
 import httpx
 
-from app import monitors, status, upstream
+from app import monitors, refresh, status, upstream
 
 HOUR = 3600
 HOURS = 24
@@ -149,15 +149,17 @@ async def _row(client: httpx.AsyncClient, key: str, end: int) -> dict[str, Any]:
 
 async def read(now: datetime) -> list[dict[str, Any]]:
     """One row per query: its name, and its cells or why there are none (`error`)."""
+    return await refresh.cached("history", _cache, TTL, lambda: _read(now))
+
+
+async def _read(now: datetime) -> list[dict[str, Any]]:
     global _cache
-    if _cache and time.monotonic() - _cache[0] < TTL:
-        return _cache[1]
     end = (int(now.timestamp()) // HOUR + 1) * HOUR  # the end of the hour in progress
     with upstream.timed("history"):
         async with httpx.AsyncClient(
             base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=monitors.transport
         ) as client:
             rows = await asyncio.gather(*(_row(client, key, end) for key in QUERIES))
-    if not any(row["error"] for row in rows):  # a failure is retried on the next load
-        _cache = (time.monotonic(), rows)
+    failed = any(row["error"] for row in rows)
+    _cache = None if failed else (time.monotonic(), rows)  # a failure is retried on the next load
     return rows

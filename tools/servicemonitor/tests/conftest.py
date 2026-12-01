@@ -11,7 +11,18 @@ from typing import Any
 import httpx
 import pytest
 
-from app import environments, graph, netpol, radar
+from app import environments, graph, netpol, radar, refresh
+
+
+@pytest.fixture
+def uncached(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every load reads its sources again and waits for them, as if each cached answer had
+    expired and its background read (app/refresh.py) had already landed."""
+
+    async def read_now(source: str, cache: Any, ttl: float, read: Any) -> Any:
+        return await read()
+
+    monkeypatch.setattr(refresh, "cached", read_now)
 
 
 class GitHub:

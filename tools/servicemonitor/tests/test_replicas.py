@@ -8,9 +8,6 @@ still empty), none ready (`none` answers it)."""
 import re
 from typing import Any
 
-import pytest
-
-from app import monitors
 from tests import test_status
 from tests.test_overview import page, text_of, tiles
 from tests.test_status import Cluster, read
@@ -137,9 +134,8 @@ def test_the_query_never_answering_leaves_the_pods_unknown_never_healthy(
 
 
 def test_the_query_failing_keeps_the_last_counts_and_says_since_when(
-    cluster: Cluster, monkeypatch: pytest.MonkeyPatch
+    cluster: Cluster, uncached: None
 ) -> None:
-    monkeypatch.setattr(monitors, "TTL", 0)
     page()
     cluster.down = {"replicas"}
     text = page()

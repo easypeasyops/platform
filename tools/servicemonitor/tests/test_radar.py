@@ -12,7 +12,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import radar
+from app import radar, refresh
 from app.main import app
 from tests import test_status
 from tests.conftest import GitHub
@@ -24,6 +24,17 @@ client = TestClient(app)
 
 def read() -> dict[str, Any]:
     return asyncio.run(radar.read())
+
+
+def stale() -> dict[str, Any]:
+    """The answer a page gets at once, after the read it started behind it has landed."""
+
+    async def both() -> dict[str, Any]:
+        answer = await radar.read()
+        await refresh.settle()
+        return answer
+
+    return asyncio.run(both())
 
 
 def next_week(github: GitHub, **scores: float) -> None:
@@ -161,8 +172,9 @@ def test_a_week_merged_to_main_shows_within_the_hour(github: GitHub) -> None:
     assert len(github.requests) == 1
     assert radar._cache is not None
     radar._cache = (radar._cache[0] - radar.TTL, radar._cache[1])  # an hour later
-    assert read()["radar"]["week"] == "2026-11-23"
+    assert stale()["radar"]["week"] == "2026-11-16"  # at once; read again behind it
     assert len(github.requests) == 2
+    assert read()["radar"]["week"] == "2026-11-23"
 
 
 def test_a_failure_is_asked_again_after_a_minute(github: GitHub) -> None:
@@ -173,4 +185,5 @@ def test_a_failure_is_asked_again_after_a_minute(github: GitHub) -> None:
     assert radar._cache is not None
     radar._cache = (radar._cache[0] - radar.RETRY, radar._cache[1])
     github.status = 200
+    assert stale()["radar"] is None  # the failure, while it is asked again
     assert read()["radar"]["week"] == "2026-11-16"
