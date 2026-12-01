@@ -211,6 +211,15 @@ the Gateway's traffic in turn, and moves on only if analysis passes.
 - **Synthetic traffic:** a k6 Job runs beside each analysis step, through the Gateway, with
   the app's script. Part of the analysis, so every canary gets it, whoever started it. A
   prod with real users turns it off.
+- **No monitoring, no analysis.** Without the ServiceMonitor kind in Helm's API list, the
+  chart renders plain pauses (`canary.pauseWithoutAnalysis`), so it installs on a cluster
+  without Prometheus. Under Argo CD that list is the application controller's, which can
+  miss a CRD that arrived in a burst (gitops-engine re-lists without adding it): on a fresh
+  cluster shortly's prod canary ran on pauses (links' kind e2e). `cluster.sh up` restarts
+  the controller once every CRD is in, hard-refreshes the apps' Applications, and fails if
+  a canary that asks for analysis has none (`scripts/check-canary-analysis.py`; RUNBOOK, A
+  canary with no analysis). links' e2e restarts the controller itself before its step 12
+  (easypeasyops/links#183): it can drop that once its `platform.lock` is past this.
 - **Rollbacks skip the steps** (`rollbackWindow`), and so does a first install.
 - **Argo CD and Argo Rollouts share the objects.** The ApplicationSet's template ignores
   the route's weights and the Services' hash selector, or self-heal would undo a canary

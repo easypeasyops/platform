@@ -45,8 +45,12 @@ itself, below, when it can't). It
 applies the platform's AppProject and its root Application (`deploy/argocd/platform-root.yaml`,
 with the node's architecture and `PLATFORM_REVISION`, default `main`) and waits until every
 platform Application is Synced and Healthy, the Gateway is programmed and the policies are
-ready. Then it applies the apps root, whose ApplicationSet makes
-one Application per `apps/<app>/envs/<env>.yaml`. It makes no secret and no app namespace:
+ready. If a CRD is newer than Argo CD's application controller, it restarts the controller
+once and hard-refreshes the apps' Applications: the controller's list of API types, which
+the service chart renders against, can miss a CRD that arrived in the first burst (A canary
+with no analysis, below). Then it applies the apps root, whose ApplicationSet makes
+one Application per `apps/<app>/envs/<env>.yaml`, and checks that every canary that should
+run analysis does (`scripts/check-canary-analysis.py`). It makes no secret and no app namespace:
 the secrets come from the store (Platform secrets, below), and each app's Application
 creates its namespace. From then on git decides what runs: a merged change reaches the
 cluster within a minute.
@@ -1503,6 +1507,33 @@ errored too; the current release's runs carry the Rollout's `currentPodHash`.
 Once the cause is fixed, propose a retry (Moving a canary by hand, below): the canary
 starts again from its first step (a new release does too), and the alert ends when the
 Rollout is no longer aborted.
+
+### A canary with no analysis
+
+`cluster.sh up` fails with `canary and monitoring on, but no analysis step`, or a Rollout's
+events read `Rollout step 2/4 completed (pause: 60s)` where its values have
+`canary.enabled` and `monitoring.enabled`. The service chart renders analysis steps, the
+ServiceMonitor and the PodMonitor only where Helm's API list has
+`monitoring.coreos.com/v1/ServiceMonitor`, and under Argo CD that list is the application
+controller's, built when it starts. A CRD created while its CRD watch re-lists never joins
+it until a full resync hours later (gitops-engine; argoproj/argo-cd#30381), and the chart
+then quietly falls back to `canary.pauseWithoutAnalysis`: canaries that check nothing.
+`up` restarts the controller when a CRD is newer than it (`refresh_argocd_api_list`), so
+this shows after a CRD was added to a running cluster, or when that restart failed.
+
+```sh
+kubectl -n <ns> get rollout <rollout> -o jsonpath='{.spec.strategy.canary.steps}{"\n"}'
+kubectl -n argocd get application <app>-<env> -o jsonpath='{range .status.resources[*]}{.kind} {end}{"\n"}'  # no ServiceMonitor either
+```
+
+Fix (propose it, run it on a yes): restart the controller, then hard-refresh the app; it
+syncs the analysis steps back in. A canary already in flight finishes on its pauses.
+
+```sh
+kubectl -n argocd rollout restart statefulset argocd-application-controller
+kubectl -n argocd rollout status statefulset argocd-application-controller
+kubectl -n argocd annotate application <app>-<env> argocd.argoproj.io/refresh=hard --overwrite
+```
 
 ### Moving a canary by hand
 
