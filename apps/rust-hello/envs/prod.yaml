@@ -3,8 +3,8 @@
 app: rust-hello
 env: prod
 chart:
-  version: 1.8.0
-  digest: sha256:3a91f5bd9b456db0e5ff92fe3dbae990e72aa0106272f66326243baa9dcf391f
+  version: 1.9.0
+  digest: sha256:8e342180ca9c82e8c7dabdef32ffb1ba83d316cbf6c41ac52ee23a700db4d834
 values:
   repoURL: https://github.com/easypeasyops/rust-hello.git
   revision: main
