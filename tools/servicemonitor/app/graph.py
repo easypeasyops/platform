@@ -25,7 +25,7 @@ from typing import Any
 
 import httpx
 
-from app import monitors, status
+from app import monitors, status, upstream
 
 FRONT_DOOR = ("envoy-gateway-system", "front-door")  # deploy/kind/gateway.yaml's EnvoyProxy
 LAPTOP_PORTS = (("8080", "80", "apps"), ("8090", "8081", "tools"))  # cluster.sh FRONT_DOOR_PORTS
@@ -381,10 +381,13 @@ async def read() -> dict[str, Any]:
     global _cache
     if _cache and time.monotonic() - _cache[0] < monitors.TTL:
         return _cache[1]
-    async with httpx.AsyncClient(base_url=monitors.PROMETHEUS_URL, transport=transport) as client:
-        found = await asyncio.gather(
-            *(_query(client, q) for q in QUERIES.values()), return_exceptions=True
-        )
+    with upstream.timed("graph"):
+        async with httpx.AsyncClient(
+            base_url=monitors.PROMETHEUS_URL, transport=transport
+        ) as client:
+            found = await asyncio.gather(
+                *(_query(client, q) for q in QUERIES.values()), return_exceptions=True
+            )
     answers: dict[str, Series | None] = {}
     errors = []
     for name, answer in zip(QUERIES, found, strict=True):

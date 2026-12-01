@@ -6,7 +6,8 @@ an app:
   (readiness: it can serve);
 * port METRICS_PORT (9100): `/metrics` for Prometheus, on a port of its own so the public
   port carries none of it. `http_requests_total` and `http_request_duration_seconds` are
-  the names the platform's SLO rules, canary analysis and dashboard read.
+  the names the platform's SLO rules, canary analysis and dashboard read, and
+  `servicemonitor_upstream_seconds`: a page's time per upstream source (app/upstream.py).
 
 `python -m app.main`.
 """
@@ -24,7 +25,17 @@ from fastapi.templating import Jinja2Templates
 from prometheus_client import Counter, Histogram, start_http_server
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app import components, environments, graph, history, monitors, pages, radar, status
+from app import (
+    components,
+    environments,
+    graph,
+    history,
+    monitors,
+    pages,
+    radar,
+    status,
+    upstream,
+)
 
 REQUESTS = Counter("http_requests_total", "Requests served", ["method", "route", "status"])
 # The default buckets; an SLO's latency threshold must be one of their edges
@@ -117,6 +128,7 @@ class Metrics:
                 status = message["status"]
             await send(message)
 
+        upstream.request.set(scope)  # so a source read for it is labelled by its route
         try:
             await self.app(scope, receive, send_and_note)
         finally:

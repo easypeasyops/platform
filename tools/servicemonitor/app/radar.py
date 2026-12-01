@@ -18,6 +18,8 @@ from typing import Any
 
 import httpx
 
+from app import upstream
+
 URL = os.environ.get(
     "RADAR_URL",
     "https://raw.githubusercontent.com/easypeasyops/platform/main/docs/radar/scores.json",
@@ -124,8 +126,9 @@ async def read() -> dict[str, Any]:
     if _cache and time.monotonic() < _cache[0]:
         return _cache[1]
     try:
-        async with httpx.AsyncClient(transport=transport, timeout=3.0) as client:
-            body = (await client.get(URL)).raise_for_status().json()
+        with upstream.timed("radar"):
+            async with httpx.AsyncClient(transport=transport, timeout=3.0) as client:
+                body = (await client.get(URL)).raise_for_status().json()
         answer: dict[str, Any] = {"radar": _view(_weeks(body)), "error": None}
     except httpx.HTTPStatusError as exc:
         answer = {"radar": None, "error": f"GitHub answered {exc.response.status_code}"}

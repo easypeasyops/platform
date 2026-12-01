@@ -41,7 +41,7 @@ from urllib.parse import quote
 
 import httpx
 
-from app import containers, cronjobs, monitors
+from app import containers, cronjobs, monitors, upstream
 
 BUDGET = "slo:error_budget_remaining:ratio"  # 1 = untouched, below 0 = overspent
 # The platform's ApplicationSet puts it on every app namespace, next to monitors.APP_LABEL.
@@ -143,7 +143,9 @@ async def _sources() -> dict[str, Any]:
     ):
         error = None
         try:
-            _last_good[source] = (datetime.now(UTC).isoformat(timespec="seconds"), await fetch())
+            with upstream.timed(source):
+                answer = await fetch()
+            _last_good[source] = (datetime.now(UTC).isoformat(timespec="seconds"), answer)
         except httpx.HTTPError as exc:
             error = str(exc) or type(exc).__name__
         as_of = _last_good[source][0] if source in _last_good else None

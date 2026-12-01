@@ -18,7 +18,7 @@ from typing import Any
 
 import httpx
 
-from app import monitors
+from app import monitors, upstream
 
 CONFIG = Path(__file__).with_name("components.toml")
 FIELDS = {"name", "monitors", "alerts", "dashboard", "queries", "signal", "empty"}
@@ -121,10 +121,11 @@ async def read() -> list[dict[str, Any]]:
     global _cache
     if _cache and time.monotonic() - _cache[0] < monitors.TTL:
         return _cache[1]
-    async with httpx.AsyncClient(
-        base_url=monitors.PROMETHEUS_URL, transport=monitors.transport
-    ) as client:
-        readings = await asyncio.gather(*(_reading(client, c) for c in COMPONENTS))
+    with upstream.timed("components"):
+        async with httpx.AsyncClient(
+            base_url=monitors.PROMETHEUS_URL, transport=monitors.transport
+        ) as client:
+            readings = await asyncio.gather(*(_reading(client, c) for c in COMPONENTS))
     components = [{**c, "reading": r} for c, r in zip(COMPONENTS, readings, strict=True)]
     _cache = (time.monotonic(), components)
     return components

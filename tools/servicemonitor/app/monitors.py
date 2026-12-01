@@ -22,6 +22,8 @@ from typing import Any
 
 import httpx
 
+from app import upstream
+
 # Defaults for a pod on the platform's cluster. Outside it: `kubectl proxy`'s address, and
 # Prometheus through the API server's service proxy.
 KUBERNETES_URL = os.environ.get("KUBERNETES_URL", "https://kubernetes.default.svc")
@@ -157,7 +159,9 @@ async def read() -> dict[str, Any]:
     for source, fetch in (("kubernetes", _kubernetes), ("prometheus", _prometheus)):
         error = None
         try:
-            _last_good[source] = (datetime.now(UTC).isoformat(timespec="seconds"), await fetch())
+            with upstream.timed(source):
+                answer = await fetch()
+            _last_good[source] = (datetime.now(UTC).isoformat(timespec="seconds"), answer)
         except httpx.HTTPError as exc:
             error = str(exc) or type(exc).__name__
         as_of = _last_good[source][0] if source in _last_good else None
