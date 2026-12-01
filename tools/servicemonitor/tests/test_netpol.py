@@ -4,12 +4,18 @@ monitoring stack scraping across namespaces, servicemonitor's egress to GitHub, 
 no policy selects."""
 
 import asyncio
+import html
 from typing import Any
 
-import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from app import netpol
+from app.main import app
+from tests import test_status
+from tests.conftest import Policies
+
+cluster = test_status.cluster  # the monitors' recording behind the page's shell
 
 NAMESPACES = {
     "servicemonitor-ops": {"kubernetes.io/metadata.name": "servicemonitor-ops"},
@@ -186,20 +192,58 @@ def test_peers_and_ports_it_spells_out() -> None:
     ]
 
 
-def test_it_reads_the_policies_and_namespaces(monkeypatch: pytest.MonkeyPatch) -> None:
-    def answer(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/apis/networking.k8s.io/v1/networkpolicies":
-            return httpx.Response(200, json={"items": [DENY]})
-        assert request.url.path == "/api/v1/namespaces"
-        return httpx.Response(
-            200,
-            json={
-                "items": [
-                    {"metadata": {"name": "a", "labels": {"x": "y"}}},
-                    {"metadata": {"name": "b"}},
-                ]
-            },
-        )
+def series(pod: dict[str, Any]) -> dict[str, Any]:
+    """A pod as kube_pod_labels has it: each label a `label_<key>`, `.` and `/` as `_`."""
+    labels = {"label_" + k.replace(".", "_").replace("/", "_"): v for k, v in pod["labels"].items()}
+    metric = {"__name__": "kube_pod_labels", "namespace": pod["namespace"], "pod": pod["name"]}
+    return {"metric": {**metric, **labels}, "value": [0, "1"]}
 
-    monkeypatch.setattr(netpol, "transport", httpx.MockTransport(answer))
-    assert asyncio.run(netpol.read()) == ([DENY], {"a": {"x": "y"}, "b": {}})
+
+@pytest.fixture
+def laptop(policies: Policies) -> Policies:
+    policies.policies = [DENY, SERVICEMONITOR]
+    policies.namespaces = NAMESPACES
+    policies.pods = [series(p) for p in PODS]
+    return policies
+
+
+def test_it_reads_the_api_and_prometheus(laptop: Policies) -> None:
+    """Pods' labels come from Prometheus with their keys rewritten; selectors still match."""
+    view = asyncio.run(netpol.read())
+    assert view["errors"] == []
+    ns = namespace(view["namespaces"], "servicemonitor-ops")
+    assert (ns["default_deny"], ns["policies"][1]["pods"], ns["open"]) == (
+        True,
+        ["servicemonitor-abc"],
+        [],
+    )
+    assert ns["policies"][1]["ingress"][0]["peers"][1] == (
+        "monitoring: pods app.kubernetes.io/name=prometheus"
+    )
+    assert namespace(view["namespaces"], "kube-system")["open"] == ["coredns-1"]
+
+
+def test_a_source_that_fails_leaves_its_part_unknown(laptop: Policies) -> None:
+    laptop.down = {"pods"}
+    view = asyncio.run(netpol.read())
+    assert view["errors"] == ["kube_pod_labels: connection refused"]
+    assert namespace(view["namespaces"], "servicemonitor-ops")["open"] is None
+    laptop.down = {"networkpolicies"}
+    view = asyncio.run(netpol.read())
+    assert (view["namespaces"], view["errors"]) == (None, ["networkpolicies: connection refused"])
+    laptop.down = set()
+    assert asyncio.run(netpol.read())["errors"] == []
+    laptop.policies = []
+    cached = asyncio.run(netpol.read())["namespaces"]  # the full answer, not the empty one
+    assert namespace(cached, "servicemonitor-ops")["policies"]
+
+
+def test_the_graph_tab_shows_them(laptop: Policies) -> None:
+    response = TestClient(app).get("/graph")
+    assert response.status_code == 200
+    text = html.unescape(response.text)
+    assert "who may talk to whom, as declared (not observed)" in text
+    assert '<details id="policies-servicemonitor-ops">' in text
+    assert "default-deny ingress" in text
+    assert 'to <span class="mono">185.199.108.0/22</span> on TCP 443' in text
+    assert 'no policy selects: <span class="mono">coredns-1</span>' in text

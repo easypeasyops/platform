@@ -25,7 +25,10 @@ def _reads(route: str, source: str) -> float:
 
 
 def test_a_page_records_each_source_it_reads_by_its_route() -> None:
-    sources = ["kubernetes", "prometheus", "alerts", "slo", "replicas", "containers", "graph"]
+    sources = [
+        *("kubernetes", "prometheus", "alerts", "slo", "replicas", "containers", "graph"),
+        "networkpolicies",
+    ]
     before = {s: _reads("/graph", s) for s in sources}
     assert client.get("/graph").status_code == 200
     assert {s: _reads("/graph", s) - before[s] for s in sources} == dict.fromkeys(sources, 1)

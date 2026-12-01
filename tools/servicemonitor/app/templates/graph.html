@@ -28,7 +28,7 @@
 .node summary { padding: 4px 12px; display: flex; gap: 8px; align-items: center }
 .pods { margin: 0 12px 6px 28px; padding: 0; list-style: none; display: grid; gap: 1px }
 .pods li { display: grid; grid-template-columns: 10px minmax(0, 1fr) minmax(0, 0.8fr) 80px; gap: 8px; align-items: center }
-.pods .mono { overflow-wrap: anywhere }
+.pods .mono { overflow-wrap: anywhere } .pods li.policy { display: block }
 .tiles.nodes { grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)) }
 </style>
 
@@ -85,6 +85,8 @@
 {% endif %}
 </div>
 </section>
+
+{% include "_netpol.html" %}
 
 <section aria-labelledby="nodes">
 <h2 id="nodes" class="title">Nodes · every pod, by namespace</h2>

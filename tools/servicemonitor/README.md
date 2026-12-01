@@ -106,7 +106,8 @@ one line saying why, and is asked for again after a minute. In the cluster that 
 to GitHub on 443 (`deploy/envs/ops.yaml`).
 
 The Graph tab (`/graph`, `app/graph.py`, `templates/graph.html`) shows how the cluster
-fits together, from nineteen Prometheus queries and no Kubernetes API call. The entry point:
+fits together, from nineteen Prometheus queries, and its network policies from the
+Kubernetes API. The entry point:
 every LoadBalancer Service and the address its load balancer gave it, the front door first
 (`kube_service_status_load_balancer_ingress`: on kind an address on Docker's network, with
 the laptop's forwarders under it; on a cloud its public IP or name; none is Down). The
@@ -145,6 +146,17 @@ node's card, opens its last hour of logs: Grafana's Explore on VictoriaLogs, who
 the browser can't reach (it has no login, so only Grafana, Prometheus and the collector
 may). The screen reader's list of routes carries the same links.
 
+Under the request path, the network policies (`app/netpol.py`, `templates/_netpol.html`,
+PT-132): per namespace, each NetworkPolicy, the pods it selects, and the edges it allows,
+in from namespaces, pod selectors and CIDRs and out to the same, with their ports. A
+namespace with a policy that selects every pod and lets nothing in is marked default-deny
+ingress, the platform's intent for an app's namespaces; every pod that no policy selects is
+marked open, since it may send and receive anything. The edges are declared, not observed:
+they come from the NetworkPolicy objects (the Kubernetes API, read through
+`rbac.clusterRead`), so they say what the policies allow, not what traffic flows or whether
+the network plugin enforces them (the chaos drill checks that). Pods and their labels come
+from `kube_pod_labels`, every pod label being allowed in `deploy/kind/monitoring-values.yaml`.
+
 The tabs share `templates/base.html`: the header, the tab bar, the notices for a source
 that doesn't answer, the summary line and the 15 s refresh.
 
@@ -153,18 +165,19 @@ that doesn't answer, the summary line and the 15 s refresh.
 A page reads the monitors first (the Kubernetes API and Prometheus's targets, at once),
 then everything else it shows at once: the status's queries, and on the Overview the
 components, the last 24 hours, the radar and the environments, on the Graph tab its own
-queries. So it waits on its slowest source, not on their sum.
+queries and its network policies. So it waits on its slowest source, not on their sum.
 
 It waits only when a source's cached answer has expired: after 15 s (`monitors.TTL`) for
-the monitors, the status, the components, the environments and the Graph tab, a minute
-for the last 24 hours, an hour for the radar (a minute after it failed). The page refreshes
+the monitors, the status, the components, the environments, the Graph tab and its network
+policies, a minute for the last 24 hours, an hour for the radar (a minute after it failed). The page refreshes
 every 15 s too, so an open tab finds most of them expired and waits on a read.
 
 Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
 own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the
 monitors and their targets), `alerts`, `slo`, `replicas`, `containers` and `cronjobs` (the
-status), `components`, `history`, `environments`, `radar` and `graph`. A read answered from
+status), `components`, `history`, `environments`, `radar`, `graph` and `networkpolicies` (the
+API's policies and Prometheus's pod labels, at once). A read answered from
 the cache isn't counted. The slowest sources of a page, over the last hour:
 
 ```promql

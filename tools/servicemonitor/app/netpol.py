@@ -6,28 +6,45 @@ rbac.clusterRead gives) and says what they allow, not what traffic flows or whet
 network plugin enforces them. A pod that no policy selects may send and receive anything:
 it is marked open. A namespace with a policy that selects every pod and lets nothing in is
 default-deny for ingress, the platform's intent for an app's namespaces.
+
+Pods and their labels come from Prometheus (kube-state-metrics' `kube_pod_labels`, every
+label allowed in deploy/kind/monitoring-values.yaml), which writes a label's key with `_`
+for every character a Prometheus label name can't hold (`app.kubernetes.io/name` is
+`label_app_kubernetes_io_name`): selectors are matched with their keys written the same way.
+Like the Graph tab, there is no last good answer: a source that fails leaves what it says
+unknown, with the error.
 """
 
 import asyncio
+import re
 import ssl
+import time
 from typing import Any
 
 import httpx
 
-from app import monitors
+from app import monitors, upstream
 
+PODS = "kube_pod_labels"
 transport: httpx.AsyncBaseTransport | None = None  # the tests' stand-in for the network
+_cache: tuple[float, dict[str, Any]] | None = None
 
 Selector = dict[str, Any]
 Pod = dict[str, Any]  # {"namespace", "name", "labels"}
 
 
+def _key(key: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9_]", "_", key)
+
+
 def matches(selector: Selector, labels: dict[str, str]) -> bool:
-    """A label selector's verdict on a set of labels; the empty selector selects everything."""
-    if any(labels.get(k) != v for k, v in (selector.get("matchLabels") or {}).items()):
+    """A label selector's verdict on a set of labels; the empty selector selects everything.
+    Keys are compared as Prometheus writes them, so either spelling matches."""
+    labels = {_key(k): v for k, v in labels.items()}
+    if any(labels.get(_key(k)) != v for k, v in (selector.get("matchLabels") or {}).items()):
         return False
     for e in selector.get("matchExpressions") or []:
-        key, op, values = e["key"], e["operator"], e.get("values") or []
+        key, op, values = _key(e["key"]), e["operator"], e.get("values") or []
         if op == "In" and labels.get(key) not in values:
             return False
         if op == "NotIn" and key in labels and labels[key] in values:
@@ -154,10 +171,10 @@ def shape(
     return view
 
 
-async def read() -> tuple[list[dict[str, Any]], dict[str, dict[str, str]]]:
+async def _kubernetes() -> tuple[list[dict[str, Any]], dict[str, dict[str, str]]]:
     """Every NetworkPolicy, and each namespace's labels (what a namespaceSelector matches)."""
     headers = {}
-    verify: ssl.SSLContext | bool = True
+    verify: ssl.SSLContext = upstream.TLS
     if monitors.SERVICE_ACCOUNT.exists():
         token = (monitors.SERVICE_ACCOUNT / "token").read_text().strip()
         headers["Authorization"] = f"Bearer {token}"
@@ -173,3 +190,44 @@ async def read() -> tuple[list[dict[str, Any]], dict[str, dict[str, str]]]:
         ns["metadata"]["name"]: ns["metadata"].get("labels", {})
         for ns in namespaces.raise_for_status().json()["items"]
     }
+
+
+async def _pods() -> list[Pod]:
+    async with httpx.AsyncClient(
+        base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=transport
+    ) as client:
+        response = await client.get("/api/v1/query", params={"query": PODS})
+    found: dict[tuple[str, str], Pod] = {}
+    for s in response.raise_for_status().json()["data"]["result"]:
+        m = s["metric"]
+        labels = {k.removeprefix("label_"): v for k, v in m.items() if k.startswith("label_")}
+        found[(m["namespace"], m["pod"])] = {
+            "namespace": m["namespace"],
+            "name": m["pod"],
+            "labels": labels,
+        }
+    return list(found.values())
+
+
+async def read() -> dict[str, Any]:
+    """The view (`namespaces`, None when the API did not answer) and each failed source's
+    `errors`. Cached for monitors.TTL when both answer."""
+    global _cache
+    if _cache and time.monotonic() - _cache[0] < monitors.TTL:
+        return _cache[1]
+    with upstream.timed("networkpolicies"):
+        kubernetes, pods = await asyncio.gather(_kubernetes(), _pods(), return_exceptions=True)
+    errors = []
+    for name, answer in (("networkpolicies", kubernetes), (PODS, pods)):
+        if isinstance(answer, httpx.HTTPError):
+            errors.append(f"{name}: {str(answer) or type(answer).__name__}")
+        elif isinstance(answer, BaseException):
+            raise answer
+    view: dict[str, Any] = {"namespaces": None, "errors": errors}
+    if not isinstance(kubernetes, BaseException):
+        policies, namespaces = kubernetes
+        known = None if isinstance(pods, BaseException) else pods
+        view["namespaces"] = shape(policies, namespaces, known)
+    if not errors:
+        _cache = (time.monotonic(), view)
+    return view
