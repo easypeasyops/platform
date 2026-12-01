@@ -382,15 +382,17 @@ def test_the_queries_are_cached(cluster: Cluster) -> None:
     paths = [r.url.path for r in cluster.requests]
     assert len(paths) == 21
     queries = [r.url.params["query"] for r in cluster.requests if r.url.path == "/api/v1/query"]
-    assert queries == [
-        status.BUDGET,
-        *status.REPLICAS.values(),
-        containers.UPTIME,
-        containers.RESTARTS.format(containers.HOUR),
-        containers.OOM,
-        containers.MEMORY,
-        *cronjobs.QUERIES.values(),
-    ]
+    assert sorted(queries) == sorted(  # each once; read at once, so in no set order
+        [
+            status.BUDGET,
+            *status.REPLICAS.values(),
+            containers.UPTIME,
+            containers.RESTARTS.format(containers.HOUR),
+            containers.OOM,
+            containers.MEMORY,
+            *cronjobs.QUERIES.values(),
+        ]
+    )
 
 
 def test_the_route_serves_the_model() -> None:

@@ -143,6 +143,16 @@ that doesn't answer, the summary line and the 15 s refresh.
 
 ## What a page waits on
 
+A page reads the monitors first (the Kubernetes API and Prometheus's targets, at once),
+then everything else it shows at once: the status's queries, and on the Overview the
+components, the last 24 hours, the radar and the environments, on the Graph tab its own
+queries. So it waits on its slowest source, not on their sum.
+
+It waits only when a source's cached answer has expired: after 15 s (`monitors.TTL`) for
+the monitors, the status, the components, the environments and the Graph tab, a minute
+for the last 24 hours, an hour for the radar (a minute after it failed). The page refreshes
+every 15 s too, so an open tab finds most of them expired and waits on a read.
+
 Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
 own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the

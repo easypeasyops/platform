@@ -16,6 +16,7 @@ import asyncio
 import os
 import ssl
 import time
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -145,6 +146,22 @@ def _join(
     }
 
 
+async def read_source(
+    last_good: dict[str, tuple[str, Any]], source: str, fetch: Callable[[], Awaitable[Any]]
+) -> dict[str, Any]:
+    """Reads a source into `last_good`, and says whether its answer there is `stale`, from
+    when (`as_of`), and why (`error`). Also app/status.py's."""
+    error = None
+    try:
+        with upstream.timed(source):
+            answer = await fetch()
+        last_good[source] = (datetime.now(UTC).isoformat(timespec="seconds"), answer)
+    except httpx.HTTPError as exc:
+        error = str(exc) or type(exc).__name__
+    as_of = last_good[source][0] if source in last_good else None
+    return {"stale": error is not None, "as_of": as_of, "error": error}
+
+
 def last_good(source: str) -> Any:
     """What a source (kubernetes, prometheus) last answered, before the join: `None` if it
     never has."""
@@ -155,17 +172,16 @@ async def read() -> dict[str, Any]:
     global _cache
     if _cache and time.monotonic() - _cache[0] < TTL:
         return _cache[1]
-    sources = {}
-    for source, fetch in (("kubernetes", _kubernetes), ("prometheus", _prometheus)):
-        error = None
-        try:
-            with upstream.timed(source):
-                answer = await fetch()
-            _last_good[source] = (datetime.now(UTC).isoformat(timespec="seconds"), answer)
-        except httpx.HTTPError as exc:
-            error = str(exc) or type(exc).__name__
-        as_of = _last_good[source][0] if source in _last_good else None
-        sources[source] = {"stale": error is not None, "as_of": as_of, "error": error}
+    sources = dict(
+        zip(
+            ("kubernetes", "prometheus"),
+            await asyncio.gather(
+                read_source(_last_good, "kubernetes", _kubernetes),
+                read_source(_last_good, "prometheus", _prometheus),
+            ),
+            strict=True,
+        )
+    )
     data = {name: _last_good[name][1] if name in _last_good else None for name in sources}
     model = {"sources": sources, **_join(data["kubernetes"], data["prometheus"])}
     _cache = (time.monotonic(), model)
