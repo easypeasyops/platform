@@ -20,10 +20,11 @@ from tests import test_verify_image
 
 ROOT = Path(__file__).resolve().parent.parent
 POLICIES = ROOT / "deploy/policies"
-# kyverno-cli v1.19.1: the engine of Kyverno chart 3.9.1 (deploy/argocd/platform/values.yaml).
+# kyverno-cli v1.20.0: the engine of Kyverno chart 3.10.0 (deploy/argocd/platform/values.yaml).
+# test_the_cli_is_the_engine_the_chart_ships fails when a chart bump leaves it behind.
 KYVERNO_CLI = (
-    "ghcr.io/kyverno/kyverno-cli:v1.19.1"
-    "@sha256:ced7b2be0b04250cabfe695f15307f69eb715fe23234816388af4f3812915b2a"
+    "ghcr.io/kyverno/kyverno-cli:v1.20.0"
+    "@sha256:bd2b8b7c9d550ecf04e0bacaf351adce2f82ce67fd3f291075edcee7f8ab4ab4"
 )
 # v0.7.2's per-platform (linux/amd64) manifest: a real image from the release, but the
 # attestation names the index digest only.
@@ -245,6 +246,25 @@ def test_local_builds_are_a_named_exception() -> None:
 
 
 # ------------------------------------------------------------------ Kyverno CLI cases
+
+
+@pytest.mark.integration
+def test_the_cli_is_the_engine_the_chart_ships() -> None:
+    """The chart's appVersion is the Kyverno the cluster runs; Renovate moves the chart only."""
+    if shutil.which("helm") is None:
+        if os.environ.get("CI"):
+            pytest.fail("helm is required in CI")
+        pytest.skip("helm not installed")
+    values = yaml.safe_load((ROOT / "deploy/argocd/platform/values.yaml").read_text())
+    pin = values["charts"]["kyverno"]
+    chart = subprocess.run(
+        ["helm", "show", "chart", f"{pin['repo']}@{pin['digest']}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    app_version = yaml.safe_load(chart.stdout)["appVersion"]
+    assert KYVERNO_CLI.split("@")[0].rsplit(":", 1)[1] == app_version
 
 
 @pytest.mark.integration
