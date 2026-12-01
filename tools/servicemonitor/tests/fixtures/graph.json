@@ -1,0 +1,2074 @@
+{
+ "api_codes": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "class": "2"
+     },
+     "value": [
+      1796104800.0,
+      "13.192843584102622"
+     ]
+    },
+    {
+     "metric": {
+      "class": "4"
+     },
+     "value": [
+      1796104800.0,
+      "0.014034939983087896"
+     ]
+    },
+    {
+     "metric": {
+      "class": "5"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "class": "3"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "class": "0"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "apiserver": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "instance": "172.19.0.5:6443"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "balancers": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "ip": "172.19.0.6",
+      "namespace": "envoy-gateway-system",
+      "service": "front-door"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "ended": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "namespace": "restore-drill",
+      "phase": "Succeeded",
+      "pod": "drill-dbcanary-ops-29932590-dsnn7"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "phase": "Failed",
+      "pod": "chaos-drill-29934360-89d7k"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kyverno",
+      "phase": "Succeeded",
+      "pod": "kyverno-migrate-resources-j86ng"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "phase": "Succeeded",
+      "pod": "chaos-drill-1795919874-c9g2g"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "dbcanary-ops",
+      "phase": "Succeeded",
+      "pod": "dbcanary-write-29934975-swjww"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "dbcanary-ops",
+      "phase": "Succeeded",
+      "pod": "dbcanary-write-29934990-bmb89"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "dbcanary-ops",
+      "phase": "Succeeded",
+      "pod": "dbcanary-write-29935005-swqxc"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "nodes": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "internal_ip": "172.19.0.5",
+      "node": "shortly-control-plane",
+      "provider_id": "kind://docker/shortly/shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "owners": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "namespace": "external-secrets",
+      "owner_kind": "Deployment",
+      "owner_name": "external-secrets",
+      "replicaset": "external-secrets-f496c857c"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "owner_kind": "Deployment",
+      "owner_name": "coredns",
+      "replicaset": "coredns-559f6c778d"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "owner_kind": "Deployment",
+      "owner_name": "argocd-redis",
+      "replicaset": "argocd-redis-58ccb6bcbd"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "external-secrets",
+      "owner_kind": "Deployment",
+      "owner_name": "external-secrets-webhook",
+      "replicaset": "external-secrets-webhook-5d6684dd9"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "local-path-storage",
+      "owner_kind": "Deployment",
+      "owner_name": "local-path-provisioner",
+      "replicaset": "local-path-provisioner-75f7fc7dc5"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cert-manager",
+      "owner_kind": "Deployment",
+      "owner_name": "cert-manager-cainjector",
+      "replicaset": "cert-manager-cainjector-858cd45677"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "owner_kind": "Deployment",
+      "owner_name": "argocd-applicationset-controller",
+      "replicaset": "argocd-applicationset-controller-7d64d6bff7"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cnpg-system",
+      "owner_kind": "Deployment",
+      "owner_name": "cloudnative-pg",
+      "replicaset": "cloudnative-pg-854f8cfdf8"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "owner_kind": "Deployment",
+      "owner_name": "argocd-server",
+      "replicaset": "argocd-server-56c7c4cc88"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "external-secrets",
+      "owner_kind": "Deployment",
+      "owner_name": "external-secrets-webhook",
+      "replicaset": "external-secrets-webhook-59b5d6d979"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "owner_kind": "Deployment",
+      "owner_name": "blackbox-exporter",
+      "replicaset": "blackbox-exporter-6ff5c98dd4"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "owner_kind": "Deployment",
+      "owner_name": "argocd-applicationset-controller",
+      "replicaset": "argocd-applicationset-controller-95d9767d"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "envoy-gateway-system",
+      "owner_kind": "Deployment",
+      "owner_name": "envoy-gateway",
+      "replicaset": "envoy-gateway-67b69b7bdd"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "owner_kind": "Deployment",
+      "owner_name": "blackbox-exporter",
+      "replicaset": "blackbox-exporter-6df5c87846"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "owner_kind": "Deployment",
+      "owner_name": "argocd-redis",
+      "replicaset": "argocd-redis-5c9788b8d7"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "rust-hello-staging",
+      "owner_kind": "Deployment",
+      "owner_name": "rust-hello",
+      "replicaset": "rust-hello-57589f7bdb"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "owner_kind": "Deployment",
+      "owner_name": "argocd-repo-server",
+      "replicaset": "argocd-repo-server-85f9d7bd4d"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cert-manager",
+      "owner_kind": "Deployment",
+      "owner_name": "cert-manager-webhook",
+      "replicaset": "cert-manager-webhook-54d96c48f5"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "servicemonitor-ops",
+      "owner_kind": "Deployment",
+      "owner_name": "servicemonitor",
+      "replicaset": "servicemonitor-758cf5c485"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "envoy-gateway-system",
+      "owner_kind": "Deployment",
+      "owner_name": "envoy-gateway-front-door-070c26fc",
+      "replicaset": "envoy-gateway-front-door-070c26fc-689f887957"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "deploybot-ops",
+      "owner_kind": "Deployment",
+      "owner_name": "deploybot",
+      "replicaset": "deploybot-865c87f86c"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argo-rollouts",
+      "owner_kind": "Deployment",
+      "owner_name": "argo-rollouts",
+      "replicaset": "argo-rollouts-b5d67db4"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kyverno",
+      "owner_kind": "Deployment",
+      "owner_name": "kyverno-reports-controller",
+      "replicaset": "kyverno-reports-controller-6c8cdc556f"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "owner_kind": "Deployment",
+      "owner_name": "grafana",
+      "replicaset": "grafana-79c857b7dd"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "event-exporter",
+      "owner_kind": "Deployment",
+      "owner_name": "event-exporter",
+      "replicaset": "event-exporter-54579b456d"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "owner_kind": "Deployment",
+      "owner_name": "argocd-repo-server",
+      "replicaset": "argocd-repo-server-65f5486678"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "owner_kind": "Deployment",
+      "owner_name": "metrics-server",
+      "replicaset": "metrics-server-74dc6c8f74"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cnpg-system",
+      "owner_kind": "Deployment",
+      "owner_name": "plugin-barman-cloud",
+      "replicaset": "plugin-barman-cloud-7b9bb64cbc"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "owner_kind": "Deployment",
+      "owner_name": "kube-state-metrics",
+      "replicaset": "kube-state-metrics-9566db48c"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cnpg-system",
+      "owner_kind": "Deployment",
+      "owner_name": "cloudnative-pg",
+      "replicaset": "cloudnative-pg-8645ffccc4"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "dbcanary-ops",
+      "owner_kind": "Deployment",
+      "owner_name": "dbcanary",
+      "replicaset": "dbcanary-58f44845ff"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kyverno",
+      "owner_kind": "Deployment",
+      "owner_name": "kyverno-admission-controller",
+      "replicaset": "kyverno-admission-controller-69c6d98d65"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "external-secrets",
+      "owner_kind": "Deployment",
+      "owner_name": "external-secrets-cert-controller",
+      "replicaset": "external-secrets-cert-controller-589d4949b7"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "external-secrets",
+      "owner_kind": "Deployment",
+      "owner_name": "external-secrets-cert-controller",
+      "replicaset": "external-secrets-cert-controller-7f5d79f489"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "owner_kind": "Deployment",
+      "owner_name": "argocd-server",
+      "replicaset": "argocd-server-868cdf4dc"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "rust-hello-prod",
+      "owner_kind": "Deployment",
+      "owner_name": "rust-hello",
+      "replicaset": "rust-hello-57589f7bdb"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "owner_kind": "Deployment",
+      "owner_name": "kps-operator",
+      "replicaset": "kps-operator-5b4b8857f9"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "owner_kind": "Deployment",
+      "owner_name": "grafana",
+      "replicaset": "grafana-66f89f9d7c"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cert-manager",
+      "owner_kind": "Deployment",
+      "owner_name": "cert-manager",
+      "replicaset": "cert-manager-64f57d699f"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kyverno",
+      "owner_kind": "Deployment",
+      "owner_name": "kyverno-background-controller",
+      "replicaset": "kyverno-background-controller-5c7569bc44"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "servicemonitor-ops",
+      "owner_kind": "Deployment",
+      "owner_name": "servicemonitor",
+      "replicaset": "servicemonitor-6547dd8cc9"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "pods": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "kyverno-admission-controller-69c6d98d65",
+      "namespace": "kyverno",
+      "node": "shortly-control-plane",
+      "pod": "kyverno-admission-controller-69c6d98d65-xzl59"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "plugin-barman-cloud-7b9bb64cbc",
+      "namespace": "cnpg-system",
+      "node": "shortly-control-plane",
+      "pod": "plugin-barman-cloud-7b9bb64cbc-dgj4g"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Node",
+      "created_by_name": "shortly-control-plane",
+      "namespace": "kube-system",
+      "node": "shortly-control-plane",
+      "pod": "kube-apiserver-shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Job",
+      "created_by_name": "drill-dbcanary-ops-29932590",
+      "namespace": "restore-drill",
+      "node": "shortly-control-plane",
+      "pod": "drill-dbcanary-ops-29932590-dsnn7"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "grafana-79c857b7dd",
+      "namespace": "monitoring",
+      "node": "shortly-control-plane",
+      "pod": "grafana-79c857b7dd-b7t8f"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "StatefulSet",
+      "created_by_name": "alertmanager-kps-alertmanager",
+      "namespace": "monitoring",
+      "node": "shortly-control-plane",
+      "pod": "alertmanager-kps-alertmanager-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "rust-hello-57589f7bdb",
+      "namespace": "rust-hello-prod",
+      "node": "shortly-control-plane",
+      "pod": "rust-hello-57589f7bdb-wq9tl"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "blackbox-exporter-6df5c87846",
+      "namespace": "monitoring",
+      "node": "shortly-control-plane",
+      "pod": "blackbox-exporter-6df5c87846-lwh66"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "StatefulSet",
+      "created_by_name": "seaweedfs",
+      "namespace": "backups",
+      "node": "shortly-control-plane",
+      "pod": "seaweedfs-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "coredns-559f6c778d",
+      "namespace": "kube-system",
+      "node": "shortly-control-plane",
+      "pod": "coredns-559f6c778d-nqzqp"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "coredns-559f6c778d",
+      "namespace": "kube-system",
+      "node": "shortly-control-plane",
+      "pod": "coredns-559f6c778d-n6m8m"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "local-path-provisioner-75f7fc7dc5",
+      "namespace": "local-path-storage",
+      "node": "shortly-control-plane",
+      "pod": "local-path-provisioner-75f7fc7dc5-vl6pm"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "DaemonSet",
+      "created_by_name": "log-collector",
+      "namespace": "log-collector",
+      "node": "shortly-control-plane",
+      "pod": "log-collector-99bgl"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "external-secrets-f496c857c",
+      "namespace": "external-secrets",
+      "node": "shortly-control-plane",
+      "pod": "external-secrets-f496c857c-tpc5g"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "kyverno-admission-controller-69c6d98d65",
+      "namespace": "kyverno",
+      "node": "shortly-control-plane",
+      "pod": "kyverno-admission-controller-69c6d98d65-lwd2l"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "metrics-server-74dc6c8f74",
+      "namespace": "kube-system",
+      "node": "shortly-control-plane",
+      "pod": "metrics-server-74dc6c8f74-smb77"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Job",
+      "created_by_name": "chaos-drill-29934360",
+      "namespace": "monitoring",
+      "node": "shortly-control-plane",
+      "pod": "chaos-drill-29934360-89d7k"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "cloudnative-pg-8645ffccc4",
+      "namespace": "cnpg-system",
+      "node": "shortly-control-plane",
+      "pod": "cloudnative-pg-8645ffccc4-rv9pn"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "DaemonSet",
+      "created_by_name": "kube-proxy",
+      "namespace": "kube-system",
+      "node": "shortly-control-plane",
+      "pod": "kube-proxy-zz95m"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "external-secrets-cert-controller-589d4949b7",
+      "namespace": "external-secrets",
+      "node": "shortly-control-plane",
+      "pod": "external-secrets-cert-controller-589d4949b7-8cgm5"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "kps-operator-5b4b8857f9",
+      "namespace": "monitoring",
+      "node": "shortly-control-plane",
+      "pod": "kps-operator-5b4b8857f9-rdsxn"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "StatefulSet",
+      "created_by_name": "victoria-logs",
+      "namespace": "monitoring",
+      "node": "shortly-control-plane",
+      "pod": "victoria-logs-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "external-secrets-webhook-5d6684dd9",
+      "namespace": "external-secrets",
+      "node": "shortly-control-plane",
+      "pod": "external-secrets-webhook-5d6684dd9-ls4jr"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "envoy-gateway-front-door-070c26fc-689f887957",
+      "namespace": "envoy-gateway-system",
+      "node": "shortly-control-plane",
+      "pod": "envoy-gateway-front-door-070c26fc-689f887957-g7nh5"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "argocd-repo-server-85f9d7bd4d",
+      "namespace": "argocd",
+      "node": "shortly-control-plane",
+      "pod": "argocd-repo-server-85f9d7bd4d-k2s7r"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "kyverno-background-controller-5c7569bc44",
+      "namespace": "kyverno",
+      "node": "shortly-control-plane",
+      "pod": "kyverno-background-controller-5c7569bc44-bvgqv"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Job",
+      "created_by_name": "kyverno-migrate-resources",
+      "namespace": "kyverno",
+      "node": "shortly-control-plane",
+      "pod": "kyverno-migrate-resources-j86ng"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "cert-manager-cainjector-858cd45677",
+      "namespace": "cert-manager",
+      "node": "shortly-control-plane",
+      "pod": "cert-manager-cainjector-858cd45677-sjvq8"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "kube-state-metrics-9566db48c",
+      "namespace": "monitoring",
+      "node": "shortly-control-plane",
+      "pod": "kube-state-metrics-9566db48c-86p7h"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "deploybot-865c87f86c",
+      "namespace": "deploybot-ops",
+      "node": "shortly-control-plane",
+      "pod": "deploybot-865c87f86c-jm5tv"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "kyverno-reports-controller-6c8cdc556f",
+      "namespace": "kyverno",
+      "node": "shortly-control-plane",
+      "pod": "kyverno-reports-controller-6c8cdc556f-pdjvm"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "StatefulSet",
+      "created_by_name": "argocd-application-controller",
+      "namespace": "argocd",
+      "node": "shortly-control-plane",
+      "pod": "argocd-application-controller-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "cert-manager-64f57d699f",
+      "namespace": "cert-manager",
+      "node": "shortly-control-plane",
+      "pod": "cert-manager-64f57d699f-t7czh"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Job",
+      "created_by_name": "chaos-drill-1795919874",
+      "namespace": "monitoring",
+      "node": "shortly-control-plane",
+      "pod": "chaos-drill-1795919874-c9g2g"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "StatefulSet",
+      "created_by_name": "prometheus-kps-prometheus",
+      "namespace": "monitoring",
+      "node": "shortly-control-plane",
+      "pod": "prometheus-kps-prometheus-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "argocd-applicationset-controller-95d9767d",
+      "namespace": "argocd",
+      "node": "shortly-control-plane",
+      "pod": "argocd-applicationset-controller-95d9767d-9jhcb"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "argocd-redis-5c9788b8d7",
+      "namespace": "argocd",
+      "node": "shortly-control-plane",
+      "pod": "argocd-redis-5c9788b8d7-tzg2q"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Node",
+      "created_by_name": "shortly-control-plane",
+      "namespace": "kube-system",
+      "node": "shortly-control-plane",
+      "pod": "etcd-shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "cert-manager-webhook-54d96c48f5",
+      "namespace": "cert-manager",
+      "node": "shortly-control-plane",
+      "pod": "cert-manager-webhook-54d96c48f5-xzg2t"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "rust-hello-57589f7bdb",
+      "namespace": "rust-hello-prod",
+      "node": "shortly-control-plane",
+      "pod": "rust-hello-57589f7bdb-xn26f"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "DaemonSet",
+      "created_by_name": "kindnet",
+      "namespace": "kube-system",
+      "node": "shortly-control-plane",
+      "pod": "kindnet-kzxrb"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "DaemonSet",
+      "created_by_name": "node-exporter",
+      "namespace": "node-exporter",
+      "node": "shortly-control-plane",
+      "pod": "node-exporter-hsxzc"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "argocd-server-868cdf4dc",
+      "namespace": "argocd",
+      "node": "shortly-control-plane",
+      "pod": "argocd-server-868cdf4dc-jnfx7"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "rust-hello-57589f7bdb",
+      "namespace": "rust-hello-staging",
+      "node": "shortly-control-plane",
+      "pod": "rust-hello-57589f7bdb-pth44"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Node",
+      "created_by_name": "shortly-control-plane",
+      "namespace": "kube-system",
+      "node": "shortly-control-plane",
+      "pod": "kube-controller-manager-shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "argo-rollouts-b5d67db4",
+      "namespace": "argo-rollouts",
+      "node": "shortly-control-plane",
+      "pod": "argo-rollouts-b5d67db4-gnvcn"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "envoy-gateway-67b69b7bdd",
+      "namespace": "envoy-gateway-system",
+      "node": "shortly-control-plane",
+      "pod": "envoy-gateway-67b69b7bdd-2lc6c"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Node",
+      "created_by_name": "shortly-control-plane",
+      "namespace": "kube-system",
+      "node": "shortly-control-plane",
+      "pod": "kube-scheduler-shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "event-exporter-54579b456d",
+      "namespace": "event-exporter",
+      "node": "shortly-control-plane",
+      "pod": "event-exporter-54579b456d-lwd8l"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Cluster",
+      "created_by_name": "dbcanary-db",
+      "namespace": "dbcanary-ops",
+      "node": "shortly-control-plane",
+      "pod": "dbcanary-db-1"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Job",
+      "created_by_name": "dbcanary-write-29934975",
+      "namespace": "dbcanary-ops",
+      "node": "shortly-control-plane",
+      "pod": "dbcanary-write-29934975-swjww"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Job",
+      "created_by_name": "dbcanary-write-29934990",
+      "namespace": "dbcanary-ops",
+      "node": "shortly-control-plane",
+      "pod": "dbcanary-write-29934990-bmb89"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "ReplicaSet",
+      "created_by_name": "servicemonitor-6547dd8cc9",
+      "namespace": "servicemonitor-ops",
+      "node": "shortly-control-plane",
+      "pod": "servicemonitor-6547dd8cc9-2d757"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "created_by_kind": "Job",
+      "created_by_name": "dbcanary-write-29935005",
+      "namespace": "dbcanary-ops",
+      "node": "shortly-control-plane",
+      "pod": "dbcanary-write-29935005-swqxc"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "ready": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "namespace": "kyverno",
+      "pod": "kyverno-admission-controller-69c6d98d65-xzl59"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cnpg-system",
+      "pod": "plugin-barman-cloud-7b9bb64cbc-dgj4g"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "pod": "kube-apiserver-shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "restore-drill",
+      "pod": "drill-dbcanary-ops-29932590-dsnn7"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "pod": "grafana-79c857b7dd-b7t8f"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "pod": "alertmanager-kps-alertmanager-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "rust-hello-prod",
+      "pod": "rust-hello-57589f7bdb-wq9tl"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "pod": "blackbox-exporter-6df5c87846-lwh66"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "backups",
+      "pod": "seaweedfs-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "pod": "coredns-559f6c778d-nqzqp"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "pod": "coredns-559f6c778d-n6m8m"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "local-path-storage",
+      "pod": "local-path-provisioner-75f7fc7dc5-vl6pm"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "log-collector",
+      "pod": "log-collector-99bgl"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "external-secrets",
+      "pod": "external-secrets-f496c857c-tpc5g"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kyverno",
+      "pod": "kyverno-admission-controller-69c6d98d65-lwd2l"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "pod": "metrics-server-74dc6c8f74-smb77"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "pod": "chaos-drill-29934360-89d7k"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cnpg-system",
+      "pod": "cloudnative-pg-8645ffccc4-rv9pn"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "pod": "kube-proxy-zz95m"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "external-secrets",
+      "pod": "external-secrets-cert-controller-589d4949b7-8cgm5"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "pod": "kps-operator-5b4b8857f9-rdsxn"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "pod": "victoria-logs-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "external-secrets",
+      "pod": "external-secrets-webhook-5d6684dd9-ls4jr"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "envoy-gateway-system",
+      "pod": "envoy-gateway-front-door-070c26fc-689f887957-g7nh5"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "pod": "argocd-repo-server-85f9d7bd4d-k2s7r"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kyverno",
+      "pod": "kyverno-background-controller-5c7569bc44-bvgqv"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kyverno",
+      "pod": "kyverno-migrate-resources-j86ng"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cert-manager",
+      "pod": "cert-manager-cainjector-858cd45677-sjvq8"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "pod": "kube-state-metrics-9566db48c-86p7h"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "deploybot-ops",
+      "pod": "deploybot-865c87f86c-jm5tv"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kyverno",
+      "pod": "kyverno-reports-controller-6c8cdc556f-pdjvm"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "pod": "argocd-application-controller-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cert-manager",
+      "pod": "cert-manager-64f57d699f-t7czh"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "pod": "chaos-drill-1795919874-c9g2g"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "monitoring",
+      "pod": "prometheus-kps-prometheus-0"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "pod": "argocd-applicationset-controller-95d9767d-9jhcb"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "pod": "argocd-redis-5c9788b8d7-tzg2q"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "pod": "etcd-shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "cert-manager",
+      "pod": "cert-manager-webhook-54d96c48f5-xzg2t"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "rust-hello-prod",
+      "pod": "rust-hello-57589f7bdb-xn26f"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "pod": "kindnet-kzxrb"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "node-exporter",
+      "pod": "node-exporter-hsxzc"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argocd",
+      "pod": "argocd-server-868cdf4dc-jnfx7"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "rust-hello-staging",
+      "pod": "rust-hello-57589f7bdb-pth44"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "pod": "kube-controller-manager-shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "argo-rollouts",
+      "pod": "argo-rollouts-b5d67db4-gnvcn"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "envoy-gateway-system",
+      "pod": "envoy-gateway-67b69b7bdd-2lc6c"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "kube-system",
+      "pod": "kube-scheduler-shortly-control-plane"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "event-exporter",
+      "pod": "event-exporter-54579b456d-lwd8l"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "dbcanary-ops",
+      "pod": "dbcanary-db-1"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "dbcanary-ops",
+      "pod": "dbcanary-write-29934975-swjww"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "dbcanary-ops",
+      "pod": "dbcanary-write-29934990-bmb89"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "servicemonitor-ops",
+      "pod": "servicemonitor-6547dd8cc9-2d757"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "namespace": "dbcanary-ops",
+      "pod": "dbcanary-write-29935005-swqxc"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "routes": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/argocd/argocd/rule/0",
+      "envoy_response_code_class": "2"
+     },
+     "value": [
+      1796104800.0,
+      "0.018518381345323368"
+     ]
+    },
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/monitoring/prometheus/rule/0",
+      "envoy_response_code_class": "2"
+     },
+     "value": [
+      1796104800.0,
+      "0.06296249657409946"
+     ]
+    },
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/rust-hello-staging/rust-hello/rule/0",
+      "envoy_response_code_class": "2"
+     },
+     "value": [
+      1796104800.0,
+      "0.018518381345323368"
+     ]
+    },
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/servicemonitor-ops/servicemonitor/rule/0",
+      "envoy_response_code_class": "2"
+     },
+     "value": [
+      1796104800.0,
+      "0.0851845541884875"
+     ]
+    },
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/monitoring/alertmanager/rule/0",
+      "envoy_response_code_class": "2"
+     },
+     "value": [
+      1796104800.0,
+      "0.014814705076258695"
+     ]
+    },
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/monitoring/grafana/rule/0",
+      "envoy_response_code_class": "2"
+     },
+     "value": [
+      1796104800.0,
+      "0.018518381345323368"
+     ]
+    },
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/rust-hello-prod/rust-hello/rule/0",
+      "envoy_response_code_class": "2"
+     },
+     "value": [
+      1796104800.0,
+      "0.018518381345323368"
+     ]
+    },
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/monitoring/alertmanager/rule/0",
+      "envoy_response_code_class": "5"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/monitoring/grafana/rule/0",
+      "envoy_response_code_class": "1"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/monitoring/grafana/rule/0",
+      "envoy_response_code_class": "3"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "envoy_cluster_name": "httproute/monitoring/grafana/rule/0",
+      "envoy_response_code_class": "4"
+     },
+     "value": [
+      1796104800.0,
+      "0"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "infos": [
+   "PromQL info: metric might not be a counter, name does not end in _total/_sum/_count/_bucket: \"envoy_cluster_upstream_rq_xx\" (1:62)"
+  ],
+  "status": "success"
+ }
+}
