@@ -52,12 +52,12 @@
 </section>
 
 <section class="panel" aria-labelledby="path">
-<h2 id="path" class="title">Request path · front door → route → namespace → pods (5 min)</h2>
+<h2 id="path" class="title">Request path · front door → route → Service → ready pods (5 min)</h2>
 <div class="gpanel graph scroll">
 {% if graph.path is none %}<p class="note">unknown: Envoy's routes did not answer</p>
-{% elif not graph.path %}<p class="note">no HTTPRoute has had a request through the front door</p>
+{% elif not graph.path %}<p class="note">no HTTPRoute on the front door</p>
 {% else %}{% set d = graph.drawing %}
-<ul class="sr">{% for box in d.boxes %}{% for r in box.routes %}<li>route {{ r.namespace }}/{{ r.name }}: {{ r.rate }}, {{ r.errors }} 5xx, p95 {{ r.p95 or "none" }}{% if r.budget %}, {{ r.budget }} of its namespace's error budget left{% endif %}, to namespace {{ box.namespace }} ({{ box.pods | length }} pods): <a href="{{ r.dashboard }}">its dashboard</a>, <a href="{{ box.logs }}">the namespace's logs</a></li>{% endfor %}{% endfor %}</ul>
+<ul class="sr">{% for box in d.boxes %}{% for r in box.routes %}<li>route {{ r.namespace }}/{{ r.name }}{% if r.hostnames %} ({{ r.hostnames | join(", ") }}){% endif %}: {{ r.rate }}, {{ r.errors }} 5xx, p95 {{ r.p95 or "none" }}{% if r.budget %}, {{ r.budget }} of its namespace's error budget left{% endif %}{% if r.healthy == 0 %}, no healthy backend{% endif %}, to {% if box.services is none %}Services unknown{% else %}Service {{ box.namespace }}/{{ box.services | join(", ") or "none" }}{% endif %} ({% if box.unknown %}pods unknown{% else %}{{ box.pods | length }} ready pods{% endif %}): <a href="{{ r.dashboard }}">its dashboard</a>, <a href="{{ box.logs }}">the namespace's logs</a></li>{% endfor %}{% endfor %}</ul>
 <svg viewBox="0 0 {{ d.width }} {{ d.height }}" aria-hidden="true" focusable="false">
 <rect class="door" x="{{ d.door.x }}" y="{{ d.door.y }}" width="170" height="48" rx="8"></rect>
 <text class="b" x="{{ d.door.x + 10 }}" y="{{ d.door.y + 20 }}">Front door</text>
@@ -68,14 +68,14 @@
 <path d="M{{ d.x.route + 240 }} {{ r.mid }} L{{ d.x.ns }} {{ box.y + 11 }}"></path>
 <a href="{{ r.dashboard }}" tabindex="-1">
 <rect class="{{ r.tone }}" x="{{ d.x.route }}" y="{{ r.y }}" width="240" height="38" rx="6"></rect>
-<text class="b" x="{{ d.x.route + 8 }}" y="{{ r.y + 15 }}">{{ r.name }}</text>
+<text class="b" x="{{ d.x.route + 8 }}" y="{{ r.y + 15 }}">{{ (r.hostnames or [r.name]) | join(", ") }}</text>
 {% if r.budget %}<text text-anchor="end" x="{{ d.x.route + 232 }}" y="{{ r.y + 15 }}">budget {{ r.budget }}</text>{% endif %}
 <text x="{{ d.x.route + 8 }}" y="{{ r.y + 30 }}">{{ r.rate }} · {{ r.errors }} 5xx · p95 {{ r.p95 or "–" }}</text>
 </a>
 {% endfor %}
 <a href="{{ box.logs }}" tabindex="-1">
 <rect class="{{ box.tone }}" x="{{ d.x.ns }}" y="{{ box.y }}" width="{{ d.width - d.x.ns - 2 }}" height="{{ box.height }}" rx="6"></rect>
-<text class="b mono" x="{{ d.x.ns + 8 }}" y="{{ box.y + 15 }}">{{ box.namespace }}</text>
+<text class="b mono" x="{{ d.x.ns + 8 }}" y="{{ box.y + 15 }}">{{ box.namespace }}/{{ (box.services or ["?"]) | join(", ") }}</text>
 </a>
 {% if box.unknown %}<text x="{{ d.x.ns + 8 }}" y="{{ box.y + 33 }}">pods unknown</text>{% endif %}
 {% for p in box.pods %}<circle class="{{ p.tone }}" cx="{{ d.x.ns + 13 }}" cy="{{ p.y - 4 }}" r="3.5"></circle><text class="mono" x="{{ d.x.ns + 22 }}" y="{{ p.y }}">{{ p.name }}{% if graph.multi_node %} · {{ p.node }}{% endif %}</text>

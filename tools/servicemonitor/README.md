@@ -106,15 +106,22 @@ one line saying why, and is asked for again after a minute. In the cluster that 
 to GitHub on 443 (`deploy/envs/ops.yaml`).
 
 The Graph tab (`/graph`, `app/graph.py`, `templates/graph.html`) shows how the cluster
-fits together, from fifteen Prometheus queries and no Kubernetes API call. The entry point:
+fits together, from nineteen Prometheus queries and no Kubernetes API call. The entry point:
 every LoadBalancer Service and the address its load balancer gave it, the front door first
 (`kube_service_status_load_balancer_ingress`: on kind an address on Docker's network, with
 the laptop's forwarders under it; on a cloud its public IP or name; none is Down). The
-request path, drawn: the front door to each HTTPRoute Envoy serves, with its requests per
-second, 5xx share and p95 latency over 5 minutes, to the route's namespace and its pods. A
-route is coloured by the worse of two things: any 5xx is Warn, and so is an SLO in its
-namespace with less than 25% of its error budget left; an SLO whose budget is spent (below
-0) is Down. So a route that is slow but not failing shows when it spends a latency budget.
+request path, drawn: the front door to each HTTPRoute, with its hostnames, its requests
+per second, 5xx share and p95 latency over 5 minutes, to its backend Services and their
+ready pods. The routes come from the HTTPRoute objects, not from Envoy's traffic, so a
+route nobody has used yet shows at 0 req/s: kube-state-metrics exports each route's
+hostnames and its first rule's backend Services (`gateway_httproute_hostname_info`,
+`gateway_httproute_backend_info`) and which Service each EndpointSlice belongs to
+(`kube_endpointslice_labels`), all from `deploy/kind/monitoring-values.yaml`. A route is
+coloured by the worst of three things: any 5xx is Warn, and so is an SLO in its namespace
+with less than 25% of its error budget left; an SLO whose budget is spent (below 0) is
+Down, and so is a route Envoy has no healthy endpoint for
+(`envoy_cluster_membership_healthy`). So a route that is slow but not failing shows when it
+spends a latency budget.
 A route's namespace with no SLO is coloured by its 5xx alone. And each node,
 with every pod by namespace and workload (ready, not ready, completed or failed), and the
 API server the cluster reports, up, with its request rate and 4xx and 5xx share.

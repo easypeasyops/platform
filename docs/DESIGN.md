@@ -411,7 +411,12 @@ What the children are for:
   proxies every minute by a blackbox exporter, as a user would: everything else that watches
   an app goes around the Gateway, and a quiet app's broken route burns no SLO budget. The
   hostnames are a list in git (Prometheus can't discover an HTTPRoute), which CI checks
-  against the apps' rendered routes. Details: RUNBOOK.
+  against the apps' rendered routes. Details: RUNBOOK. servicemonitor's Graph draws each
+  route the same way, from the HTTPRoute objects through kube-state-metrics (its hostnames
+  and backend Services, and each EndpointSlice's Service for the pods behind them), not
+  from Envoy's traffic: Envoy names a route but not its backends, and has no series for a
+  route nobody has used yet. Envoy adds only how a route is doing (requests, latency,
+  healthy endpoints).
 - **The chaos drill** shows an alert works by setting it off: a promtool test proves a rule's
   expression, not that the metric it reads still exists, that it reaches Alertmanager or
   that the component comes back. One component to start with, whose absence breaks

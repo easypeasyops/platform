@@ -1,15 +1,19 @@
-"""The Graph tab (PT-125): how the cluster fits together, from fifteen Prometheus queries.
+"""The Graph tab (PT-125): how the cluster fits together, from nineteen Prometheus queries.
 
 * The entry point: every LoadBalancer Service and the address its load balancer gave it
   (kube-state-metrics: an `ip`, or a `hostname` on a cloud that hands out names), the front
   door first. On kind that address is on Docker's network, so a kind node (its provider ID)
   adds where the laptop reaches it: scripts/cluster.sh's FRONT_DOOR_PORTS, kept the same here.
-* The request path: the front door to each HTTPRoute Envoy serves (its clusters are named
-  `httproute/<namespace>/<route>/rule/<n>`), with its requests per second, their 5xx
-  share and their p95 latency over 5 minutes, to the route's namespace and that
-  namespace's pods. A route is as bad as the worse of its 5xx (warn) and the lowest SLO
-  error budget its namespace has left (app/status.py's BUDGET: below 25% warn, below 0
-  down): a route can be slow without failing, and that spends a latency budget.
+* The request path: the front door to each HTTPRoute, read from the objects themselves
+  (kube-state-metrics' custom resource state, deploy/kind/monitoring-values.yaml: its
+  hostnames and its first rule's backend Services, PT-129), so a route with no traffic
+  shows too. Each with its requests per second, their 5xx share and their p95 latency
+  over 5 minutes (Envoy names its clusters `httproute/<namespace>/<route>/rule/<n>`), to
+  its backend Services and their ready pods (EndpointSlices). A route is as bad as the
+  worst of its 5xx (warn), the lowest SLO error budget its namespace has left
+  (app/status.py's BUDGET: below 25% warn, below 0 down), and Envoy's healthy endpoints
+  for it (none: down): a route can be slow without failing, and that spends a latency
+  budget.
   A route links to its SLO dashboard in Grafana (PT-131), the service chart's
   `<app>-slo`, when Prometheus has its release's SLO rules (gen_slo_rules.py's groups
   `slo-*`, from the Prometheus Operator's file `<namespace>-<release>-slo-<uid>.yaml`).
@@ -63,6 +67,17 @@ QUERIES = {
     "mem_used": "sum by (node) ((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) "
     "* on (namespace, pod) group_left (node) max by (namespace, pod, node) (kube_pod_info))",
     "slo_rules": 'count by (rule_group) (prometheus_rule_group_rules{rule_group=~".+;slo-.+"})',
+    "hostnames": "max by (route_namespace, route, hostname) (gateway_httproute_hostname_info)",
+    "backends": "max by (route_namespace, route, backend_service) (gateway_httproute_backend_info)",
+    # An EndpointSlice's own `service` label is the scrape's: its Service is a label of it.
+    "endpoints": "max by (namespace, label_kubernetes_io_service_name, targetref_name) ("
+    'kube_endpointslice_endpoints{ready="true", targetref_kind="Pod"} '
+    "* on (namespace, endpointslice) group_left (label_kubernetes_io_service_name) "
+    "kube_endpointslice_labels)",
+    # Each proxy sees the same members: the most any one sees, summed over a route's rules.
+    "healthy": "sum by (route) (label_replace(max by (envoy_cluster_name) ("
+    'envoy_cluster_membership_healthy{envoy_cluster_name=~"httproute/.+"}), '
+    '"route", "$1", "envoy_cluster_name", "httproute/([^/]+/[^/]+)/.*"))',
 }
 MEM_WARN, MEM_DOWN = 0.85, 0.95  # a node with more of its allocatable memory used is warn, down
 BUDGET_WARN = 0.25  # a route whose namespace has less of an SLO's budget left is warn
@@ -185,12 +200,48 @@ def _lowest_budgets(budgets: Series) -> dict[str, float]:
     return lowest
 
 
+def _route_objects(answers: dict[str, Series | None]) -> dict[tuple[str, str], dict[str, Any]]:
+    """Each HTTPRoute's hostnames and backend Services (None: the query failed)."""
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    for query, label in (("hostnames", "hostname"), ("backends", "backend_service")):
+        for s in answers[query] or []:
+            m = s["metric"]
+            route = found.setdefault((m["route_namespace"], m["route"]), {})
+            route.setdefault(query, []).append(m[label])
+    for route in found.values():
+        for query in ("hostnames", "backends"):
+            route[query] = None if answers[query] is None else sorted(route.get(query, []))
+    return found
+
+
+def _backend_pods(
+    answers: dict[str, Series | None], pods: dict[str, list[dict[str, Any]]] | None
+) -> dict[tuple[str, str], list[dict[str, Any]]] | None:
+    """Each Service's ready pods, as the Nodes list shows them."""
+    if answers["endpoints"] is None:
+        return None
+    known = {(p["namespace"], p["name"]): p for here in (pods or {}).values() for p in here}
+    found: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for s in answers["endpoints"]:
+        m = s["metric"]
+        key = (m["namespace"], m["targetref_name"])
+        pod = known.get(key, {"namespace": key[0], "name": key[1], "node": "", "tone": "ok"})
+        service = m.get("label_kubernetes_io_service_name", "")
+        found.setdefault((m["namespace"], service), []).append(pod)
+    return found
+
+
 def _routes(answers: dict[str, Series | None]) -> list[dict[str, Any]] | None:
     """Each route's traffic, p95 (None: no request to measure; "unknown": the query failed)
-    and its namespace's lowest budget left (None: no SLO, or the query failed)."""
+    and its namespace's lowest budget left (None: no SLO, or the query failed); its
+    hostnames and backend Services (None: unknown), and Envoy's healthy endpoints for it
+    (None: unknown; a route Envoy has no cluster for has none)."""
     if answers["routes"] is None:
         return None
-    codes: dict[tuple[str, str], dict[str, float]] = {}
+    objects = _route_objects(answers)
+    healthy = {s["metric"]["route"]: float(s["value"][1]) for s in answers["healthy"] or []}
+    # Every HTTPRoute, at 0 req/s until Envoy has served it.
+    codes: dict[tuple[str, str], dict[str, float]] = {key: {} for key in objects}
     for s in answers["routes"]:
         _, namespace, name, *_ = s["metric"]["envoy_cluster_name"].split("/")
         by_class = codes.setdefault((namespace, name), {})
@@ -207,6 +258,9 @@ def _routes(answers: dict[str, Series | None]) -> list[dict[str, Any]] | None:
     for (ns, name), c in sorted(codes.items()):
         traffic = _traffic(c)
         left = budgets.get(ns)
+        unknown: list[str] | None = None if answers["backends"] is None else []
+        route = objects.get((ns, name), {"hostnames": [], "backends": unknown})
+        members = None if answers["healthy"] is None else healthy.get(f"{ns}/{name}", 0.0)
         budget_tone = (
             "ok" if left is None or left >= BUDGET_WARN else "warn" if left >= 0 else "down"
         )
@@ -217,7 +271,9 @@ def _routes(answers: dict[str, Series | None]) -> list[dict[str, Any]] | None:
                 **traffic,
                 "p95": "unknown" if answers["latency"] is None else p95.get(f"{ns}/{name}"),
                 "budget": None if left is None else f"{100 * left:.0f}%",
-                "tone": _worse(traffic["tone"], budget_tone),
+                **route,
+                "healthy": None if members is None else int(members),
+                "tone": _worse(traffic["tone"], budget_tone, "down" if members == 0 else "ok"),
                 "dashboard": _dashboard(
                     ns, name, any(f"/{ns}-{name}-slo-" in f for f in rule_files)
                 ),
@@ -322,19 +378,23 @@ def shape(answers: dict[str, Series | None]) -> dict[str, Any]:
                 }
             )
     routes = _routes(answers)
-    in_namespace: dict[str, list[dict[str, Any]]] = {}
-    for pods_here in (pods or {}).values():
-        for pod in pods_here:
-            in_namespace.setdefault(pod["namespace"], []).append(pod)
+    behind = _backend_pods(answers, pods)
     path = None
     if routes is not None:
+        # A box per route: its backend Services and their ready pods.
         path = [
             {
-                "namespace": ns,
-                "routes": [r for r in routes if r["namespace"] == ns],
-                "pods": None if pods is None else in_namespace.get(ns, []),
+                "namespace": r["namespace"],
+                "services": r["backends"],
+                "routes": [r],
+                "pods": None
+                if behind is None or r["backends"] is None
+                else sorted(
+                    (p for svc in r["backends"] for p in behind.get((r["namespace"], svc), [])),
+                    key=lambda p: p["name"],
+                ),
             }
-            for ns in sorted({r["namespace"] for r in routes})
+            for r in routes
         ]
     return {
         "entry": _entry(answers["balancers"], answers["nodes"]),
@@ -375,6 +435,7 @@ def draw(path: list[dict[str, Any]]) -> dict[str, Any]:
             {
                 "namespace": ns["namespace"],
                 "logs": pages.logs_url([ns["namespace"]]),
+                "services": ns["services"],
                 "y": y,
                 "height": height,
                 "routes": routes,
