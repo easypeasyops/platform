@@ -3,6 +3,7 @@ over the Monitors tab's recording (tests/test_pages.py) and the Graph tab's
 (tests/conftest.py)."""
 
 import asyncio
+import time
 from typing import Any
 
 import httpx
@@ -10,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
-from app import monitors, upstream
+from app import graph, monitors, netpol, status, upstream
 from app.main import app
 from tests import test_monitors, test_pages
 
@@ -67,3 +68,16 @@ def test_every_client_shares_one_tls_context(monkeypatch: pytest.MonkeyPatch) ->
     for route in ("/monitors", "/graph"):
         assert client.get(route).status_code == 200
     assert given and all(verify is upstream.TLS for verify in given)
+
+
+def test_the_warmer_keeps_a_page_from_waiting() -> None:
+    """Started with the app, it fills every cache, so a page then reads nothing upstream."""
+    with TestClient(app) as warm:  # runs the lifespan, which starts the warmer
+        deadline = time.monotonic() + 5
+        caches = (monitors, status, graph, netpol)
+        while any(m._cache is None for m in caches) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        sources = ("kubernetes", "prometheus", "alerts", "graph", "networkpolicies")
+        before = {s: _reads("/graph", s) for s in sources}
+        assert warm.get("/graph").status_code == 200
+        assert {s: _reads("/graph", s) for s in sources} == before
