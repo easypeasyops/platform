@@ -13,8 +13,11 @@ an app:
 """
 
 import asyncio
+import logging
 import os
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -46,8 +49,42 @@ LATENCY = Histogram("http_request_duration_seconds", "Time to answer", ["method"
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
+# Under monitors.TTL, so every page finds its sources cached: a page load waits on no
+# upstream, and an open tab refreshing every 15 s no longer misses the cache (PT-133).
+WARM_EVERY = 10.0
+log = logging.getLogger(__name__)
+
+
+async def _warm() -> None:
+    """Reads every source a page shows, every WARM_EVERY seconds, outside any request (its
+    reads are recorded with route `none`). A source that fails isn't cached, so the next
+    page load reads it itself, as before."""
+    while True:
+        try:
+            await monitors.read()  # first: the status joins it
+            await asyncio.gather(
+                status.read(),
+                components.read(),
+                history.read(datetime.now(UTC)),
+                radar.read(),
+                environments.read(),
+                graph.read(),
+                netpol.read(),
+            )
+        except Exception:
+            log.exception("warming the caches failed; retrying in %s s", WARM_EVERY)
+        await asyncio.sleep(WARM_EVERY)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    task = asyncio.create_task(_warm())
+    yield
+    task.cancel()
+
+
 # No OpenAPI document or docs pages: the routes are pages for people, not an API.
-api = FastAPI(title="servicemonitor", openapi_url=None)
+api = FastAPI(title="servicemonitor", openapi_url=None, lifespan=lifespan)
 
 
 @api.get("/", response_class=HTMLResponse)
