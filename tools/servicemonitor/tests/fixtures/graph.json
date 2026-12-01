@@ -88,6 +88,36 @@
   },
   "status": "success"
  },
+ "budgets": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "__name__": "slo:error_budget_remaining:ratio",
+      "namespace": "servicemonitor-ops",
+      "slo": "servicemonitor-availability"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "__name__": "slo:error_budget_remaining:ratio",
+      "namespace": "servicemonitor-ops",
+      "slo": "servicemonitor-latency"
+     },
+     "value": [
+      1796104800.0,
+      "-1.8915570000928925"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
  "ended": {
   "data": {
    "result": [
@@ -166,6 +196,77 @@
      "value": [
       1796104800.0,
       "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
+ },
+ "latency": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "route": "argocd/argocd"
+     },
+     "value": [
+      1796104800.0,
+      "0.8749999999999998"
+     ]
+    },
+    {
+     "metric": {
+      "route": "monitoring/alertmanager"
+     },
+     "value": [
+      1796104800.0,
+      "4.199999999999999"
+     ]
+    },
+    {
+     "metric": {
+      "route": "monitoring/grafana"
+     },
+     "value": [
+      1796104800.0,
+      "0.9375"
+     ]
+    },
+    {
+     "metric": {
+      "route": "monitoring/prometheus"
+     },
+     "value": [
+      1796104800.0,
+      "8.749999999999998"
+     ]
+    },
+    {
+     "metric": {
+      "route": "rust-hello-prod/rust-hello"
+     },
+     "value": [
+      1796104800.0,
+      "3.9999999999999987"
+     ]
+    },
+    {
+     "metric": {
+      "route": "rust-hello-staging/rust-hello"
+     },
+     "value": [
+      1796104800.0,
+      "0.475"
+     ]
+    },
+    {
+     "metric": {
+      "route": "servicemonitor-ops/servicemonitor"
+     },
+     "value": [
+      1796104800.0,
+      "368.74999999999966"
      ]
     }
    ],
