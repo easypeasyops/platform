@@ -67,3 +67,30 @@ jobs:
       app-ref: ${{ matrix.app-ref }}
       values-files: ${{ matrix.values-files }}
       platform-ref: ${{ github.sha }}
+
+  # A red night opens one issue, or comments on it while it's open (PT-96): GitHub's failure
+  # email goes to whoever last changed the cron, and links' nightly stayed red for nine
+  # nights behind it. Close the issue once the nightly is green again.
+  report:
+    needs: [matrix, e2e]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the nightly's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Nightly app e2e is red"
+          body="$(date -u +%F): [run]($RUN_URL) failed on $GITHUB_SHA."
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
