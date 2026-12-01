@@ -377,6 +377,60 @@
       "evidence": "Unchanged: the GCP side is code checked in CI with no credentials, the plan, weekly GKE run and reaper are ready but dormant. New: an AI agent gets read-only access as a ServiceAccount, never the admin kubeconfig, and the RUNBOOK says how to grant and revoke it (PT-124).",
       "gaps": "None of the GCP automation has run yet: it waits on the foundation's bootstrap by hand. Unchanged: nothing alerts when Slack's token or an app's hand-loaded key goes missing later. cluster.sh wake is still manual after the laptop sleeps. Tools use the admin login with no SSO. The root Application is applied by cluster.sh, not synced from git.",
       "next": "Alert when a hand-loaded secret the platform expects is missing from the store."
+    },
+    {
+      "week": "2026-12-01",
+      "commit": "debe162",
+      "axis": "Supply-chain security",
+      "score": 4.5,
+      "evidence": "Unchanged at the core: images by digest with SLSA provenance, checked at deploy and at admission in Deny, Trivy, SHA-pinned actions and the signed chart. Since the last scoring: servicemonitor's image took Debian's fix for CVE-2026-124851, and Dependabot moved setup-uv, install-action, httpx and the servicemonitor base image by reviewed PRs.",
+      "gaps": "Unchanged: no e2e step applies a foreign or unsigned image and expects it refused, so Deny is proven only by offline tests. The local-build exception admits an image nothing verifies. The Argo Rollouts plugin checksums were still computed here, not published upstream.",
+      "next": "Add an e2e step that applies a foreign image and an image without provenance to an app namespace and fails unless both are refused."
+    },
+    {
+      "week": "2026-12-01",
+      "commit": "debe162",
+      "axis": "Reliability and recovery",
+      "score": 3.5,
+      "evidence": "Unchanged: a daily generated restore drill for every database with backups (PT-44). New: a chaos drill killed outright no longer leaves its NetworkPolicy behind for good: the next run removes one older than the Job's deadline, waits for the alert to resolve, then drills, with tests (PT-127). The chart can turn an environment off and keep its data, the database hibernated (PT-126).",
+      "gaps": "Unchanged: no CI run proves a restore drill passes: the kind e2e doesn't back up a database and run its drill. One kind node is still one failure domain for every replica, database and the backup bucket, and each Argo CD component runs one replica. The GKE run that would give a second cluster now runs, but has not yet passed.",
+      "next": "Run the generated restore drill in the kind e2e: back up the template app's database, run its drill, and fail unless it passes."
+    },
+    {
+      "week": "2026-12-01",
+      "commit": "debe162",
+      "axis": "Observability",
+      "score": 4.0,
+      "evidence": "New: servicemonitor's Graph tab shows the cluster's entry point, the request path, nodes and pods, and each route's p95 and SLO budget, from a tested read model (PT-125, PT-128). The chaos drill now cleans up after a drill that died, so a stale policy can't keep ExternalSecretsDown firing for hours (PT-127). Metrics, logs, probes and burn-rate SLO alerts are unchanged.",
+      "gaps": "Unchanged: no trace backend, so the chart's otel endpoint sends nowhere. The 30-day error budget looks back at most 10 days. Alerting still can't report its own outage; the heartbeat is only planned (PT-14). The drill doesn't check that Slack got the message.",
+      "next": "Run an OpenTelemetry collector and a trace store, and set otel.endpoint for every app."
+    },
+    {
+      "week": "2026-12-01",
+      "commit": "debe162",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "Unchanged: app-e2e deploys the template app on kind with the PR's own platform and chart, the ci gate waits on it, and a nightly e2e runs real apps on main. Chart 1.9.0 reached staging and ops envs first by their own PRs. check-apps.py now refuses a non-boolean enabled, an off env pinned below 1.9.0 and a probe of an off env (PT-126).",
+      "gaps": "The GKE run is no longer skipped: it ran four times on 2026-11-30, and each failed installing the platform (argo-rollouts, barman-cloud and others stuck OutOfSync), so it proves nothing yet. Unchanged: the PR e2e runs only the template app, and a merge reaches the cluster, prod included, within a minute.",
+      "next": "Make the weekly GKE run pass: fix what keeps the platform's Applications OutOfSync on GKE, so a second cluster type checks main."
+    },
+    {
+      "week": "2026-12-01",
+      "commit": "debe162",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "New: an app environment turns off and on with one line, enabled: false in its env file, checked by check-apps.py and with a RUNBOOK section (PT-126). servicemonitor's Graph tab and the Cluster Atlas link give one entry point to the cluster (PT-125). new-app.py and the profiles are unchanged.",
+      "gaps": "Unchanged: adding a new app's repo to Renovate and loading its keys are still by hand. A new app's first deploy is proven only by the end-to-end runs done when it was built, not on a schedule.",
+      "next": "Have new-app.py add the new repo to Renovate and load its keys, so onboarding has no step by hand."
+    },
+    {
+      "week": "2026-12-01",
+      "commit": "debe162",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "The last scoring's gap is partly fixed: the GCP foundation was bootstrapped on 2026-11-30 and the repository variables set, so the weekly GKE run now runs, scheduled and by hand. In all four runs the teardown worked after a failure: it drained, destroyed the cluster and checked nothing was left in GCP. The foundation's service accounts now wait for the APIs (PT-118).",
+      "gaps": "No GKE run has passed: each failed installing the platform. Unchanged: nothing alerts when Slack's token or an app's hand-loaded key goes missing later. cluster.sh wake is still manual after the laptop sleeps. Tools use the admin login with no SSO. The root Application is applied by cluster.sh, not synced from git.",
+      "next": "Make the weekly GKE run pass end to end, so the GCP automation is proven, not just its teardown."
     }
   ],
   "meta": [
