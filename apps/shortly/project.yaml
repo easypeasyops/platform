@@ -1,0 +1,23 @@
+# shortly's Argo CD project: what its Applications may deploy, and where. Least privilege:
+# the platform's service chart, shortly's own repo (its values) and the platform's repo (the
+# namespace's baseline, deploy/app-namespace), its namespaces, and one cluster-scoped
+# thing: those namespaces themselves, which its Applications create (CreateNamespace in
+# apps/applicationset.yaml; Argo CD checks the namespace it creates against this project).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: shortly
+  namespace: argocd
+spec:
+  description: shortly's environments (apps/shortly/envs)
+  sourceRepos:
+    - oci://ghcr.io/easypeasyops/charts/service
+    - https://github.com/easypeasyops/links.git
+    - https://github.com/easypeasyops/platform.git
+  destinations:
+    # One namespace per app and environment: staging only until prod's env file is back.
+    - { server: https://kubernetes.default.svc, namespace: shortly-staging }
+  clusterResourceWhitelist: # by name: its own namespaces, no other
+    - { group: "", kind: Namespace, name: shortly-staging }
+  namespaceResourceWhitelist:
+    - { group: "*", kind: "*" }
