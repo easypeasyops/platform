@@ -97,12 +97,10 @@ jobs:
           echo "name=$(jq -r .kube_context.value.name "$RUNNER_TEMP/outputs.json")" | tee -a "$GITHUB_OUTPUT"
 
       # As RUNBOOK's "A GKE run, by hand": no Slack token in CI (alerts stay in Alertmanager)
-      # and no backups (the drills don't reach GCS yet, PT-119).
-      # TODO(PT-119): the apps' Applications get the cluster's bucket and API server only
-      # once install switches to the platform chart's ApplicationSet (components.apps, off
-      # until that PR), and their secrets in Secret Manager only once a run writes them;
-      # until then they may not go Healthy here, and a run with `apps: false` checks the
-      # platform alone.
+      # and no SeaweedFS or restore drills (they don't reach GCS yet, PT-119). With
+      # CLUSTER_OUTPUTS, the platform chart renders the apps' ApplicationSet: every app gets
+      # the run's bucket (its database archives to GCS through workload identity, no keys)
+      # and API server, and the gke profile's suspendedApps stay off (deploybot).
       - name: Install the platform (profile gke)
         timeout-minutes: 30
         working-directory: .

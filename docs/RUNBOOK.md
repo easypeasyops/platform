@@ -1679,6 +1679,8 @@ eval "$(terraform output -json kube_context | jq -r .get_credentials)"
 terraform output -json > "$RUN.outputs.json"  # what install needs (DESIGN.md, Cluster contract)
 cd ../../..
 # No Slack token on a run, and no SeaweedFS: the drills don't reach GCS yet (PT-119).
+# CLUSTER_OUTPUTS also makes the platform chart own the apps' ApplicationSet: the apps get
+# the run's bucket and API server, and the gke profile's suspendedApps (deploybot) stay off.
 CONTEXT="$(jq -r .kube_context.value.name "infra/gcp/gke/$RUN.outputs.json")" PROFILE=gke \
   CLUSTER_OUTPUTS="infra/gcp/gke/$RUN.outputs.json" SLACK=0 BACKUPS=0 scripts/cluster.sh install
 ```

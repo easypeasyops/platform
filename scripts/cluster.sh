@@ -119,6 +119,15 @@ install() {
   kubectl config use-context "$CONTEXT" >/dev/null
   trap startup_report EXIT # on success and on failure
   install_argocd
+  # Where the platform chart renders the apps' ApplicationSet (apps_in_chart), the apps root
+  # brings only the apps' AppProjects, and before the platform: the ApplicationSet refuses
+  # to generate an Application whose project doesn't exist yet.
+  if apps_in_chart; then
+    kubectl apply -f "$APPS_ROOT/apps-project.yaml" >/dev/null
+    kubectl create -f "$APPS_ROOT/apps-root.yaml" --dry-run=client -o json \
+      | jq '.spec.source.directory.include = "*/project.yaml"' \
+      | kubectl apply --server-side --field-manager=cluster-sh --force-conflicts -f - >/dev/null
+  fi
   platform
   refresh_argocd_api_list
   take_over_from_helm
@@ -130,7 +139,9 @@ install() {
   # makes it (links' e2e does, as the ApplicationSet would).
   if on ARGOCD_APPS; then
     take_over_apps
-    kubectl apply -f "$APPS_ROOT/apps-project.yaml" -f "$APPS_ROOT/apps-root.yaml" >/dev/null
+    if ! apps_in_chart; then
+      kubectl apply -f "$APPS_ROOT/apps-project.yaml" -f "$APPS_ROOT/apps-root.yaml" >/dev/null
+    fi
     for f in "$ROOT"/apps/*/envs/*.yaml; do # one Application per file: <app>-<env>
       # An environment that is off (enabled: false, PT-126) with a database shows Suspended:
       # the hibernated Cluster's health.
@@ -147,6 +158,12 @@ install() {
     exit 1
   fi
 }
+
+# Whether the platform chart renders the apps' ApplicationSet (components.apps), so the
+# cluster's own values (CLUSTER_OUTPUTS: its bucket, its API server) reach every app: where
+# a create step handed outputs and Argo CD deploys the apps. Elsewhere (kind, the laptop)
+# the apps root applies apps/applicationset.yaml, as before (PT-119).
+apps_in_chart() { [[ -n "${CLUSTER_OUTPUTS:-}" ]] && on ARGOCD_APPS; }
 
 # Wait for an Application to be Synced AND Healthy. Healthy alone comes first when Argo CD
 # adopts resources that already run, before its first sync has applied git (seen on the
@@ -277,6 +294,7 @@ platform() {
   # components.argocd: Argo CD manages its own install from here on (PT-109).
   params=$(printf '[{"name":"arch","value":"%s"},{"name":"revision","value":"%s"},{"name":"components.monitoring","value":"%s"},{"name":"components.slack","value":"%s"},{"name":"components.policies","value":"%s"},{"name":"components.backups","value":"%s"},{"name":"components.argocd","value":"true"}]' \
     "$arch" "$revision" "$(bool MONITORING)" "$slack" "$(bool POLICIES)" "$(bool BACKUPS)")
+  if apps_in_chart; then params=${params%]}',{"name":"components.apps","value":"true"}]'; fi
   # A profile: the root's parameter `profile` (each child adds its overlay) and the
   # profile's own values for the root, which must exist.
   if [[ -n "${PROFILE:-}" && ! -f "$ROOT/deploy/profiles/$PROFILE/platform.yaml" ]]; then
