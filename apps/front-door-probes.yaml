@@ -8,3 +8,4 @@
 appFrontDoorProbes:
   - { hostname: rust-hello.localhost, listener: http, path: /healthz } # rust-hello-prod
   - { hostname: staging.rust-hello.localhost, listener: http, path: /healthz } # rust-hello-staging
+  - { hostname: staging.sho.rt.localhost, listener: http, path: /healthz } # shortly-staging
