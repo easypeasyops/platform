@@ -131,7 +131,10 @@ install() {
     take_over_apps
     kubectl apply -f "$APPS_ROOT/apps-project.yaml" -f "$APPS_ROOT/apps-root.yaml" >/dev/null
     for f in "$ROOT"/apps/*/envs/*.yaml; do # one Application per file: <app>-<env>
-      wait_synced "$(basename "$(dirname "$(dirname "$f")")")-$(basename "$f" .yaml)" 300
+      # An environment that is off (enabled: false, PT-126) with a database shows Suspended:
+      # the hibernated Cluster's health.
+      wait_synced "$(basename "$(dirname "$(dirname "$f")")")-$(basename "$f" .yaml)" 300 \
+        "$(grep -qx 'enabled: false' "$f" && echo Synced/Suspended)"
     done
     kubectl -n argocd get applications
   fi
@@ -146,6 +149,7 @@ install() {
 # Wait for an Application to be Synced AND Healthy. Healthy alone comes first when Argo CD
 # adopts resources that already run, before its first sync has applied git (seen on the
 # first takeover: OutOfSync/Healthy). On timeout, say what is out of sync, and fail.
+# wait_synced <application> <timeout> [<another state that will do>]
 wait_synced() {
   local app=$1 timeout=$2 state="" t0=$SECONDS last=$SECONDS
   # A fresh comparison first. Right after its spec changes (the root at a new revision, a
@@ -165,7 +169,7 @@ wait_synced() {
   while ((SECONDS - t0 < timeout)); do
     state=$(kubectl -n argocd get application "$app" \
       -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
-    [[ "$state" == Synced/Healthy ]] && return 0
+    [[ "$state" == Synced/Healthy || (-n "${3:-}" && "$state" == "$3") ]] && return 0
     if ((SECONDS - last >= 30)); then # progress, so a slow sync shows where it is
       last=$SECONDS
       # Each Application's state, its sync operation (phase, retries), and for one that

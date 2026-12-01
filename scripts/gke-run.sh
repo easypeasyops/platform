@@ -57,6 +57,12 @@ check() {
   [[ -n "$namespaces" ]] || die "no app namespace (label $APP_LABEL): did install run with ARGOCD_APPS=0?"
   trap diagnostics EXIT
   for CHECKING in $namespaces; do
+    # An environment that is off (enabled: false in apps/<app>/envs/<env>.yaml, PT-126)
+    # answers nothing on purpose: nothing to check.
+    if grep -qx 'enabled: false' "$ROOT/apps/${CHECKING%-*}/envs/${CHECKING##*-}.yaml" 2>/dev/null; then
+      echo "== $CHECKING: off (enabled: false), not checked"
+      continue
+    fi
     echo "== $CHECKING, through the front door at $ip"
     e2e_checks "$CHECKING" "http://$ip"
   done
