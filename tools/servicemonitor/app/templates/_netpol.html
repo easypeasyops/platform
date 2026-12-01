@@ -1,0 +1,23 @@
+<section class="panel" aria-labelledby="policies">
+<h2 id="policies" class="title">Network policies · who may talk to whom, as declared (not observed)</h2>
+<div class="gpanel">
+{% for error in netpol.errors %}<p class="error">unknown: <span class="mono">{{ error }}</span></p>
+{% endfor %}
+{% if netpol.namespaces is none %}<p class="note">unknown: the Kubernetes API's NetworkPolicies did not answer</p>
+{% else %}{% for ns in netpol.namespaces %}
+<details id="policies-{{ ns.namespace }}">
+<summary><span class="dot {{ ns.tone }}" aria-hidden="true"></span><span class="mono">{{ ns.namespace }}</span>
+<span class="note">{{ ns.policies | length }} {{ "policy" if ns.policies | length == 1 else "policies" }}</span>
+{% if ns.default_deny %}<span class="pill ok">default-deny ingress</span>{% endif %}
+{% if ns.open %}<span class="pill warn">{{ ns.open | length }} open</span>{% elif ns.open is none %}<span class="note">pods unknown</span>{% endif %}</summary>
+<ul class="pods">
+{% for p in ns.policies %}<li class="policy"><span class="mono">{{ p.name }}</span> <span class="note">selects <span class="mono">{{ p.selects }}</span> ({{ p.pods | length }} {{ "pod" if p.pods | length == 1 else "pods" }})</span>
+{% if p.ingress is not none %}<br>in: {% for r in p.ingress %}from <span class="mono">{{ r.peers | join(", ") }}</span> on {{ r.ports | join(", ") }}{% if not loop.last %}; {% endif %}{% else %}nothing{% endfor %}{% endif %}
+{% if p.egress is not none %}<br>out: {% for r in p.egress %}to <span class="mono">{{ r.peers | join(", ") }}</span> on {{ r.ports | join(", ") }}{% if not loop.last %}; {% endif %}{% else %}nothing{% endfor %}{% endif %}</li>
+{% endfor %}
+{% if ns.open %}<li class="policy"><span class="pill warn">open</span> no policy selects: <span class="mono">{{ ns.open | join(", ") }}</span></li>{% endif %}
+</ul>
+</details>
+{% endfor %}{% endif %}
+</div>
+</section>

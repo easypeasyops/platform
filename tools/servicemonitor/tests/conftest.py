@@ -1,7 +1,7 @@
 """For every test: the Platform Radar's scores file (app/radar.py) answered from
 tests/fixtures/scores.json, as raw.githubusercontent.com served it from main on
 2026-11-16, never fetched from GitHub. And the environments' and the Graph tab's queries,
-from recordings."""
+from recordings, and its network policies (app/netpol.py), none unless a test adds some."""
 
 import json
 from collections.abc import Iterator
@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import pytest
 
-from app import environments, graph, radar
+from app import environments, graph, netpol, radar
 
 
 class GitHub:
@@ -94,3 +94,34 @@ def graph_prometheus(monkeypatch: pytest.MonkeyPatch) -> Iterator[GraphPrometheu
     monkeypatch.setattr(graph, "transport", httpx.MockTransport(prometheus))
     monkeypatch.setattr(graph, "_cache", None)
     yield prometheus
+
+
+class Policies:
+    """app/netpol.py's sources: the API's NetworkPolicies and namespaces, and Prometheus's
+    kube_pod_labels. A test sets `policies`, `namespaces` ({name: labels}) and `pods`
+    (kube_pod_labels' series), or names a source (networkpolicies, pods) in `down`."""
+
+    def __init__(self) -> None:
+        self.policies: list[dict[str, Any]] = []
+        self.namespaces: dict[str, dict[str, str]] = {}
+        self.pods: list[dict[str, Any]] = []
+        self.down: set[str] = set()
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        source = "pods" if request.url.path == "/api/v1/query" else "networkpolicies"
+        if source in self.down:
+            raise httpx.ConnectError("connection refused")
+        if source == "pods":
+            return httpx.Response(200, json={"data": {"result": self.pods}})
+        if request.url.path == "/api/v1/namespaces":
+            items = [{"metadata": {"name": n, "labels": ls}} for n, ls in self.namespaces.items()]
+            return httpx.Response(200, json={"items": items})
+        return httpx.Response(200, json={"items": self.policies})
+
+
+@pytest.fixture(autouse=True)
+def policies(monkeypatch: pytest.MonkeyPatch) -> Iterator[Policies]:
+    fake = Policies()
+    monkeypatch.setattr(netpol, "transport", httpx.MockTransport(fake))
+    monkeypatch.setattr(netpol, "_cache", None)
+    yield fake

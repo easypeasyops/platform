@@ -32,6 +32,7 @@ from app import (
     graph,
     history,
     monitors,
+    netpol,
     pages,
     radar,
     status,
@@ -87,11 +88,13 @@ async def monitors_tab(
 
 @api.get("/graph", response_class=HTMLResponse)
 async def graph_tab(request: Request) -> HTMLResponse:
-    """The cluster as a graph: its entry point, the request path, its nodes and pods."""
+    """The cluster as a graph: its entry point, the request path, the edges its network
+    policies allow, its nodes and pods."""
     model = await monitors.read()  # first: the status joins it
-    found, drawn = await asyncio.gather(status.read(), graph.read())
+    found, drawn, policies = await asyncio.gather(status.read(), graph.read(), netpol.read())
     view = pages.graph(model, found, datetime.now(UTC))
     view["graph"] = drawn
+    view["netpol"] = policies
     return templates.TemplateResponse(request, "graph.html", view)
 
 
