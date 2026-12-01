@@ -190,6 +190,53 @@ def test_a_pod_not_ready_and_unknown_readiness(
     assert view["errors"] == ["ready: connection refused"]
 
 
+def memory(view: dict[str, Any]) -> dict[str, Any]:
+    (node,) = view["nodes"]
+    return node["memory"]  # type: ignore[no-any-return]
+
+
+def test_a_node_with_room() -> None:
+    # The recording matches `kubectl describe node`: memory requests 6034Mi (50%).
+    m = memory(read())
+    assert (m["used"], m["requested"], m["allocatable"], m["left"]) == (
+        "6.8 GiB",
+        "5.9 GiB",
+        "11.6 GiB",
+        "4.9 GiB",
+    )
+    assert (m["used_pct"], m["requested_pct"], m["tone"], m["why"]) == (58, 51, "ok", "")
+    assert (
+        "Memory: 6.8 GiB used (58%) · 5.9 GiB requested (51%) · of 11.6 GiB allocatable"
+        " · 4.9 GiB left"
+    ) in page()
+
+
+def test_an_overcommitted_node(graph_prometheus: GraphPrometheus) -> None:
+    (requested,) = graph_prometheus.series("mem_requested")
+    requested["value"][1] = "13000000000"  # more than its 12480258048 bytes allocatable
+    m = memory(read())
+    assert (m["requested_pct"], m["requested_bar"], m["left"]) == (104, 100, "0.0 GiB")
+    assert (m["tone"], m["why"]) == ("warn", "overcommitted: requests above allocatable")
+    assert '<span class="pill warn">overcommitted: requests above allocatable</span>' in page()
+
+
+def test_a_node_nearly_out_of_memory(graph_prometheus: GraphPrometheus) -> None:
+    (used,) = graph_prometheus.series("mem_used")
+    used["value"][1] = "12000000000"  # 96% of allocatable
+    m = memory(read())
+    assert (m["used_pct"], m["tone"], m["why"]) == (96, "down", "over 95% used")
+
+
+def test_memory_usage_not_answering(graph_prometheus: GraphPrometheus) -> None:
+    graph_prometheus.down = {"mem_used"}
+    view = read()
+    m = memory(view)
+    assert (m["used"], m["used_pct"], m["left"], m["tone"]) == (None, None, None, "")
+    assert (m["requested"], m["allocatable"]) == ("5.9 GiB", "11.6 GiB")  # still known
+    assert view["errors"] == ["mem_used: connection refused"]
+    assert "Memory: unknown used · 5.9 GiB requested (51%) · of 11.6 GiB allocatable" in page()
+
+
 def test_prometheus_not_answering(graph_prometheus: GraphPrometheus) -> None:
     graph_prometheus.down = set(graph.QUERIES)
     view = read()

@@ -106,7 +106,7 @@ one line saying why, and is asked for again after a minute. In the cluster that 
 to GitHub on 443 (`deploy/envs/ops.yaml`).
 
 The Graph tab (`/graph`, `app/graph.py`, `templates/graph.html`) shows how the cluster
-fits together, from eleven Prometheus queries and no Kubernetes API call. The entry point:
+fits together, from fourteen Prometheus queries and no Kubernetes API call. The entry point:
 every LoadBalancer Service and the address its load balancer gave it, the front door first
 (`kube_service_status_load_balancer_ingress`: on kind an address on Docker's network, with
 the laptop's forwarders under it; on a cloud its public IP or name; none is Down). The
@@ -118,6 +118,17 @@ namespace with less than 25% of its error budget left; an SLO whose budget is sp
 A route's namespace with no SLO is coloured by its 5xx alone. And each node,
 with every pod by namespace and workload (ready, not ready, completed or failed), and the
 API server the cluster reports, up, with its request rate and 4xx and 5xx share.
+
+Each node's card has a memory bar against its allocatable memory
+(`kube_node_status_allocatable`): the fill is memory used (node-exporter's MemTotal less
+MemAvailable, from the node-exporter pod on that node), the tick is what running pods
+request (`kube_pod_container_resource_requests`, the "Allocated resources" requests of
+`kubectl describe node`). The line under it gives the same numbers in GiB and percent, and
+the room left: allocatable less the larger of used and requested, so neither what is in use
+nor what is promised. Used above 85%, or requests above 100% (overcommitted: the scheduler
+has promised more than the node has), is Warn; used above 95% is Down. A query that fails
+leaves its number unknown, with the error above the page. No CPU: memory is what has taken
+the laptop cluster down.
 
 The tabs share `templates/base.html`: the header, the tab bar, the notices for a source
 that doesn't answer, the summary line and the 15 s refresh.
