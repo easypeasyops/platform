@@ -66,8 +66,10 @@ e2e_checks() {
   for m in $monitors; do
     state=""
     for _ in $(seq 1 60); do # a new monitor reaches Prometheus' config within a minute or two
+      # A read that fails (the API server briefly refusing, as a new GKE control plane
+      # does) is retried like an answer without the targets, not the end of the check.
       state=$(kubectl get --raw "$PROM/api/v1/targets?state=active" | jq -r --arg m "$m" \
-        '[.data.activeTargets[] | select(.scrapePool | startswith($m)) | .health] | "\(length) \(unique | join(","))"')
+        '[.data.activeTargets[] | select(.scrapePool | startswith($m)) | .health] | "\(length) \(unique | join(","))"' || true)
       [[ "$state" == "0 " || "$state" != *" up" ]] || break
       sleep 3
     done
@@ -81,7 +83,7 @@ e2e_checks() {
   if [[ -n "$groups" ]]; then
     missing=""
     for _ in $(seq 1 60); do
-      loaded=$(kubectl get --raw "$PROM/api/v1/rules" | jq -r '.data.groups[].name')
+      loaded=$(kubectl get --raw "$PROM/api/v1/rules" | jq -r '.data.groups[].name' || true)
       missing=$(comm -23 <(echo "$groups" | sort -u) <(echo "$loaded" | sort -u) | xargs)
       [[ -n "$missing" ]] || break
       sleep 3
