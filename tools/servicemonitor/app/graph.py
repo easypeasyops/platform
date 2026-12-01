@@ -408,7 +408,7 @@ async def read() -> dict[str, Any]:
         return _cache[1]
     with upstream.timed("graph"):
         async with httpx.AsyncClient(
-            base_url=monitors.PROMETHEUS_URL, transport=transport
+            base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=transport
         ) as client:
             found = await asyncio.gather(
                 *(_query(client, q) for q in QUERIES.values()), return_exceptions=True

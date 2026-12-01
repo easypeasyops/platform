@@ -3,11 +3,14 @@ over the Monitors tab's recording (tests/test_pages.py) and the Graph tab's
 (tests/conftest.py)."""
 
 import asyncio
+from typing import Any
 
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
-from app import monitors
+from app import monitors, upstream
 from app.main import app
 from tests import test_monitors, test_pages
 
@@ -46,3 +49,18 @@ def test_a_failed_read_is_recorded(cluster: test_monitors.Cluster) -> None:
     before = _reads("none", "kubernetes")
     asyncio.run(monitors.read())
     assert _reads("none", "kubernetes") == before + 1
+
+
+def test_every_client_shares_one_tls_context(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A client given no context builds its own, loading the CA bundle (~2.5 ms of CPU)."""
+    given = []
+    init = httpx.AsyncClient.__init__
+
+    def note(self: httpx.AsyncClient, **kwargs: Any) -> None:
+        given.append(kwargs.get("verify"))
+        init(self, **kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "__init__", note)
+    for route in ("/monitors", "/graph"):
+        assert client.get(route).status_code == 200
+    assert given and all(verify is upstream.TLS for verify in given)

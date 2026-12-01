@@ -41,7 +41,7 @@ from urllib.parse import quote
 
 import httpx
 
-from app import containers, cronjobs, monitors
+from app import containers, cronjobs, monitors, upstream
 
 BUDGET = "slo:error_budget_remaining:ratio"  # 1 = untouched, below 0 = overspent
 # The platform's ApplicationSet puts it on every app namespace, next to monitors.APP_LABEL.
@@ -66,7 +66,7 @@ _cache: tuple[float, dict[str, Any]] | None = None  # the sources' state, for mo
 
 async def _get(path: str, **params: str) -> Any:
     async with httpx.AsyncClient(
-        base_url=monitors.PROMETHEUS_URL, transport=monitors.transport
+        base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=monitors.transport
     ) as client:
         response = await client.get(path, params=params)
     return response.raise_for_status().json()["data"]

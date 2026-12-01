@@ -66,7 +66,7 @@ def _detail(item: dict[str, Any]) -> dict[str, Any]:
 async def _kubernetes() -> dict[str, Any]:
     """Each namespace's owner and app, and every monitor as (namespace, name, kind, detail)."""
     headers = {}
-    verify: ssl.SSLContext | bool = True
+    verify = upstream.TLS
     if SERVICE_ACCOUNT.exists():
         # Read each time: the kubelet rotates the token.
         headers["Authorization"] = f"Bearer {(SERVICE_ACCOUNT / 'token').read_text().strip()}"
@@ -99,7 +99,9 @@ async def _kubernetes() -> dict[str, Any]:
 
 
 async def _prometheus() -> list[dict[str, Any]]:
-    async with httpx.AsyncClient(base_url=PROMETHEUS_URL, transport=transport) as client:
+    async with httpx.AsyncClient(
+        base_url=PROMETHEUS_URL, verify=upstream.TLS, transport=transport
+    ) as client:
         # Without state=active the answer also holds every dropped target: 2 MB, not 200 kB.
         response = await client.get("/api/v1/targets", params={"state": "active"})
     targets: list[dict[str, Any]] = response.raise_for_status().json()["data"]["activeTargets"]
