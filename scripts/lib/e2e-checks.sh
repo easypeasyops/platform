@@ -30,7 +30,7 @@ e2e_diagnostics() {
 
 e2e_checks() {
   local ns=$1 front_door=$2
-  local workloads rollouts r w all hosts h code monitors m state groups missing loaded
+  local workloads rollouts r w all hosts h code monitors m state groups missing loaded replicas
 
   # -------------------------------------------------------------- 1. workloads ready
   workloads=$(kubectl -n "$ns" get deployment,statefulset -o name)
@@ -63,7 +63,16 @@ e2e_checks() {
   # Prometheus Operator names each monitor's scrape pool <serviceMonitor|podMonitor>/<ns>/<name>/<n>.
   monitors=$(kubectl -n "$ns" get servicemonitor,podmonitor -o json 2>/dev/null \
     | jq -r '.items[] | "\(.kind[:1] | ascii_downcase)\(.kind[1:])/\(.metadata.namespace)/\(.metadata.name)/"' || true)
+  # A namespace whose workloads are all scaled to zero (dbcanary: only its database runs)
+  # has nothing behind its ServiceMonitors; its PodMonitors still have their pods.
+  # shellcheck disable=SC2086 # $all: step 1's workloads, one name each
+  replicas=$(kubectl -n "$ns" get $all -o jsonpath='{range .items[*]}{.spec.replicas}{"\n"}{end}' \
+    | awk '{n += $1} END {print n + 0}')
   for m in $monitors; do
+    if [[ "$replicas" == 0 && "$m" == serviceMonitor/* ]]; then
+      echo "skip metrics: $m (every workload in $ns is scaled to zero)"
+      continue
+    fi
     state=""
     for _ in $(seq 1 60); do # a new monitor reaches Prometheus' config within a minute or two
       # A read that fails (the API server briefly refusing, as a new GKE control plane
