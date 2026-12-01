@@ -33,7 +33,7 @@ from typing import Any
 
 import httpx
 
-from app import monitors, status
+from app import monitors, status, upstream
 
 HOUR = 3600
 HOURS = 24
@@ -153,10 +153,11 @@ async def read(now: datetime) -> list[dict[str, Any]]:
     if _cache and time.monotonic() - _cache[0] < TTL:
         return _cache[1]
     end = (int(now.timestamp()) // HOUR + 1) * HOUR  # the end of the hour in progress
-    async with httpx.AsyncClient(
-        base_url=monitors.PROMETHEUS_URL, transport=monitors.transport
-    ) as client:
-        rows = await asyncio.gather(*(_row(client, key, end) for key in QUERIES))
+    with upstream.timed("history"):
+        async with httpx.AsyncClient(
+            base_url=monitors.PROMETHEUS_URL, transport=monitors.transport
+        ) as client:
+            rows = await asyncio.gather(*(_row(client, key, end) for key in QUERIES))
     if not any(row["error"] for row in rows):  # a failure is retried on the next load
         _cache = (time.monotonic(), rows)
     return rows

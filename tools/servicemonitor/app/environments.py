@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-from app import monitors, status
+from app import monitors, status, upstream
 
 IMAGES = 'count by (namespace, image_id) (kube_pod_container_info{container="app", image_id!=""})'
 APPLICATIONS = "max by (name, dest_namespace, sync_status, health_status) (argocd_app_info)"
@@ -120,10 +120,13 @@ async def read() -> dict[str, Any]:
     global _cache
     if _cache and time.monotonic() - _cache[0] < monitors.TTL:
         return _cache[1]
-    async with httpx.AsyncClient(base_url=monitors.PROMETHEUS_URL, transport=transport) as client:
-        answers = await asyncio.gather(
-            _query(client, IMAGES), _query(client, APPLICATIONS), return_exceptions=True
-        )
+    with upstream.timed("environments"):
+        async with httpx.AsyncClient(
+            base_url=monitors.PROMETHEUS_URL, transport=transport
+        ) as client:
+            answers = await asyncio.gather(
+                _query(client, IMAGES), _query(client, APPLICATIONS), return_exceptions=True
+            )
     errors = []
     found: list[list[dict[str, Any]] | None] = []
     for name, answer in zip(("images", "Applications"), answers, strict=True):

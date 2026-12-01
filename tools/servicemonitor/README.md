@@ -122,6 +122,19 @@ API server the cluster reports, up, with its request rate and 4xx and 5xx share.
 The tabs share `templates/base.html`: the header, the tab bar, the notices for a source
 that doesn't answer, the summary line and the 15 s refresh.
 
+## What a page waits on
+
+Each read of an upstream source that a page waits on is timed in
+`servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
+own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the
+monitors and their targets), `alerts`, `slo`, `replicas`, `containers` and `cronjobs` (the
+status), `components`, `history`, `environments`, `radar` and `graph`. A read answered from
+the cache isn't counted. The slowest sources of a page, over the last hour:
+
+```promql
+histogram_quantile(0.95, sum by (source, le) (rate(servicemonitor_upstream_seconds_bucket{route="/graph"}[1h])))
+```
+
 ## Release and deploy
 
 Bump `version` in `pyproject.toml` (a PR), then Emrah tags the merge commit
