@@ -11,7 +11,7 @@ metadata:
     {{- include "service.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $name }}
 spec:
-  replicas: {{ $w.replicas | default 1 }}
+  replicas: {{ if $.Values.suspended }}0{{ else }}{{ $w.replicas | default 1 }}{{ end }}
   revisionHistoryLimit: 5
   selector:
     matchLabels:

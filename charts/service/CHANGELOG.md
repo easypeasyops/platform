@@ -7,6 +7,25 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## 1.9.0
+
+An environment can be turned off and kept (PT-126). A new optional value, `suspended`
+(default false: every existing golden is byte for byte the same). True:
+
+- Nothing runs: the Deployment or Rollout, the workers and Redis at 0 replicas, with no HPA
+  and no PodDisruptionBudget; each CronJob `suspend: true`; no migration Job; the database
+  hibernated (`cnpg.io/hibernation: "on"`: its instances stop, its PVCs stay).
+- Nothing alerts: no PrometheusRule (an app's Down alert would fire), no ScheduledBackup
+  (the platform's DatabaseBackupNotWatched would), no ExternalSecret (its Secret goes with
+  it and comes back from the store when the environment is on again, so an environment
+  that is off needs no secrets). Argo CD shows a hibernated database as Suspended, which
+  ArgoCDAppUnhealthy leaves alone.
+- The Service, the route, the network policies and the dashboards stay.
+
+False again brings the environment back as it was. Nothing for an app to set: the platform
+sets it from the env file (`enabled: false` in `apps/<app>/envs/<env>.yaml`, a later
+change). Two new goldens show the render: `suspended` (on and off) and shortly's `off`.
+
 ## 1.8.0
 
 The database's backups can reach the bucket by workload identity, without keys (PT-119,

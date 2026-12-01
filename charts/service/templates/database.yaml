@@ -25,6 +25,10 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
     argocd.argoproj.io/sync-wave: "-2"
+    {{- if $.Values.suspended }}
+    # Suspended (values.yaml): the instances stop, their PVCs stay; Argo CD shows Suspended.
+    cnpg.io/hibernation: "on"
+    {{- end }}
 spec:
   instances: {{ int .instances }}
   imageName: {{ required "database.cluster.imageName" .imageName }}
@@ -88,6 +92,7 @@ spec:
       compression: gzip
     data:
       compression: gzip
+{{- if not $.Values.suspended }}
 ---
 # A base backup on a schedule, and one as soon as the Cluster exists: a restore starts from a
 # base backup and replays WAL, so without one the archive restores nothing.
@@ -108,6 +113,7 @@ spec:
   method: plugin
   pluginConfiguration:
     name: {{ $plugin }}
+{{- end }}
 {{- if $keys }}
 ---
 # The bucket's keys, from the platform's store. Before the Cluster, so its first WAL archive

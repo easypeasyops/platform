@@ -1,0 +1,49 @@
+# An environment turned off (suspended, PT-126): an app with every part the switch touches.
+# on.golden.yaml is the app running, off.golden.yaml the same app suspended; their diff is
+# what `suspended: true` changes. The canary's Rollout: shortly's off.golden.yaml.
+app:
+  name: demo
+image:
+  repository: ghcr.io/easypeasyops/example/demo
+monitoring:
+  enabled: true
+  clusterWide: true
+  rules:
+    demo: |
+      groups:
+        - name: demo
+          rules:
+            - alert: DemoDown
+              expr: absent(up{job="demo"})
+              for: 2m
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+migrations:
+  enabled: true
+  command: [demo, migrate]
+database:
+  existingSecret: demo-db-app
+  secretKey: uri
+  cluster:
+    enabled: true
+redis:
+  enabled: true
+secretEnv:
+  store: demo
+env:
+  - name: PAYMENTS_API_KEY
+    secret:
+      name: '{{ include "service.fullname" . }}-env'
+      key: PAYMENTS_API_KEY
+workers:
+  consumer:
+    command: [celery, -A, demo.tasks, worker]
+    replicas: 2
+cronJobs:
+  sweep:
+    schedule: "17 * * * *"
+    command: [demo-sweep]
+    activeDeadlineSeconds: 900
+    resources:
+      requests: { cpu: 10m, memory: 64Mi }

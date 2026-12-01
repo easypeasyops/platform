@@ -13,6 +13,16 @@ app:
 # Empty: the namespace's name.
 environment: ""
 
+# The environment off, keeping its data (PT-126): nothing runs and nothing alerts, and false
+# again brings it back as it was. Set by the platform from the env file's `enabled: false`
+# (apps/applicationset.yaml), not by the app. Off: the app's Deployment or Rollout, its
+# workers and Redis at 0 replicas, with no HPA and no PDB; CronJobs suspended; no migration
+# Job; the database hibernated (its PVCs kept) with no scheduled backup; no ExternalSecret
+# (its Secret goes with it, and comes back from the store when on); no PrometheusRule (its
+# Down alert would fire on purpose). The Service, route, network policies and dashboards
+# stay.
+suspended: false
+
 image:
   repository: "" # required
   # Deploy by digest (sha256:...) whenever possible: a digest is immutable, so the bits

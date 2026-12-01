@@ -16,7 +16,9 @@ metadata:
   labels:
     {{- include "service.labels" . | nindent 4 }}
 spec:
-  {{- if not .Values.autoscaling.enabled }}
+  {{- if .Values.suspended }}
+  replicas: 0 # suspended (values.yaml)
+  {{- else if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   # (With autoscaling, the HPA owns `replicas`, exactly as for the Deployment.)

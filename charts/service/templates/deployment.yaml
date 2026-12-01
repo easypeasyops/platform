@@ -8,7 +8,9 @@ metadata:
   labels:
     {{- include "service.labels" . | nindent 4 }}
 spec:
-  {{- if not .Values.autoscaling.enabled }}
+  {{- if .Values.suspended }}
+  replicas: 0 # suspended (values.yaml)
+  {{- else if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   # With autoscaling on, `replicas` is left out ON PURPOSE: the HPA owns it, and a value

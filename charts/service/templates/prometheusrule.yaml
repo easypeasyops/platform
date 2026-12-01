@@ -1,4 +1,4 @@
-{{- if and .Values.monitoring.enabled .Values.monitoring.clusterWide (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/PrometheusRule") }}
+{{- if and .Values.monitoring.enabled .Values.monitoring.clusterWide (not .Values.suspended) (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/PrometheusRule") }}
 {{- /* One PrometheusRule per entry in monitoring.rules, in key order: the entry is the rule
        file's text, so the file the app tests with promtool is what ships. */}}
 {{- range $name, $rules := .Values.monitoring.rules }}

@@ -19,6 +19,9 @@ spec:
   # that safe). A run that starts late (a laptop that slept, a controller restart) still
   # starts within 50 minutes; later than that it is skipped, not queued.
   concurrencyPolicy: Forbid
+  {{- if $.Values.suspended }}
+  suspend: true # suspended (values.yaml)
+  {{- end }}
   startingDeadlineSeconds: 3000
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

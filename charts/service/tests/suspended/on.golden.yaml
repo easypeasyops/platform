@@ -1,0 +1,1015 @@
+---
+# Source: service/templates/database.yaml
+# Who may connect to the database's pods: the app's pods (the app, its migration Job, its
+# scheduled jobs: part-of), the Cluster's own pods (replication), the operator (each
+# instance's status endpoint), and with monitoring Prometheus (the exporter). Their egress is open: the bucket, the API server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: suspended-db
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  podSelector:
+    matchLabels: { cnpg.io/cluster: suspended-db }
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { port: 5432, protocol: TCP }
+      from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/part-of: demo }
+        - podSelector:
+            matchLabels: { cnpg.io/cluster: suspended-db }
+    - ports:
+        - { port: 8000, protocol: TCP }
+      from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: cnpg-system }
+    # The instances' exporter (PodMonitor below): the app's scraper only.
+    - ports:
+        - { port: 9187, protocol: TCP }
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+
+---
+# Source: service/templates/networkpolicy.yaml
+# Least privilege on the network, for the app pods and the migration Job (both carry the
+# selector labels). Once a pod is selected, everything not listed here is denied:
+#   in:  the app port from httpFrom (anyone by default), the metrics port from Prometheus
+#   out: DNS, and the database. Nothing else: the app calls no other service.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: suspended
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+  annotations:
+    # Before the migration Job (wave -1), whose pods it selects too.
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: demo
+      app.kubernetes.io/instance: suspended
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - { port: 8000, protocol: TCP }
+    - ports:
+        - { port: 9100, protocol: TCP }
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+        - podSelector: # the app's own Postgres (templates/database.yaml)
+            matchLabels: { cnpg.io/cluster: suspended-db }
+      ports:
+        - { port: 5432, protocol: TCP }
+    - to: # the app's Redis (templates/redis.yaml)
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: demo-redis
+              app.kubernetes.io/instance: suspended
+              app.kubernetes.io/part-of: demo
+      ports:
+        - { port: 6379, protocol: TCP }
+
+---
+# Source: service/templates/networkpolicy.yaml
+# A scheduled job's pods: nothing may connect to them; they may reach DNS and the database.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: suspended-sweep
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: demo-sweep
+      app.kubernetes.io/instance: suspended
+      app.kubernetes.io/part-of: demo
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+        - podSelector: # the app's own Postgres (templates/database.yaml)
+            matchLabels: { cnpg.io/cluster: suspended-db }
+      ports:
+        - { port: 5432, protocol: TCP }
+    - to: # the app's Redis (templates/redis.yaml)
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: demo-redis
+              app.kubernetes.io/instance: suspended
+              app.kubernetes.io/part-of: demo
+      ports:
+        - { port: 6379, protocol: TCP }
+
+---
+# Source: service/templates/redis.yaml
+# Who may connect to Redis: the chart's own pods (the app, its workers, its jobs: part-of).
+# Redis itself connects to nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: suspended-redis
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: demo-redis
+      app.kubernetes.io/instance: suspended
+      app.kubernetes.io/part-of: demo
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - { port: 6379, protocol: TCP }
+      from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/part-of: demo }
+
+---
+# Source: service/templates/workers.yaml
+# A worker's pods: nothing may connect to them; they reach what the app reaches.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: suspended-consumer
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: demo-consumer
+      app.kubernetes.io/instance: suspended
+      app.kubernetes.io/part-of: demo
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+        - podSelector: # the app's own Postgres (templates/database.yaml)
+            matchLabels: { cnpg.io/cluster: suspended-db }
+      ports:
+        - { port: 5432, protocol: TCP }
+    - to: # the app's Redis (templates/redis.yaml)
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: demo-redis
+              app.kubernetes.io/instance: suspended
+              app.kubernetes.io/part-of: demo
+      ports:
+        - { port: 6379, protocol: TCP }
+
+---
+# Source: service/templates/pdb.yaml
+# Voluntary disruptions (node drains, cluster upgrades) may evict pods only while at least
+# minAvailable stay up. Skipped for a single replica, where it would block every drain.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: suspended
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo
+      app.kubernetes.io/instance: suspended
+
+---
+# Source: service/templates/redis.yaml
+# The app's Redis (values.yaml, redis): one pod, its data on a volume, its address a
+# headless Service, so redis://<release>-redis:6379 resolves to the pod itself.
+apiVersion: v1
+kind: Service
+metadata:
+  name: suspended-redis
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+    app.kubernetes.io/component: redis
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: demo-redis
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/part-of: demo
+  ports:
+    - { name: redis, port: 6379, targetPort: redis }
+
+---
+# Source: service/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: suspended
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+    - name: metrics # for Prometheus only; the NetworkPolicy admits nobody else
+      port: 9100
+      targetPort: metrics
+
+---
+# Source: service/templates/deployment.yaml
+# Staging and other non-canary environments. With canary.enabled the Rollout
+# (rollout.yaml) owns these pods instead.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: suspended
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  # With autoscaling on, `replicas` is left out ON PURPOSE: the HPA owns it, and a value
+  # here would reset the live count on every `helm upgrade` (mid-spike, too).
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0 # never drop below desired capacity during a rollout
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo
+      app.kubernetes.io/instance: suspended
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: demo
+        app.kubernetes.io/instance: suspended
+        app.kubernetes.io/version: "000000000000"
+        app.kubernetes.io/part-of: demo
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Spread replicas across nodes so one node failure isn't an outage.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: demo
+              app.kubernetes.io/instance: suspended
+      containers:
+        - name: app
+          image: ghcr.io/easypeasyops/example/demo@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+            - name: metrics
+              containerPort: 9100
+          env:
+            - name: PAYMENTS_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: suspended-env
+                  key: PAYMENTS_API_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # startupProbe gates the other two, so a slow start isn't killed by liveness.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          # Both probes are answered on the event loop, outside the request threadpool, so
+          # an overloaded pod is still "alive" and still reports its DB reachability. 2 s
+          # of timeout (default 1 s) absorbs CPU contention without hiding a wedged process.
+          livenessProbe: # "restart me if wedged" — never checks the DB (see api.py)
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe: # "send me traffic?" — DB down ⇒ out of rotation, not restarted
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              # Kubernetes sends SIGTERM and removes the pod from endpoints *concurrently*.
+              # Sleeping first lets routers stop sending traffic before uvicorn drains.
+              sleep:
+                seconds: 5
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp # read-only root FS; give Python a writable /tmp
+          emptyDir:
+            sizeLimit: 16Mi
+
+---
+# Source: service/templates/workers.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: suspended-consumer
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+    app.kubernetes.io/component: consumer
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-consumer
+      app.kubernetes.io/instance: suspended
+      app.kubernetes.io/part-of: demo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: demo-consumer
+        app.kubernetes.io/instance: suspended
+        app.kubernetes.io/part-of: demo
+        app.kubernetes.io/version: "000000000000"
+    spec:
+      automountServiceAccountToken: false
+      # SIGTERM first: a worker stops taking work and finishes what it holds within this.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: consumer
+          image: ghcr.io/easypeasyops/example/demo@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          command:
+            - celery
+            - -A
+            - demo.tasks
+            - worker
+          env:
+            - name: PAYMENTS_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: suspended-env
+                  key: PAYMENTS_API_KEY
+            
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp # read-only root FS; give Python a writable /tmp
+          emptyDir:
+            sizeLimit: 16Mi
+
+---
+# Source: service/templates/hpa.yaml
+# Scales on CPU because CPU is the measured bottleneck (docs/DESIGN.md, Capacity): one pod
+# saturates at ~1 core (single worker, GIL) long before its DB pool does.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: suspended
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  scaleTargetRef: # the Rollout when canary.enabled: it has the same scale subresource
+    apiVersion: apps/v1
+    kind: Deployment
+    name: suspended
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleDown:
+      policies:
+      - periodSeconds: 60
+        type: Pods
+        value: 1
+      stabilizationWindowSeconds: 300
+    scaleUp:
+      policies:
+      - periodSeconds: 15
+        type: Percent
+        value: 100
+      - periodSeconds: 15
+        type: Pods
+        value: 4
+      selectPolicy: Max
+      stabilizationWindowSeconds: 0
+
+---
+# Source: service/templates/redis.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: suspended-redis
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+    app.kubernetes.io/component: redis
+spec:
+  serviceName: suspended-redis
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo-redis
+      app.kubernetes.io/instance: suspended
+      app.kubernetes.io/part-of: demo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: demo-redis
+        app.kubernetes.io/instance: suspended
+        app.kubernetes.io/part-of: demo
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # Redis writes the append-only file on SIGTERM before it exits.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: docker.io/library/redis:8.10.3-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
+          imagePullPolicy: IfNotPresent
+          command:
+            - redis-server
+            - --dir
+            - /data
+            - --appendonly
+            - "yes"
+            - --save
+            - "" # no RDB snapshots: the append-only file is the record
+            - --protected-mode
+            - "no" # listen beyond loopback without a password: the network policy guards it
+            - --maxmemory
+            - "160mb"
+            - --maxmemory-policy
+            - noeviction
+          ports:
+            - { name: redis, containerPort: 6379 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            exec: { command: [redis-cli, ping] }
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            tcpSocket: { port: redis }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 10m
+              memory: 64Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi
+
+---
+# Source: service/templates/cronjobs.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: suspended-sweep
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+    app.kubernetes.io/component: sweep
+spec:
+  schedule: "17 * * * *"
+  timeZone: Etc/UTC
+  # Never two runs at once from the schedule (a manual run may overlap: the job must make
+  # that safe). A run that starts late (a laptop that slept, a controller restart) still
+  # starts within 50 minutes; later than that it is skipped, not queued.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3000
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: demo-sweep
+            app.kubernetes.io/instance: suspended
+            app.kubernetes.io/part-of: demo
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: sweep
+              image: ghcr.io/easypeasyops/example/demo@sha256:0000000000000000000000000000000000000000000000000000000000000000
+              imagePullPolicy: IfNotPresent
+              command:
+                - demo-sweep
+              env:
+                - name: PAYMENTS_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: suspended-env
+                      key: PAYMENTS_API_KEY
+                
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+
+---
+# Source: service/templates/database.yaml
+# The app's Postgres (platform plan 4.2), run by CloudNativePG: a primary and
+# `instances - 1` replicas. Services <name>-rw (the primary) and <name>-ro; the app user's
+# credentials in Secret <name>-app.
+#
+# Never pruned or deleted by Argo CD: turning `cluster.enabled` off, or deleting the
+# Application, leaves the database (and its volumes) in place. Removing it is a deliberate
+# `kubectl delete cluster`.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: suspended-db
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.11-minimal-trixie@sha256:87f97b9a922e469b91faaaa36ced7c2092cf890efd3622f29095d252b70b9718
+  storage:
+    size: 1Gi
+  resources:
+    limits:
+      memory: 512Mi
+    requests:
+      cpu: 50m
+      memory: 256Mi
+  # A PodDisruptionBudget on a lone primary would block every node drain.
+  enablePDB: false
+  bootstrap:
+    initdb:
+      database: demo
+      owner: demo
+  # WAL archived continuously, by the Barman Cloud plugin's sidecar, to the ObjectStore below.
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: suspended-db
+
+---
+# Source: service/templates/database.yaml
+# The bucket's keys, from the platform's store. Before the Cluster, so its first WAL archive
+# finds them.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: suspended-db-backup
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: backup-bucket }
+  target:
+    name: suspended-db-backup
+    template:
+      metadata:
+        labels:
+          app.kubernetes.io/name: demo
+          app.kubernetes.io/instance: suspended
+          app.kubernetes.io/version: "000000000000"
+          app.kubernetes.io/managed-by: Helm
+          helm.sh/chart: service-<version>
+        annotations: {} # not Argo CD's tracking annotation: the Secret isn't in git
+  data:
+    - secretKey: ACCESS_KEY_ID
+      remoteRef: { key: seaweedfs-s3, property: access-key }
+    - secretKey: ACCESS_SECRET_KEY
+      remoteRef: { key: seaweedfs-s3, property: secret-key }
+
+---
+# Source: service/templates/secret-env.yaml
+# The app's secret environment (values.yaml, secretEnv): every key of the store's remoteKey,
+# copied into <release>-env. Env entries read single keys from it (`secret:`).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: suspended-env
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+  annotations:
+    # Before anything that reads it: a pod whose Secret is missing doesn't start.
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: demo }
+  target:
+    name: suspended-env
+    template:
+      metadata:
+        labels:
+          app.kubernetes.io/name: demo
+          app.kubernetes.io/instance: suspended
+          app.kubernetes.io/version: "000000000000"
+          app.kubernetes.io/managed-by: Helm
+          helm.sh/chart: service-<version>
+        annotations: {} # not Argo CD's tracking annotation: the Secret isn't in git
+  dataFrom:
+    - extract:
+        key: demo
+
+---
+# Source: service/templates/database.yaml
+# Where the backups go: the platform's bucket, a folder per namespace.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: suspended-db
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  retentionPolicy: "7d"
+  configuration:
+    destinationPath: s3://cnpg-backups/suspended-on
+    endpointURL: http://seaweedfs.backups.svc:8333
+    s3Credentials:
+      accessKeyId: { name: suspended-db-backup, key: ACCESS_KEY_ID }
+      secretAccessKey: { name: suspended-db-backup, key: ACCESS_SECRET_KEY }
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+
+---
+# Source: service/templates/database.yaml
+# Prometheus scrapes each instance's exporter (port 9187, `metrics`): CloudNativePG's own
+# metrics (WAL archiving: cnpg_pg_stat_archiver_*; replication, connections) and the Barman
+# Cloud plugin's (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp,
+# _last_failed_backup_timestamp, _first_recoverability_point), which an app's backup alerts
+# read. Rendered only where the Prometheus Operator CRDs exist, like the ServiceMonitor.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: suspended-db
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  selector:
+    matchLabels: { cnpg.io/cluster: suspended-db, cnpg.io/podRole: instance }
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 15s
+
+---
+# Source: service/templates/prometheusrule.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: suspended-demo
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  groups:
+    - name: demo
+      rules:
+        - alert: DemoDown
+          expr: absent(up{job="demo"})
+          for: 2m
+  
+
+---
+# Source: service/templates/database.yaml
+# A base backup on a schedule, and one as soon as the Cluster exists: a restore starts from a
+# base backup and replays WAL, so without one the archive restores nothing.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: suspended-db
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  schedule: "0 23 * * * *"
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: suspended-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+
+---
+# Source: service/templates/servicemonitor.yaml
+# Prometheus finds the pods through the Service's endpoints and scrapes each one. The job
+# label becomes the Service name (the release name), which the alert rules select on.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: suspended
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: demo
+      app.kubernetes.io/instance: suspended
+  # Copied from each pod onto its series: tells a canary's metrics from the stable pods'
+  # (templates/analysistemplate.yaml). Pods without it (no Rollout) just don't get it.
+  podTargetLabels: [rollouts-pod-template-hash]
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+---
+# Source: service/templates/migrate-job.yaml
+# Runs the app's migration command (migrations.command) from the SAME image as the
+# release, before the new pods start. One Job per release — not an initContainer in every
+# replica, which would have N pods racing to migrate the same schema.
+#
+# Rule this enables: migrations must be backward-compatible with the PREVIOUS app
+# version (expand → deploy → contract), because old pods keep serving while new ones roll
+# out, and a rollback runs old code against the new schema.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: suspended-migrate-1
+  labels:
+    app.kubernetes.io/name: demo
+    app.kubernetes.io/instance: suspended
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+    app.kubernetes.io/component: migrate
+  annotations:
+    # The app's own database (database.cluster) is created by this release, so the
+    # migration can't run before everything else: it would wait for a database that
+    # doesn't exist yet. Under Argo CD it is a Sync hook after the database (wave -2,
+    # which Argo CD holds until the Cluster is healthy) and before the app (wave 0); an
+    # Argo CD hook annotation overrides the Helm ones below. Under plain Helm, on a first
+    # install it runs after the release's objects (the app's pods start against an empty
+    # schema for that once); on an upgrade, still before the new pods.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+    "helm.sh/hook": post-install,pre-upgrade
+    "helm.sh/hook-weight": "0"
+    # Keep a failed Job around for `kubectl logs`; delete successful ones.
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: demo
+        app.kubernetes.io/instance: suspended
+        app.kubernetes.io/component: migrate
+        app.kubernetes.io/part-of: demo
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: ghcr.io/easypeasyops/example/demo@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          command:
+            - demo
+            - migrate
+          env:
+            - name: PAYMENTS_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: suspended-env
+                  key: PAYMENTS_API_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 128Mi
+

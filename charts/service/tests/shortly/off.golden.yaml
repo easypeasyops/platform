@@ -1,0 +1,1409 @@
+---
+# Source: service/templates/networkpolicy.yaml
+# Least privilege on the network, for the app pods and the migration Job (both carry the
+# selector labels). Once a pod is selected, everything not listed here is denied:
+#   in:  the app port from httpFrom (anyone by default), the metrics port from Prometheus
+#   out: DNS, and the database. Nothing else: the app calls no other service.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: shortly
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: shortly
+      app.kubernetes.io/instance: shortly
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - { port: 8000, protocol: TCP }
+    - ports:
+        - { port: 9100, protocol: TCP }
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - { port: 5432, protocol: TCP }
+
+---
+# Source: service/templates/networkpolicy.yaml
+# A scheduled job's pods: nothing may connect to them; they may reach DNS and the database.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: shortly-cleanup
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: shortly-cleanup
+      app.kubernetes.io/instance: shortly
+      app.kubernetes.io/part-of: shortly
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - { port: 5432, protocol: TCP }
+
+---
+# Source: service/templates/analysistemplate.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shortly-canary-traffic
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+data:
+  canary-traffic.js: |
+    // Synthetic traffic for canary analysis (templates/analysistemplate.yaml): a steady mix of
+    // redirects (90%) and creates (10%) through the Gateway, as users would arrive, so the
+    // canary's share has requests to be judged on. It never fails on its own: errors are what
+    // the analysis measures, not this script's business. Seeding retries until it has codes.
+    //
+    //   k6 run -e BASE_URL=... -e HOST=sho.rt.localhost -e RATE=20 -e DURATION=180s canary-traffic.js
+    import http from "k6/http";
+    import { sleep } from "k6";
+    
+    const BASE = __ENV.BASE_URL;
+    const RATE = Number(__ENV.RATE || 20);
+    const DURATION = __ENV.DURATION || "180s";
+    const HOST = { Host: __ENV.HOST };
+    const createRate = Math.max(1, Math.round(RATE / 10));
+    
+    export const options = {
+      discardResponseBodies: true,
+      scenarios: {
+        redirects: {
+          executor: "constant-arrival-rate", exec: "redirect", rate: RATE - createRate,
+          timeUnit: "1s", duration: DURATION, preAllocatedVUs: 10, maxVUs: 50,
+        },
+        creates: {
+          executor: "constant-arrival-rate", exec: "create", rate: createRate,
+          timeUnit: "1s", duration: DURATION, preAllocatedVUs: 2, maxVUs: 10,
+        },
+      },
+    };
+    
+    // A random client per create (RFC 2544 benchmark range), so the per-client rate limit
+    // sees many clients, as in production. The app trusts X-Forwarded-For from the pod network.
+    const client = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+    const createParams = () => ({
+      headers: { ...HOST, "content-type": "application/json", "x-forwarded-for": client() },
+      responseType: "text",
+    });
+    
+    export function setup() {
+      const codes = [];
+      for (let i = 0; codes.length < 20 && i < 200; i++) {
+        const res = http.post(`${BASE}/links`, JSON.stringify({ url: `https://example.com/canary/${i}` }), createParams());
+        if (res.status === 201) codes.push(res.json("code"));
+        else sleep(0.2);
+      }
+      return { codes };
+    }
+    
+    export function redirect(data) {
+      if (data.codes.length === 0) return;
+      const code = data.codes[Math.floor(Math.random() * data.codes.length)];
+      http.get(`${BASE}/${code}`, { redirects: 0, headers: HOST, tags: { name: "GET /{code}" } });
+    }
+    
+    export function create() {
+      http.post(`${BASE}/links`, JSON.stringify({ url: `https://example.com/canary/${__VU}/${__ITER}` }), createParams());
+    }
+    
+
+---
+# Source: service/templates/dashboards.yaml
+# Grafana's sidecar loads every ConfigMap labelled grafana_dashboard=1, in any namespace.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shortly-dashboards
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+    grafana_dashboard: "1"
+data:
+  causes.json: |
+    {
+      "uid": "shortly-causes",
+      "title": "shortly / Causes",
+      "tags": [
+        "shortly"
+      ],
+      "timezone": "browser",
+      "description": "shortly's own cause metrics, beside the platform's SLO dashboard (shortly / SLOs): its DB connection pool and the requests it sheds.",
+      "schemaVersion": 39,
+      "version": 1,
+      "editable": true,
+      "refresh": "30s",
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "templating": {
+        "list": [
+          {
+            "name": "datasource",
+            "type": "datasource",
+            "query": "prometheus",
+            "label": "Data source",
+            "current": {}
+          },
+          {
+            "name": "namespace",
+            "type": "query",
+            "label": "Environment",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${datasource}"
+            },
+            "query": {
+              "query": "label_values(slo:sli_error:ratio_rate5m, namespace)",
+              "refId": "ns"
+            },
+            "definition": "label_values(slo:sli_error:ratio_rate5m, namespace)",
+            "refresh": 2,
+            "current": {
+              "text": "shortly-prod",
+              "value": "shortly-prod"
+            }
+          }
+        ]
+      },
+      "links": [
+        {
+          "title": "Runbook",
+          "type": "link",
+          "url": "https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#slo-burn-rate-alerts",
+          "targetBlank": true
+        }
+      ],
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "DB pool in use",
+          "description": "Connections checked out across all pods. In use near size with load shed rising: the database is slow, not the app.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(db_pool_in_use{namespace=\"$namespace\"})",
+              "legendFormat": "in use"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(db_pool_size{namespace=\"$namespace\"})",
+              "legendFormat": "size"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {}
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "Load shed",
+          "description": "Requests rejected with 503 + Retry-After because no DB connection freed up within the pool timeout.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (reason) (rate(load_shed_total{namespace=\"$namespace\"}[$__rate_interval]))",
+              "legendFormat": "503 shed: {{reason}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "min": 0,
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "options": {}
+        }
+      ]
+    }
+  slo.json: |
+    {
+      "uid": "shortly-slo",
+      "title": "shortly / SLOs",
+      "tags": [
+        "shortly",
+        "slo"
+      ],
+      "timezone": "browser",
+      "description": "Error budgets, burn rates and their likely causes. Generated rules: the shortly-slo PrometheusRule (the platform's scripts/gen_slo_rules.py).",
+      "schemaVersion": 39,
+      "version": 1,
+      "editable": true,
+      "refresh": "30s",
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "templating": {
+        "list": [
+          {
+            "name": "datasource",
+            "type": "datasource",
+            "query": "prometheus",
+            "label": "Data source",
+            "current": {}
+          },
+          {
+            "name": "namespace",
+            "type": "query",
+            "label": "Environment",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${datasource}"
+            },
+            "query": {
+              "query": "label_values(slo:sli_error:ratio_rate5m, namespace)",
+              "refId": "ns"
+            },
+            "definition": "label_values(slo:sli_error:ratio_rate5m, namespace)",
+            "refresh": 2,
+            "current": {
+              "text": "shortly-off",
+              "value": "shortly-off"
+            }
+          }
+        ]
+      },
+      "annotations": {
+        "list": [
+          {
+            "name": "Deploys",
+            "enable": true,
+            "iconColor": "blue",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${datasource}"
+            },
+            "expr": "label_replace(label_replace(({__name__=~\"argocd_application_synced_revisions?_info\",job=\"kube-state-metrics\",name=\"$namespace\"} unless present_over_time({__name__=~\"argocd_application_synced_revisions?_info\",job=\"kube-state-metrics\",name=\"$namespace\"}[5m] offset 2m)) and on (name) present_over_time({__name__=~\"argocd_application_synced_revisions?_info\",job=\"kube-state-metrics\",name=\"$namespace\"}[5m] offset 2m), \"revision\", \"$1\", \"revision\", \"([0-9a-f]{7})[0-9a-f]{33}\"), \"revision\", \"sha256:$1\", \"revision\", \"sha256:([0-9a-f]{12})[0-9a-f]{52}\")",
+            "step": "60s",
+            "titleFormat": "{{name}} synced",
+            "textFormat": "{{revision}}",
+            "tagKeys": "project"
+          }
+        ]
+      },
+      "links": [
+        {
+          "title": "Runbook",
+          "type": "link",
+          "url": "https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#slo-burn-rate-alerts",
+          "targetBlank": true
+        }
+      ],
+      "panels": [
+        {
+          "id": 100,
+          "type": "row",
+          "title": "Error budgets (30 days, or as far back as Prometheus keeps)",
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 1
+          },
+          "collapsed": false,
+          "panels": []
+        },
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "Error budget remaining",
+          "description": "Share of each SLO's error budget still unspent. 100% = untouched; below 0 = overspent (freeze features, fix reliability). The budget is for 30 days, counted over the days Prometheus has (\"Budget looks back\"): with fewer than 30, an older incident no longer counts against it. How many requests it is made of: \"Requests in the budget\".",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 1,
+            "w": 13,
+            "h": 5
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "slo:error_budget_remaining:ratio{namespace=\"$namespace\"}",
+              "legendFormat": "{{slo}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 0.25
+                  },
+                  {
+                    "color": "green",
+                    "value": 0.5
+                  }
+                ]
+              },
+              "min": -1,
+              "max": 1,
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "background",
+            "graphMode": "none",
+            "textMode": "value_and_name",
+            "orientation": "horizontal"
+          }
+        },
+        {
+          "id": 11,
+          "type": "stat",
+          "title": "Requests in the budget",
+          "description": "How many valid requests each budget is counted from, over the days Prometheus has (\"Budget looks back\"), and how many of them were bad. On low traffic a few bad requests overspend a budget: 4 slow requests out of 25 are 16%, sixteen times the 1% a 0.99 objective allows, and the budget reads -1500%. No burn-rate alert fires on fewer than 5 bad events in its window.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 13,
+            "y": 1,
+            "w": 6,
+            "h": 5
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "round(slo:sli_events:increase30d{namespace=\"$namespace\"})",
+              "legendFormat": "{{slo}} valid"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "round(slo:sli_error:ratio_rate30d{namespace=\"$namespace\"} * slo:sli_events:increase30d{namespace=\"$namespace\"})",
+              "legendFormat": "{{slo}} bad"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "value_and_name",
+            "orientation": "horizontal"
+          }
+        },
+        {
+          "id": 10,
+          "type": "stat",
+          "title": "Budget looks back",
+          "description": "Days of data Prometheus has, 30 at most: the window the budgets on the left are really counted over. Under 30, Prometheus keeps less than the SLO window (its retention, a size cap or a new volume), and an incident older than this shows as budget restored.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 19,
+            "y": 1,
+            "w": 5,
+            "h": 5
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "clamp_max((time() - min(prometheus_tsdb_lowest_timestamp) / 1000) / 86400, 30)",
+              "legendFormat": "days"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "orange",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 30
+                  }
+                ]
+              },
+              "decimals": 1,
+              "unit": "d"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value"
+          }
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "Burn rate (1h)",
+          "description": "How fast each budget is being spent. 1 = on pace to use exactly the 30-day budget. Pages need 14.4 (over 1h and 5m) or 6 (over 6h and 30m).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 6,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "slo:sli_error:ratio_rate1h{namespace=\"$namespace\"} / on(slo) group_left () (1 - slo:objective:ratio)",
+              "legendFormat": "{{slo}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "thresholdsStyle": {
+                  "mode": "line+area"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 6
+                  },
+                  {
+                    "color": "red",
+                    "value": 14.4
+                  }
+                ]
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {}
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "Error ratio (5m) vs budget",
+          "description": "Share of bad events right now, next to the share each SLO allows (dashed). Above its budget line, that SLO is burning.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 6,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "slo:sli_error:ratio_rate5m{namespace=\"$namespace\"}",
+              "legendFormat": "{{slo}} errors"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "1 - slo:objective:ratio",
+              "legendFormat": "{{slo}} budget"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": ".* budget"
+                },
+                "properties": [
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        10,
+                        10
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {}
+        },
+        {
+          "id": 101,
+          "type": "row",
+          "title": "Traffic and causes",
+          "gridPos": {
+            "x": 0,
+            "y": 14,
+            "w": 24,
+            "h": 1
+          },
+          "collapsed": false,
+          "panels": []
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Requests by status",
+          "description": "User-facing requests per second (probes and scrapes excluded). 404 and 410 are good answers; 5xx burn the availability SLOs.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 15,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (status) (rate(http_requests_total{namespace=\"$namespace\", route!~\"/healthz|/readyz|/metrics\"}[$__rate_interval]))",
+              "legendFormat": "{{status}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "options": {}
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "p99 latency by route",
+          "description": "The latency SLOs: redirects under 50 ms, creates under 100 ms, for 99% of requests.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 15,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.99, sum by (le, route) (rate(http_request_duration_seconds_bucket{namespace=\"$namespace\", route!~\"/healthz|/readyz|/metrics\"}[$__rate_interval])))",
+              "legendFormat": "{{route}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "thresholdsStyle": {
+                  "mode": "line"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.05
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "options": {}
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Pods",
+          "description": "Available pods against the autoscaler's ceiling. Pinned at max with burn rising: raise maxReplicas (Capacity in the design doc).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 23,
+            "w": 24,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(kube_replicaset_status_ready_replicas{namespace=\"$namespace\", replicaset=~\"shortly-[a-z0-9]+\"})",
+              "legendFormat": "available"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "kube_horizontalpodautoscaler_spec_max_replicas{namespace=\"$namespace\", horizontalpodautoscaler=\"shortly\"}",
+              "legendFormat": "HPA max"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "min": 0,
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {}
+        },
+        {
+          "id": 9,
+          "type": "table",
+          "title": "Firing alerts",
+          "description": "Alerts Prometheus is firing for this namespace. Routing, grouping and silences live in Alertmanager.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 30,
+            "w": 24,
+            "h": 6
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "ALERTS{alertstate=\"firing\", namespace=\"$namespace\"}",
+              "format": "table",
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "options": {},
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "Value": true,
+                  "__name__": true,
+                  "alertstate": true,
+                  "job": true,
+                  "instance": true,
+                  "endpoint": true,
+                  "service": true,
+                  "pod": true,
+                  "container": true,
+                  "prometheus": true
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+
+---
+# Source: service/templates/rollout.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: shortly-stable
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+    app.kubernetes.io/component: stable
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+
+---
+# Source: service/templates/rollout.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: shortly-canary
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+    app.kubernetes.io/component: canary
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+
+---
+# Source: service/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: shortly
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+    - name: metrics # for Prometheus only; the NetworkPolicy admits nobody else
+      port: 9100
+      targetPort: metrics
+
+---
+# Source: service/templates/cronjobs.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: shortly-cleanup
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+    app.kubernetes.io/component: cleanup
+spec:
+  schedule: "17 * * * *"
+  timeZone: Etc/UTC
+  # Never two runs at once from the schedule (a manual run may overlap: the job must make
+  # that safe). A run that starts late (a laptop that slept, a controller restart) still
+  # starts within 50 minutes; later than that it is skipped, not queued.
+  concurrencyPolicy: Forbid
+  suspend: true # suspended (values.yaml)
+  startingDeadlineSeconds: 3000
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: shortly-cleanup
+            app.kubernetes.io/instance: shortly
+            app.kubernetes.io/part-of: shortly
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: cleanup
+              image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000
+              imagePullPolicy: IfNotPresent
+              command:
+                - python
+                - -m
+                - shortly.cleanup
+              env:
+                - name: SHORTLY_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: shortly-db
+                      key: url
+                - name: SHORTLY_BASE_URL
+                  value: "http://sho.rt.localhost"
+                - name: SHORTLY_LOG_LEVEL
+                  value: "INFO"
+                - name: SHORTLY_DB_POOL_SIZE
+                  value: "5"
+                - name: SHORTLY_METRICS_PORT
+                  value: "9100"
+                - name: SHORTLY_DB_POOL_TIMEOUT_SECONDS
+                  value: "1"
+                - name: SHORTLY_DB_STATEMENT_TIMEOUT_MS
+                  value: "2000"
+                - name: SHORTLY_DB_LOCK_TIMEOUT_MS
+                  value: "1000"
+                - name: SHORTLY_MAX_CONCURRENT_REQUESTS
+                  value: "16"
+                - name: SHORTLY_RATE_LIMIT_CREATES_PER_MINUTE
+                  value: "60"
+                - name: SHORTLY_RATE_LIMIT_BURST
+                  value: "20"
+                - name: FORWARDED_ALLOW_IPS
+                  value: "10.244.0.0/16"
+                - name: SHORTLY_CLEANUP_GRACE_DAYS
+                  value: "7"
+                - name: SHORTLY_CLEANUP_BATCH_SIZE
+                  value: "1000"
+                - name: SHORTLY_CLEANUP_MAX_BATCHES
+                  value: "100"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                limits:
+                  memory: 192Mi
+                requests:
+                  cpu: 50m
+                  memory: 96Mi
+
+---
+# Source: service/templates/rollout.yaml
+# Stable and canary Services: the HTTPRoute's two backends. Argo Rollouts adds
+# rollouts-pod-template-hash to each selector, so each one holds a single version's pods.
+# Traffic only: no metrics port, so the ServiceMonitor (which scrapes port "metrics" of
+# Services with the selector labels) finds no targets here and scrapes every pod once,
+# through the main Service. Its endpoints carry both versions.
+
+---
+# Source: service/templates/analysistemplate.yaml
+# What a canary step checks, on the canary's pods only. Prometheus scrapes each pod with its
+# rollouts-pod-template-hash label (the ServiceMonitor's podTargetLabels), so the canary's
+# series are told apart from the stable pods' without any new metric in the app.
+# Absolute thresholds, not "no worse than stable": simple to reason about, and the stable
+# version meets them by a wide margin (docs/DESIGN.md, Capacity).
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: shortly-canary
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    # Too little traffic proves nothing: fail rather than pass a canary nobody used.
+    # (`or vector(0)`: no series at all is 0 req/s, a clear failure, not a query error.)
+    # One miss is allowed: the first measurement can land before Prometheus has scraped the
+    # new pod twice (service discovery lags), which reads as 0 req/s.
+    - name: traffic
+      initialDelay: 60s
+      interval: 30s
+      count: 4
+      failureLimit: 1
+      successCondition: result[0] >= 0.5
+      provider:
+        prometheus:
+          address: http://kps-prometheus.monitoring.svc:9090
+          query: |
+            sum(rate(http_requests_total{namespace="shortly-off", rollouts_pod_template_hash="{{args.canary-hash}}", route!~"/healthz|/readyz"}[1m])) or vector(0)
+    # Server errors, including 503 from load shedding: what the availability SLOs count.
+    - name: error-ratio
+      initialDelay: 60s
+      interval: 30s
+      count: 4
+      failureLimit: 0
+      successCondition: result[0] <= 0.01
+      provider:
+        prometheus:
+          address: http://kps-prometheus.monitoring.svc:9090
+          query: |
+            (sum(rate(http_requests_total{namespace="shortly-off", rollouts_pod_template_hash="{{args.canary-hash}}", route!~"/healthz|/readyz", status=~"5.."}[1m])) or vector(0))
+            /
+            sum(rate(http_requests_total{namespace="shortly-off", rollouts_pod_template_hash="{{args.canary-hash}}", route!~"/healthz|/readyz"}[1m]))
+    # Not a check: the traffic the checks above judge. Lasts as long as the step's analysis.
+    - name: synthetic-traffic
+      provider:
+        job:
+          spec:
+            backoffLimit: 0
+            activeDeadlineSeconds: 280
+            template:
+              metadata:
+                labels:
+                  app.kubernetes.io/name: canary-traffic
+                  app.kubernetes.io/instance: shortly
+              spec:
+                restartPolicy: Never
+                automountServiceAccountToken: false
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: 12345
+                  runAsGroup: 12345
+                  seccompProfile: { type: RuntimeDefault }
+                containers:
+                  - name: k6
+                    image: grafana/k6:2.3.0
+                    args: [run, --quiet, --no-color, --no-thresholds, /scripts/canary-traffic.js]
+                    env:
+                      - { name: BASE_URL, value: "http://front-door.envoy-gateway-system.svc" }
+                      - { name: HOST, value: "sho.rt.localhost" }
+                      - { name: RATE, value: "20" }
+                      - { name: DURATION, value: "160s" }
+                    resources:
+                      requests: { cpu: 50m, memory: 64Mi }
+                      limits: { memory: 256Mi }
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      readOnlyRootFilesystem: true
+                      capabilities: { drop: [ALL] }
+                    volumeMounts:
+                      - { name: scripts, mountPath: /scripts, readOnly: true }
+                      - { name: tmp, mountPath: /tmp }
+                volumes:
+                  - name: scripts
+                    configMap: { name: shortly-canary-traffic }
+                  - name: tmp
+                    emptyDir: { sizeLimit: 64Mi }
+    - name: redirect-p99
+      initialDelay: 60s
+      interval: 30s
+      count: 4
+      failureLimit: 1
+      successCondition: result[0] <= 0.25
+      provider:
+        prometheus:
+          address: http://kps-prometheus.monitoring.svc:9090
+          query: |
+            histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{namespace="shortly-off", rollouts_pod_template_hash="{{args.canary-hash}}", method="GET", route="/{code}"}[1m])))
+
+---
+# Source: service/templates/httproute.yaml
+# Users reach the app through the cluster's Gateway (Gateway API), by hostname. In prod,
+# Argo Rollouts shifts this route's weights between the stable and canary Services during
+# a canary release.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: shortly
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  parentRefs:
+    - name: front-door
+      namespace: gateway
+  hostnames:
+    - sho.rt.localhost
+  rules:
+    - backendRefs:
+        # Argo Rollouts sets these weights during a release. 100/0 is the resting state, so
+        # an upgrade that re-applies them (before the Rollout starts its steps) is harmless.
+        - name: shortly-stable
+          port: 80
+          weight: 100
+        - name: shortly-canary
+          port: 80
+          weight: 0
+
+---
+# Source: service/templates/rollout.yaml
+# Argo Rollouts canary (docs/DESIGN.md, Canary releases). Same pods as the Deployment it
+# replaces (templates/_podtemplate.tpl); what differs is how a new version takes over:
+#   setWeight 10 → analysis → setWeight 50 → analysis → 100%
+# The Gateway API plugin moves the HTTPRoute's weights between the stable and canary
+# Services. Any failed analysis, or a canary pod not ready within progressDeadlineSeconds,
+# aborts: traffic returns to the stable pods, which were never scaled down.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: shortly
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  replicas: 0 # suspended (values.yaml)
+  # (With autoscaling, the HPA owns `replicas`, exactly as for the Deployment.)
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 180
+  progressDeadlineAbort: true # a canary that never gets ready is aborted, not left half-done
+  # Going back to one of the last N revisions (helm rollback) skips the steps: those pods
+  # already served all traffic, and a rollback is the moment not to wait on analysis.
+  rollbackWindow:
+    revisions: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shortly
+      app.kubernetes.io/instance: shortly
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shortly
+        app.kubernetes.io/instance: shortly
+        app.kubernetes.io/version: "000000000000"
+        app.kubernetes.io/part-of: shortly
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Spread replicas across nodes so one node failure isn't an outage.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: shortly
+              app.kubernetes.io/instance: shortly
+      containers:
+        - name: app
+          image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+            - name: metrics
+              containerPort: 9100
+          env:
+            - name: SHORTLY_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: shortly-db
+                  key: url
+            - name: SHORTLY_BASE_URL
+              value: "http://sho.rt.localhost"
+            - name: SHORTLY_LOG_LEVEL
+              value: "INFO"
+            - name: SHORTLY_DB_POOL_SIZE
+              value: "5"
+            - name: SHORTLY_METRICS_PORT
+              value: "9100"
+            - name: SHORTLY_DB_POOL_TIMEOUT_SECONDS
+              value: "1"
+            - name: SHORTLY_DB_STATEMENT_TIMEOUT_MS
+              value: "2000"
+            - name: SHORTLY_DB_LOCK_TIMEOUT_MS
+              value: "1000"
+            - name: SHORTLY_MAX_CONCURRENT_REQUESTS
+              value: "16"
+            - name: SHORTLY_RATE_LIMIT_CREATES_PER_MINUTE
+              value: "60"
+            - name: SHORTLY_RATE_LIMIT_BURST
+              value: "20"
+            - name: FORWARDED_ALLOW_IPS
+              value: "10.244.0.0/16"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # startupProbe gates the other two, so a slow start isn't killed by liveness.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          # Both probes are answered on the event loop, outside the request threadpool, so
+          # an overloaded pod is still "alive" and still reports its DB reachability. 2 s
+          # of timeout (default 1 s) absorbs CPU contention without hiding a wedged process.
+          livenessProbe: # "restart me if wedged" — never checks the DB (see api.py)
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe: # "send me traffic?" — DB down ⇒ out of rotation, not restarted
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              # Kubernetes sends SIGTERM and removes the pod from endpoints *concurrently*.
+              # Sleeping first lets routers stop sending traffic before uvicorn drains.
+              sleep:
+                seconds: 5
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 500m
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp # read-only root FS; give Python a writable /tmp
+          emptyDir:
+            sizeLimit: 16Mi
+  strategy:
+    canary:
+      stableService: shortly-stable
+      canaryService: shortly-canary
+      trafficRouting:
+        plugins:
+          argoproj-labs/gatewayAPI:
+            httpRoute: shortly
+            namespace: shortly-off
+      steps:
+        - setWeight: 10
+        - analysis:
+            templates:
+              - templateName: shortly-canary
+            args:
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+        - setWeight: 50
+        - analysis:
+            templates:
+              - templateName: shortly-canary
+            args:
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+
+---
+# Source: service/templates/servicemonitor.yaml
+# Prometheus finds the pods through the Service's endpoints and scrapes each one. The job
+# label becomes the Service name (the release name), which the alert rules select on.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: shortly
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shortly
+      app.kubernetes.io/instance: shortly
+  # Copied from each pod onto its series: tells a canary's metrics from the stable pods'
+  # (templates/analysistemplate.yaml). Pods without it (no Rollout) just don't get it.
+  podTargetLabels: [rollouts-pod-template-hash]
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
