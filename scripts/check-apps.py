@@ -22,10 +22,13 @@ For each apps/<app>/envs/<env>.yaml (the ApplicationSet's input):
   5. a render with the chart's rbac.clusterRead objects (a ClusterRole and its binding) is
      from an app in CLUSTER_READ_APPS whose project allows them by name. Argo CD refuses to
      sync any other: the project is what enforces the list, this says so before it does.
-Then, across every app: 6. each hostname their HTTPRoutes serve is probed through the front
+  6. `enabled`, if set, is true or false; an environment that is off (false: the chart's
+     `suspended`, PT-126) pins a chart that has it, and renders as Argo CD will, suspended.
+Then, across every app: 7. each hostname their HTTPRoutes serve is probed through the front
 door, on the listener the route is on, and nothing else is but the tools' own routes
 (appFrontDoorProbes, apps/front-door-probes.yaml; frontDoorProbes, the tools' and
-servicemonitor's, deploy/argocd/platform/values.yaml).
+servicemonitor's, deploy/argocd/platform/values.yaml). An environment that is off answers
+nothing: its hostnames are probed by nobody, or the probe would alert.
 """
 
 import argparse
@@ -52,9 +55,13 @@ RBAC = "rbac.authorization.k8s.io"
 # registering an app doesn't run the app e2e) and the tools' (the chart's own values).
 APP_PROBES = "apps/front-door-probes.yaml"
 TOOL_PROBES = "deploy/argocd/platform/values.yaml"
+# The first service chart with `suspended`, which an env file's `enabled: false` sets.
+SUSPENDED_SINCE = (1, 9, 0)
 errors: list[str] = []
 # Every app route's hostname: the listener it is on, and the env file that serves it.
 hostnames: dict[str, tuple[str, str]] = {}
+# The hostnames of environments that are off: the env file that serves each.
+off_hostnames: dict[str, str] = {}
 
 
 def fail(where: str, msg: str) -> None:
@@ -108,6 +115,14 @@ def check(env_file: Path, out: Path) -> None:
     if (app, env) != (env_file.parent.parent.name, env_file.stem):
         return fail(where, f"app/env {app}/{env} don't match the path")
 
+    # 6. On or off, and off only with a chart that can be.
+    enabled = spec.get("enabled", True)
+    if not isinstance(enabled, bool):
+        return fail(where, f"enabled must be true or false, not {enabled!r}")
+    if not enabled and tuple(int(n) for n in str(version).split(".")) < SUSPENDED_SINCE:
+        since = ".".join(map(str, SUSPENDED_SINCE))
+        fail(where, f"enabled: false needs service chart {since} or later, not {version}")
+
     # 2. The app's project lets this Application do what it will do.
     project_file = env_file.parent.parent / "project.yaml"
     if not project_file.exists():
@@ -150,6 +165,8 @@ def check(env_file: Path, out: Path) -> None:
             except Exception as e:
                 return fail(where, f"values file {path} at {repo}@{revision}: {e}")
             args += ["--values", str(local)]
+        if not enabled:  # the ApplicationSet's parameter
+            args += ["--set", "suspended=true"]
         try:
             rendered = run(
                 "helm", "template", app, f"{CHART}@{digest}", "--namespace", namespace, *args,
@@ -166,9 +183,14 @@ def check(env_file: Path, out: Path) -> None:
     for route in (d for d in docs if d["kind"] == "HTTPRoute"):
         # No sectionName: every listener that admits the namespace, for an app's the users'.
         listener = route["spec"]["parentRefs"][0].get("sectionName", "http")
-        hostnames.update(dict.fromkeys(route["spec"].get("hostnames") or [], (listener, where)))
+        names = route["spec"].get("hostnames") or []
+        if enabled:
+            hostnames.update(dict.fromkeys(names, (listener, where)))
+        else:
+            off_hostnames.update(dict.fromkeys(names, where))
     kinds = sorted({d["kind"] for d in docs})
-    print(f"ok {where}: service {version} renders {', '.join(kinds)}")
+    state = "" if enabled else ", off"
+    print(f"ok {where}: service {version}{state} renders {', '.join(kinds)}")
 
 
 def main() -> int:
@@ -189,7 +211,7 @@ def main() -> int:
 
 
 def check_probes(apps: list[dict[str, str]], tools: list[dict[str, str]]) -> None:
-    """6. The front door's probes (the platform chart's Probes) and the apps' hostnames agree,
+    """7. The front door's probes (the platform chart's Probes) and the apps' hostnames agree,
     listener included: a hostname nobody probes is a broken route nobody hears about; a probe
     of a hostname no route serves fails for good. The tools' own routes (deploy/kind/tools/)
     aren't an app's: tests/test_front_door.py holds their probes. Only when every app
@@ -213,7 +235,11 @@ def check_probes(apps: list[dict[str, str]], tools: list[dict[str, str]]) -> Non
             fail(where, f"{hostname} ({env_file}) is not in {key} on listener {listener}")
     for hostname in sorted(probed.keys() - hostnames.keys() - tool_routes):
         _, where, key = probed[hostname]
-        fail(where, f"{key} has {hostname}, which no app's route serves")
+        if hostname in off_hostnames:
+            off = off_hostnames[hostname]
+            fail(where, f"{key} has {hostname}, but {off} is off: the probe would alert")
+        else:
+            fail(where, f"{key} has {hostname}, which no app's route serves")
 
 
 if __name__ == "__main__":

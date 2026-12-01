@@ -271,6 +271,18 @@ A platform Application (`kubectl -n argocd get applications -l app.kubernetes.io
 | OutOfSync on a webhook's `caBundle` or an aggregated ClusterRole | A field another controller writes, missing from the child's `ignoreDifferences` | Add it in `deploy/argocd/platform/templates/applications.yaml` (a PR) |
 | `ComparisonError` on a chart | The registry is unreachable, or a digest in `deploy/argocd/platform/values.yaml` doesn't exist | The repo server's logs; `uv run pytest -m integration tests/test_platform.py` checks every pin against its registry |
 
+### Turn an app environment off and on
+
+To stop an environment and keep it (PT-126), set `enabled: false` in
+`apps/<app>/envs/<env>.yaml` and take its hostnames out of `apps/front-door-probes.yaml`, in
+one PR (`check-apps.py` refuses either alone, and an env pinned below service chart 1.9.0).
+The merge turns it off within a minute: nothing runs (its pods, workers, Redis and CronJobs
+at rest, its database hibernated), and nothing alerts (no PrometheusRule, ScheduledBackup or
+ExternalSecret). The namespace and its PVCs stay. Its Application shows Synced and Healthy,
+or Suspended with a database. To turn it on, remove the line and put the probes back: it
+comes back as it was, its Secret from the store again. Never delete the env file to stop an
+environment: its Application goes and the app keeps running, orphaned.
+
 ### Break glass: turn auto-sync off
 
 Only when the cluster must run something git doesn't say yet (git or GitHub unreachable

@@ -4,6 +4,8 @@
 # Adding an app is adding a folder; removing it is deleting the folder. The platform owns
 # HOW an app runs (this template, the service chart); the app's repo owns WHAT runs (its
 # values files and image digest, read at the revision the env file names).
+# To stop an environment and keep it, `enabled: false` in its env file (below; PT-126):
+# deleting the file leaves it running, orphaned (preserveResourcesOnDeletion).
 #
 # Each Application renders the platform's service chart from GHCR, pinned by the digest in
 # the env file (a chart version reaches staging before prod by editing one file at a time),
@@ -115,6 +117,13 @@ spec:
             valueFiles:
             {{- range .values.files }}
               - {{ printf "$values/%s" . | quote }}
+            {{- end }}
+            # The env file's `enabled: false` (default true): the environment off, its data kept
+            # (the chart's `suspended`, 1.9.0 on; check-apps.py refuses an older pin). A
+            # parameter, not in valuesObject, which holds a cluster's own values (platform chart).
+            {{- if and (hasKey . "enabled") (not .enabled) }}
+            parameters:
+              - { name: suspended, value: "true" }
             {{- end }}
         - repoURL: {{ .values.repoURL | quote }}
           targetRevision: {{ .values.revision | quote }}
