@@ -12,6 +12,7 @@ an app:
 `python -m app.main`.
 """
 
+import asyncio
 import os
 import time
 from datetime import UTC, datetime
@@ -51,10 +52,16 @@ api = FastAPI(title="servicemonitor", openapi_url=None)
 @api.get("/", response_class=HTMLResponse)
 async def overview_tab(request: Request) -> HTMLResponse:
     now = datetime.now(UTC)
-    view = pages.overview(await monitors.read(), await status.read(), await components.read(), now)
-    view["history"] = await history.read(now)
-    view["radar"] = await radar.read()
-    view["environments"] = await environments.read()
+    # The monitors first: the status joins them, and the environments read their namespaces'
+    # labels. Then the rest at once, so the page waits on the slowest, not on their sum.
+    model = await monitors.read()
+    found, parts, hours, radar_view, envs = await asyncio.gather(
+        status.read(), components.read(), history.read(now), radar.read(), environments.read()
+    )
+    view = pages.overview(model, found, parts, now)
+    view["history"] = hours
+    view["radar"] = radar_view
+    view["environments"] = envs
     return templates.TemplateResponse(request, "overview.html", view)
 
 
@@ -65,8 +72,9 @@ async def monitors_tab(
 ) -> HTMLResponse:
     """`q` filters by app, namespace or monitor name; `show` is all, problems, apps or
     platform. Both are in the URL, so a filtered page can be shared."""
+    model = await monitors.read()  # first: the status joins it
     view = pages.view(
-        await monitors.read(),
+        model,
         await status.read(),
         request.url.path,
         q,
@@ -80,8 +88,10 @@ async def monitors_tab(
 @api.get("/graph", response_class=HTMLResponse)
 async def graph_tab(request: Request) -> HTMLResponse:
     """The cluster as a graph: its entry point, the request path, its nodes and pods."""
-    view = pages.graph(await monitors.read(), await status.read(), datetime.now(UTC))
-    view["graph"] = await graph.read()
+    model = await monitors.read()  # first: the status joins it
+    found, drawn = await asyncio.gather(status.read(), graph.read())
+    view = pages.graph(model, found, datetime.now(UTC))
+    view["graph"] = drawn
     return templates.TemplateResponse(request, "graph.html", view)
 
 

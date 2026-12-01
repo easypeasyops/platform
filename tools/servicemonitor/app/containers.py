@@ -12,6 +12,7 @@ what restarts then is counted. An OOM kill is never the sleep's doing: it counts
 from the kill (`kube_pod_container_status_last_terminated_timestamp`), boot or not.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -43,7 +44,7 @@ async def read(query: Callable[[str], Awaitable[list[dict[str, Any]]]]) -> dict[
     `restarts`, `oom` (the containers OOM-killed in the hour) and `memory` (its container
     closest to its memory limit, None: none has a limit). `query` answers a PromQL query's
     series."""
-    uptime = await query(UPTIME)
+    uptime, oom, memory = await asyncio.gather(query(UPTIME), query(OOM), query(MEMORY))
     # No node-exporter: no boot to leave out, the whole hour counts.
     window = min(HOUR, int(float(uptime[0]["value"][1])) - GRACE) if uptime else HOUR
     found: dict[str, dict[str, Any]] = {}
@@ -56,11 +57,11 @@ async def read(query: Callable[[str], Awaitable[list[dict[str, Any]]]]) -> dict[
     if window >= 60:
         for series in await query(RESTARTS.format(window)):
             namespace(series)["restarts"] = int(float(series["value"][1]))
-    for series in await query(OOM):
+    for series in oom:
         at, killed = (float(v) for v in series["value"])  # Prometheus's now, and the kill's
         if at - killed < HOUR:
             namespace(series)["oom"].append(_name(series))
-    for series in await query(MEMORY):
+    for series in memory:
         namespace(series)["memory"] = {
             "used": float(series["value"][1]),
             "container": _name(series),

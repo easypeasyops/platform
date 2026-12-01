@@ -33,15 +33,15 @@ that has never answered leaves `alerts`, `slo`, `replicas`, `containers` or `cro
 on time.
 """
 
+import asyncio
 import math
 import time
-from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
-from app import containers, cronjobs, monitors, upstream
+from app import containers, cronjobs, monitors
 
 BUDGET = "slo:error_budget_remaining:ratio"  # 1 = untouched, below 0 = overspent
 # The platform's ApplicationSet puts it on every app namespace, next to monitors.APP_LABEL.
@@ -109,8 +109,9 @@ async def _replicas() -> dict[str, dict[str, int]]:
     """Per namespace with a Deployment or a StatefulSet: `ready`, `desired`, `short` and
     `none` (workloads)."""
     found: dict[str, dict[str, int]] = {}
-    for key, query in REPLICAS.items():
-        for series in (await _get("/api/v1/query", query=query))["result"]:
+    answers = await asyncio.gather(*(_get("/api/v1/query", query=q) for q in REPLICAS.values()))
+    for key, answer in zip(REPLICAS, answers, strict=True):
+        for series in answer["result"]:
             counts = found.setdefault(series["metric"]["namespace"], dict.fromkeys(REPLICAS, 0))
             counts[key] = int(float(series["value"][1]))
     return found
@@ -125,31 +126,27 @@ async def _containers() -> dict[str, Any]:
 
 async def _cronjobs() -> dict[str, list[dict[str, Any]]]:
     """Per namespace with a CronJob, each one's row (app/cronjobs.py)."""
-    path = "/api/v1/query"
-    return cronjobs.shape({k: await _get(path, query=q) for k, q in cronjobs.QUERIES.items()})
+    answers = await asyncio.gather(
+        *(_get("/api/v1/query", query=q) for q in cronjobs.QUERIES.values())
+    )
+    return cronjobs.shape(dict(zip(cronjobs.QUERIES, answers, strict=True)))
 
 
 async def _sources() -> dict[str, Any]:
     global _cache
     if _cache and time.monotonic() - _cache[0] < monitors.TTL:
         return _cache[1]
-    sources = {}
-    for source, fetch in (
-        ("alerts", _alerts),
-        ("slo", _budgets),
-        ("replicas", _replicas),
-        ("containers", _containers),
-        ("cronjobs", _cronjobs),
-    ):
-        error = None
-        try:
-            with upstream.timed(source):
-                answer = await fetch()
-            _last_good[source] = (datetime.now(UTC).isoformat(timespec="seconds"), answer)
-        except httpx.HTTPError as exc:
-            error = str(exc) or type(exc).__name__
-        as_of = _last_good[source][0] if source in _last_good else None
-        sources[source] = {"stale": error is not None, "as_of": as_of, "error": error}
+    fetches = {
+        "alerts": _alerts,
+        "slo": _budgets,
+        "replicas": _replicas,
+        "containers": _containers,
+        "cronjobs": _cronjobs,
+    }
+    answers = await asyncio.gather(
+        *(monitors.read_source(_last_good, source, fetch) for source, fetch in fetches.items())
+    )
+    sources = dict(zip(fetches, answers, strict=True))
     _cache = (time.monotonic(), sources)
     return sources
 
