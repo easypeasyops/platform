@@ -2,8 +2,9 @@
 
 Argo CD ignores a profile's missing file (ignoreMissingValueFiles), so a misnamed one would
 be ignored silently: every file must be one a chart child layers, and platform.yaml may set
-only values the platform chart has. The gke profile names no StorageClass, so each claim
-gets the cluster's default (cluster contract, default StorageClass).
+only values the platform chart has. Each claim in the gke profile gets the cluster's default
+StorageClass (cluster contract, default StorageClass): unnamed, or named where a null can't
+remove kind's.
 """
 
 from pathlib import Path
@@ -71,12 +72,29 @@ def _storage_classes(values: Any) -> list[str]:
     return []
 
 
-def test_gke_names_no_storage_class_and_changes_nothing_else_in_the_claims() -> None:
+def _nulls(values: Any, path: str = "") -> list[str]:
+    if isinstance(values, dict):
+        return [n for k, v in values.items() for n in _nulls(v, f"{path}.{k}")]
+    if isinstance(values, list):
+        return [n for i, v in enumerate(values) for n in _nulls(v, f"{path}[{i}]")]
+    return [path] if values is None else []
+
+
+def test_gke_claims_get_the_default_class_and_nothing_else_changes() -> None:
     gke = ROOT / "deploy/profiles/gke"
-    for name in ("monitoring-values.yaml", "victoria-logs-values.yaml"):
-        kind = _load(ROOT / "deploy/kind" / name)
-        assert _storage_classes(kind), name  # kind names its class
-        assert _storage_classes(_merge(kind, _load(gke / name))) == [], name
+    # VictoriaLogs' chart has storageClassName in its own values, so the profile's null
+    # removes kind's class there.
+    kind = _load(ROOT / "deploy/kind/victoria-logs-values.yaml")
+    assert _storage_classes(kind)  # kind names its class
+    assert _storage_classes(_merge(kind, _load(gke / "victoria-logs-values.yaml"))) == []
+    # kube-prometheus-stack's storageSpec is {}: a null would reach the Prometheus resource,
+    # which server-side apply refuses. So no nulls there, and the class is named.
+    own = _load(gke / "monitoring-values.yaml")
+    assert _nulls(own) == []
+    kind = _load(ROOT / "deploy/kind/monitoring-values.yaml")
+    assert _storage_classes(kind)
+    merged = _merge(kind, own)
+    assert _storage_classes(merged["prometheus"]) == ["standard-rwo"]
     kind_manifests = _load(ROOT / "deploy/kind/monitoring-values.yaml")["extraManifests"]
     for manifest in kind_manifests:
         manifest["spec"].pop("storageClassName", None)
