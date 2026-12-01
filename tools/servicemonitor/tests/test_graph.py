@@ -69,6 +69,16 @@ def test_the_recording() -> None:
     assert routes[("monitoring", "grafana")]["errors"] == "0.0%"  # a 5xx class at rate 0
     (monitoring,) = (ns for ns in view["path"] if ns["namespace"] == "monitoring")
     assert [r["name"] for r in monitoring["routes"]] == ["alertmanager", "grafana", "prometheus"]
+    # servicemonitor is slow, not failing: no 5xx, but its latency budget is overspent.
+    slow = routes[("servicemonitor-ops", "servicemonitor")]
+    assert (slow["errors"], slow["p95"], slow["budget"], slow["tone"]) == (
+        "0.0%",
+        "369 ms",
+        "-189%",
+        "down",
+    )
+    grafana = routes[("monitoring", "grafana")]  # no SLO in monitoring
+    assert (grafana["p95"], grafana["budget"], grafana["tone"]) == ("0.9 ms", None, "ok")
 
 
 def test_two_nodes(graph_prometheus: GraphPrometheus) -> None:
@@ -124,6 +134,42 @@ def test_a_route_with_5xx(graph_prometheus: GraphPrometheus) -> None:
     assert (route["errors"], route["tone"]) == ("50.0%", "warn")
 
 
+def route(view: dict[str, Any], namespace: str, name: str) -> dict[str, Any]:
+    (found,) = (
+        r
+        for ns in view["path"]
+        for r in ns["routes"]
+        if (r["namespace"], r["name"]) == (namespace, name)
+    )
+    return found  # type: ignore[no-any-return]
+
+
+def test_a_budget_running_low_and_one_with_no_requests(graph_prometheus: GraphPrometheus) -> None:
+    low, nan = graph_prometheus.series("budgets")
+    low["value"][1] = "0.2"  # availability: 20% left
+    nan["value"][1] = "NaN"  # latency: no request in the SLO's window, so no budget
+    slow = route(read(), "servicemonitor-ops", "servicemonitor")
+    assert (slow["budget"], slow["tone"]) == ("20%", "warn")
+
+
+def test_a_route_with_no_request_to_measure(graph_prometheus: GraphPrometheus) -> None:
+    for s in graph_prometheus.series("latency"):
+        if s["metric"]["route"] == "argocd/argocd":
+            s["value"][1] = "NaN"
+    assert route(read(), "argocd", "argocd")["p95"] is None
+    assert "route argocd/argocd: 0.02 req/s, 0.0% 5xx, p95 none, to namespace argocd" in page()
+
+
+def test_latency_and_budgets_not_answering(graph_prometheus: GraphPrometheus) -> None:
+    graph_prometheus.down = {"latency", "budgets"}
+    view = read()
+    slow = route(view, "servicemonitor-ops", "servicemonitor")
+    # The 5xx still answer: the route is drawn, its p95 unknown and its tone from 5xx alone.
+    assert (slow["p95"], slow["budget"], slow["tone"]) == ("unknown", None, "ok")
+    assert view["errors"] == ["latency: connection refused", "budgets: connection refused"]
+    assert "0.09 req/s · 0.0% 5xx · p95 unknown" in page()
+
+
 def test_a_pod_not_ready_and_unknown_readiness(
     graph_prometheus: GraphPrometheus, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -175,5 +221,9 @@ def test_the_page() -> None:
     assert "172.19.0.6" in text and "localhost:8090 → :8081 (tools)" in text
     assert f"node {NODE}" in text and "54 pods" in text
     assert "rust-hello-57589f7bdb-wq9tl" in text
-    assert "route servicemonitor-ops/servicemonitor: 0.09 req/s, 0.0% 5xx" in text
+    assert (
+        "route servicemonitor-ops/servicemonitor: 0.09 req/s, 0.0% 5xx, p95 369 ms, "
+        "-189% of its namespace's error budget left, to namespace servicemonitor-ops"
+    ) in text
+    assert "budget -189%" in text and "0.09 req/s · 0.0% 5xx · p95 369 ms" in text
     assert '<details id="graph-shortly-control-plane-kyverno">' in text

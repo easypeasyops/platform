@@ -67,7 +67,7 @@ def env_prometheus(monkeypatch: pytest.MonkeyPatch) -> Iterator[Prometheus]:
 
 
 class GraphPrometheus:
-    """The Graph tab's nine queries (app/graph.py), answered from tests/fixtures/graph.json,
+    """The Graph tab's eleven queries (app/graph.py), answered from tests/fixtures/graph.json,
     recorded from the laptop cluster on 2026-11-30. A test changes `bodies`, or names a
     query in `down`."""
 

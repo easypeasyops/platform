@@ -1,12 +1,15 @@
-"""The Graph tab (PT-125): how the cluster fits together, from nine Prometheus queries.
+"""The Graph tab (PT-125): how the cluster fits together, from eleven Prometheus queries.
 
 * The entry point: every LoadBalancer Service and the address its load balancer gave it
   (kube-state-metrics: an `ip`, or a `hostname` on a cloud that hands out names), the front
   door first. On kind that address is on Docker's network, so a kind node (its provider ID)
   adds where the laptop reaches it: scripts/cluster.sh's FRONT_DOOR_PORTS, kept the same here.
 * The request path: the front door to each HTTPRoute Envoy serves (its clusters are named
-  `httproute/<namespace>/<route>/rule/<n>`), with its requests per second and their 5xx
-  share over 5 minutes, to the route's namespace and that namespace's pods.
+  `httproute/<namespace>/<route>/rule/<n>`), with its requests per second, their 5xx
+  share and their p95 latency over 5 minutes, to the route's namespace and that
+  namespace's pods. A route is as bad as the worse of its 5xx (warn) and the lowest SLO
+  error budget its namespace has left (app/status.py's BUDGET: below 25% warn, below 0
+  down): a route can be slow without failing, and that spends a latency budget.
 * The nodes: each one's pods, by namespace and workload (a ReplicaSet's pods under its
   Deployment or Rollout), and the API server the cluster reports.
 
@@ -15,12 +18,13 @@ says unknown, with the error. A pod is ready, completed (a Job's), failed, or no
 """
 
 import asyncio
+import math
 import time
 from typing import Any
 
 import httpx
 
-from app import monitors
+from app import monitors, status
 
 FRONT_DOOR = ("envoy-gateway-system", "front-door")  # deploy/kind/gateway.yaml's EnvoyProxy
 LAPTOP_PORTS = (("8080", "80", "apps"), ("8090", "8081", "tools"))  # cluster.sh FRONT_DOOR_PORTS
@@ -38,7 +42,13 @@ QUERIES = {
     '"code", "(.).*"))',
     "routes": "sum by (envoy_cluster_name, envoy_response_code_class) "
     '(rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[5m]))',
+    # A route's rules are separate clusters: their buckets are summed per route first.
+    "latency": "histogram_quantile(0.95, sum by (route, le) (label_replace("
+    'rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/.+"}[5m]), '
+    '"route", "$1", "envoy_cluster_name", "httproute/([^/]+/[^/]+)/.*")))',
+    "budgets": status.BUDGET,
 }
+BUDGET_WARN = 0.25  # a route whose namespace has less of an SLO's budget left is warn
 
 transport: httpx.AsyncBaseTransport | None = None  # the tests' stand-in for the network
 _cache: tuple[float, dict[str, Any]] | None = None
@@ -144,18 +154,55 @@ def _pods(answers: dict[str, Series | None]) -> dict[str, list[dict[str, Any]]] 
     return nodes
 
 
-def _routes(routes: Series | None) -> list[dict[str, Any]] | None:
-    if routes is None:
+def _ms(ms: float) -> str:
+    return f"{ms / 1000:.1f} s" if ms >= 1000 else f"{ms:.0f} ms" if ms >= 10 else f"{ms:.1f} ms"
+
+
+def _lowest_budgets(budgets: Series) -> dict[str, float]:
+    """Each namespace's lowest budget left; NaN (no request in the window) is none."""
+    lowest: dict[str, float] = {}
+    for s in budgets:
+        left, namespace = float(s["value"][1]), s["metric"].get("namespace")
+        if namespace and math.isfinite(left):
+            lowest[namespace] = min(left, lowest.get(namespace, left))
+    return lowest
+
+
+def _routes(answers: dict[str, Series | None]) -> list[dict[str, Any]] | None:
+    """Each route's traffic, p95 (None: no request to measure; "unknown": the query failed)
+    and its namespace's lowest budget left (None: no SLO, or the query failed)."""
+    if answers["routes"] is None:
         return None
     codes: dict[tuple[str, str], dict[str, float]] = {}
-    for s in routes:
+    for s in answers["routes"]:
         _, namespace, name, *_ = s["metric"]["envoy_cluster_name"].split("/")
         by_class = codes.setdefault((namespace, name), {})
         klass = s["metric"].get("envoy_response_code_class", "")
         by_class[klass] = by_class.get(klass, 0.0) + float(s["value"][1])
-    return [
-        {"namespace": ns, "name": name, **_traffic(c)} for (ns, name), c in sorted(codes.items())
-    ]
+    p95 = {
+        s["metric"]["route"]: _ms(float(s["value"][1]))
+        for s in answers["latency"] or []
+        if math.isfinite(float(s["value"][1]))
+    }
+    budgets = _lowest_budgets(answers["budgets"] or [])
+    found = []
+    for (ns, name), c in sorted(codes.items()):
+        traffic = _traffic(c)
+        left = budgets.get(ns)
+        budget_tone = (
+            "ok" if left is None or left >= BUDGET_WARN else "warn" if left >= 0 else "down"
+        )
+        found.append(
+            {
+                "namespace": ns,
+                "name": name,
+                **traffic,
+                "p95": "unknown" if answers["latency"] is None else p95.get(f"{ns}/{name}"),
+                "budget": None if left is None else f"{100 * left:.0f}%",
+                "tone": _worse(traffic["tone"], budget_tone),
+            }
+        )
+    return found
 
 
 def _apiserver(up: Series | None, api_codes: Series | None) -> dict[str, Any] | None:
@@ -198,7 +245,7 @@ def shape(answers: dict[str, Series | None]) -> dict[str, Any]:
                     ],
                 }
             )
-    routes = _routes(answers["routes"])
+    routes = _routes(answers)
     in_namespace: dict[str, list[dict[str, Any]]] = {}
     for pods_here in (pods or {}).values():
         for pod in pods_here:
@@ -221,6 +268,10 @@ def shape(answers: dict[str, Series | None]) -> dict[str, Any]:
         "nodes": nodes,
         "multi_node": nodes is not None and len(nodes) > 1,
     }
+
+
+def _worse(*tones: str) -> str:
+    return next((t for t in ("down", "warn") if t in tones), "ok")
 
 
 def _worst(pods: list[dict[str, Any]]) -> str:

@@ -51,7 +51,7 @@
 {% if graph.path is none %}<p class="note">unknown: Envoy's routes did not answer</p>
 {% elif not graph.path %}<p class="note">no HTTPRoute has had a request through the front door</p>
 {% else %}{% set d = graph.drawing %}
-<ul class="sr">{% for box in d.boxes %}{% for r in box.routes %}<li>route {{ r.namespace }}/{{ r.name }}: {{ r.rate }}, {{ r.errors }} 5xx, to namespace {{ box.namespace }} ({{ box.pods | length }} pods)</li>{% endfor %}{% endfor %}</ul>
+<ul class="sr">{% for box in d.boxes %}{% for r in box.routes %}<li>route {{ r.namespace }}/{{ r.name }}: {{ r.rate }}, {{ r.errors }} 5xx, p95 {{ r.p95 or "none" }}{% if r.budget %}, {{ r.budget }} of its namespace's error budget left{% endif %}, to namespace {{ box.namespace }} ({{ box.pods | length }} pods)</li>{% endfor %}{% endfor %}</ul>
 <svg viewBox="0 0 {{ d.width }} {{ d.height }}" aria-hidden="true" focusable="false">
 <rect class="door" x="{{ d.door.x }}" y="{{ d.door.y }}" width="170" height="48" rx="8"></rect>
 <text class="b" x="{{ d.door.x + 10 }}" y="{{ d.door.y + 20 }}">Front door</text>
@@ -62,7 +62,8 @@
 <path d="M{{ d.x.route + 240 }} {{ r.mid }} L{{ d.x.ns }} {{ box.y + 11 }}"></path>
 <rect class="{{ r.tone }}" x="{{ d.x.route }}" y="{{ r.y }}" width="240" height="38" rx="6"></rect>
 <text class="b" x="{{ d.x.route + 8 }}" y="{{ r.y + 15 }}">{{ r.name }}</text>
-<text x="{{ d.x.route + 8 }}" y="{{ r.y + 30 }}">{{ r.rate }} · {{ r.errors }} 5xx</text>
+{% if r.budget %}<text text-anchor="end" x="{{ d.x.route + 232 }}" y="{{ r.y + 15 }}">budget {{ r.budget }}</text>{% endif %}
+<text x="{{ d.x.route + 8 }}" y="{{ r.y + 30 }}">{{ r.rate }} · {{ r.errors }} 5xx · p95 {{ r.p95 or "–" }}</text>
 {% endfor %}
 <rect class="{{ box.tone }}" x="{{ d.x.ns }}" y="{{ box.y }}" width="{{ d.width - d.x.ns - 2 }}" height="{{ box.height }}" rx="6"></rect>
 <text class="b mono" x="{{ d.x.ns + 8 }}" y="{{ box.y + 15 }}">{{ box.namespace }}</text>
