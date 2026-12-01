@@ -275,9 +275,10 @@ monitoring:
 # Access to the Kubernetes API. Off: the app's pods carry no ServiceAccount token.
 rbac:
   # Read access across the cluster to what Prometheus watches (templates/rbac.yaml): get,
-  # list and watch on ServiceMonitors, PodMonitors, Probes and PrometheusRules, and on
-  # namespaces. Nothing else: no Secrets, no writes. On: a ServiceAccount <release> the app's
-  # pods run as, and a ClusterRole and ClusterRoleBinding <namespace>-cluster-read.
+  # list and watch on ServiceMonitors, PodMonitors, Probes and PrometheusRules, on
+  # namespaces and on NetworkPolicies. Nothing else: no Secrets, no writes. On: a
+  # ServiceAccount <release> the app's pods run as, and a ClusterRole and ClusterRoleBinding
+  # <namespace>-cluster-read.
   # Only for an app the platform allows: its project (the platform's apps/<app>/project.yaml)
   # must list both by name, or Argo CD refuses the sync. The app's NetworkPolicy then lets
   # its pods reach the API server (networkPolicy.apiServerTo, below).

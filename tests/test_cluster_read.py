@@ -1,5 +1,6 @@
 """The service chart's rbac.clusterRead (templates/rbac.yaml, PT-52): read access across the
-cluster to the monitoring objects and to namespaces, for the apps the platform names.
+cluster to the monitoring objects, to namespaces and to NetworkPolicies (PT-132), for the
+apps the platform names.
 
 An app's values live in its own repo, so the chart can't know who sets the value. What stops
 an app that isn't on the list is its AppProject: Argo CD applies a cluster-scoped object only
@@ -36,7 +37,7 @@ def _one(kind: str) -> dict[str, Any]:
     return doc
 
 
-def test_it_grants_read_on_monitoring_objects_and_namespaces_and_nothing_else() -> None:
+def test_it_grants_read_on_monitoring_objects_namespaces_and_policies_and_nothing_else() -> None:
     assert _one("ClusterRole")["rules"] == [
         {
             "apiGroups": ["monitoring.coreos.com"],
@@ -44,6 +45,7 @@ def test_it_grants_read_on_monitoring_objects_and_namespaces_and_nothing_else() 
             "verbs": READ,
         },
         {"apiGroups": [""], "resources": ["namespaces"], "verbs": READ},
+        {"apiGroups": ["networking.k8s.io"], "resources": ["networkpolicies"], "verbs": READ},
     ]
     assert not [d for d in _docs() if d["kind"] in ("Role", "RoleBinding")]
 
