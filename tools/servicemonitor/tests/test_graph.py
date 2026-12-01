@@ -5,6 +5,7 @@ with 54 pods, the front door at 172.19.0.6, seven routes. Each test changes one 
 import asyncio
 import html
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -274,3 +275,24 @@ def test_the_page() -> None:
     ) in text
     assert "budget -189%" in text and "0.09 req/s · 0.0% 5xx · p95 369 ms" in text
     assert '<details id="graph-shortly-control-plane-kyverno">' in text
+
+
+def test_the_links() -> None:
+    """A route opens its SLO dashboard, even with no request in its SLO's window (the front
+    door's where it has no SLO rules), and a namespace its last hour of logs in Grafana's
+    Explore on VictoriaLogs."""
+    text = page()
+    grafana = "http://grafana.localhost:8090"
+    slo = f"{grafana}/d/rust-hello-slo?var-namespace=rust-hello-prod"
+    assert f'<a href="{slo}" tabindex="-1">' in text  # the drawing's route box
+    assert f'<a href="{slo}">its dashboard</a>' in text  # the screen reader's list
+    assert f'<a href="{grafana}/d/front-door?var-namespace=monitoring" tabindex="-1">' in text
+    logs = f"{grafana}/explore?schemaVersion=1&orgId=1&panes=" + quote(
+        '{"a":{"datasource":"victorialogs","queries":[{"refId":"A","datasource":'
+        '{"type":"victoriametrics-logs-datasource","uid":"victorialogs"},'
+        '"expr":"{kubernetes.pod_namespace=~\\"rust-hello-prod\\"}"}],'
+        '"range":{"from":"now-1h","to":"now"}}}'
+    )
+    assert f'<a href="{logs}" tabindex="-1">' in text  # the drawing's namespace box
+    assert f'<a href="{logs}">the namespace\'s logs</a>' in text
+    assert f'<a class="note" href="{logs}">logs</a>' in text  # the node card's row

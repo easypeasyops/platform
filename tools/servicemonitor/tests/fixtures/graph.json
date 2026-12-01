@@ -2222,5 +2222,49 @@
    "PromQL info: metric might not be a counter, name does not end in _total/_sum/_count/_bucket: \"envoy_cluster_upstream_rq_xx\" (1:62)"
   ],
   "status": "success"
+ },
+ "slo_rules": {
+  "data": {
+   "result": [
+    {
+     "metric": {
+      "rule_group": "/etc/prometheus/rules/prometheus-kps-prometheus-rulefiles-0/rust-hello-prod-rust-hello-slo-7c0e2a1a-5e9b-43bd-bf23-0b319216d2d8.yaml;slo-rust-hello-availability"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "rule_group": "/etc/prometheus/rules/prometheus-kps-prometheus-rulefiles-0/rust-hello-prod-rust-hello-slo-7c0e2a1a-5e9b-43bd-bf23-0b319216d2d8.yaml;slo-rust-hello-latency"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "rule_group": "/etc/prometheus/rules/prometheus-kps-prometheus-rulefiles-0/servicemonitor-ops-servicemonitor-slo-ebc0f402-2885-49fb-8d70-f36633888464.yaml;slo-servicemonitor-availability"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    },
+    {
+     "metric": {
+      "rule_group": "/etc/prometheus/rules/prometheus-kps-prometheus-rulefiles-0/servicemonitor-ops-servicemonitor-slo-ebc0f402-2885-49fb-8d70-f36633888464.yaml;slo-servicemonitor-latency"
+     },
+     "value": [
+      1796104800.0,
+      "1"
+     ]
+    }
+   ],
+   "resultType": "vector"
+  },
+  "status": "success"
  }
 }

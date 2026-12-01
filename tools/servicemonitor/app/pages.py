@@ -54,7 +54,7 @@ def _ago(then: str, now: datetime) -> str:
     return f"{seconds // 3600} h ago"
 
 
-def _logs(namespaces: list[str]) -> str:
+def logs_url(namespaces: list[str]) -> str:
     """Grafana's Explore on VictoriaLogs (the platform's RUNBOOK, Logs): the last hour of
     the namespaces' lines."""
     datasource = {"type": "victoriametrics-logs-datasource", "uid": "victorialogs"}
@@ -167,7 +167,7 @@ def _row(
         # A link that can't be worked out is left out (None), not guessed.
         "links": {
             "Dashboard": f"{GRAFANA}/dashboards?query={quote(ns['app'] or monitor['name'])}",
-            "Logs": _logs(monitor["namespaces"]) if monitor["namespaces"] else None,
+            "Logs": logs_url(monitor["namespaces"]) if monitor["namespaces"] else None,
             "Alerts": f"{PROMETHEUS}/query?g0.tab=table&g0.expr={alerts_query}",
             "Argo CD": f"{ARGOCD}/applications/argocd/{monitor['application']}"
             if monitor["application"]
