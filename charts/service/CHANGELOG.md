@@ -7,6 +7,13 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## 1.10.0
+
+`rbac.clusterRead` also reads NetworkPolicies (PT-132): `get`, `list` and `watch` on
+`networking.k8s.io` `networkpolicies`, cluster-wide, for servicemonitor's Graph tab to draw
+the edges the cluster's policies allow. Still no Secrets and no pods. Only a render with
+`rbac.clusterRead` differs from 1.9.1: its ClusterRole has the one rule more.
+
 ## 1.9.1
 
 A suspended environment raised an alert after all (PT-126): its HTTPRoute stayed, its

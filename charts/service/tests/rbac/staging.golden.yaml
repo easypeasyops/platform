@@ -84,7 +84,8 @@ spec:
 ---
 # Source: service/templates/rbac.yaml
 # rbac.clusterRead: the app reads, in every namespace, what Prometheus is told to scrape and
-# alert on, and the namespaces themselves. Read only, and nothing else: no Secrets, no pods.
+# alert on, the namespaces themselves, and the NetworkPolicies that say who may reach whom.
+# Read only, and nothing else: no Secrets, no pods.
 # The app's pods run as this ServiceAccount, with its token (_podtemplate.tpl); workers,
 # scheduled jobs and the migration Job don't.
 apiVersion: v1
@@ -119,6 +120,9 @@ rules:
     verbs: [get, list, watch]
   - apiGroups: [""]
     resources: [namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
     verbs: [get, list, watch]
 
 ---
