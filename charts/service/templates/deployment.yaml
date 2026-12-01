@@ -1,4 +1,6 @@
-{{- if not .Values.canary.enabled }}
+{{- /* Suspended (values.yaml): this, not the Rollout, whose traffic routing would name an
+     HTTPRoute that isn't rendered. */}}
+{{- if or (not .Values.canary.enabled) .Values.suspended }}
 # Staging and other non-canary environments. With canary.enabled the Rollout
 # (rollout.yaml) owns these pods instead.
 apiVersion: apps/v1

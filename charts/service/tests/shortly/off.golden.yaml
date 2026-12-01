@@ -85,78 +85,6 @@ spec:
         - { port: 5432, protocol: TCP }
 
 ---
-# Source: service/templates/analysistemplate.yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: shortly-canary-traffic
-  labels:
-    app.kubernetes.io/name: shortly
-    app.kubernetes.io/instance: shortly
-    app.kubernetes.io/version: "000000000000"
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: service-<version>
-data:
-  canary-traffic.js: |
-    // Synthetic traffic for canary analysis (templates/analysistemplate.yaml): a steady mix of
-    // redirects (90%) and creates (10%) through the Gateway, as users would arrive, so the
-    // canary's share has requests to be judged on. It never fails on its own: errors are what
-    // the analysis measures, not this script's business. Seeding retries until it has codes.
-    //
-    //   k6 run -e BASE_URL=... -e HOST=sho.rt.localhost -e RATE=20 -e DURATION=180s canary-traffic.js
-    import http from "k6/http";
-    import { sleep } from "k6";
-    
-    const BASE = __ENV.BASE_URL;
-    const RATE = Number(__ENV.RATE || 20);
-    const DURATION = __ENV.DURATION || "180s";
-    const HOST = { Host: __ENV.HOST };
-    const createRate = Math.max(1, Math.round(RATE / 10));
-    
-    export const options = {
-      discardResponseBodies: true,
-      scenarios: {
-        redirects: {
-          executor: "constant-arrival-rate", exec: "redirect", rate: RATE - createRate,
-          timeUnit: "1s", duration: DURATION, preAllocatedVUs: 10, maxVUs: 50,
-        },
-        creates: {
-          executor: "constant-arrival-rate", exec: "create", rate: createRate,
-          timeUnit: "1s", duration: DURATION, preAllocatedVUs: 2, maxVUs: 10,
-        },
-      },
-    };
-    
-    // A random client per create (RFC 2544 benchmark range), so the per-client rate limit
-    // sees many clients, as in production. The app trusts X-Forwarded-For from the pod network.
-    const client = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
-    const createParams = () => ({
-      headers: { ...HOST, "content-type": "application/json", "x-forwarded-for": client() },
-      responseType: "text",
-    });
-    
-    export function setup() {
-      const codes = [];
-      for (let i = 0; codes.length < 20 && i < 200; i++) {
-        const res = http.post(`${BASE}/links`, JSON.stringify({ url: `https://example.com/canary/${i}` }), createParams());
-        if (res.status === 201) codes.push(res.json("code"));
-        else sleep(0.2);
-      }
-      return { codes };
-    }
-    
-    export function redirect(data) {
-      if (data.codes.length === 0) return;
-      const code = data.codes[Math.floor(Math.random() * data.codes.length)];
-      http.get(`${BASE}/${code}`, { redirects: 0, headers: HOST, tags: { name: "GET /{code}" } });
-    }
-    
-    export function create() {
-      http.post(`${BASE}/links`, JSON.stringify({ url: `https://example.com/canary/${__VU}/${__ITER}` }), createParams());
-    }
-    
-
----
 # Source: service/templates/dashboards.yaml
 # Grafana's sidecar loads every ConfigMap labelled grafana_dashboard=1, in any namespace.
 apiVersion: v1
@@ -898,52 +826,6 @@ data:
     }
 
 ---
-# Source: service/templates/rollout.yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: shortly-stable
-  labels:
-    app.kubernetes.io/name: shortly
-    app.kubernetes.io/instance: shortly
-    app.kubernetes.io/version: "000000000000"
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: service-<version>
-    app.kubernetes.io/component: stable
-spec:
-  type: ClusterIP
-  selector:
-    app.kubernetes.io/name: shortly
-    app.kubernetes.io/instance: shortly
-  ports:
-    - name: http
-      port: 80
-      targetPort: http
-
----
-# Source: service/templates/rollout.yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: shortly-canary
-  labels:
-    app.kubernetes.io/name: shortly
-    app.kubernetes.io/instance: shortly
-    app.kubernetes.io/version: "000000000000"
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: service-<version>
-    app.kubernetes.io/component: canary
-spec:
-  type: ClusterIP
-  selector:
-    app.kubernetes.io/name: shortly
-    app.kubernetes.io/instance: shortly
-  ports:
-    - name: http
-      port: 80
-      targetPort: http
-
----
 # Source: service/templates/service.yaml
 apiVersion: v1
 kind: Service
@@ -969,260 +851,11 @@ spec:
       targetPort: metrics
 
 ---
-# Source: service/templates/cronjobs.yaml
-apiVersion: batch/v1
-kind: CronJob
-metadata:
-  name: shortly-cleanup
-  labels:
-    app.kubernetes.io/name: shortly
-    app.kubernetes.io/instance: shortly
-    app.kubernetes.io/version: "000000000000"
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: service-<version>
-    app.kubernetes.io/component: cleanup
-spec:
-  schedule: "17 * * * *"
-  timeZone: Etc/UTC
-  # Never two runs at once from the schedule (a manual run may overlap: the job must make
-  # that safe). A run that starts late (a laptop that slept, a controller restart) still
-  # starts within 50 minutes; later than that it is skipped, not queued.
-  concurrencyPolicy: Forbid
-  suspend: true # suspended (values.yaml)
-  startingDeadlineSeconds: 3000
-  successfulJobsHistoryLimit: 3
-  failedJobsHistoryLimit: 3
-  jobTemplate:
-    spec:
-      backoffLimit: 2
-      activeDeadlineSeconds: 900
-      ttlSecondsAfterFinished: 86400
-      template:
-        metadata:
-          labels:
-            app.kubernetes.io/name: shortly-cleanup
-            app.kubernetes.io/instance: shortly
-            app.kubernetes.io/part-of: shortly
-        spec:
-          restartPolicy: Never
-          automountServiceAccountToken: false
-          securityContext:
-            runAsNonRoot: true
-            runAsUser: 10001
-            runAsGroup: 10001
-            fsGroup: 10001
-            seccompProfile:
-              type: RuntimeDefault
-          containers:
-            - name: cleanup
-              image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000
-              imagePullPolicy: IfNotPresent
-              command:
-                - python
-                - -m
-                - shortly.cleanup
-              env:
-                - name: SHORTLY_DATABASE_URL
-                  valueFrom:
-                    secretKeyRef:
-                      name: shortly-db
-                      key: url
-                - name: SHORTLY_BASE_URL
-                  value: "http://sho.rt.localhost"
-                - name: SHORTLY_LOG_LEVEL
-                  value: "INFO"
-                - name: SHORTLY_DB_POOL_SIZE
-                  value: "5"
-                - name: SHORTLY_METRICS_PORT
-                  value: "9100"
-                - name: SHORTLY_DB_POOL_TIMEOUT_SECONDS
-                  value: "1"
-                - name: SHORTLY_DB_STATEMENT_TIMEOUT_MS
-                  value: "2000"
-                - name: SHORTLY_DB_LOCK_TIMEOUT_MS
-                  value: "1000"
-                - name: SHORTLY_MAX_CONCURRENT_REQUESTS
-                  value: "16"
-                - name: SHORTLY_RATE_LIMIT_CREATES_PER_MINUTE
-                  value: "60"
-                - name: SHORTLY_RATE_LIMIT_BURST
-                  value: "20"
-                - name: FORWARDED_ALLOW_IPS
-                  value: "10.244.0.0/16"
-                - name: SHORTLY_CLEANUP_GRACE_DAYS
-                  value: "7"
-                - name: SHORTLY_CLEANUP_BATCH_SIZE
-                  value: "1000"
-                - name: SHORTLY_CLEANUP_MAX_BATCHES
-                  value: "100"
-              securityContext:
-                allowPrivilegeEscalation: false
-                readOnlyRootFilesystem: true
-                capabilities:
-                  drop: ["ALL"]
-              resources:
-                limits:
-                  memory: 192Mi
-                requests:
-                  cpu: 50m
-                  memory: 96Mi
-
----
-# Source: service/templates/rollout.yaml
-# Stable and canary Services: the HTTPRoute's two backends. Argo Rollouts adds
-# rollouts-pod-template-hash to each selector, so each one holds a single version's pods.
-# Traffic only: no metrics port, so the ServiceMonitor (which scrapes port "metrics" of
-# Services with the selector labels) finds no targets here and scrapes every pod once,
-# through the main Service. Its endpoints carry both versions.
-
----
-# Source: service/templates/analysistemplate.yaml
-# What a canary step checks, on the canary's pods only. Prometheus scrapes each pod with its
-# rollouts-pod-template-hash label (the ServiceMonitor's podTargetLabels), so the canary's
-# series are told apart from the stable pods' without any new metric in the app.
-# Absolute thresholds, not "no worse than stable": simple to reason about, and the stable
-# version meets them by a wide margin (docs/DESIGN.md, Capacity).
-apiVersion: argoproj.io/v1alpha1
-kind: AnalysisTemplate
-metadata:
-  name: shortly-canary
-  labels:
-    app.kubernetes.io/name: shortly
-    app.kubernetes.io/instance: shortly
-    app.kubernetes.io/version: "000000000000"
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: service-<version>
-spec:
-  args:
-    - name: canary-hash
-  metrics:
-    # Too little traffic proves nothing: fail rather than pass a canary nobody used.
-    # (`or vector(0)`: no series at all is 0 req/s, a clear failure, not a query error.)
-    # One miss is allowed: the first measurement can land before Prometheus has scraped the
-    # new pod twice (service discovery lags), which reads as 0 req/s.
-    - name: traffic
-      initialDelay: 60s
-      interval: 30s
-      count: 4
-      failureLimit: 1
-      successCondition: result[0] >= 0.5
-      provider:
-        prometheus:
-          address: http://kps-prometheus.monitoring.svc:9090
-          query: |
-            sum(rate(http_requests_total{namespace="shortly-off", rollouts_pod_template_hash="{{args.canary-hash}}", route!~"/healthz|/readyz"}[1m])) or vector(0)
-    # Server errors, including 503 from load shedding: what the availability SLOs count.
-    - name: error-ratio
-      initialDelay: 60s
-      interval: 30s
-      count: 4
-      failureLimit: 0
-      successCondition: result[0] <= 0.01
-      provider:
-        prometheus:
-          address: http://kps-prometheus.monitoring.svc:9090
-          query: |
-            (sum(rate(http_requests_total{namespace="shortly-off", rollouts_pod_template_hash="{{args.canary-hash}}", route!~"/healthz|/readyz", status=~"5.."}[1m])) or vector(0))
-            /
-            sum(rate(http_requests_total{namespace="shortly-off", rollouts_pod_template_hash="{{args.canary-hash}}", route!~"/healthz|/readyz"}[1m]))
-    # Not a check: the traffic the checks above judge. Lasts as long as the step's analysis.
-    - name: synthetic-traffic
-      provider:
-        job:
-          spec:
-            backoffLimit: 0
-            activeDeadlineSeconds: 280
-            template:
-              metadata:
-                labels:
-                  app.kubernetes.io/name: canary-traffic
-                  app.kubernetes.io/instance: shortly
-              spec:
-                restartPolicy: Never
-                automountServiceAccountToken: false
-                securityContext:
-                  runAsNonRoot: true
-                  runAsUser: 12345
-                  runAsGroup: 12345
-                  seccompProfile: { type: RuntimeDefault }
-                containers:
-                  - name: k6
-                    image: grafana/k6:2.3.0
-                    args: [run, --quiet, --no-color, --no-thresholds, /scripts/canary-traffic.js]
-                    env:
-                      - { name: BASE_URL, value: "http://front-door.envoy-gateway-system.svc" }
-                      - { name: HOST, value: "sho.rt.localhost" }
-                      - { name: RATE, value: "20" }
-                      - { name: DURATION, value: "160s" }
-                    resources:
-                      requests: { cpu: 50m, memory: 64Mi }
-                      limits: { memory: 256Mi }
-                    securityContext:
-                      allowPrivilegeEscalation: false
-                      readOnlyRootFilesystem: true
-                      capabilities: { drop: [ALL] }
-                    volumeMounts:
-                      - { name: scripts, mountPath: /scripts, readOnly: true }
-                      - { name: tmp, mountPath: /tmp }
-                volumes:
-                  - name: scripts
-                    configMap: { name: shortly-canary-traffic }
-                  - name: tmp
-                    emptyDir: { sizeLimit: 64Mi }
-    - name: redirect-p99
-      initialDelay: 60s
-      interval: 30s
-      count: 4
-      failureLimit: 1
-      successCondition: result[0] <= 0.25
-      provider:
-        prometheus:
-          address: http://kps-prometheus.monitoring.svc:9090
-          query: |
-            histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{namespace="shortly-off", rollouts_pod_template_hash="{{args.canary-hash}}", method="GET", route="/{code}"}[1m])))
-
----
-# Source: service/templates/httproute.yaml
-# Users reach the app through the cluster's Gateway (Gateway API), by hostname. In prod,
-# Argo Rollouts shifts this route's weights between the stable and canary Services during
-# a canary release.
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: shortly
-  labels:
-    app.kubernetes.io/name: shortly
-    app.kubernetes.io/instance: shortly
-    app.kubernetes.io/version: "000000000000"
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: service-<version>
-spec:
-  parentRefs:
-    - name: front-door
-      namespace: gateway
-  hostnames:
-    - sho.rt.localhost
-  rules:
-    - backendRefs:
-        # Argo Rollouts sets these weights during a release. 100/0 is the resting state, so
-        # an upgrade that re-applies them (before the Rollout starts its steps) is harmless.
-        - name: shortly-stable
-          port: 80
-          weight: 100
-        - name: shortly-canary
-          port: 80
-          weight: 0
-
----
-# Source: service/templates/rollout.yaml
-# Argo Rollouts canary (docs/DESIGN.md, Canary releases). Same pods as the Deployment it
-# replaces (templates/_podtemplate.tpl); what differs is how a new version takes over:
-#   setWeight 10 → analysis → setWeight 50 → analysis → 100%
-# The Gateway API plugin moves the HTTPRoute's weights between the stable and canary
-# Services. Any failed analysis, or a canary pod not ready within progressDeadlineSeconds,
-# aborts: traffic returns to the stable pods, which were never scaled down.
-apiVersion: argoproj.io/v1alpha1
-kind: Rollout
+# Source: service/templates/deployment.yaml
+# Staging and other non-canary environments. With canary.enabled the Rollout
+# (rollout.yaml) owns these pods instead.
+apiVersion: apps/v1
+kind: Deployment
 metadata:
   name: shortly
   labels:
@@ -1233,14 +866,14 @@ metadata:
     helm.sh/chart: service-<version>
 spec:
   replicas: 0 # suspended (values.yaml)
-  # (With autoscaling, the HPA owns `replicas`, exactly as for the Deployment.)
+  # With autoscaling on, `replicas` is left out ON PURPOSE: the HPA owns it, and a value
+  # here would reset the live count on every `helm upgrade` (mid-spike, too).
   revisionHistoryLimit: 5
-  progressDeadlineSeconds: 180
-  progressDeadlineAbort: true # a canary that never gets ready is aborted, not left half-done
-  # Going back to one of the last N revisions (helm rollback) skips the steps: those pods
-  # already served all traffic, and a rollback is the moment not to wait on analysis.
-  rollbackWindow:
-    revisions: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0 # never drop below desired capacity during a rollout
+      maxSurge: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: shortly
@@ -1354,32 +987,105 @@ spec:
         - name: tmp # read-only root FS; give Python a writable /tmp
           emptyDir:
             sizeLimit: 16Mi
-  strategy:
-    canary:
-      stableService: shortly-stable
-      canaryService: shortly-canary
-      trafficRouting:
-        plugins:
-          argoproj-labs/gatewayAPI:
-            httpRoute: shortly
-            namespace: shortly-off
-      steps:
-        - setWeight: 10
-        - analysis:
-            templates:
-              - templateName: shortly-canary
-            args:
-              - name: canary-hash
-                valueFrom:
-                  podTemplateHashValue: Latest
-        - setWeight: 50
-        - analysis:
-            templates:
-              - templateName: shortly-canary
-            args:
-              - name: canary-hash
-                valueFrom:
-                  podTemplateHashValue: Latest
+
+---
+# Source: service/templates/cronjobs.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: shortly-cleanup
+  labels:
+    app.kubernetes.io/name: shortly
+    app.kubernetes.io/instance: shortly
+    app.kubernetes.io/version: "000000000000"
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: service-<version>
+    app.kubernetes.io/component: cleanup
+spec:
+  schedule: "17 * * * *"
+  timeZone: Etc/UTC
+  # Never two runs at once from the schedule (a manual run may overlap: the job must make
+  # that safe). A run that starts late (a laptop that slept, a controller restart) still
+  # starts within 50 minutes; later than that it is skipped, not queued.
+  concurrencyPolicy: Forbid
+  suspend: true # suspended (values.yaml)
+  startingDeadlineSeconds: 3000
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: shortly-cleanup
+            app.kubernetes.io/instance: shortly
+            app.kubernetes.io/part-of: shortly
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: cleanup
+              image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000
+              imagePullPolicy: IfNotPresent
+              command:
+                - python
+                - -m
+                - shortly.cleanup
+              env:
+                - name: SHORTLY_DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: shortly-db
+                      key: url
+                - name: SHORTLY_BASE_URL
+                  value: "http://sho.rt.localhost"
+                - name: SHORTLY_LOG_LEVEL
+                  value: "INFO"
+                - name: SHORTLY_DB_POOL_SIZE
+                  value: "5"
+                - name: SHORTLY_METRICS_PORT
+                  value: "9100"
+                - name: SHORTLY_DB_POOL_TIMEOUT_SECONDS
+                  value: "1"
+                - name: SHORTLY_DB_STATEMENT_TIMEOUT_MS
+                  value: "2000"
+                - name: SHORTLY_DB_LOCK_TIMEOUT_MS
+                  value: "1000"
+                - name: SHORTLY_MAX_CONCURRENT_REQUESTS
+                  value: "16"
+                - name: SHORTLY_RATE_LIMIT_CREATES_PER_MINUTE
+                  value: "60"
+                - name: SHORTLY_RATE_LIMIT_BURST
+                  value: "20"
+                - name: FORWARDED_ALLOW_IPS
+                  value: "10.244.0.0/16"
+                - name: SHORTLY_CLEANUP_GRACE_DAYS
+                  value: "7"
+                - name: SHORTLY_CLEANUP_BATCH_SIZE
+                  value: "1000"
+                - name: SHORTLY_CLEANUP_MAX_BATCHES
+                  value: "100"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                limits:
+                  memory: 192Mi
+                requests:
+                  cpu: 50m
+                  memory: 96Mi
 
 ---
 # Source: service/templates/servicemonitor.yaml

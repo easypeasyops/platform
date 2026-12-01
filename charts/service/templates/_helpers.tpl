@@ -146,5 +146,5 @@ capabilities:
 {{/* "true" when a canary is judged by Prometheus analysis: only where Prometheus scrapes
      the app (the ServiceMonitor's condition). Empty otherwise: no metrics, no analysis. */}}
 {{- define "service.canaryAnalysis" -}}
-{{- if and .Values.canary.enabled .Values.monitoring.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/ServiceMonitor") }}true{{ end -}}
+{{- if and .Values.canary.enabled (not .Values.suspended) .Values.monitoring.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/ServiceMonitor") }}true{{ end -}}
 {{- end -}}
