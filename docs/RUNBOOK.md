@@ -205,6 +205,8 @@ the PR, app-template at the commit `app-ref` pins, its values files from there
 environment, at 02:17 in Los Angeles (03:17 in summer: the cron is 10:17 UTC). It catches
 what `app-e2e`'s path filter misses and drift that no PR makes (an upstream image tag, a
 Helm repo, the runner image). It isn't part of the `ci` gate; a red job is a signal to look.
+It starts 7 to 13 hours late, usually late morning in Los Angeles: GitHub delays (and
+drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (PT-96).
 
 - **What it runs:** app-template's python-template in staging with `ci.yml`'s `app-e2e`
   inputs (its `app-ref`, values files and main's chart), and aipostit in staging from

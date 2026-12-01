@@ -7,7 +7,9 @@ name: Nightly app e2e
 on:
   schedule:
     # 10:17 UTC: 02:17 in Los Angeles in winter (PST), 03:17 in summer (PDT). Off the hour,
-    # when GitHub's scheduled runs queue least.
+    # when GitHub's scheduled runs queue least. It starts 7 to 13 h late anyway (PT-96):
+    # GitHub delays or drops scheduled runs in this repo at any hour (gke-reaper's 3-hourly
+    # cron ran a third of its times), so moving the cron changes nothing.
     - cron: "17 10 * * *"
   workflow_dispatch:
 
