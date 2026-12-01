@@ -167,13 +167,14 @@ then everything else it shows at once: the status's queries, and on the Overview
 components, the last 24 hours, the radar and the environments, on the Graph tab its own
 queries and its network policies. So it waits on its slowest source, not on their sum.
 
-It waits only when a source's cached answer has expired: after 15 s (`monitors.TTL`) for
-the monitors, the status, the components, the environments, the Graph tab and its network
-policies, a minute for the last 24 hours, an hour for the radar (a minute after it failed). The page refreshes
-every 15 s too, so an open tab used to find most of them expired and wait on a read. So the
-app re-reads every source in the background every 10 s (`WARM_EVERY` in app/main.py, under
-the 15 s), and a page finds them all cached. Those reads are timed with `route="none"`. A
-source that fails isn't cached, and the next page load reads it itself.
+It waits only on a source it has no answer for: the first load, or the load after a read
+of it failed (a failure isn't kept). Otherwise it gets the source's last answer at once,
+and once that is older than its lifetime, 15 s (`monitors.TTL`) for the monitors, the
+status, the components, the environments, the Graph tab and its network policies, a minute
+for the last 24 hours, an hour for the radar (a minute after it failed), the load also
+starts one read of it in the background, which the next load sees (`app/refresh.py`). So an
+open tab shows data up to a lifetime plus one read old, and nothing is read while no tab is
+open. A background read is timed with `route="none"`.
 
 Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's

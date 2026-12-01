@@ -23,7 +23,7 @@ from typing import Any
 
 import httpx
 
-from app import monitors, upstream
+from app import monitors, refresh, upstream
 
 PODS = "kube_pod_labels"
 transport: httpx.AsyncBaseTransport | None = None  # the tests' stand-in for the network
@@ -212,9 +212,11 @@ async def _pods() -> list[Pod]:
 async def read() -> dict[str, Any]:
     """The view (`namespaces`, None when the API did not answer) and each failed source's
     `errors`. Cached for monitors.TTL when both answer."""
+    return await refresh.cached("networkpolicies", _cache, monitors.TTL, _read)
+
+
+async def _read() -> dict[str, Any]:
     global _cache
-    if _cache and time.monotonic() - _cache[0] < monitors.TTL:
-        return _cache[1]
     with upstream.timed("networkpolicies"):
         kubernetes, pods = await asyncio.gather(_kubernetes(), _pods(), return_exceptions=True)
     errors = []
@@ -228,6 +230,5 @@ async def read() -> dict[str, Any]:
         policies, namespaces = kubernetes
         known = None if isinstance(pods, BaseException) else pods
         view["namespaces"] = shape(policies, namespaces, known)
-    if not errors:
-        _cache = (time.monotonic(), view)
+    _cache = None if errors else (time.monotonic(), view)  # a failure is read again
     return view

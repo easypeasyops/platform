@@ -36,7 +36,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from app import monitors, pages, status, upstream
+from app import monitors, pages, refresh, status, upstream
 
 FRONT_DOOR = ("envoy-gateway-system", "front-door")  # deploy/kind/gateway.yaml's EnvoyProxy
 LAPTOP_PORTS = (("8080", "80", "apps"), ("8090", "8081", "tools"))  # cluster.sh FRONT_DOOR_PORTS
@@ -464,9 +464,11 @@ async def _query(client: httpx.AsyncClient, query: str) -> Series:
 async def read() -> dict[str, Any]:
     """The view and each failed query's `errors`. Cached for monitors.TTL when every query
     answers."""
+    return await refresh.cached("graph", _cache, monitors.TTL, _read)
+
+
+async def _read() -> dict[str, Any]:
     global _cache
-    if _cache and time.monotonic() - _cache[0] < monitors.TTL:
-        return _cache[1]
     with upstream.timed("graph"):
         async with httpx.AsyncClient(
             base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=transport
@@ -485,6 +487,5 @@ async def read() -> dict[str, Any]:
         else:
             answers[name] = answer
     view = {**shape(answers), "errors": errors}
-    if not errors:
-        _cache = (time.monotonic(), view)
+    _cache = None if errors else (time.monotonic(), view)  # a failure is read again
     return view

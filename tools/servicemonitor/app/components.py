@@ -18,7 +18,7 @@ from typing import Any
 
 import httpx
 
-from app import monitors, upstream
+from app import monitors, refresh, upstream
 
 CONFIG = Path(__file__).with_name("components.toml")
 FIELDS = {"name", "monitors", "alerts", "dashboard", "queries", "signal", "empty"}
@@ -118,9 +118,11 @@ async def _reading(client: httpx.AsyncClient, component: dict[str, Any]) -> dict
 async def read() -> list[dict[str, Any]]:
     """Each component of COMPONENTS, in order, with its signal's `reading`: cached for
     monitors.TTL, like the other sources."""
+    return await refresh.cached("components", _cache, monitors.TTL, _read)
+
+
+async def _read() -> list[dict[str, Any]]:
     global _cache
-    if _cache and time.monotonic() - _cache[0] < monitors.TTL:
-        return _cache[1]
     with upstream.timed("components"):
         async with httpx.AsyncClient(
             base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=monitors.transport

@@ -248,9 +248,8 @@ def test_kubernetes_never_answering_shows_no_table(cluster: Cluster) -> None:
 
 
 def test_a_source_that_went_down_says_which_and_since_when(
-    cluster: Cluster, monkeypatch: pytest.MonkeyPatch
+    cluster: Cluster, uncached: None
 ) -> None:
-    monkeypatch.setattr(monitors, "TTL", 0)
     fresh = page("/monitors")
     (as_of,) = set(re.findall(r'Live · updated <time datetime="(.*?)">', fresh))
     cluster.down = {"prometheus"}

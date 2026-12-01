@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from app import containers, monitors
+from app import containers
 from tests import test_status
 from tests.test_overview import page, tiles
 from tests.test_replicas import groups
@@ -147,9 +147,8 @@ def test_the_queries_never_answering_leave_the_tile_unknown_never_healthy(
 
 
 def test_the_queries_failing_keep_the_last_answer_and_say_since_when(
-    cluster: Cluster, monkeypatch: pytest.MonkeyPatch
+    cluster: Cluster, uncached: None
 ) -> None:
-    monkeypatch.setattr(monitors, "TTL", 0)
     page()
     cluster.down = {"containers"}
     text = page()

@@ -18,7 +18,7 @@ from typing import Any
 
 import httpx
 
-from app import upstream
+from app import refresh, upstream
 
 URL = os.environ.get(
     "RADAR_URL",
@@ -122,9 +122,15 @@ def _view(weeks: list[tuple[str, str, dict[str, float]]]) -> dict[str, Any]:
 
 async def read() -> dict[str, Any]:
     """`radar`: the panel, or None with `error` saying why there is none."""
+    if _cache is None:
+        return await _read()
+    if time.monotonic() >= _cache[0]:
+        refresh.start("radar", _read)
+    return _cache[1]
+
+
+async def _read() -> dict[str, Any]:
     global _cache
-    if _cache and time.monotonic() < _cache[0]:
-        return _cache[1]
     try:
         with upstream.timed("radar"):
             async with httpx.AsyncClient(

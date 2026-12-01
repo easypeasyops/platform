@@ -184,9 +184,8 @@ def test_queries_that_never_answered_show_unknown_not_no_alerts_or_a_full_budget
 
 
 def test_a_query_that_went_down_keeps_its_last_answer_and_says_since_when(
-    cluster: Cluster, monkeypatch: pytest.MonkeyPatch
+    cluster: Cluster, uncached: None
 ) -> None:
-    monkeypatch.setattr(monitors, "TTL", 0)
     (as_of,) = set(re.findall(r'Live · updated <time datetime="(.*?)">', page()))
     cluster.down = {"alerts"}
     text = page()

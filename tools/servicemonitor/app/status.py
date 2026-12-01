@@ -41,7 +41,7 @@ from urllib.parse import quote
 
 import httpx
 
-from app import containers, cronjobs, monitors, upstream
+from app import containers, cronjobs, monitors, refresh, upstream
 
 BUDGET = "slo:error_budget_remaining:ratio"  # 1 = untouched, below 0 = overspent
 # The platform's ApplicationSet puts it on every app namespace, next to monitors.APP_LABEL.
@@ -133,9 +133,11 @@ async def _cronjobs() -> dict[str, list[dict[str, Any]]]:
 
 
 async def _sources() -> dict[str, Any]:
+    return await refresh.cached("status", _cache, monitors.TTL, _read)
+
+
+async def _read() -> dict[str, Any]:
     global _cache
-    if _cache and time.monotonic() - _cache[0] < monitors.TTL:
-        return _cache[1]
     fetches = {
         "alerts": _alerts,
         "slo": _budgets,

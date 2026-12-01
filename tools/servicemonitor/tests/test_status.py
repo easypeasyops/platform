@@ -331,9 +331,8 @@ def test_a_query_that_never_answered_leaves_unknown_not_no_alerts_or_a_full_budg
 
 
 def test_a_query_that_starts_failing_keeps_its_last_answer_marked_stale(
-    cluster: Cluster, monkeypatch: pytest.MonkeyPatch
+    cluster: Cluster, uncached: None
 ) -> None:
-    monkeypatch.setattr(monitors, "TTL", 0)
     fresh = read()
     cluster.down = {"slo_budget"}
     cluster.alerts.clear()

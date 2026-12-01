@@ -195,9 +195,8 @@ def test_kubernetes_down_from_the_start_leaves_the_namespaces_unknown(cluster: C
 
 
 def test_a_source_that_goes_down_keeps_its_last_answer_marked_stale(
-    cluster: Cluster, monkeypatch: pytest.MonkeyPatch
+    cluster: Cluster, uncached: None
 ) -> None:
-    monkeypatch.setattr(monitors, "TTL", 0)
     fresh = read()
     cluster.down = {"kubernetes", "prometheus"}
     stale = read()

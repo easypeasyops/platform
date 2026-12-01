@@ -18,7 +18,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import history, main, monitors
+from app import history, main, monitors, refresh
 from tests import test_status
 from tests.test_overview import text_of
 from tests.test_status import Cluster
@@ -160,8 +160,14 @@ def test_the_strip_is_cached_for_a_minute(cluster: Cluster) -> None:
     assert len(cluster.requests) == 3
     assert history._cache is not None
     history._cache = (history._cache[0] - history.TTL, history._cache[1])  # a minute later
-    read()
+    asyncio.run(stale_then_settled())  # the last answer, read again behind it
     assert len(cluster.requests) == 6
+
+
+async def stale_then_settled() -> list[dict[str, Any]]:
+    rows = await history.read(RECORDED)
+    await refresh.settle()
+    return rows
 
 
 def deploys() -> list[dict[str, Any]]:
