@@ -213,6 +213,11 @@ def test_the_links(cluster: Cluster) -> None:
     assert re.findall(r">(\w[\w ]*)</a>", cnpg) == ["Dashboard", "Logs", "Alerts"]
 
 
+def test_the_header_links_to_the_cluster_atlas(cluster: Cluster) -> None:
+    # The header is base.html's, so the Overview tab has the same link.
+    assert '<a href="https://claude.ai/artifact/6ZJkcYwy7Y6jSyBDv5R3rQ"' in page("/monitors")
+
+
 def test_a_monitor_with_no_targets_is_a_problem(cluster: Cluster) -> None:
     cluster.targets[:] = [t for t in cluster.targets if t["labels"]["job"] != "cloudnative-pg"]
     text = page("/monitors?show=problems")
