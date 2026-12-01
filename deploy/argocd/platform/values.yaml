@@ -115,7 +115,7 @@ charts:
     repo: oci://ghcr.io/argoproj/argo-helm/argo-cd
     version: 10.20.0
     digest: sha256:c3af2fe30ca6ed4a27d0c590e91e04f99b8bb4237527cc80f0b721f70ee3263a
-  kyverno: # Kyverno v1.19.1, the engine tests/test_admission_policies.py runs
+  kyverno: # Kyverno v1.20.0, the engine tests/test_admission_policies.py runs
     repo: oci://ghcr.io/kyverno/charts/kyverno
     version: 3.10.0
     digest: sha256:290ff54d4b7d015ce2ffe5be84b60e2db5a59d8c5dcea772a8f6e32475c2eba2
