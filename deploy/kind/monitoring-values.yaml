@@ -86,6 +86,11 @@ kube-state-metrics:
   fullnameOverride: kube-state-metrics
   resources:
     requests: { memory: 160Mi } # memory: median +10% (PT-121)
+  # Which Service each EndpointSlice belongs to, as kube_endpointslice_labels{endpointslice,
+  # label_kubernetes_io_service_name}: with kube_endpointslice_endpoints, a Service's pods
+  # (servicemonitor's Graph, PT-129). The slice's `service` label is the scrape's.
+  metricLabelsAllowlist:
+    - endpointslices=[kubernetes.io/service-name]
   # Every HTTPRoute's status conditions as series (custom resource state): the route's
   # status is the one place that says a route has no backend to send to. Envoy counts those
   # answers per listener only, and only when someone asks (docs/RUNBOOK.md, A route with no
