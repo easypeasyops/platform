@@ -106,7 +106,7 @@ one line saying why, and is asked for again after a minute. In the cluster that 
 to GitHub on 443 (`deploy/envs/ops.yaml`).
 
 The Graph tab (`/graph`, `app/graph.py`, `templates/graph.html`) shows how the cluster
-fits together, from fourteen Prometheus queries and no Kubernetes API call. The entry point:
+fits together, from fifteen Prometheus queries and no Kubernetes API call. The entry point:
 every LoadBalancer Service and the address its load balancer gave it, the front door first
 (`kube_service_status_load_balancer_ingress`: on kind an address on Docker's network, with
 the laptop's forwarders under it; on a cloud its public IP or name; none is Down). The
@@ -129,6 +129,14 @@ nor what is promised. Used above 85%, or requests above 100% (overcommitted: the
 has promised more than the node has), is Warn; used above 95% is Down. A query that fails
 leaves its number unknown, with the error above the page. No CPU: memory is what has taken
 the laptop cluster down.
+
+From the Graph tab, an SLO alert's route and namespace are one click away, under
+`GRAFANA_LINK_URL` (above). A route opens its app's SLO dashboard (`/d/<app>-slo`) on its
+namespace, when Prometheus has the route's SLO rules, and otherwise the front door's
+dashboard (`/d/front-door`), which has every route. A namespace, in the drawing and on a
+node's card, opens its last hour of logs: Grafana's Explore on VictoriaLogs, whose own UI
+the browser can't reach (it has no login, so only Grafana, Prometheus and the collector
+may). The screen reader's list of routes carries the same links.
 
 The tabs share `templates/base.html`: the header, the tab bar, the notices for a source
 that doesn't answer, the summary line and the 15 s refresh.

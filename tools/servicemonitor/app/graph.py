@@ -1,4 +1,4 @@
-"""The Graph tab (PT-125): how the cluster fits together, from fourteen Prometheus queries.
+"""The Graph tab (PT-125): how the cluster fits together, from fifteen Prometheus queries.
 
 * The entry point: every LoadBalancer Service and the address its load balancer gave it
   (kube-state-metrics: an `ip`, or a `hostname` on a cloud that hands out names), the front
@@ -10,6 +10,12 @@
   namespace's pods. A route is as bad as the worse of its 5xx (warn) and the lowest SLO
   error budget its namespace has left (app/status.py's BUDGET: below 25% warn, below 0
   down): a route can be slow without failing, and that spends a latency budget.
+  A route links to its SLO dashboard in Grafana (PT-131), the service chart's
+  `<app>-slo`, when Prometheus has its release's SLO rules (gen_slo_rules.py's groups
+  `slo-*`, from the Prometheus Operator's file `<namespace>-<release>-slo-<uid>.yaml`).
+  The chart names the route after the release, and every app's release is its name; a
+  route with no SLO rules links to the front door's dashboard, which has every route. A
+  namespace links to its last hour of logs, as the Monitors tab does.
 * The nodes: each one's pods, by namespace and workload (a ReplicaSet's pods under its
   Deployment or Rollout), its memory (PT-130: used, requested by running pods, against
   allocatable), and the API server the cluster reports.
@@ -22,10 +28,11 @@ import asyncio
 import math
 import time
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 
-from app import monitors, status, upstream
+from app import monitors, pages, status, upstream
 
 FRONT_DOOR = ("envoy-gateway-system", "front-door")  # deploy/kind/gateway.yaml's EnvoyProxy
 LAPTOP_PORTS = (("8080", "80", "apps"), ("8090", "8081", "tools"))  # cluster.sh FRONT_DOOR_PORTS
@@ -55,6 +62,7 @@ QUERIES = {
     # node-exporter's series name its pod, not its node: kube_pod_info says where it runs.
     "mem_used": "sum by (node) ((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) "
     "* on (namespace, pod) group_left (node) max by (namespace, pod, node) (kube_pod_info))",
+    "slo_rules": 'count by (rule_group) (prometheus_rule_group_rules{rule_group=~".+;slo-.+"})',
 }
 MEM_WARN, MEM_DOWN = 0.85, 0.95  # a node with more of its allocatable memory used is warn, down
 BUDGET_WARN = 0.25  # a route whose namespace has less of an SLO's budget left is warn
@@ -194,6 +202,7 @@ def _routes(answers: dict[str, Series | None]) -> list[dict[str, Any]] | None:
         if math.isfinite(float(s["value"][1]))
     }
     budgets = _lowest_budgets(answers["budgets"] or [])
+    rule_files = [s["metric"].get("rule_group", "") for s in answers["slo_rules"] or []]
     found = []
     for (ns, name), c in sorted(codes.items()):
         traffic = _traffic(c)
@@ -209,9 +218,18 @@ def _routes(answers: dict[str, Series | None]) -> list[dict[str, Any]] | None:
                 "p95": "unknown" if answers["latency"] is None else p95.get(f"{ns}/{name}"),
                 "budget": None if left is None else f"{100 * left:.0f}%",
                 "tone": _worse(traffic["tone"], budget_tone),
+                "dashboard": _dashboard(
+                    ns, name, any(f"/{ns}-{name}-slo-" in f for f in rule_files)
+                ),
             }
         )
     return found
+
+
+def _dashboard(namespace: str, route: str, slo: bool) -> str:
+    """The route's SLO dashboard; the front door's, per route, where there is none."""
+    uid = f"{route}-slo" if slo else "front-door"
+    return f"{pages.GRAFANA}/d/{uid}?{urlencode({'var-namespace': namespace})}"
 
 
 def _apiserver(up: Series | None, api_codes: Series | None) -> dict[str, Any] | None:
@@ -292,7 +310,13 @@ def shape(answers: dict[str, Series | None]) -> dict[str, Any]:
                     "pods": None if here is None else len(here),
                     "memory": _memory(answers, name),
                     "namespaces": [
-                        {"name": ns, "id": f"graph-{name}-{ns}", "pods": p, "tone": _worst(p)}
+                        {
+                            "name": ns,
+                            "id": f"graph-{name}-{ns}",
+                            "pods": p,
+                            "tone": _worst(p),
+                            "logs": pages.logs_url([ns]),
+                        }
                         for ns, p in sorted(groups.items())
                     ],
                 }
@@ -350,6 +374,7 @@ def draw(path: list[dict[str, Any]]) -> dict[str, Any]:
         boxes.append(
             {
                 "namespace": ns["namespace"],
+                "logs": pages.logs_url([ns["namespace"]]),
                 "y": y,
                 "height": height,
                 "routes": routes,
