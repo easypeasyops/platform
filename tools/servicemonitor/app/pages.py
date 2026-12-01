@@ -478,3 +478,9 @@ def overview(
         "namespaces": [_tile(ns, rows, status) for ns, rows in namespaces],
         "components": [_component(c, every, firing) for c in components],
     }
+
+
+def graph(model: dict[str, Any], status: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """The Graph tab's shell (its drawing is app/graph.py's)."""
+    every = [row for _, rows in _namespaces(model, status, now) for row in rows]
+    return {**_shell(model, status, every), "tab": "graph"}

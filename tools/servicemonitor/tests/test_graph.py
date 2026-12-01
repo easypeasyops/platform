@@ -3,13 +3,18 @@
 with 54 pods, the front door at 172.19.0.6, seven routes. Each test changes one thing."""
 
 import asyncio
+import html
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app import graph
+from app.main import app
+from tests import test_status
 from tests.conftest import GraphPrometheus
 
+cluster = test_status.cluster  # the monitors' recording behind the page's shell
 NODE = "shortly-control-plane"
 
 
@@ -77,12 +82,14 @@ def test_two_nodes(graph_prometheus: GraphPrometheus) -> None:
     view = read()
     assert [(n["name"], n["pods"]) for n in view["nodes"]] == [(NODE, 53), ("worker", 1)]
     assert view["multi_node"]
+    assert " · worker" in page()
 
 
 def test_a_front_door_with_no_address(graph_prometheus: GraphPrometheus) -> None:
     graph_prometheus.series("balancers").clear()  # kube-state-metrics: no series at all
     (door,) = read()["entry"]["balancers"]
     assert (door["address"], door["tone"]) == (None, "down")
+    assert "no address: its load balancer has not given it one" in page()
 
 
 def test_a_cloud_load_balancer_with_a_hostname(graph_prometheus: GraphPrometheus) -> None:
@@ -142,6 +149,9 @@ def test_prometheus_not_answering(graph_prometheus: GraphPrometheus) -> None:
     view = read()
     assert (view["entry"], view["path"], view["nodes"], view["apiserver"]) == (None,) * 4
     assert len(view["errors"]) == len(graph.QUERIES)
+    text = page()
+    assert "unknown: the load balancers' addresses did not answer" in text
+    assert "nodes unknown: Prometheus did not answer" in text
 
 
 def test_only_a_full_answer_is_cached(graph_prometheus: GraphPrometheus) -> None:
@@ -151,3 +161,19 @@ def test_only_a_full_answer_is_cached(graph_prometheus: GraphPrometheus) -> None
     assert read()["path"] is not None  # the failure wasn't cached
     graph_prometheus.down = {"routes"}
     assert read()["path"] is not None  # the full answer was
+
+
+def page() -> str:
+    response = TestClient(app).get("/graph")
+    assert response.status_code == 200
+    return html.unescape(response.text)
+
+
+def test_the_page() -> None:
+    text = page()
+    assert '<a href="/graph" aria-current="page">Graph</a>' in text
+    assert "172.19.0.6" in text and "localhost:8090 → :8081 (tools)" in text
+    assert f"node {NODE}" in text and "54 pods" in text
+    assert "rust-hello-57589f7bdb-wq9tl" in text
+    assert "route servicemonitor-ops/servicemonitor: 0.09 req/s, 0.0% 5xx" in text
+    assert '<details id="graph-shortly-control-plane-kyverno">' in text

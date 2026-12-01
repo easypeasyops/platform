@@ -2,7 +2,8 @@
 
 A page that shows, at a glance, whether Prometheus sees every app and platform tool on the
 cluster: every ServiceMonitor, PodMonitor and Probe, its scrape targets, alerts and SLO
-error budget (PT-51). It serves the Overview tab (`/`) and the Monitors tab (`/monitors`;
+error budget (PT-51). It serves the Overview tab (`/`), the Graph tab (`/graph`) and the
+Monitors tab (`/monitors`;
 `?q=` and `?show=problems|apps|platform` filter it; `/apps/<app>` is a link to one app's
 monitors), both rendered on the server from `app/templates/`, and `/api/monitors`: every
 monitor joined with its scrape targets, as JSON.
@@ -102,9 +103,20 @@ the hour without a release. The newest week is a radar over the target ring at 4
 before it dashed, and a list weakest first (what a screen reader gets), with a link to the
 full radar (`RADAR_LINK_URL`). A file that can't be fetched or read hides the panel, with
 one line saying why, and is asked for again after a minute. In the cluster that takes egress
-to GitHub on 443 (`deploy/envs/ops.yaml`). Both tabs
-share `templates/base.html`: the header, the tab bar, the notices for a source that doesn't
-answer, the summary line and the 15 s refresh.
+to GitHub on 443 (`deploy/envs/ops.yaml`).
+
+The Graph tab (`/graph`, `app/graph.py`, `templates/graph.html`) shows how the cluster
+fits together, from nine Prometheus queries and no Kubernetes API call. The entry point:
+every LoadBalancer Service and the address its load balancer gave it, the front door first
+(`kube_service_status_load_balancer_ingress`: on kind an address on Docker's network, with
+the laptop's forwarders under it; on a cloud its public IP or name; none is Down). The
+request path, drawn: the front door to each HTTPRoute Envoy serves, with its requests per
+second and 5xx share over 5 minutes, to the route's namespace and its pods. And each node,
+with every pod by namespace and workload (ready, not ready, completed or failed), and the
+API server the cluster reports, up, with its request rate and 4xx and 5xx share.
+
+The tabs share `templates/base.html`: the header, the tab bar, the notices for a source
+that doesn't answer, the summary line and the 15 s refresh.
 
 ## Release and deploy
 
