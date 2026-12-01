@@ -115,7 +115,7 @@ spec:
       labels: { app.kubernetes.io/name: chaos-drill }
     spec:
       backoffLimit: 0 # one try a week: a second outage straight after the first proves nothing new
-      activeDeadlineSeconds: 1800 # the three deadlines (25 minutes), and room; SIGTERM removes the policy
+      activeDeadlineSeconds: 2400 # a left policy's removal and the three deadlines (31 minutes), and room; SIGTERM removes the policy
       # Kept for six days: KubeJobFailed speaks for a failed run until it is gone, or
       # until it is deleted by hand once understood (RUNBOOK).
       ttlSecondsAfterFinished: 518400

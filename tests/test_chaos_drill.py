@@ -178,10 +178,70 @@ def test_the_drill_runs_weekly_once_and_within_its_deadlines() -> None:
     assert cronjob["concurrencyPolicy"] == "Forbid"
     job = cronjob["jobTemplate"]["spec"]
     assert job["backoffLimit"] == 0
-    total = drill.FIRE_WITHIN + drill.READY_WITHIN + drill.NOTIFY_HOLD + drill.RESOLVE_WITHIN
+    # A left policy's removal waits up to RESOLVE_WITHIN before the drill's own steps.
+    steps = drill.FIRE_WITHIN + drill.READY_WITHIN + drill.NOTIFY_HOLD + drill.RESOLVE_WITHIN
+    total = drill.RESOLVE_WITHIN + steps
     assert job["activeDeadlineSeconds"] > total
     pod = job["template"]["spec"]
     assert pod["serviceAccountName"] == "chaos-drill"
     (container,) = pod["containers"]
     assert "@sha256:" in container["image"]
     assert container["args"] == ["python", "-u", "/drill/drill.py"]
+
+
+def test_age_reads_the_timestamp_as_utc() -> None:
+    # The policy the 2026-11-30 drill left, as kubectl showed it 12 hours on.
+    assert drill.age("2026-11-30T19:02:38Z", 1796108558.0) == 12 * 3600
+
+
+class _Start(_Cluster):
+    """main()'s checks before the drill, with a policy of `left` seconds old (None: none)."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, left: float | None, resolves: bool = True):
+        super().__init__(monkeypatch, fires=True)
+        self.now = 100.0  # the controller Ready
+        self.cut = left is not None  # a left policy keeps the alert firing
+        self.cut_at = -1e9
+        self.resolves = resolves
+        monkeypatch.setattr(drill, "policy_age", lambda: left)
+        monkeypatch.setattr(drill, "drill", self.drill)
+        monkeypatch.setattr(drill.signal, "signal", lambda *_: None)
+
+    def restore_scrape(self) -> None:
+        super().restore_scrape()
+        self.cut = not self.resolves  # resolves: unscraped no more
+
+    def drill(self) -> Any:
+        self.calls.append("drill")
+        return drill.Run(ready=10.0, fired=660.0, restored=720.0, resolved=760.0)
+
+
+def test_a_stale_policy_is_removed_then_the_drill_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    start = _Start(monkeypatch, left=drill.STALE_AFTER + 1)
+    assert drill.main() == 0
+    assert start.calls == ["restore", "drill"]
+
+
+def test_a_young_policy_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    start = _Start(monkeypatch, left=drill.STALE_AFTER - 1)
+    assert drill.main() == 1
+    assert start.calls == []  # a drill may own it: not removed, no drill
+
+
+def test_a_removed_policy_whose_alert_stays_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    start = _Start(monkeypatch, left=drill.STALE_AFTER + 1, resolves=False)
+    assert drill.main() == 1
+    assert start.calls == ["restore"]
+    assert start.now >= drill.RESOLVE_WITHIN  # it waited
+
+
+def test_no_policy_drills_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    start = _Start(monkeypatch, left=None)
+    assert drill.main() == 0
+    assert start.calls == ["drill"]
+
+
+def test_a_policy_is_stale_once_no_live_drill_can_own_it() -> None:
+    """A live drill is stopped at its deadline and removes its policy on the way out."""
+    job = _manifests()[("CronJob", "chaos-drill")]["spec"]["jobTemplate"]["spec"]
+    assert job["activeDeadlineSeconds"] <= drill.STALE_AFTER

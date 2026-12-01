@@ -874,8 +874,10 @@ A run that fails is a failed Job: the stack's `KubeJobFailed` (warning) in #plat
 
 **A policy left behind.** The drill removes the policy whenever it stops, a deleted Job or
 its deadline included. Only a drill killed outright (the node, an OOM kill) leaves it:
-`ExternalSecretsDown` then fires and stays, the next drill refuses to start, and
-`kubectl -n external-secrets get networkpolicy chaos-drill` shows it. Delete it
+`ExternalSecretsDown` then fires and stays (2026-11-30: 12 hours, the laptop asleep), and
+`kubectl -n external-secrets get networkpolicy chaos-drill` shows it. The next drill removes
+a policy older than the Job's deadline (40 minutes), which no live drill can own, waits for
+the alert to resolve, then drills (PT-127). Not to wait for Monday, delete it
 (`kubectl -n external-secrets delete networkpolicy chaos-drill`); nothing else holds it.
 
 Run it by hand: one at a time, not while another change loads the cluster, and with over
@@ -897,7 +899,9 @@ PASS
 | The log says | Means | First look |
 | --- | --- | --- |
 | `not starting: ... isn't Ready` or `... is already active` | The component was already down: the drill left it alone | External Secrets alerts, above |
-| `not starting: NetworkPolicy ... is left from a drill that died` | A policy left behind (above) | Delete it, then run again |
+| `removing NetworkPolicy ..., left ...s ago by a dead drill` | A policy left behind (above), removed; the drill goes on | Why the last drill died: its Job, if still kept |
+| `not starting: NetworkPolicy ... is ...s old: a drill may run` | A policy younger than the deadline: another drill, likely one started by hand | `kubectl -n monitoring get jobs`; let it finish |
+| `not starting: ExternalSecretsDown didn't resolve within 300s of the removal` | The left policy is gone, but the controller is still unscraped | External Secrets alerts, above |
 | `FAIL: ExternalSecretsDown didn't reach Alertmanager within 900s` | The rule, the metric it reads or the way to Alertmanager is broken: a real outage would go unseen | The rule on http://prometheus.localhost:8090/alerts; `up{job="external-secrets-metrics"}` |
 | `FAIL: ... wasn't Ready within 300s` | The controller doesn't come back on its own | `kubectl -n external-secrets get pods`; their events (Logs, Kubernetes events) |
 | `FAIL: ... didn't resolve within 300s` | Back, but not scraped again, or the alert stuck | Prometheus's Targets page, `external-secrets-metrics` |
