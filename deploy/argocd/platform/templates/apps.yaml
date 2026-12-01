@@ -5,7 +5,8 @@ byte for byte, and Argo CD adopts it without touching an app's Application. With
 cluster's values (cluster.api_server, cluster.bucket), each app's chart gets them as its
 Application's valuesObject, over the app's own files: they are the cluster's facts, not the
 app's. Inserted into the template patch as JSON; `{{ .app }}-{{ .env }}` in the bucket's path
-is the ApplicationSet's to fill.
+is the ApplicationSet's to fill. `suspendedApps` widens the env file's `enabled: false`
+condition to those environments, by name.
 */}}
 {{- if .Values.components.apps }}
 {{- $appset := .Files.Get "files/applicationset.yaml" }}
@@ -24,6 +25,13 @@ is the ApplicationSet's to fill.
 {{- $anchor := "            releaseName: {{ .app | quote }}\n" }}
 {{- if not (contains $anchor $appset) }}{{ fail "files/applicationset.yaml: no releaseName line to add the cluster's values after" }}{{ end }}
 {{- $appset = replace $anchor (printf "%s            valuesObject: %s\n" $anchor (toJson $over)) $appset }}
+{{- end }}
+{{- with .Values.suspendedApps }}
+{{- $off := "{{- if and (hasKey . \"enabled\") (not .enabled) }}" }}
+{{- if not (contains $off $appset) }}{{ fail "files/applicationset.yaml: no `enabled: false` condition to add suspendedApps to" }}{{ end }}
+{{- $names := list }}
+{{- range . }}{{ $names = append $names (quote .) }}{{ end }}
+{{- $appset = replace $off (printf "{{- if or (and (hasKey . \"enabled\") (not .enabled)) (has (printf \"%%s-%%s\" .app .env) (list %s)) }}" (join " " $names)) $appset }}
 {{- end }}
 ---
 {{ $appset }}

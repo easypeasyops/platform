@@ -57,10 +57,12 @@ check() {
   [[ -n "$namespaces" ]] || die "no app namespace (label $APP_LABEL): did install run with ARGOCD_APPS=0?"
   trap diagnostics EXIT
   for CHECKING in $namespaces; do
-    # An environment that is off (enabled: false in apps/<app>/envs/<env>.yaml, PT-126)
-    # answers nothing on purpose: nothing to check.
-    if grep -qx 'enabled: false' "$ROOT/apps/${CHECKING%-*}/envs/${CHECKING##*-}.yaml" 2>/dev/null; then
-      echo "== $CHECKING: off (enabled: false), not checked"
+    # An environment that is off answers nothing on purpose: nothing to check. Off is the
+    # chart's `suspended`, from its env file (enabled: false, PT-126) or the cluster's
+    # suspendedApps (the gke profile), as its Application says.
+    if [[ "$(kubectl -n argocd get application "$CHECKING" \
+      -o jsonpath='{.spec.sources[0].helm.parameters[?(@.name=="suspended")].value}')" == true ]]; then
+      echo "== $CHECKING: off (suspended), not checked"
       continue
     fi
     echo "== $CHECKING, through the front door at $ip"

@@ -340,7 +340,10 @@ and does two generic things with it, never a branch on its name. It adds the pro
 `platform.yaml` to the root's values (which components the cluster skips), and sets the
 root's `profile` parameter, so each chart child layers the profile's file of the same
 name over kind's (`ignoreMissingValueFiles`: most charts need none). Without a profile,
-nothing is added and kind renders as before. A difference that a values file can't
+nothing is added and kind renders as before. A profile's `platform.yaml` may also list
+environments the cluster runs suspended (`suspendedApps`, as `enabled: false` does, for
+the apps' ApplicationSet in the platform chart): the gke profile's deploybot, whose keys
+only a person loads, into the laptop's store. A difference that a values file can't
 express is a [Cluster contract](#cluster-contract) leak: it is fixed in the contract or
 recorded there.
 
@@ -624,7 +627,7 @@ under `gke/<run_id>`. Written before any account existed: nothing here has run y
 | Dataplane V2 | GKE's Cilium dataplane enforces NetworkPolicy itself; without it, NetworkPolicy needs Calico's pods on the node. What it sees of the API server is the one contract item left to confirm ([network policy](#c-netpol)) |
 | Private nodes, Cloud NAT, a VPC per run | No node has a public address; the registries, GitHub and Rekor are reached through NAT ([egress](#c-egress)). A VPC of the run's own is deleted with it, so a leftover can't hide in a shared one. The control plane may reach the nodes' webhook ports (8443, 9443), which GKE's own rules don't open |
 | The pod range is kind's, 10.244.0.0/16 | An app's prod values trust the pod range as their proxy; the same range on both keeps them unchanged |
-| Workload identity principals, no Google service accounts | The bucket grants `storage.objectUser`, and each secret `secretAccessor`, to Kubernetes service accounts directly (`principal://…/subject/ns/<ns>/sa/<ksa>`): nothing to annotate, no key, and CI needs no IAM role beyond the bucket's and the secrets' own ([bucket](#c-bucket), [secrets](#c-secrets)). A database's is its Cluster's service account; the restore drills', their whole namespace, as each scratch Cluster has its own name. Any granted database reaches the whole bucket, as on kind, where they share one key |
+| Workload identity principals, no Google service accounts | The bucket grants `storage.objectUser` (and `legacyBucketReader`: Barman Cloud reads the bucket before it writes), and each secret `secretAccessor`, to Kubernetes service accounts directly (`principal://…/subject/ns/<ns>/sa/<ksa>`): nothing to annotate, no key, and CI needs no IAM role beyond the bucket's and the secrets' own ([bucket](#c-bucket), [secrets](#c-secrets)). A database's is its Cluster's service account; the restore drills', their whole namespace, as each scratch Cluster has its own name. Any granted database reaches the whole bucket, as on kind, where they share one key |
 | The run's secrets are named by their remote keys, and their values made at create | `grafana-admin`: the ExternalSecrets' `remoteRef.key`s stay as they are, and each secret is readable by its own store's service account only. Terraform writes each value (`generated_secrets`: a random 24 characters per property, the secret's JSON), as External Secrets' generators fill the Kubernetes store on kind; it stays in the run's state, which only CI and the laptop read, and goes with the run. Slack's token can't be made, so a run installs with `SLACK=0`, and with `BACKUPS=0` until the restore drills reach the bucket by workload identity |
 | GKE's Gateway API and Ingress off, its logging and monitoring of the system only | Envoy Gateway ships and owns the Gateway API CRDs; the platform has its own Prometheus and logs |
 | Everything named `platform-<run_id>` and labelled `run-id` | The reaper (PT-120) finds a failed run's leftovers by either; the VPC, subnet, router and firewall take no labels |

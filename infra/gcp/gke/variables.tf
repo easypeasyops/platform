@@ -20,7 +20,10 @@ variable "backup_principals" {
     namespace       = string
     service_account = optional(string)
   }))
-  default = [{ namespace = "restore-drill" }]
+  default = [
+    { namespace = "restore-drill" },
+    { namespace = "dbcanary-ops", service_account = "dbcanary-db" },
+  ]
 }
 
 variable "secret_stores" {
