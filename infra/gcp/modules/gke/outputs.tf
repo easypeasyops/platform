@@ -5,9 +5,9 @@ output "kube_context" {
   description = "The API endpoint and credentials: get_credentials writes the context `name`, which install takes as CONTEXT."
   value = {
     name            = "gke_${var.project_id}_${var.zone}_${google_container_cluster.this.name}"
-    endpoint        = "https://${google_container_cluster.this.endpoint}"
-    ca_certificate  = one(google_container_cluster.this.master_auth[*].cluster_ca_certificate) # one(): a mock has no master_auth (tests/)
-    get_credentials = "gcloud container clusters get-credentials ${google_container_cluster.this.name} --zone ${var.zone} --project ${var.project_id}"
+    endpoint        = "https://${one(google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[*].endpoint)}" # the DNS endpoint (PT-142)
+    ca_certificate  = one(google_container_cluster.this.master_auth[*].cluster_ca_certificate)                                          # one(): a mock has no master_auth (tests/)
+    get_credentials = "gcloud container clusters get-credentials ${google_container_cluster.this.name} --zone ${var.zone} --project ${var.project_id} --dns-endpoint"
   }
 }
 

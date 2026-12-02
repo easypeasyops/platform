@@ -4,7 +4,10 @@
 override_resource {
   target = google_container_cluster.this
   values = {
-    endpoint = "203.0.113.10"
+    endpoint = "172.16.0.2"
+    control_plane_endpoints_config = {
+      dns_endpoint_config = { endpoint = "gke-0123456789abcdef-pt-test.us-west1-a.gke.goog" }
+    }
     private_cluster_config = {
       private_endpoint = "172.16.0.2"
     }

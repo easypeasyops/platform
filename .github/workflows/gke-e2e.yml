@@ -118,6 +118,18 @@ jobs:
           eval "$(jq -r .kube_context.value.get_credentials "$RUNNER_TEMP/outputs.json")"
           echo "name=$(jq -r .kube_context.value.name "$RUNNER_TEMP/outputs.json")" | tee -a "$GITHUB_OUTPUT"
 
+      # The control plane is reached from outside only through its IAM-checked DNS endpoint
+      # (PT-142): the run fails if its public IP answers at all, even with a 403.
+      - name: No public IP to the control plane
+        run: |
+          zone=$(jq -r .secret_store.value.cluster_location "$RUNNER_TEMP/outputs.json")
+          ip=$(gcloud container clusters describe "platform-$RUN_ID" --zone "$zone" \
+            --format='value(privateClusterConfig.publicEndpoint)')
+          if [[ -n $ip ]] && curl -sk --connect-timeout 10 -o /dev/null "https://$ip/version"; then
+            echo "::error::the control plane answers on its public IP $ip"; exit 1
+          fi
+          echo "public IP endpoint ${ip:-(none)} doesn't answer; kubectl uses $(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')"
+
       # The run's generated secrets reach Secret Manager write-only (PT-141): the state holds
       # no value of them, and the run fails if it does.
       - name: No secret value in the state
