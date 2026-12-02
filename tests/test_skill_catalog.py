@@ -1,0 +1,84 @@
+"""scripts/gen_skill_catalog.py and the .claude/catalog.json it writes, which servicemonitor's
+Skills tab reads from `main`: a skill or agent changed without regenerating it fails here."""
+
+import importlib.util
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "gen_skill_catalog", ROOT / "scripts/gen_skill_catalog.py"
+    )
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+gen = _load()
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def test_the_committed_catalog_is_fresh() -> None:
+    assert (ROOT / ".claude/catalog.json").read_text() == gen.render(ROOT), (
+        "run scripts/gen_skill_catalog.py and commit .claude/catalog.json"
+    )
+
+
+def test_entries_summaries_and_relations(tmp_path: Path) -> None:
+    # A folded description with ": " unquoted, which YAML would refuse.
+    write(
+        tmp_path / ".claude/skills/release/SKILL.md",
+        "---\nname: release\ndescription: >-\n  Cut a release: open the PR, then hand off.\n"
+        '  Use when he says "release".\n---\n\nThen /pin, never pin-old or release.\n',
+    )
+    write(
+        tmp_path / ".claude/skills/pin/SKILL.md",
+        '---\nname: pin\ndescription: Move a pin. Trigger with "pin it".\n---\n\nAlone.\n',
+    )
+    write(
+        tmp_path / ".claude/agents/team/engineer.md",
+        '---\nname: engineer\ndescription: "Does the work. Use for tickets."\n---\n\nUses pin.\n',
+    )
+    assert gen.catalog(tmp_path) == [
+        {
+            "name": "engineer",
+            "kind": "agent",
+            "path": ".claude/agents/team/engineer.md",
+            "summary": "Does the work.",
+            "uses": ["pin"],
+        },
+        {
+            "name": "pin",
+            "kind": "skill",
+            "path": ".claude/skills/pin/SKILL.md",
+            "summary": "Move a pin.",
+            "uses": [],
+        },
+        {
+            "name": "release",
+            "kind": "skill",
+            "path": ".claude/skills/release/SKILL.md",
+            "summary": "Cut a release: open the PR, then hand off.",
+            # Not itself, and not "pin-old": a name counts only whole.
+            "uses": ["pin"],
+        },
+    ]
+
+
+def test_a_file_without_a_description_is_refused(tmp_path: Path) -> None:
+    write(tmp_path / ".claude/skills/x/SKILL.md", "---\nname: x\n---\nbody\n")
+    with pytest.raises(ValueError, match="needs a name and a description"):
+        gen.catalog(tmp_path)
