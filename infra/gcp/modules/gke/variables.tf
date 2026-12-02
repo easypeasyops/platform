@@ -65,6 +65,14 @@ variable "secret_stores" {
   description = "Each ClusterSecretStore's Kubernetes service account (in namespace secret-store) and the Secret Manager secrets it may read: a store reaches only its own (cluster contract, secret backend)."
   type        = map(list(string))
   default     = {}
+
+  # A secret is made once and granted to one store (access.tf's store_secrets): listed by
+  # two, merge() would keep one silently and the other store's ExternalSecrets wait on a
+  # 403 (PT-145). A secret two stores must read is a design question, not a merge.
+  validation {
+    condition     = length(flatten(values(var.secret_stores))) == length(distinct(flatten(values(var.secret_stores))))
+    error_message = "A secret is listed by more than one store: ${join(", ", [for s in distinct(flatten(values(var.secret_stores))) : s if length([for sa, secrets in var.secret_stores : sa if contains(secrets, s)]) > 1])}. A store reaches only its own secrets."
+  }
 }
 
 variable "generated_secrets" {
