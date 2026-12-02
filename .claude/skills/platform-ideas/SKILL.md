@@ -65,8 +65,8 @@ these columns:
 
 - **Size** is S, M or L: S is under a day in one PR, M is a short stack, and L becomes a
   new epic.
-- **Epic** is an existing epic (PT-41, PT-42, PT-43, PT-51, PT-65, PT-66 or PT-67; check
-  the list, since it changes), or "new epic: <name>" only when none fits.
+- **Epic** is an existing epic (from the list in step 1), or "new epic: <name>" only
+  when none fits.
 
 Below the table, name any idea that overlaps an existing ticket, and what you'd add to
 that ticket instead.
@@ -76,24 +76,10 @@ button, and "Let me pick" the second.
 
 ## 4. File the ones he picks
 
-For each picked idea:
-
-1. **Epic:** if it needs a new one, create it first. Use issue type Epic, and name it the
-   way the existing ones are named, as an outcome: "<Area>: <what is true when it's done>".
-2. **Story:** create it in PT with a `parent` set to the epic. Use the house format for
-   the summary and description:
-   - **Summary:** what is true when it's done, in a plain sentence of 60 to 110
-     characters. Don't start it with "Add" or "Implement".
-   - **Description:** three sections.
-     - `## Problem`: what's wrong or missing today, with the evidence you quoted.
-     - `## Design`: the proposed approach in a few bullets, and "Not in scope" where it
-       helps.
-     - `## Done when`: bullets, each one checkable. Examples: a test passes, a CI time,
-       a cluster metric, or a RUNBOOK section exists.
-   - **Labels:** `platform` plus one or two topic labels already used on the board, such
-     as `observability`, `reliability`, `delivery-safety` or `alerting`.
-   - **Priority:** Medium, unless the evidence shows a risk that exists now.
-3. **Backlog:** leave it in the backlog. Put it in the sprint only if Emrah says so.
+File each picked idea in the house format
+(`.claude/skills/platform-ticket/house-format.md`): a new epic first if it needs one, then
+the story with its `parent` set to the epic, its `## Problem` quoting the evidence you
+showed. Leave it in the backlog; put it in the sprint only if Emrah says so.
 
 Then report a short list (key, link, summary, epic) and anything you didn't file and why.
 Say times in America/Los_Angeles.
