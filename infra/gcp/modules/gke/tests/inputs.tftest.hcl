@@ -105,3 +105,20 @@ run "generated_secret_without_properties" {
   }
   expect_failures = [var.generated_secrets]
 }
+
+# A secret belongs to one store: listed by two, it would be granted to only one (PT-145).
+
+run "secret_under_one_store_each" {
+  command = plan
+  variables {
+    secret_stores = { platform-reader = ["grafana-admin"], app-reader = ["app-db"] }
+  }
+}
+
+run "secret_under_two_stores" {
+  command = plan
+  variables {
+    secret_stores = { platform-reader = ["grafana-admin"], app-reader = ["grafana-admin", "app-db"] }
+  }
+  expect_failures = [var.secret_stores]
+}
