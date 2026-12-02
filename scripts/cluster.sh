@@ -38,7 +38,7 @@
 #   scripts/cluster.sh down
 #
 # What runs where:
-#   - Argo CD: bootstrapped here with Helm, once; then its own `argocd` Application (in the
+#   - Argo CD: bootstrapped here once (no Helm release, PT-147); then its own `argocd` Application (in the
 #     platform chart) owns it, from the same pin and values file, like the rest.
 #   - The platform (Envoy Gateway and the Gateway, Argo Rollouts, metrics-server,
 #     kube-prometheus-stack, node-exporter, VictoriaLogs and its log collector, Kyverno and its policies, the backup bucket, the tool routes):
@@ -92,7 +92,8 @@ LOAD_BALANCER=$CLUSTER-cloud-provider-kind
 LOAD_BALANCER_IMAGE=registry.k8s.io/cloud-provider-kind/cloud-controller-manager:v0.12.0@sha256:1b97632e5dfec8f83c7e970cf18cedb9e6b707e272011d712cabf6ab59d323c9
 # Releases scripts/cluster.sh installs (or used to) with Helm, now Argo CD's
 # (namespace/release): their Helm records are removed once Argo CD has adopted the
-# resources. Argo CD's own (argocd/argocd) is installed again on each fresh cluster.
+# resources. Argo CD's own (argocd/argocd) is there only after ARGOCD_HELM=1, or on a
+# cluster bootstrapped before PT-147.
 HELM_RELEASES=(monitoring/monitoring kyverno/kyverno envoy-gateway-system/eg argo-rollouts/argo-rollouts argocd/argocd)
 
 on() { [[ "${!1:-1}" != 0 ]]; } # on MONITORING: the knob is unset or anything but 0
@@ -133,6 +134,7 @@ install() {
       | kubectl apply --server-side --field-manager=cluster-sh --force-conflicts -f - >/dev/null
   fi
   platform
+  argocd_first_sync_report # before refresh_argocd_api_list, which may restart the controller
   refresh_argocd_api_list
   take_over_from_helm
 
@@ -502,18 +504,53 @@ check_canary_analysis() {
 }
 
 # A cluster built before the platform moved under Argo CD has Helm releases for the same
-# resources, and every cluster has Argo CD's own once install_argocd bootstrapped it. Once Argo CD manages them, the Helm records only mislead (helm list would show
+# resources, and Argo CD has its own after an ARGOCD_HELM=1 install. Once Argo CD manages them, the Helm records only mislead (helm list would show
 # releases nobody upgrades): remove them. The resources stay; Argo CD owns them now.
+# A fresh cluster has none (install_argocd): nothing to do, and no scan of the whole cluster.
 take_over_from_helm() {
-  local entry ns release
+  local entry ns release found=0
   for entry in "${HELM_RELEASES[@]}"; do
     ns=${entry%/*} release=${entry#*/}
     if kubectl -n "$ns" get secret -l "owner=helm,name=$release" -o name 2>/dev/null | grep -q .; then
       kubectl -n "$ns" delete secret -l "owner=helm,name=$release" >/dev/null
       echo "helm release $ns/$release handed over to Argo CD (its Helm records removed)"
+      found=1
     fi
   done
-  drop_helm_field_ownership
+  if ((found)); then drop_helm_field_ownership; fi
+}
+
+# After a fresh bootstrap (install_argocd), what the `argocd` Application's own syncs changed
+# since: the objects Argo CD's field manager wrote again, and the pods started since (a
+# rollout, or the Redis Job its PreSync hook runs again). Nothing, if the bootstrap applied
+# exactly what Argo CD would (PT-147).
+argocd_first_sync_report() {
+  [[ -n "${ARGOCD_BOOTSTRAPPED:-}" ]] || return 0
+  local selector=app.kubernetes.io/part-of=argocd
+  { kubectl -n argocd get deployment,statefulset,service,configmap,secret,serviceaccount,role,rolebinding,networkpolicy,job,pod \
+      -l "$selector" --show-managed-fields -o json
+    kubectl get clusterrole,clusterrolebinding,crd -l "$selector" --show-managed-fields -o json
+  } | T="$ARGOCD_BOOTSTRAPPED" python3 -c '
+import json, os, sys
+t, text, decoder, pos, items = os.environ["T"], sys.stdin.read(), json.JSONDecoder(), 0, []
+while pos < len(text.rstrip()):  # two Lists, one after the other
+    doc, pos = decoder.raw_decode(text, pos)
+    items += doc["items"]
+    while pos < len(text) and text[pos].isspace():
+        pos += 1
+changed, started = [], []
+for o in items:
+    m = o["metadata"]
+    if o["kind"] == "Pod":
+        if m["creationTimestamp"] > t:
+            started.append(m["name"])
+    elif any(e.get("manager") == "argocd-controller" and e.get("time", "") > t
+             for e in m.get("managedFields") or []):
+        changed.append(o["kind"] + "/" + m["name"])
+print(f"argocd: since its bootstrap, its own Application changed {len(changed)} objects"
+      + (" (" + ", ".join(sorted(changed)) + ")" if changed else "")
+      + f" and {len(started)} pods started" + (" (" + ", ".join(sorted(started)) + ")" if started else ""))
+' || true
 }
 
 # Helm installed those releases with server-side apply, so their objects' managedFields still
@@ -584,17 +621,44 @@ take_over_apps() {
   done
 }
 
-# Argo CD, with Helm: on a fresh cluster (bootstrap), on one from before PT-109 (its
-# Application adopts the release, take_over_from_helm hands the release over), and with
-# ARGOCD_HELM=1 (recovery). Otherwise its `argocd` Application owns it: installing it here
-# too would put this checkout's values over git's, maybe an older Argo CD. Over objects
-# Argo CD owns, Helm takes them (--take-ownership: their release records are gone) and wins
-# each field (--force-conflicts); the Application then syncs them back to git.
+# Argo CD. Once its `argocd` Application exists, the Application owns it: installing it here
+# too would put this checkout's values over git's, maybe an older Argo CD.
+# On a fresh cluster (PT-147): the chart rendered from the same pin and values file as the
+# Application, applied server-side as Argo CD's own field manager, as precreate_crds makes
+# the CRDs. No Helm release, so nothing to hand over once Argo CD has synced itself
+# (take_over_from_helm). The chart's pre-install hook (the Job that makes the Redis
+# password) is applied with the rest; Redis starts once it has run.
+# With Helm: with ARGOCD_HELM=1 (recovery), and on a cluster that still has Argo CD's Helm
+# release. Over objects Argo CD owns, Helm takes them (--take-ownership: their release
+# records are gone) and wins each field (--force-conflicts); the Application then syncs them
+# back to git, and take_over_from_helm hands the release over.
 install_argocd() {
   kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl label namespace argocd --overwrite pod-security.kubernetes.io/enforce=restricted >/dev/null
   if [[ "${ARGOCD_HELM:-0}" == 0 ]] && kubectl -n argocd get application argocd >/dev/null 2>&1; then
     echo "argocd: managed by its own Application, not installed with Helm (ARGOCD_HELM=1 does)"
+    return 0
+  fi
+  local manifest workload
+  if [[ "${ARGOCD_HELM:-0}" == 0 ]] \
+    && ! kubectl -n argocd get secret -l owner=helm,name=argocd -o name 2>/dev/null | grep -q .; then
+    manifest=$(mktemp)
+    if ! helm template argocd "$ARGOCD_CHART@$ARGOCD_DIGEST" --version "$ARGOCD_VERSION" \
+      --namespace argocd --values "$ROOT/deploy/kind/argocd-values.yaml" >"$manifest" 2>"$manifest.err"; then
+      cat "$manifest.err" >&2
+      return 1
+    fi
+    kubectl apply --server-side --field-manager=argocd-controller -n argocd -f "$manifest" >/dev/null
+    rm -f "$manifest" "$manifest.err"
+    for workload in $(kubectl -n argocd get deployment,statefulset -o name); do
+      if ! kubectl -n argocd rollout status "$workload" --timeout=5m >/dev/null; then
+        kubectl -n argocd get pods -o wide >&2 || true
+        kubectl -n argocd get events --sort-by=.lastTimestamp 2>/dev/null | grep -iE 'fail|error|back-off' | tail -10 >&2 || true
+        return 1
+      fi
+    done
+    ARGOCD_BOOTSTRAPPED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    echo "argocd ready: Argo CD (chart $ARGOCD_VERSION) in namespace argocd, applied as Argo CD's own field manager"
     return 0
   fi
   if ! helm upgrade --install argocd "$ARGOCD_CHART@$ARGOCD_DIGEST" --version "$ARGOCD_VERSION" \

@@ -324,7 +324,7 @@ Applications and what they run stay; only syncing stops. Signs: `ArgoCDDown`,
 2. From a checkout of that `main`: `ARGOCD_HELM=1 scripts/cluster.sh install`. Helm
    installs this checkout's Argo CD over the broken one (taking its objects over), the
    Application then finds git and the cluster the same, and `install` hands the release back
-   to it, as on a fresh cluster.
+   to it.
 3. Check: `kubectl -n argocd get application argocd` Synced and Healthy;
    `kubectl -n argocd get secret -l owner=helm` empty.
 
