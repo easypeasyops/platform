@@ -108,6 +108,16 @@ jobs:
           eval "$(jq -r .kube_context.value.get_credentials "$RUNNER_TEMP/outputs.json")"
           echo "name=$(jq -r .kube_context.value.name "$RUNNER_TEMP/outputs.json")" | tee -a "$GITHUB_OUTPUT"
 
+      # The run's generated secrets reach Secret Manager write-only (PT-141): the state holds
+      # no value of them, and the run fails if it does.
+      - name: No secret value in the state
+        run: |
+          terraform state pull | jq -e '[.resources[]
+            | select(.type == "random_password" or (.type == "google_secret_manager_secret_version"
+                and any(.instances[]; .attributes.secret_data != null)))] == []' >/dev/null \
+            || { echo "::error::the run's state holds a generated secret's value"; exit 1; }
+          echo "no generated secret value in the state"
+
       # As RUNBOOK's "A GKE run, by hand": no Slack token in CI (alerts stay in Alertmanager)
       # and no SeaweedFS or restore drills (they don't reach GCS yet, PT-119). With
       # CLUSTER_OUTPUTS, the platform chart renders the apps' ApplicationSet: every app gets

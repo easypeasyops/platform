@@ -132,11 +132,16 @@ run "generated_secrets" {
     error_message = "A generated version belongs to its own secret."
   }
   assert {
-    condition     = toset(keys(random_password.generated)) == toset(["grafana-admin/admin-user", "grafana-admin/admin-password"])
+    condition     = toset(keys(local.generated)) == toset(["grafana-admin/admin-user", "grafana-admin/admin-password"])
     error_message = "One random value per property of a generated secret."
   }
+  # PT-141: the value goes through the write-only attribute, so nothing of it is in state.
   assert {
-    condition     = alltrue([for p in random_password.generated : p.length == 24 && !p.special])
-    error_message = "A generated value is 24 characters, no specials (as kind's generators)."
+    condition     = google_secret_manager_secret_version.generated["grafana-admin"].secret_data == null
+    error_message = "A generated version keeps no value in state: secret_data_wo, not secret_data."
+  }
+  assert {
+    condition     = google_secret_manager_secret_version.generated["grafana-admin"].secret_data_wo_version == "1"
+    error_message = "A generated version is written once."
   }
 }
