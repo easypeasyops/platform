@@ -1,4 +1,4 @@
-"""The kind front door (deploy/kind/gateway.yaml, deploy/kind/tools/, scripts/cluster.sh).
+"""The kind front door (deploy/kind/gateway/gateway.yaml, deploy/kind/tools/, scripts/cluster.sh).
 
 The users' listener and the dev tools' listener must stay apart, and the laptop ports in
 scripts/cluster.sh must forward to the listeners' ports on the Gateway's load balancer.
@@ -42,7 +42,7 @@ def _docs(path: Path) -> list[dict[str, Any]]:
 
 
 def _gateway_docs() -> dict[str, dict[str, Any]]:
-    return {d["kind"]: d for d in _docs(ROOT / "deploy/kind/gateway.yaml")}
+    return {d["kind"]: d for d in _docs(ROOT / "deploy/kind/gateway/gateway.yaml")}
 
 
 def test_each_listener_admits_only_its_namespaces() -> None:

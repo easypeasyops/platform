@@ -289,7 +289,7 @@ spec:
   source:
     repoURL: {{ $v.repoURL }}
     targetRevision: {{ $v.revision }}
-    path: deploy/kind
+    path: deploy/kind/gateway
     directory: { include: gateway.yaml }
   destination: { server: {{ $dest }}, namespace: gateway }
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}

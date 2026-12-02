@@ -7,7 +7,7 @@ image:
   digest: sha256:1f1ed58c0cbe18e7452140dbb4aea04b3d7e7eb166dd86ea1bc67b6d729b79fe # servicemonitor/v0.9.1
 gateway:
   # The tools listener (the laptop's port 8090), not the users': it admits this namespace
-  # by name (the platform's deploy/kind/gateway.yaml).
+  # by name (the platform's deploy/kind/gateway/gateway.yaml).
   sectionName: tools
   hostnames: ["servicemonitor.localhost"]
 monitoring:

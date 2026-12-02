@@ -38,7 +38,7 @@ import httpx
 
 from app import monitors, pages, refresh, status, upstream
 
-FRONT_DOOR = ("envoy-gateway-system", "front-door")  # deploy/kind/gateway.yaml's EnvoyProxy
+FRONT_DOOR = ("envoy-gateway-system", "front-door")  # deploy/kind/gateway/gateway.yaml's EnvoyProxy
 LAPTOP_PORTS = (("8080", "80", "apps"), ("8090", "8081", "tools"))  # cluster.sh FRONT_DOOR_PORTS
 QUERIES = {
     "balancers": "max by (namespace, service, ip, hostname) "

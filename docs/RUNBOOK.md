@@ -438,7 +438,7 @@ follows 50 minutes after the last run that passed.
 
 ## The front door
 
-One Gateway, `front-door` in namespace `gateway` (Envoy Gateway, `deploy/kind/gateway.yaml`),
+One Gateway, `front-door` in namespace `gateway` (Envoy Gateway, `deploy/kind/gateway/gateway.yaml`),
 routes by hostname on two listeners: `http` for the apps (the laptop's port 8080, e.g.
 http://aipostit.localhost:8080; each app's values name its hostnames) and `tools` for
 Argo CD, Grafana, Prometheus and Alertmanager (port 8090), and for an app that is a tool:
@@ -479,7 +479,7 @@ kubectl -n envoy-gateway-system logs deploy/envoy-gateway --tail=50
 | Service `front-door` `EXTERNAL-IP` `<pending>`; Gateway not `Programmed`, `AddressNotAssigned` | The Gateway's address is its load balancer's, and there is none: cloud-provider-kind isn't running (on kind), or the cluster has no LoadBalancer implementation | As above. The proxies keep serving whatever reaches them meanwhile |
 | Gateway not `Programmed` | The controller is down, or the EnvoyProxy/GatewayClass is invalid | The controller's logs; `kubectl get gatewayclass envoy -o yaml` |
 | Route not `Accepted`, `NotAllowedByListeners` | Its namespace lacks the `easypeasyops.github.io/app` label the `http` listener selects (a namespace Argo CD hasn't synced since the label was added) | `kubectl get ns -l easypeasyops.github.io/app`. Missing: sync the Application, which labels its namespace (`kubectl -n argocd patch application <app>-<env> --type merge -p '{"operation":{"sync":{}}}'`). The same missing label also takes the namespace out of the admission policies and the `backup-bucket` store |
-| Route with `sectionName: tools` not `Accepted`, `NotAllowedByListeners` | The `tools` listener admits namespaces by name, and this one isn't listed | Add the namespace to the listener's `values` in `deploy/kind/gateway.yaml` (and `TOOL_APP_NAMESPACES` in `tests/test_front_door.py`), in a PR |
+| Route with `sectionName: tools` not `Accepted`, `NotAllowedByListeners` | The `tools` listener admits namespaces by name, and this one isn't listed | Add the namespace to the listener's `values` in `deploy/kind/gateway/gateway.yaml` (and `TOOL_APP_NAMESPACES` in `tests/test_front_door.py`), in a PR |
 | Route not `Accepted` otherwise | Its `hostnames` conflict with another route's | One hostname per app and environment |
 | `ResolvedRefs: False` | The route points at a Service or port that doesn't exist | `kubectl -n <ns> get svc`; the route's `backendRefs` |
 | The Service answers in-cluster, through the Gateway it doesn't | The proxy can't reach the pods: the app's NetworkPolicy doesn't admit `envoy-gateway-system` | The app's `networkPolicy` values |
@@ -524,10 +524,10 @@ False; `deploy/kind/monitoring-values.yaml`).
 
 | Alert | Means | First look |
 | --- | --- | --- |
-| `FrontDoorDown` (critical) | No proxy (job `envoy`) scraped for 3 minutes: every app and tool is unreachable from outside | `kubectl -n envoy-gateway-system get deploy,pods -l app.kubernetes.io/component=proxy`; `kubectl -n envoy-gateway-system describe pod -l app.kubernetes.io/component=proxy` (OOMKilled? its limit is the EnvoyProxy's, `deploy/kind/gateway.yaml`); `kubectl -n gateway get gateway front-door` |
+| `FrontDoorDown` (critical) | No proxy (job `envoy`) scraped for 3 minutes: every app and tool is unreachable from outside | `kubectl -n envoy-gateway-system get deploy,pods -l app.kubernetes.io/component=proxy`; `kubectl -n envoy-gateway-system describe pod -l app.kubernetes.io/component=proxy` (OOMKilled? its limit is the EnvoyProxy's, `deploy/kind/gateway/gateway.yaml`); `kubectl -n gateway get gateway front-door` |
 | `FrontDoorControllerDown` (warning) | No controller (job `envoy-gateway`) scraped for 10 minutes: what runs keeps serving, but no Gateway or route change reaches the proxies, and a proxy that goes is not replaced | `kubectl -n envoy-gateway-system get pods`; `kubectl -n envoy-gateway-system logs deploy/envoy-gateway --tail=50` (add `--previous` after a crash) |
 | `FrontDoorGatewayNotProgrammed` (warning) | The Gateway (named, with the condition's reason) hasn't been `Accepted` or `Programmed` for 5 minutes: changes don't reach the proxies, or no proxy serves it (then `FrontDoorDown` fires too) | `kubectl -n gateway get gateway front-door -o jsonpath='{.status.conditions}'`; "Gateway not `Programmed`" in the table above |
-| `FrontDoorListenerNotAccepted` (warning) | A listener (named, with its reason) hasn't been `Accepted` for 5 minutes: no route attached to it is served | `kubectl -n gateway get gateway front-door -o jsonpath='{.status.listeners}'`; the listener in `deploy/kind/gateway.yaml`; the controller's logs |
+| `FrontDoorListenerNotAccepted` (warning) | A listener (named, with its reason) hasn't been `Accepted` for 5 minutes: no route attached to it is served | `kubectl -n gateway get gateway front-door -o jsonpath='{.status.listeners}'`; the listener in `deploy/kind/gateway/gateway.yaml`; the controller's logs |
 
 The controller makes the proxy's Deployment: a proxy Deployment that is gone with the
 controller up comes back within seconds, so `FrontDoorDown` with no proxy Deployment
@@ -540,7 +540,7 @@ page (http://prometheus.localhost:8090/targets), `envoy` and `envoy-gateway`.
 ### The access log
 
 The metrics count what the proxy answered itself; its access log says which request: one
-JSON line per request (`telemetry.accessLog` on the EnvoyProxy, `deploy/kind/gateway.yaml`)
+JSON line per request (`telemetry.accessLog` on the EnvoyProxy, `deploy/kind/gateway/gateway.yaml`)
 in VictoriaLogs ([Logs](#logs)), container `envoy` in `envoy-gateway-system`. Fields:
 `request_id`, `method`, `authority` (the hostname), `path` (never the query string),
 `response_code`, `response_flags`, `response_code_details`, `duration_ms`, `upstream_host`

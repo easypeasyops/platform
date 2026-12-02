@@ -81,7 +81,7 @@ read -r ARGOCD_CHART ARGOCD_VERSION ARGOCD_DIGEST < <(awk '
 # A port-forward dies with its terminal, the laptop's sleep or the pod it pinned; these
 # restart with Docker and outlive every release.
 FRONT_DOOR_IMAGE=docker.io/alpine/socat:1.8.1.3@sha256:22d77becaeeea8ef56b8c4bb2312323acafe85354be6a85714ff5050e3537842
-FRONT_DOOR_SERVICE=envoy-gateway-system/front-door # the proxies' Service (deploy/kind/gateway.yaml)
+FRONT_DOOR_SERVICE=envoy-gateway-system/front-door # the proxies' Service (deploy/kind/gateway/gateway.yaml)
 FRONT_DOOR_PORTS=("8080:80" "8090:8081") # host:Service port, users (http) and dev tools (tools)
 # The cluster's LoadBalancer implementation, as a cloud has one: kubernetes-sigs'
 # cloud-provider-kind, a container beside the node that gives each LoadBalancer Service an
