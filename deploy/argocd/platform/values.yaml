@@ -114,7 +114,7 @@ charts:
     repo: oci://ghcr.io/cloudnative-pg/charts/plugin-barman-cloud
     version: 0.9.0
     digest: sha256:d34ada2eedffaee9153c6ae31e0e5b93fd28765cc8fba7c5fb45d4ed6b60df1a
-  # Argo CD v3.5.6 itself: scripts/cluster.sh bootstraps it with Helm before the platform,
+  # Argo CD v3.5.6 itself: scripts/cluster.sh bootstraps it before the platform,
   # from this pin and deploy/kind/argocd-values.yaml; the `argocd` Application, the same.
   argocd:
     repo: oci://ghcr.io/argoproj/argo-helm/argo-cd
