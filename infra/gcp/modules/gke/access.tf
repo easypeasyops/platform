@@ -75,7 +75,7 @@ resource "google_secret_manager_secret_iam_member" "store" {
 
   secret_id = google_secret_manager_secret.this[each.key].id
   role      = "roles/secretmanager.secretAccessor"
-  member    = local.store_members[each.value]
+  member    = values(local.store_members)[0]
 
   depends_on = [google_container_cluster.this]
 }
