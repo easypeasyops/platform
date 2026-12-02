@@ -144,3 +144,25 @@ def test_a_refused_list_fails_the_reap_rather_than_reading_as_empty(tmp_path: Pa
     run, _ = _gke_run(tmp_path, "reap", refused="compute addresses list")
     assert run.returncode != 0
     assert "nothing older than" not in run.stdout
+
+
+def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
+    """PT-139: a push to main on these paths runs it (the provider admits main, and only
+    main); runs never overlap, the reaper and `leftovers` assume one at a time."""
+    workflow = _workflow("gke-e2e.yml")
+    on = workflow[True]  # type: ignore[index] # YAML 1.1 reads the key `on` as a boolean
+    assert set(on) == {"schedule", "workflow_dispatch", "push"}
+    assert on["push"]["branches"] == ["main"]
+    paths = on["push"]["paths"]
+    assert paths == [
+        "infra/gcp/**",
+        "deploy/profiles/gke/**",
+        "scripts/gke-run.sh",
+        "scripts/lib/e2e-checks.sh",
+        ".github/workflows/gke-e2e.yml",
+    ]
+    for path in paths:
+        assert list(ROOT.glob(path.replace("**", "*"))), f"{path} matches nothing"
+    assert workflow["concurrency"] == {"group": "gke-e2e", "cancel-in-progress": False}
+    wif = (ROOT / "infra/gcp/foundation/wif.tf").read_text()
+    assert "\"assertion.ref == 'refs/heads/main'\"" in wif
