@@ -44,8 +44,13 @@ def test_every_workflow_acting_in_gcp_is_admitted_by_the_foundation() -> None:
 
 @pytest.mark.parametrize("name", sorted(_gcp_workflows()))
 def test_gcp_workflows_sleep_until_the_foundation_is_bootstrapped(name: str) -> None:
+    """A job that authenticates to GCP is gated; its report job (scripts/run-issue.sh) runs
+    only after it ran, so a skipped one reports nothing."""
     for job in _workflow(name)["jobs"].values():
-        assert job["if"] == "vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''"
+        if any("google-github-actions/auth@" in s.get("uses", "") for s in job["steps"]):
+            assert job["if"] == "vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''"
+        else:
+            assert "result == 'failure' || needs." in job["if"]
 
 
 def test_the_run_tears_down_in_order_whatever_happened() -> None:
