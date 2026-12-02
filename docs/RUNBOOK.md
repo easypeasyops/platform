@@ -1734,7 +1734,7 @@ waits until GCP has, before `destroy`.
 ## The weekly GKE run
 
 `gke-e2e.yml` (PT-120) does the run above as CI, Mondays at 05:41 in Los Angeles (06:41 in
-summer: the cron is 13:41 UTC): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
+summer: the cron is 13:41 UTC) and on a merge that changes it (below): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
 install the platform at the run's commit with `PROFILE=gke`, the checks kind's e2e runs on
 every app namespace (`scripts/gke-run.sh check`, the same `scripts/lib/e2e-checks.sh`),
 then the teardown, which runs whatever happened before it: `drain`, `terraform destroy`,
@@ -1747,9 +1747,19 @@ It is dormant until the foundation is bootstrapped: it skips without
 `GCP_WORKLOAD_IDENTITY_PROVIDER`, and the provider admits it and the reaper only once
 `ci_workflows` with `gke-e2e.yml` and `gke-reaper.yml` is applied from the laptop (The GCP foundation, above).
 
+- **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
+  `deploy/profiles/gke/**`, `scripts/gke-run.sh`, `scripts/lib/e2e-checks.sh` or
+  `.github/workflows/gke-e2e.yml`, apps on. Everything else on main waits for Monday. One run
+  at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
+  newest.
 - **Run it on demand:** `gh workflow run gke-e2e.yml` (main only: the provider refuses any
   other ref). `-f apps=false` installs and checks the platform without the apps.
-- **A failure reaches you** by GitHub's email, as the nightly's does (The nightly app e2e).
+- **A failure reaches you** as the issue "GKE e2e is red" (PT-140, the `report` job,
+  `scripts/run-issue.sh`, the nightly's mechanism): a red run, scheduled or by hand, opens
+  it, or comments on it while it's open, with the run's link, its ID and its first red step
+  (`job / step`). The next green run that checked the apps closes it with a comment; a
+  cancelled run reports nothing. The reaper does the same with "GKE reaper is red" (a dry
+  run reports nothing). Both, open: `gh issue list --search "GKE in:title"`.
   CI has no Slack credential: the bot token lives in the laptop's Keychain and the cluster's
   store, and a run installs with `SLACK=0`.
 - **Read a failure:** the first red step says where.
@@ -1782,7 +1792,8 @@ It is dormant until the foundation is bootstrapped: it skips without
   balancers, addresses, disks, secrets and buckets with a `run-id` label or made by
   Kubernetes, the `platform-<run>` VPC, and the runs' state under `gke/` in the state
   bucket. Each deletion is a `reap <kind> <id>` line in the log and the run's summary.
-  **A red reaper means it deleted something**: a run's teardown didn't happen. The run ID
+  **A red reaper means it deleted something** (the issue "GKE reaper is red"): a run's
+  teardown didn't happen. The run ID
   is in the names; find that run (`gh run list --workflow gke-e2e.yml`) and why it
   stopped. `gh workflow run gke-reaper.yml -f dry-run=true` lists without deleting; by
   hand, `STATE_BUCKET=<project_id>-tfstate scripts/gke-run.sh reap --dry-run`.

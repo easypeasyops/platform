@@ -1,0 +1,137 @@
+"""scripts/run-issue.sh (PT-96, PT-140): a red run opens its workflow's issue, or comments on
+it, naming the first red step; a green run closes it.
+
+`gh` is a fake on PATH: `gh issue list` prints the open issue's number (or nothing), `gh api`
+the run's jobs (or fails), every call is recorded.
+"""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+TITLE = "Nightly app e2e is red"
+RUN = {
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_REPOSITORY": "easypeasyops/platform",
+    "GITHUB_RUN_ID": "123",
+    "GITHUB_RUN_ATTEMPT": "2",
+    "GITHUB_SHA": "abc123",
+}
+JOBS: dict[str, Any] = {
+    "jobs": [
+        {"name": "matrix", "conclusion": "success", "steps": []},
+        {
+            "name": "GKE e2e",
+            "conclusion": "failure",
+            "steps": [
+                {"name": "Init", "conclusion": "success"},
+                {"name": "Create the cluster", "conclusion": "failure"},
+                {"name": "Nothing left in GCP", "conclusion": "failure"},
+            ],
+        },
+    ]
+}
+
+
+def _run_issue(
+    tmp_path: Path, *args: str, open_issue: str = "", jobs: dict[str, Any] | None = JOBS
+) -> tuple[int, list[str]]:
+    """`jobs` None: the run's jobs can't be read."""
+    calls = tmp_path / "calls"
+    (tmp_path / "jobs.json").write_text(json.dumps(jobs))
+    api = f'jq -r "${{@: -1}}" {tmp_path}/jobs.json' if jobs else "exit 1"
+    gh = tmp_path / "gh"
+    gh.write_text(
+        "#!/usr/bin/env bash\n"
+        f'echo "$*" >>{calls}\n'
+        f'if [[ "$1 $2" == "issue list" ]]; then printf %s "{open_issue}"; fi\n'
+        f'if [[ "$1" == api ]]; then {api}; fi\n'
+    )
+    gh.chmod(0o755)
+    run = subprocess.run(
+        [ROOT / "scripts/run-issue.sh", *args],
+        env={**os.environ, **RUN, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return run.returncode, calls.read_text().splitlines() if calls.exists() else []
+
+
+def test_a_red_run_opens_the_issue(tmp_path: Path) -> None:
+    code, calls = _run_issue(tmp_path, "red", TITLE)
+    assert code == 0
+    assert calls[-1].startswith(f"issue create --title {TITLE} --body ")
+    assert "[run](https://github.com/easypeasyops/platform/actions/runs/123)" in calls[-1]
+    assert "(run ID 123) failed on abc123." in calls[-1]
+    assert "First red step: GKE e2e / Create the cluster." in calls[-1]
+    assert "api repos/easypeasyops/platform/actions/runs/123/attempts/2/jobs --jq " in calls[1]
+
+
+def test_a_run_whose_jobs_cant_be_read_is_still_reported(tmp_path: Path) -> None:
+    code, calls = _run_issue(tmp_path, "red", TITLE, jobs=None)
+    assert code == 0
+    assert calls[-1].startswith(f"issue create --title {TITLE} ")
+    assert "First red step: none found, see the run." in calls[-1]
+
+
+def test_a_red_run_comments_on_the_open_issue_rather_than_opening_another(
+    tmp_path: Path,
+) -> None:
+    code, calls = _run_issue(tmp_path, "red", TITLE, open_issue="7")
+    assert code == 0
+    assert calls[-1].startswith("issue comment 7 --body ")
+    assert not any(c.startswith("issue create") for c in calls)
+
+
+def test_a_green_run_closes_the_open_issue(tmp_path: Path) -> None:
+    code, calls = _run_issue(tmp_path, "green", TITLE, open_issue="7")
+    assert code == 0
+    assert calls[-1].startswith("issue close 7 --comment ")
+    assert "(run ID 123) passed on abc123: closing." in calls[-1]
+
+
+def test_a_green_run_with_no_open_issue_does_nothing(tmp_path: Path) -> None:
+    code, calls = _run_issue(tmp_path, "green", TITLE)
+    assert code == 0
+    assert len(calls) == 1
+    assert calls[0].startswith("issue list ")
+
+
+def test_anything_else_is_refused(tmp_path: Path) -> None:
+    code, calls = _run_issue(tmp_path, "purple", TITLE)
+    assert code == 2
+    assert calls == []
+
+
+def _report(workflow: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = yaml.safe_load((ROOT / ".github/workflows" / workflow).read_text())
+    report: dict[str, Any] = loaded["jobs"]["report"]
+    assert report["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
+    return report
+
+
+def test_the_nightly_reports_through_it() -> None:
+    steps = _report("nightly-app-e2e.yml")["steps"]
+    assert steps[-1]["run"] == f'scripts/run-issue.sh red "{TITLE}"'
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job", "title"),
+    [("gke-e2e.yml", "gke", "GKE e2e is red"), ("gke-reaper.yml", "reap", "GKE reaper is red")],
+)
+def test_the_gke_run_and_reaper_report_red_and_green(workflow: str, job: str, title: str) -> None:
+    """After the job, red or green; a cancelled or skipped (dormant) job reports nothing."""
+    report = _report(workflow)
+    assert report["needs"] == job
+    assert f"needs.{job}.result == 'failure' || needs.{job}.result == 'success'" in report["if"]
+    step = report["steps"][-1]
+    colour = f"needs.{job}.result == 'success' && 'green' || 'red'"
+    assert step["env"]["COLOUR"] == f"${{{{ {colour} }}}}"
+    assert step["run"] == f'scripts/run-issue.sh "$COLOUR" "{title}"'

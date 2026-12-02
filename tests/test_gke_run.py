@@ -44,8 +44,13 @@ def test_every_workflow_acting_in_gcp_is_admitted_by_the_foundation() -> None:
 
 @pytest.mark.parametrize("name", sorted(_gcp_workflows()))
 def test_gcp_workflows_sleep_until_the_foundation_is_bootstrapped(name: str) -> None:
+    """A job that authenticates to GCP is gated; its report job (scripts/run-issue.sh) runs
+    only after it ran, so a skipped one reports nothing."""
     for job in _workflow(name)["jobs"].values():
-        assert job["if"] == "vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''"
+        if any("google-github-actions/auth@" in s.get("uses", "") for s in job["steps"]):
+            assert job["if"] == "vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''"
+        else:
+            assert "result == 'failure' || needs." in job["if"]
 
 
 def test_the_run_tears_down_in_order_whatever_happened() -> None:
@@ -184,3 +189,25 @@ def test_the_cost_of_a_given_run_is_queried_in_the_gcloud_project(tmp_path: Path
     assert len(query) == 1
     assert query[0].startswith("--project_id=p --quiet query ")
     assert "--parameter=run::gh-1-1" in query[0]
+
+
+def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
+    """PT-139: a push to main on these paths runs it (the provider admits main, and only
+    main); runs never overlap, the reaper and `leftovers` assume one at a time."""
+    workflow = _workflow("gke-e2e.yml")
+    on = workflow[True]  # type: ignore[index] # YAML 1.1 reads the key `on` as a boolean
+    assert set(on) == {"schedule", "workflow_dispatch", "push"}
+    assert on["push"]["branches"] == ["main"]
+    paths = on["push"]["paths"]
+    assert paths == [
+        "infra/gcp/**",
+        "deploy/profiles/gke/**",
+        "scripts/gke-run.sh",
+        "scripts/lib/e2e-checks.sh",
+        ".github/workflows/gke-e2e.yml",
+    ]
+    for path in paths:
+        assert list(ROOT.glob(path.replace("**", "*"))), f"{path} matches nothing"
+    assert workflow["concurrency"] == {"group": "gke-e2e", "cancel-in-progress": False}
+    wif = (ROOT / "infra/gcp/foundation/wif.tf").read_text()
+    assert "\"assertion.ref == 'refs/heads/main'\"" in wif

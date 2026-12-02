@@ -4,8 +4,9 @@ name: GKE reaper
 # lost) leaves a cluster, a load balancer or disks running up the bill. Every 3 hours this
 # deletes anything a run made that is older than 3 hours (scripts/gke-run.sh reap); a run's
 # job times out after 2, so a live run is never touched. It deletes by gcloud alone, in
-# dependency order, and fails when it deleted anything: a red run, by GitHub's email, says
-# which run's teardown didn't happen (RUNBOOK.md, The weekly GKE run).
+# dependency order, and fails when it deleted anything: a red run, through the issue "GKE
+# reaper is red" (the report job), says which run's teardown didn't happen (RUNBOOK.md, The
+# weekly GKE run).
 #
 # Dormant until the foundation is bootstrapped, like gke-e2e.yml: skipped without the
 # repository variable GCP_WORKLOAD_IDENTITY_PROVIDER, and admitted by the provider only as
@@ -66,3 +67,26 @@ jobs:
             cat "$RUNNER_TEMP/reaped.txt" 2>/dev/null || echo "(no output)"
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
+
+  # A red reap (it deleted something, or failed) opens the issue "GKE reaper is red", or
+  # comments on it while it's open, with the first red step; a green one closes it (PT-140,
+  # scripts/run-issue.sh). A dry run reports nothing: it deletes nothing, and stays green.
+  report:
+    needs: reap
+    if: always() && !inputs.dry-run && (needs.reap.result == 'failure' || needs.reap.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read # scripts/run-issue.sh
+      actions: read # the run's jobs, for its first red step
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the reaper's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COLOUR: ${{ needs.reap.result == 'success' && 'green' || 'red' }}
+        run: scripts/run-issue.sh "$COLOUR" "GKE reaper is red"
