@@ -60,6 +60,11 @@ amtool containers), `uv run pytest -n 0` on the files you touched only, never
 cluster-loading step at a time across sessions and agents. CI runs the rest. Say this in
 every subagent's brief: subagents don't read the session's memory.
 
+**Git is the deploy.** Change the cluster through a PR, never with `kubectl apply`, `edit`,
+`patch`, `scale` or `delete`; diagnose with read-only `kubectl --context kind-shortly` and
+quote what you saw. If an incident needs a hand-run command, propose it and wait for Emrah's
+yes. Secrets never go into git, logs, chat or a ticket: refer to them by name.
+
 The `platform` root Application is applied by `cluster.sh`, not synced from git: a change to
 `deploy/argocd/platform-root.yaml` reaches the cluster only at the next `up` (or a patch),
 so re-apply it before merging anything that depends on it.
@@ -101,6 +106,10 @@ version.
   is a PR that changes an `apps/<app>/envs/prod.yaml` (the chart prod runs): never
   auto-merge it, Emrah merges it.
 - Squash merges only: a PR's commits become one commit on `main`.
+- A PR for a ticket names it (`PT-<n>: ...` in the title). `docs/RUNBOOK.md` and
+  `docs/DESIGN.md` change in the same PR as what they describe.
+- An app's code, values and runbook live in its own repo: describe the change the app needs
+  rather than making it from here.
 
 ## Finishing a ticket
 
@@ -110,7 +119,8 @@ change, targeted tests, the PR with auto-merge, then after the merge check its "
 (CI times, cluster metrics), put the result on the PR and the ticket, move it to Done, and
 delete the branch. Stop to ask only for what is Emrah's call: a PR that changes an
 `apps/<app>/envs/prod.yaml`, a breaking change for apps, a real trade-off between
-approaches, or finding that the ticket's own plan is wrong.
+approaches, or finding that the ticket's own plan is wrong. The Jira side (starting,
+commenting, closing) is `/platform-ticket`; planning the board is `/platform-board-plan`.
 
 The platform is for learning best practices, not production: problems that only happen
 while the laptop sleeps rank low, and a fast loop (CI, cluster, deploys) ranks high.

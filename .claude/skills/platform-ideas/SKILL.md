@@ -10,7 +10,7 @@ ones he picks as PT tickets under the right epic. The aim is ideas he wouldn't h
 himself: grounded in what the repo and cluster show today, new to the board, and each one
 teaching a best practice worth learning.
 
-Read `CLAUDE.md` and `.claude/agents/platform/platform-devops-engineer.md` first. Their
+Read `CLAUDE.md` and `/platform-ticket` first. Their
 Jira rules apply: a new ticket or epic needs Emrah's yes, and you check for an existing one
 before filing.
 
