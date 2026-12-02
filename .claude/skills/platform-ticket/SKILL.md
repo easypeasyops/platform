@@ -1,13 +1,15 @@
 ---
 name: platform-ticket
-description: File, place and close single PT tickets in Jira outside the ideas flow. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, and close with an evidence comment before Done. Use when Emrah says "file a ticket for the Kyverno policy migration", "make a ticket for the CI node CPU headroom", "create a task in jira and move to sprint and then fix it", "yes, file it", "file and start", "create an epic related to this", "add PT-78 to the sprint", "add it to PT-36", "close PT-39 if #167 finished it", "close it with comment", "close pt-116 and pt-121" or "delete pt-89".
+description: File, start, track and close single PT tickets in Jira outside the ideas flow. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done. Use when Emrah says "start PT-134", "work on PT-93", "file a ticket for the Kyverno policy migration", "make a ticket for the CI node CPU headroom", "create a task in jira and move to sprint and then fix it", "yes, file it", "file and start", "create an epic related to this", "add PT-78 to the sprint", "add it to PT-36", "close PT-39 if #167 finished it", "close it with comment", "close pt-116 and pt-121" or "delete pt-89".
 ---
 
 # One PT ticket
 
 New ideas and a batch of epics are `/platform-ideas`; reading the board is
-`/platform-sprint-brief`. This skill is for one ticket at a time. Read
-`.claude/agents/platform/platform-devops-engineer.md` first: its Jira section is the rule.
+`/platform-sprint-brief`; planning it is `/platform-board-plan`. This skill is for one
+ticket at a time. Outside planning, change only the ticket you are working on: not another
+ticket's status, priority, labels or sprint. The summary, description and "Done when" are
+Emrah's: edit them only when he asks.
 
 Board: project `PT` on consultingcem.atlassian.net (cloudId
 `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`), through the Atlassian connector. Emrah's
@@ -61,7 +63,30 @@ accountId comes from `atlassianUserInfo`. If the connector isn't there, say so a
      "In Progress"`), then carrying it through end to end, as `CLAUDE.md` says under
      "Finishing a ticket".
 
-## 2. Changing one
+## 2. Starting and working one
+
+**Before touching a file:**
+
+1. Read it and its comments (`listJiraIssueComments`: reading the issue returns only their
+   count). Labelled `parked`, or with a "Waits on" that hasn't happened: ask Emrah first.
+   Already In Progress or assigned, and not by you: another session may have it, ask first.
+2. Move it to In Progress and assign it to Emrah.
+3. Put it in the sprint: the active one, or the upcoming one when none is started.
+
+Then carry it through as `CLAUDE.md` says under "Finishing a ticket". If this checkout is
+on another branch or has uncommitted changes, work in a worktree of your own on a
+`pt-<n>-<slug>` branch from `origin/main`.
+
+**While it is worked**, the ticket carries what a later reader needs, as comments: a
+finding, a decision or a link, not a log of your steps, and no long pasted output.
+
+- When the PR opens: its link, and a line or two on what it does and what you found.
+- When you stop with it unfinished or blocked: what is done, what is left, what it waits
+  on. Leave it In Progress.
+- If "Done when" turns out wrong or too big, say so in a comment and ask. Work you find
+  outside the ticket is a new ticket to propose (section 1), not a wider PR.
+
+## 3. Changing one
 
 - **"Add PT-n to the sprint":** use `transitionJiraIssue` with the sprint's `sprintId`
   (find it with `sprint in openSprints()`). Change nothing else.
@@ -69,9 +94,8 @@ accountId comes from `atlassianUserInfo`. If the connector isn't there, say so a
   `editJiraIssue`. A dependency between tickets is a link, not a parent: find
   `createJiraIssueLink` with `discover` and run it through `executeWrite` (for example
   `Blocks`).
-- The summary, description and Done when are Emrah's. Edit them only when he asks.
 
-## 3. Closing
+## 4. Closing
 
 1. **Read first:** read the ticket and its comments (`listJiraIssueComments`), and find
    the PR (`gh pr view <n> --repo easypeasyops/platform`). For "close PT-n if #m finished
