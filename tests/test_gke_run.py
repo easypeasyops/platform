@@ -139,6 +139,26 @@ def _gke_run(
     return run, calls.read_text().splitlines() if calls.exists() else []
 
 
+def _fake_kubectl(tmp_path: Path, namespaces: str, sources: str) -> None:
+    """A kubectl for `check`: the Gateway's address, every app off, `get ns -l` answered by
+    the labels in `namespaces`, and the front door Service's source ranges."""
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text(
+        "#!/usr/bin/env bash\n"
+        "ns() { for k in ${sel//,/ }; do"
+        ' [[ " $2 " == *" $k "* ]] || return 0; done; echo "namespace/$1"; }\n'
+        'case "$*" in\n'
+        '  *"get gateway"*) echo 203.0.113.1 ;;\n'
+        f"  *\"get service front-door\"*) echo '{sources}' ;;\n"
+        '  *"get application"*) echo true ;;\n'
+        '  "get ns -l "*) sel=$4\n'
+        f"{namespaces}"
+        "  ;;\n"
+        "esac\n"
+    )
+    kubectl.chmod(0o755)
+
+
 def test_check_takes_the_apps_namespaces_not_the_provenance_canarys(tmp_path: Path) -> None:
     """GKE run 46810744072: the canary's namespace carries the app label (the policies treat
     it as shortly's) but holds no workload, and `check` failed on it. The ApplicationSet
@@ -150,24 +170,25 @@ def test_check_takes_the_apps_namespaces_not_the_provenance_canarys(tmp_path: Pa
         "provenance-canary": "easypeasyops.github.io/app",
     }
     namespaces = "".join(f'  ns {n} "{v}"\n' for n, v in labels.items())
-    kubectl = tmp_path / "kubectl"
-    kubectl.write_text(
-        "#!/usr/bin/env bash\n"
-        "ns() { for k in ${sel//,/ }; do"
-        ' [[ " $2 " == *" $k "* ]] || return 0; done; echo "namespace/$1"; }\n'
-        'case "$*" in\n'
-        '  *"get gateway"*) echo 203.0.113.1 ;;\n'
-        '  *"get application"*) echo true ;;\n'
-        '  "get ns -l "*) sel=$4\n'
-        f"{namespaces}"
-        "  ;;\n"
-        "esac\n"
-    )
-    kubectl.chmod(0o755)
+    _fake_kubectl(tmp_path, namespaces, '["198.51.100.4/32"]')
     run, _ = _gke_run(tmp_path, "check")
     assert run.returncode == 0, run.stderr
+    assert "front door admits only" in run.stdout
     assert "== shortly-staging: off" in run.stdout
     assert "provenance-canary" not in run.stdout
+
+
+def test_check_fails_when_the_front_door_admits_every_address(tmp_path: Path) -> None:
+    """PT-149: a GKE run's front door admits only its runner. A Service without source
+    ranges (install not handed front_door_sources) is open to the internet: fail."""
+    _fake_kubectl(
+        tmp_path,
+        '  ns shortly-staging "easypeasyops.github.io/app easypeasyops.github.io/env"\n',
+        "",
+    )
+    run, _ = _gke_run(tmp_path, "check")
+    assert run.returncode == 1
+    assert "admits every address" in run.stderr
 
 
 LEFTOVERS = ("leftovers", "gh-1-1", "2026-11-21T00:00:00Z")

@@ -154,6 +154,53 @@ def test_kind_s_stores_and_the_kustomization_are_the_same_files() -> None:
     assert "kustomize" not in _secret_store()
 
 
+def _gateway(*sets: str) -> dict[str, Any]:
+    (app,) = [a for a in _render(*sets) if a["metadata"]["name"] == "gateway"]
+    source: dict[str, Any] = app["spec"]["source"]
+    return source
+
+
+def test_kind_s_gateway_and_the_kustomization_are_the_same_file() -> None:
+    include = _gateway()["directory"]["include"]
+    kustomization = yaml.safe_load((ROOT / "deploy/kind/gateway/kustomization.yaml").read_text())
+    assert [include] == kustomization["resources"]
+    assert "kustomize" not in _gateway()
+
+
+def test_with_front_door_sources_only_they_reach_the_load_balancer(tmp_path: Path) -> None:
+    """cluster.front_door_sources (PT-149): Argo CD builds deploy/kind/gateway with the
+    Application's patch, and the front door's Service admits only those addresses."""
+    if shutil.which("kubectl") is None:
+        pytest.skip("kubectl not installed")
+    source = _gateway("cluster.front_door_sources={203.0.113.7/32}")
+    assert "directory" not in source
+    (patch,) = source["kustomize"]["patches"]
+    (tmp_path / "patch.yaml").write_text(patch["patch"])
+    (tmp_path / "kustomization.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "resources": [os.path.relpath(ROOT / "deploy/kind/gateway", tmp_path)],
+                "patches": [{"target": patch["target"], "path": "patch.yaml"}],
+            }
+        )
+    )
+    built = subprocess.run(
+        ["kubectl", "kustomize", "--load-restrictor", "LoadRestrictionsNone", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    kind = [
+        d for d in yaml.safe_load_all((ROOT / "deploy/kind/gateway/gateway.yaml").read_text()) if d
+    ]
+    docs = [d for d in yaml.safe_load_all(built) if d]
+    assert len(docs) == len(kind)
+    (proxy,) = [d for d in docs if d["kind"] == "EnvoyProxy"]
+    service = proxy["spec"]["provider"]["kubernetes"]["envoyService"]
+    assert service["loadBalancerSourceRanges"] == ["203.0.113.7/32"]
+    assert service["type"] == "LoadBalancer"
+
+
 def test_on_secret_manager_every_store_keeps_its_reader(tmp_path: Path) -> None:
     """cluster.secret_store (DESIGN, Cluster contract): Argo CD builds deploy/secrets with
     the Application's patch; each ClusterSecretStore reads Secret Manager as the service

@@ -102,6 +102,16 @@ jobs:
             -var "state_bucket=$STATE_BUCKET" -var "run_id=$RUN_ID"
           terraform output -json >"$RUNNER_TEMP/outputs.json"
 
+      # The front door admits only this runner, which makes the checks' requests (PT-149):
+      # added to create's outputs, so install patches the load balancer's source ranges.
+      - name: The runner's address
+        run: |
+          ip=$(curl -fsS --retry 3 https://api.ipify.org)
+          [[ $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "not an IPv4 address: $ip"; exit 1; }
+          jq --arg cidr "$ip/32" '. + {front_door_sources: {value: [$cidr]}}' \
+            "$RUNNER_TEMP/outputs.json" >"$RUNNER_TEMP/outputs.new" && mv "$RUNNER_TEMP/outputs.new" "$RUNNER_TEMP/outputs.json"
+          echo "front door admits $ip/32"
+
       - name: Kube context
         id: context
         run: |
