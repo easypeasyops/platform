@@ -195,7 +195,7 @@ a.tile:hover { border-color: var(--ink-2) }
 
 <main class="wrap">
 <nav class="tabs" aria-label="View">
-{% for name, href in (("Overview", "/"), ("Monitors", "/monitors"), ("Graph", "/graph")) %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}</a>
+{% for name, href in (("Overview", "/"), ("Monitors", "/monitors"), ("Graph", "/graph"), ("Skills", "/skills")) %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}</a>
 {% endfor %}
 </nav>
 
@@ -239,6 +239,9 @@ a.tile:hover { border-color: var(--ink-2) }
 {% block live %}{% endblock %}
 {% endif %}
 </div>
+
+{# Not from the cluster, and not replaced on each refresh. #}
+{% block still %}{% endblock %}
 </main>
 <script>
 // Times in the reader's own time zone, not UTC.

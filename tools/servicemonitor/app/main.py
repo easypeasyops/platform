@@ -35,6 +35,7 @@ from app import (
     netpol,
     pages,
     radar,
+    skills,
     status,
     upstream,
 )
@@ -96,6 +97,16 @@ async def graph_tab(request: Request) -> HTMLResponse:
     view["graph"] = drawn
     view["netpol"] = policies
     return templates.TemplateResponse(request, "graph.html", view)
+
+
+@api.get("/skills", response_class=HTMLResponse)
+async def skills_tab(request: Request) -> HTMLResponse:
+    """The platform's Claude skills and agents: what each does, and which it hands off to."""
+    model = await monitors.read()  # first: the status joins it
+    found, catalog = await asyncio.gather(status.read(), skills.read())
+    view = pages.skills(model, found, datetime.now(UTC))
+    view["catalog"] = catalog
+    return templates.TemplateResponse(request, "skills.html", view)
 
 
 @api.get("/api/monitors")

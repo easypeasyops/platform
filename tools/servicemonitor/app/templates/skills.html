@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block still %}
+<style>
+.skills svg { display: block; min-width: 720px; width: 100%; height: auto }
+.skills rect { fill: var(--surface); stroke: var(--border-strong) }
+.skills rect.agent { fill: var(--app-bg); stroke: var(--app-ink) }
+.skills a:hover > rect, .skills a:focus-visible > rect { stroke: var(--ink); stroke-width: 1.5 }
+.skills text { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; fill: var(--ink) }
+.skills path { fill: none; stroke: var(--muted); stroke-width: 1.2 }
+.skills path.agent { stroke: var(--app-ink); stroke-dasharray: 4 3 }
+.skills marker path { fill: var(--muted); stroke: none }
+.skills .gpanel { padding: 8px 12px }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 8px; padding: 8px 12px }
+.card { display: grid; gap: 6px; align-content: start; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; background: var(--surface); scroll-margin-top: 12px }
+.card:target { border-color: var(--link); box-shadow: 0 0 0 1px var(--link) }
+.card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.card .mono { font-weight: 600; overflow-wrap: anywhere }
+.card p { margin: 0; color: var(--ink-2) }
+.card .rel { font-size: 12px; color: var(--muted) }
+</style>
+
+{% if catalog.skills is none %}
+<p class="banner" role="alert">The skills catalog is unknown: <span class="mono">{{ catalog.error }}</span></p>
+{% else %}{% set s = catalog.skills %}{% set d = s.drawing %}
+<section class="panel skills" aria-labelledby="org">
+<h2 id="org" class="title">Who hands off to whom · {{ s.counts.agents }} agent{{ "s" if s.counts.agents != 1 }}, {{ s.counts.skills }} skills</h2>
+<ul class="sr">{% for e in d.edges %}<li>{{ e.from }} names {{ e.to }}</li>{% endfor %}</ul>
+<div class="gpanel scroll" aria-hidden="true">
+<svg viewBox="0 0 {{ d.width }} {{ d.height }}" role="img">
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z"/></marker></defs>
+{% for e in d.edges %}<path class="{{ 'agent' if e.from in s.agents }}" d="{{ e.path }}" marker-end="url(#arrow)"><title>{{ e.from }} → {{ e.to }}</title></path>
+{% endfor %}
+{% for b in d.boxes %}<a href="#skill-{{ b.name }}" tabindex="-1"><rect class="{{ 'agent' if b.agent }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ d.box.w }}" height="{{ d.box.h }}" rx="6"/><text x="{{ b.x + d.box.w // 2 }}" y="{{ b.y + d.box.h // 2 + 4 }}" text-anchor="middle">{{ b.label }}</text></a>
+{% endfor %}
+</svg>
+</div>
+</section>
+
+{% for section in s.sections %}
+<section class="panel" aria-labelledby="section-{{ loop.index }}">
+<h2 id="section-{{ loop.index }}" class="title">{{ section.title }}</h2>
+<div class="cards">
+{% for c in section.cards %}
+<article class="card" id="skill-{{ c.name }}">
+<div class="top"><span class="mono">{{ c.name }}</span><span class="tag{{ ' app' if c.kind == 'agent' }}">{{ c.kind }}</span></div>
+<p>{{ c.summary }}</p>
+{% if c.uses %}<div class="rel">{{ "Uses" if c.kind == "agent" else "Hands off to" }}: {% for n in c.uses %}<a href="#skill-{{ n }}" class="mono">{{ n }}</a>{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
+{% if c.named_by %}<div class="rel">Named by: {% for n in c.named_by %}<a href="#skill-{{ n }}" class="mono">{{ n }}</a>{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
+<div class="rel"><a href="{{ c.source }}">Source on GitHub ↗</a></div>
+</article>
+{% endfor %}
+</div>
+</section>
+{% endfor %}
+{% endif %}
+<p class="note">From <span class="mono">.claude/catalog.json</span> on <span class="mono">main</span>, read <time datetime="{{ catalog.read_at }}">{{ catalog.read_at }}</time> and again once a day{% if catalog.error %} (a minute after a failure){% endif %}.</p>
+{% endblock %}
