@@ -1,7 +1,9 @@
 """For every test: the Platform Radar's scores file (app/radar.py) answered from
 tests/fixtures/scores.json, as raw.githubusercontent.com served it from main on
-2026-11-16, never fetched from GitHub. And the environments' and the Graph tab's queries,
-from recordings, and its network policies (app/netpol.py), none unless a test adds some."""
+2026-11-16, and the Skills tab's catalog (app/skills.py) from tests/fixtures/catalog.json,
+scripts/gen_skill_catalog.py's output on 2026-12-02, never fetched from GitHub. And the
+environments' and the Graph tab's queries, from recordings, and its network policies
+(app/netpol.py), none unless a test adds some."""
 
 import json
 from collections.abc import Iterator
@@ -11,7 +13,7 @@ from typing import Any
 import httpx
 import pytest
 
-from app import environments, graph, netpol, radar, refresh
+from app import environments, graph, netpol, radar, refresh, skills
 
 
 @pytest.fixture
@@ -26,11 +28,11 @@ def uncached(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class GitHub:
-    """Answers the scores file's URL with `body`, or `status` with no body. A test changes
-    either."""
+    """Answers a file's URL with `body` (the fixture's), or `status` with no body. A test
+    changes either."""
 
-    def __init__(self) -> None:
-        self.body: Any = json.loads((Path(__file__).parent / "fixtures/scores.json").read_text())
+    def __init__(self, fixture: str = "scores.json") -> None:
+        self.body: Any = json.loads((Path(__file__).parent / "fixtures" / fixture).read_text())
         self.status = 200
         self.requests: list[httpx.Request] = []
 
@@ -48,6 +50,14 @@ def github(monkeypatch: pytest.MonkeyPatch) -> Iterator[GitHub]:
     github = GitHub()
     monkeypatch.setattr(radar, "transport", httpx.MockTransport(github))
     monkeypatch.setattr(radar, "_cache", None)
+    yield github
+
+
+@pytest.fixture(autouse=True)
+def catalog(monkeypatch: pytest.MonkeyPatch) -> Iterator[GitHub]:
+    github = GitHub("catalog.json")
+    monkeypatch.setattr(skills, "transport", httpx.MockTransport(github))
+    monkeypatch.setattr(skills, "_cache", None)
     yield github
 
 

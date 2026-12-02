@@ -1,0 +1,110 @@
+{
+  "entries": [
+    {
+      "name": "platform-devops-engineer",
+      "kind": "agent",
+      "path": ".claude/agents/platform/platform-devops-engineer.md",
+      "summary": "The platform's DevOps engineer, for work delegated out of the main session.",
+      "uses": [
+        "platform-board-plan",
+        "platform-ci-failure",
+        "platform-ticket"
+      ]
+    },
+    {
+      "name": "platform-board-plan",
+      "kind": "skill",
+      "path": ".claude/skills/platform-board-plan/SKILL.md",
+      "summary": "Plan the PT board in Jira. Set each open ticket's priority from what the ticket and the repo say today, put what can be worked on now in the sprint, and report it as a table.",
+      "uses": [
+        "platform-ticket"
+      ]
+    },
+    {
+      "name": "platform-chart-pin",
+      "kind": "skill",
+      "path": ".claude/skills/platform-chart-pin/SKILL.md",
+      "summary": "Move an app's service chart pin (apps/<app>/envs/<env>.yaml) to a released chart version, staging first and then prod, and verify each environment on the cluster.",
+      "uses": [
+        "platform-chart-release"
+      ]
+    },
+    {
+      "name": "platform-chart-release",
+      "kind": "skill",
+      "path": ".claude/skills/platform-chart-release/SKILL.md",
+      "summary": "Release a new version of the service chart. Open the version-bump PR, give Emrah the exact tag command, then confirm the release published and hand its digest to /platform-chart-pin.",
+      "uses": [
+        "platform-chart-pin"
+      ]
+    },
+    {
+      "name": "platform-ci-failure",
+      "kind": "skill",
+      "path": ".claude/skills/platform-ci-failure/SKILL.md",
+      "summary": "Find out why a PR's CI failed in one of easypeasyops' repos (platform, links, hotel_social_posts, app-template, rust-hello), classify it (a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report.",
+      "uses": [
+        "platform-lock-move"
+      ]
+    },
+    {
+      "name": "platform-gke-run",
+      "kind": "skill",
+      "path": ".claude/skills/platform-gke-run/SKILL.md",
+      "summary": "Start, watch and read the GKE run (gke-e2e.yml), confirm its teardown and the reaper left nothing in GCP, and read what a run cost (gke-run-cost.yml).",
+      "uses": []
+    },
+    {
+      "name": "platform-ideas",
+      "kind": "skill",
+      "path": ".claude/skills/platform-ideas/SKILL.md",
+      "summary": "Come up with new, high-value ideas for the platform and, once Emrah picks them, file them in Jira as PT epics and tickets.",
+      "uses": [
+        "platform-ticket"
+      ]
+    },
+    {
+      "name": "platform-lock-move",
+      "kind": "skill",
+      "path": ".claude/skills/platform-lock-move/SKILL.md",
+      "summary": "Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template and hotel_social_posts, and open links' lock PR by hand.",
+      "uses": [
+        "platform-ci-failure"
+      ]
+    },
+    {
+      "name": "platform-servicemonitor-release",
+      "kind": "skill",
+      "path": ".claude/skills/platform-servicemonitor-release/SKILL.md",
+      "summary": "Release servicemonitor, the tool in this repo (tools/servicemonitor), and deploy it to its one environment, ops. Open the version PR, push the servicemonitor/vX.Y.Z tag on Emrah's go-ahead, confirm release.yml published the image, then move servicemonitor-ops to its digest and verify it on the cluster.",
+      "uses": [
+        "platform-chart-pin"
+      ]
+    },
+    {
+      "name": "platform-sprint-brief",
+      "kind": "skill",
+      "path": ".claude/skills/platform-sprint-brief/SKILL.md",
+      "summary": "Brief Emrah on the active PT sprint and recommend the next ticket.",
+      "uses": []
+    },
+    {
+      "name": "platform-ticket",
+      "kind": "skill",
+      "path": ".claude/skills/platform-ticket/SKILL.md",
+      "summary": "File, start, track and close single PT tickets in Jira outside the ideas flow. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done.",
+      "uses": [
+        "platform-board-plan",
+        "platform-ideas",
+        "platform-sprint-brief"
+      ]
+    },
+    {
+      "name": "platform-wiki",
+      "kind": "skill",
+      "path": ".claude/skills/platform-wiki/SKILL.md",
+      "summary": "Add what was just built or explained to the platform's Confluence space PLAT. Pick the right Diátaxis page (tutorial, how-to, reference or explanation) or a new one, write in that page's style, keep it short, and link the repo files and PRs it describes.",
+      "uses": []
+    }
+  ]
+}

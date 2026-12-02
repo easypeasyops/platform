@@ -157,6 +157,18 @@ they come from the NetworkPolicy objects (the Kubernetes API, read through
 the network plugin enforces them (the chaos drill checks that). Pods and their labels come
 from `kube_pod_labels`, every pod label being allowed in `deploy/kind/monitoring-values.yaml`.
 
+The Skills tab (`/skills`, `app/skills.py`, `templates/skills.html`) shows the platform's
+Claude skills and agents, read from `.claude/catalog.json` on `main` (`SKILLS_URL`, by
+default its raw.githubusercontent.com address), which `scripts/gen_skill_catalog.py` writes
+and CI keeps fresh. A card per skill and agent says what it does (its description up to "Use
+when"), which others it hands off to and which name it, with a link to its file. The
+drawing puts the agents on top and a column per group of skills that name each other, so a
+new skill lands in its group by what it names; nothing is hand-kept. The catalog is cached
+for a day (a minute after a failure), so a skill merged to `main` shows within a day,
+without a release. It isn't from the cluster, so it shows while the cluster doesn't answer,
+and isn't replaced on the 15 s refresh. A catalog that can't be fetched or read leaves one
+line saying why. Same egress as the radar.
+
 The tabs share `templates/base.html`: the header, the tab bar, the notices for a source
 that doesn't answer, the summary line and the 15 s refresh.
 
@@ -180,7 +192,7 @@ Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
 own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the
 monitors and their targets), `alerts`, `slo`, `replicas`, `containers` and `cronjobs` (the
-status), `components`, `history`, `environments`, `radar`, `graph` and `networkpolicies` (the
+status), `components`, `history`, `environments`, `radar`, `skills`, `graph` and `networkpolicies` (the
 API's policies and Prometheus's pod labels, at once). A read answered from
 the cache isn't counted. The slowest sources of a page, over the last hour:
 
