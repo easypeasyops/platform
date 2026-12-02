@@ -26,36 +26,13 @@ accountId comes from `atlassianUserInfo`. If the connector isn't there, say so a
    `project = PT AND text ~ "<key words>" ORDER BY created DESC`, and try two or three key
    words. If an open ticket nearly covers it, offer a comment there instead. If a Done one
    covers it, say what it shipped.
-3. **Pick the type and the epic.**
-   - Type: Story for an outcome, Task for a chore or fix, Bug for an incident, Epic for a
-     goal that needs several stories.
-   - Parent: the epic it serves. List them with `project = PT AND issuetype = Epic`.
-   - When Emrah says "create an epic", name it the way the existing ones are named:
-     "<Area>: <what is true when it's done>", as in PT-114 and PT-136.
-4. **Write it in the house format.** PT-134, PT-135 and PT-145 are good models.
-   - **Summary:** what is true when it's done, as one plain sentence. Don't start it with
-     "Add" or "Implement". When the ticket is about an app repo, start with its name, as in
-     "links: ...".
-   - **Description,** in markdown:
-     - `## Problem` (or `## Why`): what's wrong today, with numbers, file paths and PR
-       numbers. End with where it was found, such as "Found while writing PT-138's tests
-       (#451)".
-     - `## Design` (or `## Approach`): a few bullets, then "Not in scope" where it helps.
-     - `## Done when`: bullets, each one checkable, such as a test passing, a CI time, a
-       cluster metric or a RUNBOOK section.
-     - Add `## Starts when` or a "Waits on" line when it depends on another ticket or an
-       event. Add `## Needs from Emrah` when only he can provide something.
-     - An epic uses `## Goal`, `## Stories, in order`, `## Done when` and `## Not in scope`.
-   - **Labels:** reuse labels already on the board: `platform` plus one or two of
-     `observability`, `reliability`, `delivery-safety`, `operability`, `ci`, `security`,
-     `slo`, `service-chart`, `developer-experience`, `admission-policies`, `docs`. Use
-     `incident` for a Bug.
-   - **Priority:** Medium, or High for a risk to prod that exists now.
-5. **Show it, then file.** Show the summary, epic and Done when. File only on Emrah's yes
+3. **Write it in the house format** ([house-format.md](house-format.md)): type, epic,
+   summary, description, labels and priority.
+4. **Show it, then file.** Show the summary, epic and Done when. File only on Emrah's yes
    ("yes, file it"). His own request to "create a task" or "create an epic" counts as the
    yes. Use `createJiraIssue` with `projectKey: PT`, `parent`, `labels`, `priority`, and
    `assignee` set to Emrah's accountId.
-6. **Sprint:**
+5. **Sprint:**
    - "Move to sprint", "file and start" or "then fix it": also pass
      `assignToSprint: "active"`. Use the upcoming sprint's id when none is started.
    - Otherwise leave it in the backlog.
