@@ -178,16 +178,18 @@ def test_a_refused_list_fails_the_reap_rather_than_reading_as_empty(tmp_path: Pa
 
 
 def _gke_run_cost(
-    tmp_path: Path, *args: str, dataset: bool = True, tables: str = ""
+    tmp_path: Path, *args: str, dataset: bool = True, tables: str = "", labelled: int = 3
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     """scripts/gke-run-cost.sh with a fake gcloud and bq: `dataset` is whether billing_export
-    exists, `tables` what `bq ls` prints. Returns the run and the bq commands given."""
+    exists, `tables` what `bq ls` prints, `labelled` the run's rows with a run-id label.
+    Returns the run and the bq commands given."""
     calls = tmp_path / "bq-calls"
     (tmp_path / "gcloud").write_text("#!/usr/bin/env bash\necho p\n")
     show = "" if dataset else "    exit 1 ;;\n"
     (tmp_path / "bq").write_text(
         f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >>{calls}\ncase "$*" in\n'
-        f'  *" show "*)\n{show}    ;;\n  *" ls "*) echo "{tables}" ;;\nesac\n'
+        f'  *" show "*)\n{show}    ;;\n  *" ls "*) echo "{tables}" ;;\n'
+        f'  *"COUNT(*)"*) printf "f0_\\n{labelled}\\n" ;;\nesac\n'
     )
     for tool in ("gcloud", "bq"):
         (tmp_path / tool).chmod(0o755)
@@ -217,9 +219,19 @@ def test_the_cost_of_a_given_run_is_queried_in_the_gcloud_project(tmp_path: Path
     )
     assert run.returncode == 0, run.stderr
     query = [c for c in calls if " query " in c]
-    assert len(query) == 1
-    assert query[0].startswith("--project_id=p --quiet query ")
-    assert "--parameter=run::gh-1-1" in query[0]
+    assert len(query) == 2
+    assert all(q.startswith("--project_id=p --quiet query ") for q in query)
+    assert all("--parameter=run::gh-1-1" in q for q in query)
+
+
+def test_the_cost_says_so_when_no_run_is_in_the_export_yet(tmp_path: Path) -> None:
+    tables = "gcp_billing_export_resource_v1_0X0X0X_0X0X0X_0X0X0X"
+    run, calls = _gke_run_cost(tmp_path, "gh-1-1", tables=tables, labelled=0)
+    assert run.returncode == 0, run.stderr
+    assert "No gh-1-1 with a run-id label in billing_export yet" in run.stdout
+    assert len([c for c in calls if " query " in c]) == 1
+    run, _ = _gke_run_cost(tmp_path, tables=tables, labelled=0)
+    assert "No run with a run-id label in billing_export yet" in run.stdout
 
 
 def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:

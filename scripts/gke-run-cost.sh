@@ -9,7 +9,7 @@
 # is billed with no label in the hours its labelled usage spans (Cloud NAT, the load
 # balancer Kubernetes made, the network): the project holds nothing but runs, one at a
 # time (DESIGN.md, The GKE run). The export lags about a day, so a run shows up the day
-# after. Without the dataset or the export's table yet it says so and exits 0.
+# after. Without the dataset, the export's table or the run in it yet, it says so and exits 0.
 set -euo pipefail
 
 project="$(gcloud config get-value project 2>/dev/null)"
@@ -21,6 +21,15 @@ if ! "${bq[@]}" show --format=none billing_export; then
 fi
 if ! "${bq[@]}" ls --max_results=1000 billing_export | grep -q gcp_billing_export_resource_v1_; then
   echo "No detailed usage cost export in billing_export yet: it is turned on in the console, and lags about a day (RUNBOOK.md, The GCP foundation)."
+  exit 0
+fi
+
+# shellcheck disable=SC2016 # the backticks are BigQuery's table quotes
+labelled="$("${bq[@]}" query --nouse_legacy_sql --format=csv --parameter="run::${1:-}" '
+SELECT COUNT(*) FROM `billing_export.gcp_billing_export_resource_v1_*`, UNNEST(labels) AS l
+WHERE l.key = "run-id" AND (@run = "" OR l.value = @run)' | tail -n 1)"
+if [[ $labelled == 0 ]]; then
+  echo "No ${1:-run} with a run-id label in billing_export yet: the export lags about a day (RUNBOOK.md, The GCP foundation)."
   exit 0
 fi
 
