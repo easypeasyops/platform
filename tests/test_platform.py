@@ -1124,3 +1124,31 @@ def test_waits_for_the_children_run_side_by_side() -> None:
     script = (ROOT / "scripts/cluster.sh").read_text()
     assert 'wait_synced "${app#*/}" 300 & pids+=("$!")' in script
     assert 'wait "$pid" || failed=1' in script
+
+
+def test_crds_created_ahead_from_what_argo_cd_will_render() -> None:
+    """scripts/cluster.sh creates the charts' CRDs before Argo CD's controller starts
+    (precreate_crds, PT-144), reading each chart child's first source: the release name,
+    the chart pinned by digest with its version as the line's comment (the digest alone
+    isn't enough for `helm template --version`), and value files from this repository."""
+    pins = {(p["repo"], p["digest"]): p["version"] for p in VALUES["charts"].values()}
+    args = [a for s in ("arch=amd64", "revision=0123abc", *ALL_ON) for a in ("--set", s)]
+    if shutil.which("helm") is None:
+        pytest.skip("helm not installed")
+    raw = subprocess.run(
+        ["helm", "template", "platform", str(CHART), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    charts = [a for a in _render(*ALL_ON) if _sources(a)[0].get("helm")]
+    assert len(charts) >= 10
+    for app in charts:
+        name, chart = app["metadata"]["name"], _sources(app)[0]
+        assert chart["helm"]["releaseName"], name
+        assert all(f.startswith("$values/") for f in chart["helm"]["valueFiles"]), name
+        version = pins[(chart["repoURL"], chart["targetRevision"])]
+        assert f"targetRevision: {chart['targetRevision']} # {version}\n" in raw, name
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    assert "  precreate_crds\n  install_argocd\n" in script
+    assert "--server-side --field-manager=argocd-controller" in script

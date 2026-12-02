@@ -121,6 +121,7 @@ install() {
   CONTEXT=${CONTEXT:-$(kubectl config current-context)}
   kubectl config use-context "$CONTEXT" >/dev/null
   trap startup_report EXIT # on success and on failure
+  precreate_crds
   install_argocd
   # Where the platform chart renders the apps' ApplicationSet (apps_in_chart), the apps root
   # brings only the apps' AppProjects, and before the platform: the ApplicationSet refuses
@@ -167,6 +168,97 @@ install() {
 # a create step handed outputs and Argo CD deploys the apps. Elsewhere (kind, the laptop)
 # the apps root applies apps/applicationset.yaml, as before (PT-119).
 apps_in_chart() { [[ -n "${CLUSTER_OUTPUTS:-}" ]] && on ARGOCD_APPS; }
+
+# The platform root's Helm parameters (a JSON list, as the Application takes them): what git
+# can't know, the node's architecture, which commit to deploy, and which components this
+# cluster wants. components.slack is the argument (platform() decides it). components.argocd:
+# Argo CD manages its own install from here on (PT-109).
+root_params() {
+  local arch params
+  arch=$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
+  params=$(printf '[{"name":"arch","value":"%s"},{"name":"revision","value":"%s"},{"name":"components.monitoring","value":"%s"},{"name":"components.slack","value":"%s"},{"name":"components.policies","value":"%s"},{"name":"components.backups","value":"%s"},{"name":"components.argocd","value":"true"}]' \
+    "$arch" "${PLATFORM_REVISION:-main}" "$(bool MONITORING)" "$1" "$(bool POLICIES)" "$(bool BACKUPS)")
+  if apps_in_chart; then params=${params%]}',{"name":"components.apps","value":"true"}]'; fi
+  echo "$params"
+}
+
+# Create the platform's CRDs before Argo CD's application controller starts, so it finds
+# them already there (PT-144). The controller handles each CRD event it sees one at a time,
+# holding its cache lock: a full discovery and a reload of the API server's whole OpenAPI
+# document (15 MB with the platform's CRDs) per event (gitops-engine v3.5.6,
+# pkg/cache/cluster.go, watchEvents; argoproj/argo-cd#21079). Created as Argo CD synced, the
+# ~100 CRDs made 316 events (each is added, has its names accepted, is established), worked
+# through back to back at about 1 s each; every comparison waited on that lock for its live
+# state (up to 7.7 s), and the CRDs showed OutOfSync or Progressing for minutes after the
+# API server had them: about 4 minutes of a kind e2e's root sync, more on GKE (diagnostic
+# runs 46798313711 and 46805290345). Created here, they are in the controller's first list:
+# no events.
+# What gets created is what Argo CD will apply: the root chart rendered as the root
+# Application renders it (root_params, its value files), then each child that deploys a
+# chart rendered with its own release name, namespace and value files (the profile's over
+# them, where there is one), keeping only the CRDs. Applied server-side as Argo CD's own
+# field manager, so its first sync of an identical CRD changes nothing and makes no event.
+# Only CRDs not there yet, and only before Argo CD is installed: on a cluster that has it,
+# its controller is already watching and nothing here would help. Argo CD's own CRDs come
+# with its install. Without yq (scripts/install-prereqs.sh), or if a chart won't render,
+# Argo CD creates those CRDs as before, minutes slower.
+precreate_crds() {
+  local tmp root_args=() p kube_version children=0 pids=() pid made
+  kubectl -n argocd get statefulset argocd-application-controller >/dev/null 2>&1 && return 0
+  if ! command -v yq >/dev/null; then
+    echo "crds: not created ahead (no yq): Argo CD creates them as it syncs, minutes slower"
+    return 0
+  fi
+  tmp=$(mktemp -d)
+  root_args=(--values "$ROOT/apps/front-door-probes.yaml")
+  if [[ -n "${PROFILE:-}" ]]; then
+    root_args+=(--values "$ROOT/deploy/profiles/$PROFILE/platform.yaml" --set "profile=$PROFILE")
+  fi
+  if [[ -n "${CLUSTER_OUTPUTS:-}" ]]; then
+    jq '{cluster: with_entries(.value = .value.value)}' "$CLUSTER_OUTPUTS" >"$tmp/cluster.json"
+    root_args+=(--values "$tmp/cluster.json")
+  fi
+  while read -r p; do root_args+=(--set "$p"); done < <(root_params false | jq -r '.[] | .name + "=" + .value')
+  helm template platform "$ROOT/deploy/argocd/platform" --namespace argocd "${root_args[@]}" >"$tmp/root.yaml"
+  kube_version=$(kubectl version -o json | jq -r .serverVersion.gitVersion | grep -oE '^v[0-9]+\.[0-9]+\.[0-9]+')
+  # One line per child: name, release, namespace, chart@digest, version (the comment after
+  # the digest), then its value files.
+  while read -r name release ns chart version files; do
+    local args=(--namespace "$ns" --include-crds --kube-version "$kube_version")
+    for p in $files; do [[ -f "$ROOT/${p#\$values/}" ]] && args+=(--values "$ROOT/${p#\$values/}"); done
+    yq -N -o=json "select(.metadata.name == \"$name\") | .spec.sources[0].helm.valuesObject // {}" "$tmp/root.yaml" >"$tmp/$name.values.json"
+    args+=(--values "$tmp/$name.values.json")
+    ( helm template "$release" "$chart" --version "$version" "${args[@]}" 2>"$tmp/$name.err" \
+        | yq -N -o=json -I=0 'select(.kind == "CustomResourceDefinition")' >"$tmp/$name.crds" \
+        || echo "crds: $name's chart didn't render, Argo CD creates its CRDs: $(head -c 300 "$tmp/$name.err")" ) &
+    pids+=("$!")
+    children=$((children + 1))
+  done < <(yq -N -r 'select(.kind == "Application" and .metadata.name != "argocd" and .spec.sources[0].helm != null)
+    | .metadata.name + " " + .spec.sources[0].helm.releaseName + " " + .spec.destination.namespace + " "
+      + .spec.sources[0].repoURL + "@" + .spec.sources[0].targetRevision + " "
+      + (.spec.sources[0].targetRevision | line_comment) + " " + (.spec.sources[0].helm.valueFiles | join(" "))' "$tmp/root.yaml")
+  for pid in "${pids[@]}"; do wait "$pid" || true; done
+  # The ones not on the cluster yet, as one List.
+  made=$(cat "$tmp"/*.crds | EXISTING="$(kubectl get crd -o name)" python3 -c '
+import json, os, sys
+have = {line.split("/", 1)[1] for line in os.environ["EXISTING"].split()}
+items, seen = [], set()
+for line in sys.stdin:
+    crd = json.loads(line)
+    name = crd["metadata"]["name"]
+    if name not in have and name not in seen:
+        seen.add(name)
+        items.append(crd)
+json.dump({"apiVersion": "v1", "kind": "List", "items": items}, open(sys.argv[1], "w"))
+print(" ".join(sorted(seen)))' "$tmp/crds.json")
+  if [[ -n "$made" ]]; then
+    kubectl apply --server-side --field-manager=argocd-controller -f "$tmp/crds.json" >/dev/null
+    # shellcheck disable=SC2046,SC2086 # one CRD name per word
+    kubectl wait --for=condition=Established --timeout=120s $(printf 'crd/%s ' $made) >/dev/null
+  fi
+  echo "crds: $(wc -w <<<"$made" | tr -d ' ') of the platform's CRDs created ahead of Argo CD, from $children charts"
+  rm -rf "$tmp"
+}
 
 # Wait for an Application to be Synced AND Healthy. Healthy alone comes first when Argo CD
 # adopts resources that already run, before its first sync has applied git (seen on the
@@ -277,11 +369,10 @@ EOF
 }
 
 # Apply the platform's root Application and wait until every child is Synced and Healthy.
-# Its Helm parameters are what git can't know: the node's architecture, which commit to
+# Its Helm parameters are root_params: the node's architecture, which commit to
 # deploy, and which components this cluster wants.
 platform() {
-  local arch revision found slack=false params children
-  arch=$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
+  local revision found slack=false params children
   revision=${PLATFORM_REVISION:-main}
   # Slack (on unless SLACK=0; part of monitoring) only where the store has the bot token
   # (RUNBOOK, Slack alerts): without it the monitoring Application would wait for good on an
@@ -294,10 +385,7 @@ platform() {
     found=$(slack_token_in_store "$CONTEXT")
     if [[ -n "$found" ]]; then slack=true; else SLACK_MISSING=1; fi
   fi
-  # components.argocd: Argo CD manages its own install from here on (PT-109).
-  params=$(printf '[{"name":"arch","value":"%s"},{"name":"revision","value":"%s"},{"name":"components.monitoring","value":"%s"},{"name":"components.slack","value":"%s"},{"name":"components.policies","value":"%s"},{"name":"components.backups","value":"%s"},{"name":"components.argocd","value":"true"}]' \
-    "$arch" "$revision" "$(bool MONITORING)" "$slack" "$(bool POLICIES)" "$(bool BACKUPS)")
-  if apps_in_chart; then params=${params%]}',{"name":"components.apps","value":"true"}]'; fi
+  params=$(root_params "$slack")
   # A profile: the root's parameter `profile` (each child adds its overlay) and the
   # profile's own values for the root, which must exist.
   if [[ -n "${PROFILE:-}" && ! -f "$ROOT/deploy/profiles/$PROFILE/platform.yaml" ]]; then
@@ -331,7 +419,7 @@ if os.environ["CLUSTER_OUTPUTS"]:
     helm["valuesObject"] = {"cluster": {k: o["value"] for k, o in outputs.items()}}
 json.dump(app, sys.stdout)' \
     | kubectl apply --server-side --field-manager=cluster-sh --force-conflicts -f - >/dev/null
-  echo "platform: syncing deploy/argocd/platform at $revision ($arch) through Argo CD"
+  echo "platform: syncing deploy/argocd/platform at $revision ($(jq -r '.[] | select(.name == "arch") | .value' <<<"$params")) through Argo CD"
   # The root is Healthy once every wave is: Argo CD reports each child's health
   # (argocd-cm, deploy/kind/argocd-values.yaml) and syncs wave 1 only after wave 0.
   # 15 minutes: on a fresh cluster Argo CD shows Envoy Gateway's CRDs OutOfSync, then not
