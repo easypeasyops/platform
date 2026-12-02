@@ -3,7 +3,8 @@
 # Linux):
 #   - scripts/new-app.py (create, staging, prod): git, gh, uv
 #   - the laptop cluster those environments run on (scripts/cluster.sh): kind, kubectl,
-#     helm (4 or newer), and Docker (Docker Desktop on macOS, Docker Engine on Linux)
+#     helm (4 or newer), yq (it creates the charts' CRDs ahead of Argo CD), and Docker
+#     (Docker Desktop on macOS, Docker Engine on Linux)
 # Idempotent: a tool already on PATH is left as it is (no upgrade), except a Helm older
 # than 4. Docker and the gh login are only checked: they need you.
 #
@@ -21,7 +22,7 @@ command -v brew >/dev/null || {
 }
 
 # command on PATH -> Homebrew formula
-for pair in git:git gh:gh uv:uv kind:kind kubectl:kubernetes-cli helm:helm; do
+for pair in git:git gh:gh uv:uv kind:kind kubectl:kubernetes-cli helm:helm yq:yq; do
   cmd=${pair%%:*} formula=${pair#*:}
   if command -v "$cmd" >/dev/null; then
     echo "ok: $cmd"
