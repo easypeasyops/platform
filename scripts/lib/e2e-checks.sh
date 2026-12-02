@@ -38,6 +38,15 @@ kube() {
   return "$rc"
 }
 
+# workload_replicas <namespace> <workload>...: their spec.replicas, summed. kubectl answers
+# one name with the object itself and several with a List (PT-159); a workload without
+# spec.replicas runs 1, as Kubernetes defaults it.
+workload_replicas() {
+  local ns=$1
+  shift
+  kube -n "$ns" get "$@" -o json | jq '[if .items then .items[] else . end | .spec.replicas // 1] | add // 0'
+}
+
 e2e_diagnostics() {
   local ns=$1 app=$2
   echo "--- $ns ---"
@@ -96,8 +105,7 @@ e2e_checks() {
   # A namespace whose workloads are all scaled to zero (dbcanary: only its database runs)
   # has nothing behind its ServiceMonitors; its PodMonitors still have their pods.
   # shellcheck disable=SC2086 # $all: step 1's workloads, one name each
-  replicas=$(kube -n "$ns" get $all -o jsonpath='{range .items[*]}{.spec.replicas}{"\n"}{end}' \
-    | awk '{n += $1} END {print n + 0}')
+  replicas=$(workload_replicas "$ns" $all)
   for m in $monitors; do
     if [[ "$replicas" == 0 && "$m" == serviceMonitor/* ]]; then
       echo "skip metrics: $m (every workload in $ns is scaled to zero)"
