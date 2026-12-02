@@ -1563,7 +1563,8 @@ kubectl -n <ns> patch rollout <rollout> --subresource=status --type merge \
 
 `infra/gcp/foundation/` (PT-118) is the GCP project's Terraform: its APIs, the bucket that
 holds Terraform's state, the identity GitHub Actions acts as (Workload Identity Federation,
-no key), the GKE nodes' service account and a monthly budget. Nothing in it touches the laptop cluster. It is
+no key), the GKE nodes' service account, a monthly budget and the dataset billing exports
+its costs to. Nothing in it touches the laptop cluster. It is
 applied from Emrah's laptop with his own credentials: CI checks the code offline (ci.yml,
 `terraform`) and, once bootstrapped, plans it on every merge to main
 (`terraform-plan.yml`, which fails on any change).
@@ -1635,13 +1636,43 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    Its "Who CI is" step prints `platform-ci@<project_id>.iam.gserviceaccount.com`, and the
    plan ends with "No changes."
 
+6. Turn on the billing export (PT-143), the one step no API does: in the console, Billing,
+   Billing export, BigQuery export, **Detailed usage cost**, Edit settings: project
+   `<project_id>`, dataset `billing_export` (`billing.tf`), Save. It needs Billing Account
+   Administrator on the account (its creator has it), and grants the export's own writer
+   on the dataset itself. The first rows arrive within about a day, in the table
+   `gcp_billing_export_resource_v1_<billing_account, with _ for ->`.
+
 From then on, `terraform init` here takes `-backend-config=bucket=<project_id>-tfstate`.
 
 Only the workflows in `ci_workflows`, from main, may act as CI (`wif.tf`): today
-`terraform-plan.yml`, and the weekly GKE run's `gke-e2e.yml` and `gke-reaper.yml`. A new workflow that needs GCP
+`terraform-plan.yml`, and the weekly GKE run's `gke-e2e.yml`, `gke-reaper.yml` and `gke-run-cost.yml`. A new workflow that needs GCP
 is added there, and the change applied from the laptop before the workflow first runs
 (`tests/test_gke_run.py` fails on a workflow that authenticates and isn't listed). A refused token fails `google-github-actions/auth`
 with "The given credential is rejected by the attribute condition".
+
+### What a run cost
+
+Every resource a run makes carries its `run-id` label, and the billing export has each
+resource's cost by hour with its labels, a day late. For one run, by service, before and
+after credits:
+
+```sh
+scripts/gke-run-cost.sh gh-<run id>-<attempt>   # or no ID: the latest run in the export
+```
+
+It also counts what carries no label in the hours the run's labelled usage spans (Cloud
+NAT, the load balancer Kubernetes made, the network): the project holds nothing but runs,
+one at a time. `gke-run-cost.yml` runs it on Wednesdays, for Monday's run, into its
+summary. In the BigQuery console, the labelled part alone:
+
+```sql
+SELECT service.description AS service, ROUND(SUM(cost), 4) AS cost
+FROM `<project_id>.billing_export.gcp_billing_export_resource_v1_*`, UNNEST(labels) AS l
+WHERE l.key = 'run-id' AND l.value = '<run_id>'
+GROUP BY service
+ORDER BY cost DESC
+```
 
 ### Tear it all down
 
@@ -1653,7 +1684,7 @@ cd infra/gcp/foundation
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
 gcloud storage rm --all-versions --recursive "gs://<project_id>-tfstate/**"
-terraform destroy                            # the budget too: it is the billing account's, not the project's
+terraform destroy                            # the budget too (the billing account's), and the billing export's dataset
 rm backend_override.tf terraform.tfstate*
 gcloud projects delete <project_id>          # what is left in it; undo within 30 days
 gh variable delete GCP_WORKLOAD_IDENTITY_PROVIDER  # terraform-plan.yml goes dormant again
@@ -1703,7 +1734,7 @@ waits until GCP has, before `destroy`.
 ## The weekly GKE run
 
 `gke-e2e.yml` (PT-120) does the run above as CI, Mondays at 05:41 in Los Angeles (06:41 in
-summer: the cron is 13:41 UTC): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
+summer: the cron is 13:41 UTC) and on a merge that changes it (below): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
 install the platform at the run's commit with `PROFILE=gke`, the checks kind's e2e runs on
 every app namespace (`scripts/gke-run.sh check`, the same `scripts/lib/e2e-checks.sh`),
 then the teardown, which runs whatever happened before it: `drain`, `terraform destroy`,
@@ -1716,9 +1747,19 @@ It is dormant until the foundation is bootstrapped: it skips without
 `GCP_WORKLOAD_IDENTITY_PROVIDER`, and the provider admits it and the reaper only once
 `ci_workflows` with `gke-e2e.yml` and `gke-reaper.yml` is applied from the laptop (The GCP foundation, above).
 
+- **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
+  `deploy/profiles/gke/**`, `scripts/gke-run.sh`, `scripts/lib/e2e-checks.sh` or
+  `.github/workflows/gke-e2e.yml`, apps on. Everything else on main waits for Monday. One run
+  at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
+  newest.
 - **Run it on demand:** `gh workflow run gke-e2e.yml` (main only: the provider refuses any
   other ref). `-f apps=false` installs and checks the platform without the apps.
-- **A failure reaches you** by GitHub's email, as the nightly's does (The nightly app e2e).
+- **A failure reaches you** as the issue "GKE e2e is red" (PT-140, the `report` job,
+  `scripts/run-issue.sh`, the nightly's mechanism): a red run, scheduled or by hand, opens
+  it, or comments on it while it's open, with the run's link, its ID and its first red step
+  (`job / step`). The next green run that checked the apps closes it with a comment; a
+  cancelled run reports nothing. The reaper does the same with "GKE reaper is red" (a dry
+  run reports nothing). Both, open: `gh issue list --search "GKE in:title"`.
   CI has no Slack credential: the bot token lives in the laptop's Keychain and the cluster's
   store, and a run installs with `SLACK=0`.
 - **Read a failure:** the first red step says where.
@@ -1751,7 +1792,8 @@ It is dormant until the foundation is bootstrapped: it skips without
   balancers, addresses, disks, secrets and buckets with a `run-id` label or made by
   Kubernetes, the `platform-<run>` VPC, and the runs' state under `gke/` in the state
   bucket. Each deletion is a `reap <kind> <id>` line in the log and the run's summary.
-  **A red reaper means it deleted something**: a run's teardown didn't happen. The run ID
+  **A red reaper means it deleted something** (the issue "GKE reaper is red"): a run's
+  teardown didn't happen. The run ID
   is in the names; find that run (`gh run list --workflow gke-e2e.yml`) and why it
   stopped. `gh workflow run gke-reaper.yml -f dry-run=true` lists without deleting; by
   hand, `STATE_BUCKET=<project_id>-tfstate scripts/gke-run.sh reap --dry-run`.

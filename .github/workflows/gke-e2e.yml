@@ -16,6 +16,16 @@ on:
   schedule:
     # Mondays 13:41 UTC: 05:41 in Los Angeles in winter, 06:41 in summer. Off the hour.
     - cron: "41 13 * * 1"
+  # A merge that changes what the run tests proves itself now, not next Monday (PT-139); a
+  # pull request can't run it (the provider admits main only). Apps on, as on a schedule.
+  push:
+    branches: [main]
+    paths:
+      - infra/gcp/**
+      - deploy/profiles/gke/**
+      - scripts/gke-run.sh
+      - scripts/lib/e2e-checks.sh
+      - .github/workflows/gke-e2e.yml
   workflow_dispatch:
     inputs:
       apps:
@@ -27,7 +37,9 @@ permissions:
   contents: read
   id-token: write # the OIDC token Workload Identity Federation exchanges
 
-# One run at a time: the leftovers check counts what Kubernetes made since the run began.
+# One run at a time: the leftovers check counts what Kubernetes made since the run began,
+# and the reaper takes anything older than a run. Merges during a run queue as one run (the
+# newest pending one; GitHub cancels an older pending one), never two at once.
 concurrency:
   group: gke-e2e
   cancel-in-progress: false
@@ -102,15 +114,19 @@ jobs:
       # the run's bucket (its database archives to GCS through workload identity, no keys)
       # and API server, and the gke profile's suspendedApps stay off (deploybot).
       - name: Install the platform (profile gke)
-        timeout-minutes: 30
+        timeout-minutes: 60
         working-directory: .
         run: scripts/cluster.sh install
         env:
           CONTEXT: ${{ steps.context.outputs.name }}
           PROFILE: gke
+          # A new zonal control plane starts small. Argo CD's dry-run diffs of the platform's
+          # CRDs overload it until GKE resizes it, about 17 minutes in, after the default
+          # waits (900 s, 300 s) have given up (runs 46772185615, 46778192031).
+          WAIT_SCALE: "2"
           CLUSTER_OUTPUTS: ${{ runner.temp }}/outputs.json
           PLATFORM_REVISION: ${{ github.sha }}
-          # A schedule has no inputs (null, which equals false here): apps on.
+          # A schedule or a push has no inputs (null, which equals false here): apps on.
           ARGOCD_APPS: ${{ (github.event_name == 'workflow_dispatch' && !inputs.apps) && '0' || '1' }}
           SLACK: "0"
           BACKUPS: "0"
@@ -175,3 +191,27 @@ jobs:
         run: scripts/gke-run.sh leftovers "$RUN_ID" "$START"
         env:
           START: ${{ steps.start.outputs.at }}
+
+  # A red run opens the issue "GKE e2e is red", or comments on it while it's open, with the
+  # run's first red step; a green run that checked the apps closes it (PT-140,
+  # scripts/run-issue.sh). A cancelled run, or a skipped one (dormant), reports nothing.
+  report:
+    needs: gke
+    if: always() && (needs.gke.result == 'failure' || needs.gke.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read # scripts/run-issue.sh
+      actions: read # the run's jobs, for its first red step
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the run's issue
+        if: needs.gke.result == 'failure' || github.event_name != 'workflow_dispatch' || inputs.apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COLOUR: ${{ needs.gke.result == 'success' && 'green' || 'red' }}
+        run: scripts/run-issue.sh "$COLOUR" "GKE e2e is red"

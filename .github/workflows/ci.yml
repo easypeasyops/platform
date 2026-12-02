@@ -410,6 +410,14 @@ jobs:
             echo "::endgroup::"
           done
 
+      # The GKE module's offline tests (tests/*.tftest.hcl): mocked providers, no account.
+      # The module has no lock file of its own: the root that calls it pins the providers.
+      - name: test infra/gcp/modules/gke
+        run: |
+          cp infra/gcp/gke/.terraform.lock.hcl infra/gcp/modules/gke/
+          terraform -chdir=infra/gcp/modules/gke init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/gcp/modules/gke test
+
   # The one required status check (ruleset main-rules requires `ci` only). It passes when
   # every job above passed, so jobs can be split, renamed or added without a ruleset change.
   # Add a new job to `needs` or it isn't gating anything. One job may be skipped:

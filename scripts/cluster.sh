@@ -27,6 +27,9 @@
 #                                       # handed over (`terraform output -json`), as the
 #                                       # root's `cluster` values (DESIGN, Cluster contract).
 #                                       # Unset on kind
+#   WAIT_SCALE=2 scripts/cluster.sh install # every Argo CD wait twice as long: a new
+#                                       # cloud control plane that is still growing (the
+#                                       # GKE run). Unset: 1
 #   ARGOCD_HELM=1 scripts/cluster.sh install # re-install Argo CD with Helm though it
 #                                       # manages itself: when a change broke it (RUNBOOK,
 #                                       # Argo CD broke itself)
@@ -170,7 +173,7 @@ apps_in_chart() { [[ -n "${CLUSTER_OUTPUTS:-}" ]] && on ARGOCD_APPS; }
 # first takeover: OutOfSync/Healthy). On timeout, say what is out of sync, and fail.
 # wait_synced <application> <timeout> [<another state that will do>]
 wait_synced() {
-  local app=$1 timeout=$2 state="" t0=$SECONDS last=$SECONDS tick refused=0 errors
+  local app=$1 timeout=$(($2 * ${WAIT_SCALE:-1})) state="" t0=$SECONDS last=$SECONDS tick refused=0 errors
   local gke_webhook='failed calling webhook "[^"]*\.gke\.io"'
   # A fresh comparison first. Right after its spec changes (the root at a new revision, a
   # child the root just rewrote), an Application still shows its last comparison, often

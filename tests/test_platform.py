@@ -124,6 +124,20 @@ def test_a_profile_layers_its_file_of_the_same_name_over_each_chart_s_values() -
         assert helm["ignoreMissingValueFiles"] is True
 
 
+@pytest.mark.parametrize("backups", [True, False])
+def test_the_restore_drill_policy_comes_with_the_namespace_it_generates_into(
+    backups: bool,
+) -> None:
+    """The restore drill's GeneratingPolicy writes into the restore-drill namespace, which
+    only the backups bring: without them, Kyverno would fail on every ScheduledBackup."""
+    apps = {a["metadata"]["name"]: a for a in _render(f"components.backups={str(backups).lower()}")}
+    assert ("restore-drill" in apps) is backups
+    source = apps["kyverno-policies"]["spec"]["source"]
+    excluded = source.get("directory", {}).get("exclude")
+    assert excluded == (None if backups else "restore-drill.yaml")
+    assert (ROOT / source["path"] / "restore-drill.yaml").is_file()
+
+
 GCPSM = {"provider": "gcpsm", "project_id": "p", "cluster_name": "c", "cluster_location": "z"}
 
 

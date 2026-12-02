@@ -13,6 +13,7 @@ locals {
     "secretmanager.googleapis.com",        # the run's secrets, read by External Secrets
     "billingbudgets.googleapis.com",       # the budget
     "cloudbilling.googleapis.com",         # the billing account's IAM
+    "bigquery.googleapis.com",             # the billing export's dataset, and CI's query of it
   ]
 }
 
