@@ -36,13 +36,18 @@ app.kubernetes.io/part-of: {{ include "service.partOf" .root }}
 {{- end -}}
 
 {{/* Egress every pod of the chart needs: DNS, the database, and the app's Redis if it has
-     one. Nothing else. */}}
+     one. Nothing else. DNS is kube-dns, or on GKE (Dataplane V2) the node's NodeLocal
+     DNSCache pod, which answers what is sent to kube-dns's address. */}}
 {{- define "service.egress" -}}
 - to:
     - namespaceSelector:
         matchLabels: { kubernetes.io/metadata.name: kube-system }
       podSelector:
         matchLabels: { k8s-app: kube-dns }
+    - namespaceSelector:
+        matchLabels: { kubernetes.io/metadata.name: kube-system }
+      podSelector:
+        matchLabels: { k8s-app: node-local-dns }
   ports:
     - { port: 53, protocol: UDP }
     - { port: 53, protocol: TCP }

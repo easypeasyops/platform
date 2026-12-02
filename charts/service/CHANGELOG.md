@@ -7,6 +7,14 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## 1.10.1
+
+Pods' DNS on GKE (PT-119): the chart's egress allowed DNS only to `k8s-app: kube-dns`, but
+on GKE Dataplane V2 the node's NodeLocal DNSCache pod (`k8s-app: node-local-dns`) answers
+what a pod sends to kube-dns's address, so every lookup was dropped: shortly-staging's
+migration and dbcanary's write job never reached their database. Every egress policy now
+allows both. On kind (no node-local-dns) nothing changes but the rendered rule.
+
 ## 1.10.0
 
 `rbac.clusterRead` also reads NetworkPolicies (PT-132): `get`, `list` and `watch` on
