@@ -6,7 +6,7 @@ output "kube_context" {
   value = {
     name            = "gke_${var.project_id}_${var.zone}_${google_container_cluster.this.name}"
     endpoint        = "https://${google_container_cluster.this.endpoint}"
-    ca_certificate  = google_container_cluster.this.master_auth[0].cluster_ca_certificate
+    ca_certificate  = one(google_container_cluster.this.master_auth[*].cluster_ca_certificate) # one(): a mock has no master_auth (tests/)
     get_credentials = "gcloud container clusters get-credentials ${google_container_cluster.this.name} --zone ${var.zone} --project ${var.project_id}"
   }
 }

@@ -1,0 +1,142 @@
+# What the module hands to install and whom it grants what, offline (PT-138): mocked
+# providers, so an output install reads or a wrong grant fails the PR in seconds rather
+# than on the weekly GKE run. The outputs are the cluster contract's (DESIGN.md, "What
+# create hands to install"), read by name: cluster.sh install (CLUSTER_OUTPUTS) hands
+# them to the platform root as cluster.<output>, and gke-e2e.yml reads kube_context and
+# secret_store with jq.
+
+mock_provider "google" {
+  source = "./tests/mocks"
+}
+
+mock_provider "random" {}
+
+variables {
+  project_id           = "pt-test"
+  project_number       = "123456789012"
+  region               = "us-west1"
+  zone                 = "us-west1-a"
+  run_id               = "weekly-1"
+  node_service_account = "gke-nodes@pt-test.iam.gserviceaccount.com"
+  backup_principals = [
+    { namespace = "shortly-staging", service_account = "shortly-db" },
+    { namespace = "restore-drill" },
+  ]
+  secret_stores = {
+    platform-reader = ["grafana-admin", "slack-bot-token"]
+    shortly-reader  = ["shortly-api-key"]
+  }
+  generated_secrets = { grafana-admin = ["admin-user", "admin-password"] }
+}
+
+run "outputs" {
+  assert {
+    # ca_certificate is null under the mock (tests/mocks): only its presence is checked.
+    condition = (
+      toset(keys(output.kube_context)) == toset(["name", "endpoint", "ca_certificate", "get_credentials"])
+      && output.kube_context.name == "gke_pt-test_us-west1-a_platform-weekly-1"
+      && output.kube_context.endpoint == "https://203.0.113.10"
+      && output.kube_context.get_credentials == "gcloud container clusters get-credentials platform-weekly-1 --zone us-west1-a --project pt-test"
+    )
+    error_message = "kube_context: gke-e2e.yml evals get_credentials and takes name as install's CONTEXT."
+  }
+  assert {
+    condition     = output.api_server == { cidrs = ["172.16.0.2/32"], port = 443 }
+    error_message = "api_server: every app's networkPolicy.apiServerTo (cidrs) and apiServerPort (port)."
+  }
+  assert {
+    condition     = output.pod_range == "10.244.0.0/16"
+    error_message = "pod_range: kind's pod range, which apps trust as their proxy."
+  }
+  assert {
+    condition     = output.bucket == { url = "gs://pt-test-backups-weekly-1", endpoint = null, credentials = "workloadIdentity" }
+    error_message = "bucket: every app's database.cluster.backup (url, endpoint, credentials)."
+  }
+  assert {
+    condition     = output.secret_store == { provider = "gcpsm", project_id = "pt-test", cluster_name = "platform-weekly-1", cluster_location = "us-west1-a" }
+    error_message = "secret_store: the platform root's secret-store child patches each store with these."
+  }
+  assert {
+    condition     = output.gateway_service == { type = "LoadBalancer", annotations = {} }
+    error_message = "gateway_service: a LoadBalancer with no annotations."
+  }
+  assert {
+    condition     = output.cluster_components == ["metrics-server"]
+    error_message = "cluster_components: GKE serves the resource metrics API itself."
+  }
+  assert {
+    condition = output.identities == {
+      pool = "pt-test.svc.id.goog"
+      secret_stores = {
+        platform-reader = "principal://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/pt-test.svc.id.goog/subject/ns/secret-store/sa/platform-reader"
+        shortly-reader  = "principal://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/pt-test.svc.id.goog/subject/ns/secret-store/sa/shortly-reader"
+      }
+      backups = [
+        "principal://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/pt-test.svc.id.goog/subject/ns/shortly-staging/sa/shortly-db",
+        "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/pt-test.svc.id.goog/namespace/restore-drill",
+      ]
+    }
+    error_message = "identities: a named service account is a principal://, a whole namespace a principalSet://."
+  }
+}
+
+run "backup_grants" {
+  # Each backup principal gets both roles Barman Cloud needs on the run's bucket, no one else.
+  assert {
+    condition     = toset(keys(google_storage_bucket_iam_member.backups)) == toset(output.identities.backups)
+    error_message = "objectUser goes to exactly the backup principals."
+  }
+  assert {
+    condition     = toset(keys(google_storage_bucket_iam_member.backups_bucket)) == toset(output.identities.backups)
+    error_message = "legacyBucketReader (storage.buckets.get) goes to exactly the backup principals."
+  }
+  assert {
+    condition = alltrue(concat(
+      [for m in google_storage_bucket_iam_member.backups : m.role == "roles/storage.objectUser" && m.bucket == "pt-test-backups-weekly-1"],
+      [for m in google_storage_bucket_iam_member.backups_bucket : m.role == "roles/storage.legacyBucketReader" && m.bucket == "pt-test-backups-weekly-1"],
+    ))
+    error_message = "The backup grants are on the run's bucket, with their own roles."
+  }
+}
+
+run "secret_grants" {
+  # Each secret is made once and readable by the one store that lists it: a store reaches
+  # only its own (cluster contract, secret backend).
+  assert {
+    condition     = toset(keys(google_secret_manager_secret.this)) == toset(["grafana-admin", "slack-bot-token", "shortly-api-key"])
+    error_message = "One Secret Manager secret per secret a store lists."
+  }
+  assert {
+    condition     = toset(keys(google_secret_manager_secret_iam_member.store)) == toset(keys(google_secret_manager_secret.this))
+    error_message = "Every secret has its one accessor grant."
+  }
+  assert {
+    condition = alltrue([
+      for secret, store in { grafana-admin = "platform-reader", slack-bot-token = "platform-reader", shortly-api-key = "shortly-reader" } :
+      google_secret_manager_secret_iam_member.store[secret].member == output.identities.secret_stores[store]
+      && google_secret_manager_secret_iam_member.store[secret].secret_id == google_secret_manager_secret.this[secret].id
+      && google_secret_manager_secret_iam_member.store[secret].role == "roles/secretmanager.secretAccessor"
+    ])
+    error_message = "A secret is readable by its own store's service account only."
+  }
+}
+
+run "generated_secrets" {
+  # Only the generated secret gets a version: its JSON has each property, 24 characters.
+  assert {
+    condition     = keys(google_secret_manager_secret_version.generated) == ["grafana-admin"]
+    error_message = "Only the secrets in generated_secrets get a version."
+  }
+  assert {
+    condition     = google_secret_manager_secret_version.generated["grafana-admin"].secret == google_secret_manager_secret.this["grafana-admin"].id
+    error_message = "A generated version belongs to its own secret."
+  }
+  assert {
+    condition     = toset(keys(random_password.generated)) == toset(["grafana-admin/admin-user", "grafana-admin/admin-password"])
+    error_message = "One random value per property of a generated secret."
+  }
+  assert {
+    condition     = alltrue([for p in random_password.generated : p.length == 24 && !p.special])
+    error_message = "A generated value is 24 characters, no specials (as kind's generators)."
+  }
+}

@@ -659,7 +659,10 @@ weekly, well inside the $10 budget.
 What a schema can check, kubeconform checks on every manifest and on the platform chart
 rendered three ways. What it can't, `tests/` does: pinning, namespaces and labels, ports,
 policy verdicts, the deploy gate, alert routes. The chart has its goldens and a release
-rehearsal against a throwaway registry on every PR. One job, `ci`, needs all the others and
+rehearsal against a throwaway registry on every PR. The GKE module (`infra/gcp/modules/gke`)
+has `terraform test` files on mocked providers: its inputs' validation, the outputs install
+reads and their shape, and its grants (backups, each secret to its own store), in seconds
+and offline, where the weekly GKE run takes most of an hour. One job, `ci`, needs all the others and
 is the only required check, so jobs can be split or renamed without a ruleset change.
 
 What this repo can't check is an app running on a new platform: the kind end-to-end test
