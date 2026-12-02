@@ -70,19 +70,19 @@ front_door_diagnostics() {
 
 check() {
   local ip namespaces
-  ip=$(kubectl -n gateway get gateway front-door -o jsonpath='{.status.addresses[0].value}')
+  ip=$(kube -n gateway get gateway front-door -o jsonpath='{.status.addresses[0].value}')
   FRONT_DOOR=$ip
   [[ -n "$ip" ]] || die "the front door's Gateway has no address"
   # An app environment's namespace has both labels; provenance-canary has only the app one
   # (so the admission policies treat it as an app's), and no workload to check.
-  namespaces=$(kubectl get ns -l "$APP_LABEL,easypeasyops.github.io/env" -o name | sed 's|^namespace/||')
+  namespaces=$(kube get ns -l "$APP_LABEL,easypeasyops.github.io/env" -o name | sed 's|^namespace/||')
   [[ -n "$namespaces" ]] || die "no app namespace (label $APP_LABEL): did install run with ARGOCD_APPS=0?"
   trap diagnostics EXIT
   for CHECKING in $namespaces; do
     # An environment that is off answers nothing on purpose: nothing to check. Off is the
     # chart's `suspended`, from its env file (enabled: false, PT-126) or the cluster's
     # suspendedApps (the gke profile), as its Application says.
-    if [[ "$(kubectl -n argocd get application "$CHECKING" \
+    if [[ "$(kube -n argocd get application "$CHECKING" \
       -o jsonpath='{.spec.sources[0].helm.parameters[?(@.name=="suspended")].value}')" == true ]]; then
       echo "== $CHECKING: off (suspended), not checked"
       continue
@@ -96,22 +96,22 @@ check() {
 
 drain() {
   local lbs namespaces left
-  kubectl -n argocd scale statefulset/argocd-application-controller deployment/argocd-applicationset-controller --replicas=0
-  kubectl delete gateways.gateway.networking.k8s.io -A --all --wait=false
-  lbs=$(kubectl get svc -A -o json | jq -r '.items[] | select(.spec.type == "LoadBalancer") | "\(.metadata.namespace) \(.metadata.name)"')
+  kube -n argocd scale statefulset/argocd-application-controller deployment/argocd-applicationset-controller --replicas=0
+  kube delete gateways.gateway.networking.k8s.io -A --all --wait=false
+  lbs=$(kube get svc -A -o json | jq -r '.items[] | select(.spec.type == "LoadBalancer") | "\(.metadata.namespace) \(.metadata.name)"')
   while read -r ns name; do
-    [[ -z "$ns" ]] || kubectl -n "$ns" delete svc "$name" --wait=false
+    [[ -z "$ns" ]] || kube -n "$ns" delete svc "$name" --wait=false --ignore-not-found
   done <<<"$lbs"
   namespaces=$({
-    kubectl get pvc -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"\n"}{end}'
-    kubectl get ns -l "$APP_LABEL" -o name | sed 's|^namespace/||'
+    kube get pvc -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"\n"}{end}'
+    kube get ns -l "$APP_LABEL" -o name | sed 's|^namespace/||'
   } | sort -u | xargs)
   # shellcheck disable=SC2086 # one namespace per word
-  [[ -z "$namespaces" ]] || kubectl delete ns $namespaces --wait=false
+  [[ -z "$namespaces" ]] || kube delete ns $namespaces --wait=false --ignore-not-found
   for ((i = 0; i < DRAIN_TIMEOUT; i += 10)); do
     left=$({
-      kubectl get svc -A -o json | jq -r '.items[] | select(.spec.type == "LoadBalancer") | "service/\(.metadata.namespace)/\(.metadata.name)"'
-      kubectl get pv -o name
+      kube get svc -A -o json | jq -r '.items[] | select(.spec.type == "LoadBalancer") | "service/\(.metadata.namespace)/\(.metadata.name)"'
+      kube get pv -o name
     } | xargs)
     if [[ -z "$left" ]]; then
       pass "drained: no LoadBalancer Service, no PersistentVolume (namespaces deleted: ${namespaces:-none})"

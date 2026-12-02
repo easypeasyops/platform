@@ -17,6 +17,27 @@ PROM=/api/v1/namespaces/monitoring/services/http:kps-prometheus:9090/proxy
 pass() { echo "ok   $* (${SECONDS}s)"; }
 die() { echo "FAIL: $*" >&2; exit 1; }
 
+# kube <kubectl arguments>: kubectl, tried again while the API server can't be reached. GKE
+# resizes a new zonal control plane once the platform's load arrives, and its API server
+# refuses connections for moments while it does (run 46761863944); the GKE run checks
+# during the resize rather than waiting it out, up to 8 minutes (PT-146). Up to 20 tries,
+# 6 s apart. Any other error fails at once, as kubectl's own, with its message.
+KUBE_UNREACHABLE='connection refused|was refused|server is currently unable|unexpected EOF|TLS handshake timeout|i/o timeout|connection reset by peer'
+kube() {
+  local try rc err
+  err=$(mktemp)
+  for try in $(seq 1 20); do
+    rc=0
+    kubectl "$@" 2>"$err" || rc=$?
+    if ((rc == 0 || try == 20)) || ! grep -qE "$KUBE_UNREACHABLE" "$err"; then break; fi
+    echo "kubectl $1: the API server can't be reached (try $try of 20), again in 6 s: $(head -c 200 "$err" | tr '\n' ' ')" >&2
+    sleep 6
+  done
+  cat "$err" >&2
+  rm -f "$err"
+  return "$rc"
+}
+
 e2e_diagnostics() {
   local ns=$1 app=$2
   echo "--- $ns ---"
@@ -35,11 +56,11 @@ e2e_checks() {
   local workloads rollouts r w all hosts h code monitors m state groups missing loaded replicas
 
   # -------------------------------------------------------------- 1. workloads ready
-  workloads=$(kubectl -n "$ns" get deployment,statefulset -o name)
-  for w in $workloads; do kubectl -n "$ns" rollout status "$w" --timeout=180s >/dev/null; done
-  rollouts=$(kubectl -n "$ns" get rollouts.argoproj.io -o name 2>/dev/null || true)
+  workloads=$(kube -n "$ns" get deployment,statefulset -o name)
+  for w in $workloads; do kube -n "$ns" rollout status "$w" --timeout=180s >/dev/null; done
+  rollouts=$(kube -n "$ns" get rollouts.argoproj.io -o name 2>/dev/null || true)
   for r in $rollouts; do
-    kubectl -n "$ns" wait "$r" --for=jsonpath='{.status.phase}'=Healthy --timeout=300s >/dev/null
+    kube -n "$ns" wait "$r" --for=jsonpath='{.status.phase}'=Healthy --timeout=300s >/dev/null
   done
   all=$(echo "$workloads $rollouts" | xargs)
   [[ -n "$all" ]] || die "no Deployment, StatefulSet or Rollout in $ns"
@@ -49,7 +70,7 @@ e2e_checks() {
   # Any answer but 404 (what the Gateway gives a hostname no route takes) and 5xx: the
   # request reached the app.
   # Each hostname on its route's listener: the users' (no sectionName), or the tools'.
-  hosts=$(kubectl -n "$ns" get httproute -o json \
+  hosts=$(kube -n "$ns" get httproute -o json \
     | jq -r '.items[] | (.spec.parentRefs[0].sectionName // "") as $l | .spec.hostnames[]? | "\(.)|\($l)"')
   for h in $hosts; do
     listener=${h#*|} h=${h%%|*} url=$front_door
@@ -70,12 +91,12 @@ e2e_checks() {
 
   # -------------------------------------------------------------- 3. metrics targets up
   # Prometheus Operator names each monitor's scrape pool <serviceMonitor|podMonitor>/<ns>/<name>/<n>.
-  monitors=$(kubectl -n "$ns" get servicemonitor,podmonitor -o json 2>/dev/null \
+  monitors=$(kube -n "$ns" get servicemonitor,podmonitor -o json 2>/dev/null \
     | jq -r '.items[] | "\(.kind[:1] | ascii_downcase)\(.kind[1:])/\(.metadata.namespace)/\(.metadata.name)/"' || true)
   # A namespace whose workloads are all scaled to zero (dbcanary: only its database runs)
   # has nothing behind its ServiceMonitors; its PodMonitors still have their pods.
   # shellcheck disable=SC2086 # $all: step 1's workloads, one name each
-  replicas=$(kubectl -n "$ns" get $all -o jsonpath='{range .items[*]}{.spec.replicas}{"\n"}{end}' \
+  replicas=$(kube -n "$ns" get $all -o jsonpath='{range .items[*]}{.spec.replicas}{"\n"}{end}' \
     | awk '{n += $1} END {print n + 0}')
   for m in $monitors; do
     if [[ "$replicas" == 0 && "$m" == serviceMonitor/* ]]; then
@@ -86,7 +107,7 @@ e2e_checks() {
     for _ in $(seq 1 60); do # a new monitor reaches Prometheus' config within a minute or two
       # A read that fails (the API server briefly refusing, as a new GKE control plane
       # does) is retried like an answer without the targets, not the end of the check.
-      state=$(kubectl get --raw "$PROM/api/v1/targets?state=active" | jq -r --arg m "$m" \
+      state=$(kube get --raw "$PROM/api/v1/targets?state=active" | jq -r --arg m "$m" \
         '[.data.activeTargets[] | select(.scrapePool | startswith($m)) | .health] | "\(length) \(unique | join(","))"' || true)
       [[ "$state" == "0 " || "$state" != *" up" ]] || break
       sleep 3
@@ -97,11 +118,11 @@ e2e_checks() {
   [[ -n "$monitors" ]] || echo "skip metrics: no ServiceMonitor or PodMonitor in $ns"
 
   # -------------------------------------------------------------- 4. rules loaded
-  groups=$(kubectl -n "$ns" get prometheusrule -o json 2>/dev/null | jq -r '.items[].spec.groups[].name' || true)
+  groups=$(kube -n "$ns" get prometheusrule -o json 2>/dev/null | jq -r '.items[].spec.groups[].name' || true)
   if [[ -n "$groups" ]]; then
     missing=""
     for _ in $(seq 1 60); do
-      loaded=$(kubectl get --raw "$PROM/api/v1/rules" | jq -r '.data.groups[].name' || true)
+      loaded=$(kube get --raw "$PROM/api/v1/rules" | jq -r '.data.groups[].name' || true)
       missing=$(comm -23 <(echo "$groups" | sort -u) <(echo "$loaded" | sort -u) | xargs)
       [[ -n "$missing" ]] || break
       sleep 3
