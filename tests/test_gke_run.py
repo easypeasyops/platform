@@ -115,6 +115,43 @@ def test_kube_fails_at_once_on_any_other_error(tmp_path: Path) -> None:
     assert (tmp_path / "calls").read_text().strip() == "1"
 
 
+def _deploy(replicas: int) -> str:
+    return f'{{"kind": "Deployment", "spec": {{"replicas": {replicas}}}}}'
+
+
+@pytest.mark.parametrize(
+    ("answer", "replicas"),
+    [
+        (_deploy(1), "1"),  # one name: kubectl answers with the object, not a List
+        (f'{{"kind": "List", "items": [{_deploy(2)}, {_deploy(1)}]}}', "3"),
+        ('{"kind": "StatefulSet", "spec": {}}', "1"),  # unset: Kubernetes runs 1
+        (_deploy(0), "0"),  # dbcanary-ops: its ServiceMonitor is skipped
+    ],
+)
+def test_workload_replicas_reads_one_object_and_a_list(
+    tmp_path: Path, answer: str, replicas: str
+) -> None:
+    """PT-159: a namespace with one workload counted 0 replicas, so its ServiceMonitor
+    targets were skipped as scaled to zero, never checked."""
+    (tmp_path / "answer.json").write_text(answer)
+    (tmp_path / "kubectl").write_text(f"#!/usr/bin/env bash\ncat {tmp_path}/answer.json\n")
+    (tmp_path / "kubectl").chmod(0o755)
+    run = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f"set -euo pipefail; source {ROOT}/scripts/lib/e2e-checks.sh;"
+            " workload_replicas ns deployment.apps/app",
+        ],
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.strip() == replicas
+
+
 def _gke_run(
     tmp_path: Path, *args: str, listed: dict[str, str] | None = None, refused: str = ""
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
