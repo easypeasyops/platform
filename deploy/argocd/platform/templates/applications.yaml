@@ -310,7 +310,8 @@ spec:
 # --------------------------------------------- wave 1: what needs a slow chart running
 {{- if $v.components.policies }}
 ---
-# The admission policies. Kyverno's webhook validates them, so they wait for wave 0.
+# The admission policies. Kyverno's webhook validates them, so they wait for wave 0. The
+# restore drill's only with the backups, which bring the namespace it generates into.
 {{ include "platform.meta" (dict "name" "kyverno-policies" "wave" 1) }}
 spec:
   project: platform
@@ -318,6 +319,9 @@ spec:
     repoURL: {{ $v.repoURL }}
     targetRevision: {{ $v.revision }}
     path: deploy/policies
+    {{- if not $v.components.backups }}
+    directory: { exclude: restore-drill.yaml }
+    {{- end }}
   destination: { server: {{ $dest }}, namespace: kyverno }
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
 {{- if $v.components.monitoring }}
