@@ -31,11 +31,18 @@ resource "google_container_cluster" "this" {
     workload_pool = local.pool
   }
 
-  # Private nodes; the endpoint stays public, behind IAM, as GitHub's runners have no fixed
-  # address.
+  # Private nodes, and no public IP endpoint (PT-142): the control plane is reached from
+  # outside only through its DNS endpoint, where Google IAM checks every request before the
+  # API server sees it, so GitHub's runners need no fixed address. The private IP endpoint
+  # stays: the nodes and the control plane's webhook calls use it (api_server).
   private_cluster_config {
     enable_private_nodes    = true
-    enable_private_endpoint = false
+    enable_private_endpoint = true
+  }
+  control_plane_endpoints_config {
+    dns_endpoint_config {
+      allow_external_traffic = true
+    }
   }
 
   addons_config {

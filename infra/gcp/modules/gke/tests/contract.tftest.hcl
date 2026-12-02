@@ -35,10 +35,18 @@ run "outputs" {
     condition = (
       toset(keys(output.kube_context)) == toset(["name", "endpoint", "ca_certificate", "get_credentials"])
       && output.kube_context.name == "gke_pt-test_us-west1-a_platform-weekly-1"
-      && output.kube_context.endpoint == "https://203.0.113.10"
-      && output.kube_context.get_credentials == "gcloud container clusters get-credentials platform-weekly-1 --zone us-west1-a --project pt-test"
+      && output.kube_context.endpoint == "https://gke-0123456789abcdef-pt-test.us-west1-a.gke.goog"
+      && output.kube_context.get_credentials == "gcloud container clusters get-credentials platform-weekly-1 --zone us-west1-a --project pt-test --dns-endpoint"
     )
     error_message = "kube_context: gke-e2e.yml evals get_credentials and takes name as install's CONTEXT."
+  }
+  # PT-142: outside the VPC, the control plane is reachable only through IAM's DNS endpoint.
+  assert {
+    condition = (
+      google_container_cluster.this.private_cluster_config[0].enable_private_endpoint
+      && google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic
+    )
+    error_message = "The control plane has no public IP endpoint and takes outside traffic through its DNS endpoint only."
   }
   assert {
     condition     = output.api_server == { cidrs = ["172.16.0.2/32"], port = 443 }
