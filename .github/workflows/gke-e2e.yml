@@ -115,6 +115,22 @@ jobs:
           SLACK: "0"
           BACKUPS: "0"
 
+      # GKE resizes a new zonal control plane once the platform's load arrives, and the API
+      # server refuses connections for moments while it does (run 46761863944: RESIZE_CLUSTER
+      # 23:03-23:13 UTC, a refused read failed the checks). Start them once it is RUNNING.
+      - name: Control plane settled
+        if: github.event_name != 'workflow_dispatch' || inputs.apps
+        timeout-minutes: 20
+        run: |
+          zone=$(jq -r .secret_store.value.cluster_location "$RUNNER_TEMP/outputs.json")
+          until [[ "$(gcloud container clusters describe "platform-$RUN_ID" --zone "$zone" \
+            --format='value(status)')" == RUNNING ]]; do
+            echo "control plane: $(gcloud container operations list --zone "$zone" \
+              --filter="status=RUNNING AND targetLink~platform-$RUN_ID" --format='value(operationType)' | xargs)"
+            sleep 20
+          done
+          echo "control plane RUNNING"
+
       - name: The apps, as kind's e2e checks them
         if: github.event_name != 'workflow_dispatch' || inputs.apps
         timeout-minutes: 15
