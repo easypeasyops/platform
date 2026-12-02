@@ -23,6 +23,7 @@ variable "backup_principals" {
   default = [
     { namespace = "restore-drill" },
     { namespace = "dbcanary-ops", service_account = "dbcanary-db" },
+    { namespace = "shortly-staging", service_account = "shortly-db" },
   ]
 }
 
