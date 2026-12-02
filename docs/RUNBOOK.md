@@ -1563,7 +1563,8 @@ kubectl -n <ns> patch rollout <rollout> --subresource=status --type merge \
 
 `infra/gcp/foundation/` (PT-118) is the GCP project's Terraform: its APIs, the bucket that
 holds Terraform's state, the identity GitHub Actions acts as (Workload Identity Federation,
-no key), the GKE nodes' service account and a monthly budget. Nothing in it touches the laptop cluster. It is
+no key), the GKE nodes' service account, a monthly budget and the dataset billing exports
+its costs to. Nothing in it touches the laptop cluster. It is
 applied from Emrah's laptop with his own credentials: CI checks the code offline (ci.yml,
 `terraform`) and, once bootstrapped, plans it on every merge to main
 (`terraform-plan.yml`, which fails on any change).
@@ -1635,13 +1636,43 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    Its "Who CI is" step prints `platform-ci@<project_id>.iam.gserviceaccount.com`, and the
    plan ends with "No changes."
 
+6. Turn on the billing export (PT-143), the one step no API does: in the console, Billing,
+   Billing export, BigQuery export, **Detailed usage cost**, Edit settings: project
+   `<project_id>`, dataset `billing_export` (`billing.tf`), Save. It needs Billing Account
+   Administrator on the account (its creator has it), and grants the export's own writer
+   on the dataset itself. The first rows arrive within about a day, in the table
+   `gcp_billing_export_resource_v1_<billing_account, with _ for ->`.
+
 From then on, `terraform init` here takes `-backend-config=bucket=<project_id>-tfstate`.
 
 Only the workflows in `ci_workflows`, from main, may act as CI (`wif.tf`): today
-`terraform-plan.yml`, and the weekly GKE run's `gke-e2e.yml` and `gke-reaper.yml`. A new workflow that needs GCP
+`terraform-plan.yml`, and the weekly GKE run's `gke-e2e.yml`, `gke-reaper.yml` and `gke-run-cost.yml`. A new workflow that needs GCP
 is added there, and the change applied from the laptop before the workflow first runs
 (`tests/test_gke_run.py` fails on a workflow that authenticates and isn't listed). A refused token fails `google-github-actions/auth`
 with "The given credential is rejected by the attribute condition".
+
+### What a run cost
+
+Every resource a run makes carries its `run-id` label, and the billing export has each
+resource's cost by hour with its labels, a day late. For one run, by service, before and
+after credits:
+
+```sh
+scripts/gke-run-cost.sh gh-<run id>-<attempt>   # or no ID: the latest run in the export
+```
+
+It also counts what carries no label in the hours the run's labelled usage spans (Cloud
+NAT, the load balancer Kubernetes made, the network): the project holds nothing but runs,
+one at a time. `gke-run-cost.yml` runs it on Wednesdays, for Monday's run, into its
+summary. In the BigQuery console, the labelled part alone:
+
+```sql
+SELECT service.description AS service, ROUND(SUM(cost), 4) AS cost
+FROM `<project_id>.billing_export.gcp_billing_export_resource_v1_*`, UNNEST(labels) AS l
+WHERE l.key = 'run-id' AND l.value = '<run_id>'
+GROUP BY service
+ORDER BY cost DESC
+```
 
 ### Tear it all down
 
@@ -1653,7 +1684,7 @@ cd infra/gcp/foundation
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
 gcloud storage rm --all-versions --recursive "gs://<project_id>-tfstate/**"
-terraform destroy                            # the budget too: it is the billing account's, not the project's
+terraform destroy                            # the budget too (the billing account's), and the billing export's dataset
 rm backend_override.tf terraform.tfstate*
 gcloud projects delete <project_id>          # what is left in it; undo within 30 days
 gh variable delete GCP_WORKLOAD_IDENTITY_PROVIDER  # terraform-plan.yml goes dormant again

@@ -33,6 +33,7 @@ locals {
     "roles/iam.workloadIdentityPoolViewer"    = "plan: read the pool and provider"
     "roles/serviceusage.serviceUsageViewer"   = "plan: read the enabled APIs"
     "roles/serviceusage.serviceUsageConsumer" = "bill its API calls to this project (the provider's user_project_override)"
+    "roles/bigquery.jobUser"                  = "run a query, the runs' cost (gke-run-cost.yml): it reads no data, the dataset's own grant does (billing.tf)"
   }
 }
 

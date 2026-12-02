@@ -1,0 +1,61 @@
+name: GKE run cost
+
+# What the last GKE run cost (PT-143), by service, from Cloud Billing's detailed usage cost
+# export (scripts/gke-run-cost.sh), in the job's summary. Weekly, two days after Monday's
+# run (gke-e2e.yml): the export lags about a day. It only reads: CI may query, and read the
+# billing export's dataset and no other (infra/gcp/foundation/billing.tf).
+#
+# Dormant until the foundation is bootstrapped, like terraform-plan.yml: skipped without the
+# repository variable GCP_WORKLOAD_IDENTITY_PROVIDER, and admitted by the provider only as
+# listed in ci_workflows (infra/gcp/foundation), from main. Without the dataset or the
+# export yet, its summary says so and it passes.
+on:
+  schedule:
+    - cron: "7 14 * * 3" # Wednesdays; Monday's run is "41 13 * * 1"
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: "A run's ID (gh-<run id>-<attempt>); empty for the latest in the export"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write # the OIDC token Workload Identity Federation exchanges
+
+jobs:
+  cost:
+    name: GKE run cost
+    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          version: 594.0.0
+
+      - name: The run's cost
+        run: |
+          set -o pipefail
+          scripts/gke-run-cost.sh "$RUN" 2>&1 | tee "$RUNNER_TEMP/cost.txt"
+        env:
+          RUN: ${{ inputs.run-id }} # empty on a schedule: the latest run
+
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "## GKE run cost"
+            echo '```'
+            cat "$RUNNER_TEMP/cost.txt" 2>/dev/null || echo "(no output)"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
