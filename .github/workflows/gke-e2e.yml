@@ -131,27 +131,21 @@ jobs:
           SLACK: "0"
           BACKUPS: "0"
 
-      # GKE resizes a new zonal control plane once the platform's load arrives, and the API
-      # server refuses connections for moments while it does (run 46761863944: RESIZE_CLUSTER
-      # 23:03-23:13 UTC, a refused read failed the checks). Start them once it is RUNNING.
-      - name: Control plane settled
-        if: github.event_name != 'workflow_dispatch' || inputs.apps
-        timeout-minutes: 20
-        run: |
-          zone=$(jq -r .secret_store.value.cluster_location "$RUNNER_TEMP/outputs.json")
-          until [[ "$(gcloud container clusters describe "platform-$RUN_ID" --zone "$zone" \
-            --format='value(status)')" == RUNNING ]]; do
-            echo "control plane: $(gcloud container operations list --zone "$zone" \
-              --filter="status=RUNNING AND targetLink~platform-$RUN_ID" --format='value(operationType)' | xargs)"
-            sleep 20
-          done
-          echo "control plane RUNNING"
-
+      # Right after the install, not once GKE has resized the control plane: its API server
+      # refuses connections for moments while it does (run 46761863944, RESIZE_CLUSTER
+      # 23:03-23:13 UTC), and the checks' kubectl calls try again through those (PT-146,
+      # scripts/lib/e2e-checks.sh's kube). Waiting the resize out cost up to 8 minutes (run
+      # 46972964586). The first line says whether it is still going on.
       - name: The apps, as kind's e2e checks them
         if: github.event_name != 'workflow_dispatch' || inputs.apps
         timeout-minutes: 15
         working-directory: .
-        run: scripts/gke-run.sh check
+        run: |
+          zone=$(jq -r .secret_store.value.cluster_location "$RUNNER_TEMP/outputs.json")
+          echo "control plane: $(gcloud container clusters describe "platform-$RUN_ID" --zone "$zone" \
+            --format='value(status)') $(gcloud container operations list --zone "$zone" \
+            --filter="status=RUNNING AND targetLink~platform-$RUN_ID" --format='value(operationType)' | xargs)"
+          scripts/gke-run.sh check
 
       - name: Argo CD state (on failure)
         if: (failure() || cancelled()) && steps.context.outcome == 'success'

@@ -67,6 +67,54 @@ def test_the_run_tears_down_in_order_whatever_happened() -> None:
     assert "scripts/gke-run.sh leftovers" in steps[at[2]]["run"]
 
 
+def test_the_checks_start_right_after_the_install() -> None:
+    """PT-146: no wait for GKE's control-plane resize in between (up to 8 minutes in run
+    46972964586); the checks' kubectl calls try again through its refusals."""
+    names = [s.get("name", "") for s in _workflow("gke-e2e.yml")["jobs"]["gke"]["steps"]]
+    install = names.index("Install the platform (profile gke)")
+    assert names[install + 1] == "The apps, as kind's e2e checks them"
+
+
+def _kube(tmp_path: Path, errors: list[str]) -> subprocess.CompletedProcess[str]:
+    """scripts/lib/e2e-checks.sh's kube, with a fake kubectl that fails with each of
+    `errors` in turn, then prints "ok", and a sleep that doesn't wait."""
+    for i, e in enumerate(errors):
+        (tmp_path / f"error{i}").write_text(e)
+    (tmp_path / "kubectl").write_text(
+        "#!/usr/bin/env bash\n"
+        f"n=$(cat {tmp_path}/calls 2>/dev/null || echo 0); echo $((n + 1)) >{tmp_path}/calls\n"
+        f"if [[ -f {tmp_path}/error$n ]]; then cat {tmp_path}/error$n >&2; exit 1; fi\n"
+        "echo ok\n"
+    )
+    (tmp_path / "sleep").write_text("#!/usr/bin/env bash\n")
+    for f in ("kubectl", "sleep"):
+        (tmp_path / f).chmod(0o755)
+    return subprocess.run(
+        ["bash", "-c", f"set -euo pipefail; source {ROOT}/scripts/lib/e2e-checks.sh; kube get ns"],
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_kube_tries_again_while_the_api_server_refuses(tmp_path: Path) -> None:
+    refused = "The connection to the server 34.1.2.3 was refused - did you specify the right host?"
+    dial = "Get https://34.1.2.3/api: dial tcp: connect: connection refused"
+    run = _kube(tmp_path, [refused, dial])
+    assert run.returncode == 0, run.stderr
+    assert run.stdout == "ok\n"
+    assert run.stderr.count("can't be reached") == 2
+
+
+def test_kube_fails_at_once_on_any_other_error(tmp_path: Path) -> None:
+    run = _kube(tmp_path, ['Error from server (NotFound): namespaces "x" not found'])
+    assert run.returncode == 1
+    assert "NotFound" in run.stderr
+    assert "can't be reached" not in run.stderr
+    assert (tmp_path / "calls").read_text().strip() == "1"
+
+
 def _gke_run(
     tmp_path: Path, *args: str, listed: dict[str, str] | None = None, refused: str = ""
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
