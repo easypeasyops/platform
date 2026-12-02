@@ -44,14 +44,34 @@ APP_LABEL=easypeasyops.github.io/app # apps/applicationset.yaml's namespace labe
 DRAIN_TIMEOUT=900                    # seconds; a load balancer goes in about a minute
 
 CHECKING="" # the namespace being checked, whose state a failed check prints
+FRONT_DOOR="" # the Gateway's address
 diagnostics() {
   [[ $? -ne 0 && -n "$CHECKING" ]] || return 0
   e2e_diagnostics "$CHECKING" "$(kubectl get ns "$CHECKING" -o json | jq -r --arg l "$APP_LABEL" '.metadata.labels[$l]')"
+  front_door_diagnostics
+}
+
+# Where a request to the front door stops: the load balancer's ports, the routes each
+# listener took, and one timed request per listener. A connect time of 0 means nothing
+# answered on that port; a connect but no first byte means the app did not answer.
+front_door_diagnostics() {
+  local h url
+  echo "--- front door ($FRONT_DOOR) ---"
+  kubectl -n envoy-gateway-system get service front-door -o wide || true
+  kubectl -n gateway get gateway front-door \
+    -o jsonpath='{range .status.listeners[*]}{.name}: {.attachedRoutes} routes{range .conditions[*]} {.type}={.status}{end}{"\n"}{end}' || true
+  for h in $(kubectl -n "$CHECKING" get httproute -o jsonpath='{.items[*].spec.hostnames[*]}'); do
+    for url in "http://$FRONT_DOOR" "http://$FRONT_DOOR:8081"; do
+      curl -s -o /dev/null -m 10 -H "Host: $h" "$url/" \
+        -w "$h on $url: code %{http_code}, connect %{time_connect}s, first byte %{time_starttransfer}s\n" || true
+    done
+  done
 }
 
 check() {
   local ip namespaces
   ip=$(kubectl -n gateway get gateway front-door -o jsonpath='{.status.addresses[0].value}')
+  FRONT_DOOR=$ip
   [[ -n "$ip" ]] || die "the front door's Gateway has no address"
   # An app environment's namespace has both labels; provenance-canary has only the app one
   # (so the admission policies treat it as an app's), and no workload to check.
