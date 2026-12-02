@@ -114,12 +114,16 @@ jobs:
       # the run's bucket (its database archives to GCS through workload identity, no keys)
       # and API server, and the gke profile's suspendedApps stay off (deploybot).
       - name: Install the platform (profile gke)
-        timeout-minutes: 30
+        timeout-minutes: 60
         working-directory: .
         run: scripts/cluster.sh install
         env:
           CONTEXT: ${{ steps.context.outputs.name }}
           PROFILE: gke
+          # A new zonal control plane starts small. Argo CD's dry-run diffs of the platform's
+          # CRDs overload it until GKE resizes it, about 17 minutes in, after the default
+          # waits (900 s, 300 s) have given up (runs 46772185615, 46778192031).
+          WAIT_SCALE: "2"
           CLUSTER_OUTPUTS: ${{ runner.temp }}/outputs.json
           PLATFORM_REVISION: ${{ github.sha }}
           # A schedule or a push has no inputs (null, which equals false here): apps on.
