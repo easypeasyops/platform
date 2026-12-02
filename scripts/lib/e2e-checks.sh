@@ -3,7 +3,9 @@
 # kind's e2e (scripts/kind-e2e.sh) runs them after deploying the app itself, and the weekly
 # GKE run (PT-120) on each namespace Argo CD deployed. One copy, so both judge the same.
 #
-#   e2e_checks <namespace> <front door URL>   # e.g. http://127.0.0.1:8080, the users port
+#   e2e_checks <namespace> <front door URL> [<tools URL>]   # e.g. http://127.0.0.1:8080,
+#                                             # the users port; the tools listener's for a
+#                                             # route on it (servicemonitor), else skipped
 #   e2e_diagnostics <namespace> <app>         # the namespace's state, for a failed run
 #
 # The checks: every Deployment, StatefulSet and Rollout Ready; the front door routes each
@@ -29,7 +31,7 @@ e2e_diagnostics() {
 }
 
 e2e_checks() {
-  local ns=$1 front_door=$2
+  local ns=$1 front_door=$2 tools=${3:-} listener url
   local workloads rollouts r w all hosts h code monitors m state groups missing loaded replicas
 
   # -------------------------------------------------------------- 1. workloads ready
@@ -46,11 +48,18 @@ e2e_checks() {
   # -------------------------------------------------------------- 2. front door
   # Any answer but 404 (what the Gateway gives a hostname no route takes) and 5xx: the
   # request reached the app.
-  hosts=$(kubectl -n "$ns" get httproute -o jsonpath='{range .items[*]}{range .spec.hostnames[*]}{@}{"\n"}{end}{end}')
+  # Each hostname on its route's listener: the users' (no sectionName), or the tools'.
+  hosts=$(kubectl -n "$ns" get httproute -o json \
+    | jq -r '.items[] | (.spec.parentRefs[0].sectionName // "") as $l | .spec.hostnames[]? | "\(.)|\($l)"')
   for h in $hosts; do
+    listener=${h#*|} h=${h%%|*} url=$front_door
+    if [[ "$listener" == *tools* ]]; then
+      [[ -n "$tools" ]] || { echo "skip front door: http://$h/ is on the tools listener"; continue; }
+      url=$tools
+    fi
     code=""
     for _ in $(seq 1 30); do
-      code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H "Host: $h" "$front_door/" || true)
+      code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H "Host: $h" "$url/" || true)
       [[ "$code" =~ ^[234][0-9][0-9]$ && "$code" != 404 ]] && break
       sleep 2
     done

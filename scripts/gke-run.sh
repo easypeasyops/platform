@@ -66,7 +66,7 @@ check() {
       continue
     fi
     echo "== $CHECKING, through the front door at $ip"
-    e2e_checks "$CHECKING" "http://$ip"
+    e2e_checks "$CHECKING" "http://$ip" "http://$ip:8081" # the Gateway's listeners: users, tools
   done
   CHECKING=""
   pass "every app namespace: $(echo "$namespaces" | xargs)"
