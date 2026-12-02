@@ -58,20 +58,13 @@ moves it.
 Use read-only checks on `kind-shortly`:
 
 ```bash
-kubectl --context kind-shortly -n argocd get application <app>-<env> \
-  -o jsonpath='{.status.sync.status} {.status.health.status} {.status.sync.revisions[0]} {.status.operationState.finishedAt}{"\n"}'
+scripts/app-status.sh <app>-<env> --expect <digest>
 ```
 
-The step is done when:
-
-- the status is Synced and Healthy;
-- `revisions[0]` is the new digest;
-- the sync finished after the merge.
-
-Also check that the app's pods are Ready with no new restarts:
-`kubectl --context kind-shortly -n <app>-<env> get pods`. Argo CD can take a minute after
-the merge. Recheck a few times before calling it stuck. If it's stuck, quote the
-Application's conditions.
+The step is done when it exits 0 (Synced, Healthy, pods Ready, the new digest in the
+revisions), the sync it prints finished after the merge, and the pods' restarts didn't go
+up. Argo CD can take a minute after the merge. Recheck a few times before calling it
+stuck. If it's stuck, quote the Application's conditions.
 
 Report the env, version, digest, the PR and when it synced (America/Los_Angeles). If this
 was staging, end with `wrap_up` offering prod's PR as the first button. If it was prod,

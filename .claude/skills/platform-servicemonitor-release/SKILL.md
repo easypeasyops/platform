@@ -79,14 +79,11 @@ git fetch origin && git tag servicemonitor/v<version> <merge-sha> && git push or
 Use read-only checks on `kind-shortly`, rechecking for a minute or two after the merge:
 
 ```bash
-kubectl --context kind-shortly -n argocd get application servicemonitor-ops \
-  -o jsonpath='{.status.sync.status} {.status.health.status}{"\n"}'
-kubectl --context kind-shortly -n servicemonitor-ops get pods \
-  -o jsonpath='{range .items[*]}{.metadata.name} {.spec.containers[0].image} {.status.phase}{"\n"}{end}'
+scripts/app-status.sh servicemonitor-ops --expect <digest>
 ```
 
-The step is done when the app is Synced and Healthy, the pod runs the new digest, and
-http://servicemonitor.localhost:8090/ answers. Then check each ticket's "Done when" on the
+The step is done when it exits 0 (Synced, Healthy, the pod Ready on the new image digest)
+and http://servicemonitor.localhost:8090/ answers. Then check each ticket's "Done when" on the
 live page, comment on it, move it to Done, and delete both branches.
 
 Report the version, the digest, the release link, the verify result, both PRs and when ops

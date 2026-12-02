@@ -33,8 +33,10 @@ renaming also needs the expand, migrate, contract steps from `CLAUDE.md`.
 
 After the PR merges, check these before showing the command:
 
-- The merge commit is on `origin/main`.
-- `Chart.yaml` there has the new version.
+- `release-chart.yml`'s own gate passes at the merge commit: in a worktree detached at
+  `<merge-sha>`, `scripts/release-chart.sh check service/v<version>`. It checks the tag
+  matches `Chart.yaml`, the commit is on `origin/main`, the goldens match, and the version
+  isn't in the registry yet.
 - The tag doesn't exist yet: `git ls-remote --tags origin service/v<version>` is empty.
 
 Then show the exact commands in a `bash` block:
