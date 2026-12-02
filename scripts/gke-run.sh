@@ -53,7 +53,9 @@ check() {
   local ip namespaces
   ip=$(kubectl -n gateway get gateway front-door -o jsonpath='{.status.addresses[0].value}')
   [[ -n "$ip" ]] || die "the front door's Gateway has no address"
-  namespaces=$(kubectl get ns -l "$APP_LABEL" -o name | sed 's|^namespace/||')
+  # An app environment's namespace has both labels; provenance-canary has only the app one
+  # (so the admission policies treat it as an app's), and no workload to check.
+  namespaces=$(kubectl get ns -l "$APP_LABEL,easypeasyops.github.io/env" -o name | sed 's|^namespace/||')
   [[ -n "$namespaces" ]] || die "no app namespace (label $APP_LABEL): did install run with ARGOCD_APPS=0?"
   trap diagnostics EXIT
   for CHECKING in $namespaces; do
