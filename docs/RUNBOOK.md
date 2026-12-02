@@ -1718,7 +1718,12 @@ It is dormant until the foundation is bootstrapped: it skips without
 
 - **Run it on demand:** `gh workflow run gke-e2e.yml` (main only: the provider refuses any
   other ref). `-f apps=false` installs and checks the platform without the apps.
-- **A failure reaches you** by GitHub's email, as the nightly's does (The nightly app e2e).
+- **A failure reaches you** as the issue "GKE e2e is red" (PT-140, the `report` job,
+  `scripts/run-issue.sh`, the nightly's mechanism): a red run, scheduled or by hand, opens
+  it, or comments on it while it's open, with the run's link, its ID and its first red step
+  (`job / step`). The next green run that checked the apps closes it with a comment; a
+  cancelled run reports nothing. The reaper does the same with "GKE reaper is red" (a dry
+  run reports nothing). Both, open: `gh issue list --search "GKE in:title"`.
   CI has no Slack credential: the bot token lives in the laptop's Keychain and the cluster's
   store, and a run installs with `SLACK=0`.
 - **Read a failure:** the first red step says where.
@@ -1751,7 +1756,8 @@ It is dormant until the foundation is bootstrapped: it skips without
   balancers, addresses, disks, secrets and buckets with a `run-id` label or made by
   Kubernetes, the `platform-<run>` VPC, and the runs' state under `gke/` in the state
   bucket. Each deletion is a `reap <kind> <id>` line in the log and the run's summary.
-  **A red reaper means it deleted something**: a run's teardown didn't happen. The run ID
+  **A red reaper means it deleted something** (the issue "GKE reaper is red"): a run's
+  teardown didn't happen. The run ID
   is in the names; find that run (`gh run list --workflow gke-e2e.yml`) and why it
   stopped. `gh workflow run gke-reaper.yml -f dry-run=true` lists without deleting; by
   hand, `STATE_BUCKET=<project_id>-tfstate scripts/gke-run.sh reap --dry-run`.
