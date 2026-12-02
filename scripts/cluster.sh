@@ -170,7 +170,8 @@ apps_in_chart() { [[ -n "${CLUSTER_OUTPUTS:-}" ]] && on ARGOCD_APPS; }
 # first takeover: OutOfSync/Healthy). On timeout, say what is out of sync, and fail.
 # wait_synced <application> <timeout> [<another state that will do>]
 wait_synced() {
-  local app=$1 timeout=$2 state="" t0=$SECONDS last=$SECONDS
+  local app=$1 timeout=$2 state="" t0=$SECONDS last=$SECONDS tick refused=0 errors
+  local gke_webhook='failed calling webhook "[^"]*\.gke\.io"'
   # A fresh comparison first. Right after its spec changes (the root at a new revision, a
   # child the root just rewrote), an Application still shows its last comparison, often
   # Synced/Healthy, for a few seconds: this wait used to pass on that and report "platform
@@ -185,10 +186,23 @@ wait_synced() {
       sleep 1
     done
   fi
-  while ((SECONDS - t0 < timeout)); do
+  # While GKE resizes a new zonal control plane (about 5 minutes, once the platform's load
+  # arrives), its own admission webhooks (*.gke.io, served from the control plane) refuse
+  # connections: every server-side diff fails, and an Application shows a ComparisonError
+  # and sync Unknown however healthy it is (run 46778192031: kyverno, argocd,
+  # external-secrets and monitoring failed their 300 s that way). That time doesn't count
+  # against the timeout, up to 10 minutes of it.
+  tick=$SECONDS
+  while ((SECONDS - t0 - refused < timeout)); do
     state=$(kubectl -n argocd get application "$app" \
       -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
     [[ "$state" == Synced/Healthy || (-n "${3:-}" && "$state" == "$3") ]] && return 0
+    errors=$(kubectl -n argocd get application "$app" \
+      -o jsonpath='{.status.conditions[?(@.type=="ComparisonError")].message}' 2>/dev/null || true)
+    if ((refused < 600)) && [[ "$errors" =~ $gke_webhook ]]; then
+      refused=$((refused + SECONDS - tick))
+    fi
+    tick=$SECONDS
     if ((SECONDS - last >= 30)); then # progress, so a slow sync shows where it is
       last=$SECONDS
       # Each Application's state, its sync operation (phase, retries), and for one that
@@ -200,7 +214,7 @@ wait_synced() {
     fi
     sleep 3
   done
-  echo "FAIL: Argo CD application $app is ${state:-missing} after ${timeout}s:" >&2
+  echo "FAIL: Argo CD application $app is ${state:-missing} after ${timeout}s (and ${refused}s while GKE's webhooks refused):" >&2
   kubectl -n argocd get application "$app" -o jsonpath='{range .status.resources[?(@.status!="Synced")]}  out of sync: {.kind}/{.name}{"\n"}{end}{range .status.resources[?(@.health.status!="Healthy")]}  {.health.status}: {.kind}/{.name} {.health.message}{"\n"}{end}{range .status.conditions[*]}  {.type}: {.message}{"\n"}{end}{.status.operationState.message}{"\n"}' >&2 || true
   # The API server's view of each resource Argo CD calls unhealthy: conditions there that
   # Argo CD doesn't show mean its cached copy is stale (argocd-values.yaml).

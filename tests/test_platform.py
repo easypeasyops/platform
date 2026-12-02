@@ -1102,7 +1102,54 @@ def test_waits_read_a_fresh_comparison() -> None:
     start = script.index("wait_synced() {")
     body = script[start : script.index("\n}\n", start)]
     refresh = body.index("argocd.argoproj.io/refresh=normal")
-    assert refresh < body.index("while ((SECONDS - t0 < timeout))")
+    assert refresh < body.index("while ((SECONDS - t0 - refused < timeout))")
+
+
+def _wait_synced(error: str, until: int, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+    """cluster.sh's wait_synced on an Application that is Unknown/Healthy with ComparisonError
+    `error` until second `until`, then Synced/Healthy. kubectl and sleep are stubs; sleep
+    moves bash's clock, so minutes pass at once."""
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    start = script.index("wait_synced() {")
+    function = script[start : script.index("\n}\n", start) + 3]
+    stubs = r"""
+sleep() { SECONDS=$((SECONDS + ${1%.*})); }
+kubectl() {
+  case "$*" in
+    *annotate*) return 1 ;;
+    *sync.status*) ((SECONDS < UNTIL)) && echo Unknown/Healthy || echo Synced/Healthy ;;
+    *ComparisonError*) ((SECONDS < UNTIL)) && printf '%s' "$ERROR" ;;
+  esac
+  return 0
+}
+"""
+    return subprocess.run(
+        ["bash", "-c", f"set -euo pipefail\n{stubs}{function}SECONDS=0\nwait_synced app $TIMEOUT"],
+        env={**os.environ, "ERROR": error, "UNTIL": str(until), "TIMEOUT": str(timeout)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+REFUSED = (
+    "Failed to compare desired state to live state: failed to calculate diff: ... Internal "
+    'error occurred: failed calling webhook "warden-validating.common-webhooks.networking.gke.io": '
+    'failed to call webhook: Post "https://localhost:5443/webhook/warden-validating?timeout=10s": '
+    "dial tcp [::1]:5443: connect: connection refused"
+)
+
+
+def test_waits_dont_count_gke_refusing_its_webhooks() -> None:
+    """While GKE resizes the control plane, its own webhooks refuse and every Application's
+    diff fails (run 46778192031): that time doesn't count against a wait, up to 10 minutes.
+    Any other comparison error does count."""
+    assert _wait_synced(REFUSED, until=300).returncode == 0
+    other = REFUSED.replace("common-webhooks.networking.gke.io", "kyverno.svc")
+    assert _wait_synced(other, until=300).returncode == 1
+    forever = _wait_synced(REFUSED, until=10**6)
+    assert forever.returncode == 1
+    assert re.search(r"after 30s \(and 6\d\ds while GKE's webhooks refused\)", forever.stderr)
 
 
 def test_waits_for_the_children_run_side_by_side() -> None:
