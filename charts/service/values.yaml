@@ -174,7 +174,7 @@ service:
   type: ClusterIP
   port: 80
 
-# Route users in through a Gateway API Gateway (the platform's deploy/kind/gateway.yaml in
+# Route users in through a Gateway API Gateway (the platform's deploy/kind/gateway/gateway.yaml in
 # kind). Off by default: the chart works without one, and a cluster without the Gateway API
 # CRDs.
 gateway:
@@ -184,7 +184,7 @@ gateway:
   # The one listener of the Gateway the route attaches to, by name. Empty: every listener
   # that admits the namespace, which for an app's namespaces is the users' (`http`). An
   # internal tool sets `tools`: that listener admits a namespace only by name (the
-  # platform's deploy/kind/gateway.yaml), so from any other the route is refused.
+  # platform's deploy/kind/gateway/gateway.yaml), so from any other the route is refused.
   sectionName: ""
   hostnames: []
 
