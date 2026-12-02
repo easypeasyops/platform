@@ -205,8 +205,9 @@ root_params() {
 # with its install. Without yq (scripts/install-prereqs.sh), or if a chart won't render,
 # Argo CD creates those CRDs as before, minutes slower.
 precreate_crds() {
-  local tmp root_args=() p kube_version children=0 pids=() pid made
+  local tmp root_args=() p kube_version children=0 pids=() pid made t=$SECONDS phases=()
   kubectl -n argocd get statefulset argocd-application-controller >/dev/null 2>&1 && return 0
+  phases+=("first-call $((SECONDS - t))s"); t=$SECONDS
   if ! command -v yq >/dev/null; then
     echo "crds: not created ahead (no yq): Argo CD creates them as it syncs, minutes slower"
     return 0
@@ -222,7 +223,9 @@ precreate_crds() {
   fi
   while read -r p; do root_args+=(--set "$p"); done < <(root_params false | jq -r '.[] | .name + "=" + .value')
   helm template platform "$ROOT/deploy/argocd/platform" --namespace argocd "${root_args[@]}" >"$tmp/root.yaml"
+  phases+=("root $((SECONDS - t))s"); t=$SECONDS
   kube_version=$(kubectl version -o json | jq -r .serverVersion.gitVersion | grep -oE '^v[0-9]+\.[0-9]+\.[0-9]+')
+  phases+=("version $((SECONDS - t))s"); t=$SECONDS
   # One line per child: name, release, namespace, chart@digest, version (the comment after
   # the digest), then its value files.
   while read -r name release ns chart version files; do
@@ -240,6 +243,7 @@ precreate_crds() {
       + .spec.sources[0].repoURL + "@" + .spec.sources[0].targetRevision + " "
       + (.spec.sources[0].targetRevision | line_comment) + " " + (.spec.sources[0].helm.valueFiles | join(" "))' "$tmp/root.yaml")
   for pid in "${pids[@]}"; do wait "$pid" || true; done
+  phases+=("charts $((SECONDS - t))s"); t=$SECONDS
   # The ones not on the cluster yet, as one List.
   made=$(cat "$tmp"/*.crds | EXISTING="$(kubectl get crd -o name)" python3 -c '
 import json, os, sys
@@ -253,12 +257,16 @@ for line in sys.stdin:
         items.append(crd)
 json.dump({"apiVersion": "v1", "kind": "List", "items": items}, open(sys.argv[1], "w"))
 print(" ".join(sorted(seen)))' "$tmp/crds.json")
+  phases+=("list $((SECONDS - t))s"); t=$SECONDS
   if [[ -n "$made" ]]; then
     kubectl apply --server-side --field-manager=argocd-controller -f "$tmp/crds.json" >/dev/null
+    phases+=("apply $((SECONDS - t))s"); t=$SECONDS
     # shellcheck disable=SC2046,SC2086 # one CRD name per word
     kubectl wait --for=condition=Established --timeout=120s $(printf 'crd/%s ' $made) >/dev/null
+    phases+=("established $((SECONDS - t))s"); t=$SECONDS
   fi
-  echo "crds: $(wc -w <<<"$made" | tr -d ' ') of the platform's CRDs created ahead of Argo CD, from $children charts"
+  # Each phase's seconds (PT-148): on GKE this took 2m31s against kind's 34 s.
+  echo "crds: $(wc -w <<<"$made" | tr -d ' ') of the platform's CRDs created ahead of Argo CD, from $children charts (${phases[*]})"
   rm -rf "$tmp"
 }
 
