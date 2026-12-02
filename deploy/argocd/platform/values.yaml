@@ -22,6 +22,8 @@ profile: ""
 #   api_server    {cidrs, port}: every app's networkPolicy.apiServerTo and apiServerPort
 #   bucket        {url, endpoint, credentials}: every app's database.cluster.backup
 #                 (destinationPath <url>/<namespace>; endpointURL if any; credentials)
+#   front_door_sources [cidr]: the only addresses the front door's load balancer admits
+#                 (a GKE run adds its runner's to create's outputs, PT-149)
 cluster: {}
 # What to install (cluster.sh's MONITORING, POLICIES, BACKUPS knobs; CI's delivery job
 # skips the last two).

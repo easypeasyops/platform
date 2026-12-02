@@ -290,7 +290,20 @@ spec:
     repoURL: {{ $v.repoURL }}
     targetRevision: {{ $v.revision }}
     path: deploy/kind/gateway
+    {{- with $v.cluster.front_door_sources }}
+    # Only these addresses reach the front door's load balancer, both listeners (PT-149): on
+    # a GKE run, its runner, so the tools listener isn't open to the internet. The file is
+    # deploy/kind/gateway/kustomization.yaml's: the one kind's `directory.include` names.
+    kustomize:
+      patches:
+        - target: { group: gateway.envoyproxy.io, kind: EnvoyProxy, name: front-door }
+          patch: |-
+            - op: add
+              path: /spec/provider/kubernetes/envoyService/loadBalancerSourceRanges
+              value: {{ toJson . }}
+    {{- else }}
     directory: { include: gateway.yaml }
+    {{- end }}
   destination: { server: {{ $dest }}, namespace: gateway }
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
 ---

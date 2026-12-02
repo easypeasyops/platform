@@ -80,10 +80,17 @@ front_door_diagnostics() {
 }
 
 check() {
-  local ip namespaces
+  local ip namespaces sources
   ip=$(kube -n gateway get gateway front-door -o jsonpath='{.status.addresses[0].value}')
   FRONT_DOOR=$ip
   [[ -n "$ip" ]] || die "the front door's Gateway has no address"
+  # Only the runner reaches the front door (PT-149): the Service's source ranges, and the
+  # firewall rule GKE made from them (printed, not judged: the rule's name is GKE's).
+  sources=$(kube -n envoy-gateway-system get service front-door -o jsonpath='{.spec.loadBalancerSourceRanges}')
+  [[ -n "$sources" ]] || die "the front door's Service admits every address: no loadBalancerSourceRanges"
+  pass "front door admits only $sources"
+  gcloud compute firewall-rules list --filter="name~^k8s-fw- AND allowed[].ports:8081" \
+    --format='value(name,sourceRanges.list())' || true
   # An app environment's namespace has both labels; provenance-canary has only the app one
   # (so the admission policies treat it as an app's), and no workload to check.
   namespaces=$(kube get ns -l "$APP_LABEL,easypeasyops.github.io/env" -o name | sed 's|^namespace/||')
