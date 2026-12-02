@@ -146,6 +146,51 @@ def test_a_refused_list_fails_the_reap_rather_than_reading_as_empty(tmp_path: Pa
     assert "nothing older than" not in run.stdout
 
 
+def _gke_run_cost(
+    tmp_path: Path, *args: str, dataset: bool = True, tables: str = ""
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """scripts/gke-run-cost.sh with a fake gcloud and bq: `dataset` is whether billing_export
+    exists, `tables` what `bq ls` prints. Returns the run and the bq commands given."""
+    calls = tmp_path / "bq-calls"
+    (tmp_path / "gcloud").write_text("#!/usr/bin/env bash\necho p\n")
+    show = "" if dataset else "    exit 1 ;;\n"
+    (tmp_path / "bq").write_text(
+        f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >>{calls}\ncase "$*" in\n'
+        f'  *" show "*)\n{show}    ;;\n  *" ls "*) echo "{tables}" ;;\nesac\n'
+    )
+    for tool in ("gcloud", "bq"):
+        (tmp_path / tool).chmod(0o755)
+    run = subprocess.run(
+        [ROOT / "scripts/gke-run-cost.sh", *args],
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return run, calls.read_text().splitlines() if calls.exists() else []
+
+
+def test_the_cost_waits_quietly_for_the_dataset_and_the_export(tmp_path: Path) -> None:
+    run, calls = _gke_run_cost(tmp_path, dataset=False)
+    assert run.returncode == 0, run.stderr
+    assert "No dataset billing_export in p" in run.stdout
+    run, calls = _gke_run_cost(tmp_path)
+    assert run.returncode == 0, run.stderr
+    assert "No detailed usage cost export" in run.stdout
+    assert not [c for c in calls if " query " in c]
+
+
+def test_the_cost_of_a_given_run_is_queried_in_the_gcloud_project(tmp_path: Path) -> None:
+    run, calls = _gke_run_cost(
+        tmp_path, "gh-1-1", tables="gcp_billing_export_resource_v1_0X0X0X_0X0X0X_0X0X0X"
+    )
+    assert run.returncode == 0, run.stderr
+    query = [c for c in calls if " query " in c]
+    assert len(query) == 1
+    assert query[0].startswith("--project_id=p --quiet query ")
+    assert "--parameter=run::gh-1-1" in query[0]
+
+
 def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
     """PT-139: a push to main on these paths runs it (the provider admits main, and only
     main); runs never overlap, the reaper and `leftovers` assume one at a time."""
