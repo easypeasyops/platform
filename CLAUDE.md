@@ -48,6 +48,11 @@ goldens and PrometheusRules. Its dependencies are pinned in the script (PEP 723)
 to its output, or a PyYAML bump, regenerates every fixture's `slo-rules.values.yaml` in the
 same PR (`scripts/test-slo-generator.sh` fails on a stale one).
 
+`.claude/catalog.json` lists the project's skills and agents for servicemonitor's Skills tab:
+a change under `.claude/skills` or `.claude/agents` regenerates it
+(`scripts/gen_skill_catalog.py`) in the same PR (`tests/test_skill_catalog.py` fails on a
+stale one).
+
 `deploy/platform/metrics-server/components.yaml` is vendored byte for byte; never edit it.
 To bump it, replace it with the upstream release and update `SHA256SUMS` in the same PR.
 
