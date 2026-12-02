@@ -16,6 +16,16 @@ on:
   schedule:
     # Mondays 13:41 UTC: 05:41 in Los Angeles in winter, 06:41 in summer. Off the hour.
     - cron: "41 13 * * 1"
+  # A merge that changes what the run tests proves itself now, not next Monday (PT-139); a
+  # pull request can't run it (the provider admits main only). Apps on, as on a schedule.
+  push:
+    branches: [main]
+    paths:
+      - infra/gcp/**
+      - deploy/profiles/gke/**
+      - scripts/gke-run.sh
+      - scripts/lib/e2e-checks.sh
+      - .github/workflows/gke-e2e.yml
   workflow_dispatch:
     inputs:
       apps:
@@ -27,7 +37,9 @@ permissions:
   contents: read
   id-token: write # the OIDC token Workload Identity Federation exchanges
 
-# One run at a time: the leftovers check counts what Kubernetes made since the run began.
+# One run at a time: the leftovers check counts what Kubernetes made since the run began,
+# and the reaper takes anything older than a run. Merges during a run queue as one run (the
+# newest pending one; GitHub cancels an older pending one), never two at once.
 concurrency:
   group: gke-e2e
   cancel-in-progress: false
@@ -110,7 +122,7 @@ jobs:
           PROFILE: gke
           CLUSTER_OUTPUTS: ${{ runner.temp }}/outputs.json
           PLATFORM_REVISION: ${{ github.sha }}
-          # A schedule has no inputs (null, which equals false here): apps on.
+          # A schedule or a push has no inputs (null, which equals false here): apps on.
           ARGOCD_APPS: ${{ (github.event_name == 'workflow_dispatch' && !inputs.apps) && '0' || '1' }}
           SLACK: "0"
           BACKUPS: "0"
