@@ -91,6 +91,37 @@ def _gke_run(
     return run, calls.read_text().splitlines() if calls.exists() else []
 
 
+def test_check_takes_the_apps_namespaces_not_the_provenance_canarys(tmp_path: Path) -> None:
+    """GKE run 46810744072: the canary's namespace carries the app label (the policies treat
+    it as shortly's) but holds no workload, and `check` failed on it. The ApplicationSet
+    sets the app and the env label; the canary's Application only the app's. A fake kubectl
+    answers `get ns -l` by those labels, and calls every app's environment off, so no
+    e2e_checks run."""
+    labels = {
+        "shortly-staging": "easypeasyops.github.io/app easypeasyops.github.io/env",
+        "provenance-canary": "easypeasyops.github.io/app",
+    }
+    namespaces = "".join(f'  ns {n} "{v}"\n' for n, v in labels.items())
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text(
+        "#!/usr/bin/env bash\n"
+        "ns() { for k in ${sel//,/ }; do"
+        ' [[ " $2 " == *" $k "* ]] || return 0; done; echo "namespace/$1"; }\n'
+        'case "$*" in\n'
+        '  *"get gateway"*) echo 203.0.113.1 ;;\n'
+        '  *"get application"*) echo true ;;\n'
+        '  "get ns -l "*) sel=$4\n'
+        f"{namespaces}"
+        "  ;;\n"
+        "esac\n"
+    )
+    kubectl.chmod(0o755)
+    run, _ = _gke_run(tmp_path, "check")
+    assert run.returncode == 0, run.stderr
+    assert "== shortly-staging: off" in run.stdout
+    assert "provenance-canary" not in run.stdout
+
+
 LEFTOVERS = ("leftovers", "gh-1-1", "2026-11-21T00:00:00Z")
 
 
