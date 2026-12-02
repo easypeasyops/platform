@@ -54,10 +54,21 @@ diagnostics() {
 # Where a request to the front door stops: the load balancer's ports, the routes each
 # listener took, and one timed request per listener. A connect time of 0 means nothing
 # answered on that port; a connect but no first byte means the app did not answer.
+# The Envoy proxy's pods and endpoints, and one request per port from inside the cluster
+# (through the API server's service proxy: no Host header, so Envoy's own 404 means the
+# listener answers), tell GCP's load balancer apart from Envoy (PT-150).
 front_door_diagnostics() {
-  local h url
+  local h url port
   echo "--- front door ($FRONT_DOOR) ---"
   kubectl -n envoy-gateway-system get service front-door -o wide || true
+  kubectl -n envoy-gateway-system get pods -o wide \
+    -l gateway.envoyproxy.io/owning-gateway-name=front-door || true
+  kubectl -n envoy-gateway-system get endpointslices -l kubernetes.io/service-name=front-door || true
+  for port in $(kubectl -n envoy-gateway-system get service front-door -o jsonpath='{.spec.ports[*].port}'); do
+    echo "in-cluster :$port: $(kubectl get --raw \
+      "/api/v1/namespaces/envoy-gateway-system/services/http:front-door:$port/proxy/" 2>&1 \
+      | head -1 | cut -c1-200)"
+  done
   kubectl -n gateway get gateway front-door \
     -o jsonpath='{range .status.listeners[*]}{.name}: {.attachedRoutes} routes{range .conditions[*]} {.type}={.status}{end}{"\n"}{end}' || true
   for h in $(kubectl -n "$CHECKING" get httproute -o jsonpath='{.items[*].spec.hostnames[*]}'); do
