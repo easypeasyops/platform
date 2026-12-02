@@ -314,6 +314,43 @@ def test_argo_cd_manages_itself_from_what_cluster_sh_bootstraps() -> None:
     assert {"Prune=false", "ServerSideApply=true"} <= set(options)
 
 
+def test_argocd_bootstrap_tracks_its_objects_as_argocd_would() -> None:
+    """PT-160: each object but the CRDs carries the tracking-id Argo CD's first sync would add
+    (format read off a live cluster), so that sync writes nothing."""
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    fresh = script[script.index("install_argocd() {") : script.index("helm upgrade --install")]
+    start = fresh.index("python3 -c '\n") + len("python3 -c '\n")
+    code = fresh[start : fresh.index("\n' >", start)]
+    objects = [
+        {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "argocd-cm"}},
+        {
+            "apiVersion": "rbac.authorization.k8s.io/v1",
+            "kind": "ClusterRole",
+            "metadata": {"name": "argocd-server", "annotations": {"a": "b"}},
+        },
+        {
+            "apiVersion": "apiextensions.k8s.io/v1",
+            "kind": "CustomResourceDefinition",
+            "metadata": {"name": "applications.argoproj.io"},
+        },
+    ]
+    out = subprocess.run(
+        ["python3", "-c", code],
+        input="\n".join(json.dumps(o, indent=2) for o in objects),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    items = json.loads(out.stdout)["items"]
+    key = "argocd.argoproj.io/tracking-id"
+    assert [(o["metadata"].get("annotations") or {}).get(key) for o in items] == [
+        "argocd:/ConfigMap:argocd/argocd-cm",
+        "argocd:rbac.authorization.k8s.io/ClusterRole:argocd/argocd-server",
+        None,
+    ]
+    assert items[1]["metadata"]["annotations"]["a"] == "b"
+
+
 @pytest.mark.parametrize("arch", ["amd64", "arm64"])
 def test_rollouts_plugin_matches_the_node_architecture(arch: str) -> None:
     app = next(a for a in _render(f"arch={arch}") if a["metadata"]["name"] == "argo-rollouts")

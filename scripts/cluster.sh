@@ -656,8 +656,25 @@ install_argocd() {
       cat "$manifest.err" >&2
       return 1
     fi
-    kubectl apply --server-side --field-manager=argocd-controller -n argocd -f "$manifest" >/dev/null
-    rm -f "$manifest" "$manifest.err"
+    # With the annotation Argo CD tracks its objects by (PT-160), as its first sync would add
+    # it: else that sync writes every object again. Not on the CRDs: Argo CD leaves them
+    # without one. kubectl turns the YAML into JSON.
+    kubectl create --dry-run=client -n argocd -o json -f "$manifest" | python3 -c '
+import json, sys
+text, decoder, pos, items = sys.stdin.read(), json.JSONDecoder(), 0, []
+while pos < len(text.rstrip()):  # one object after another
+    o, pos = decoder.raw_decode(text, pos)
+    while pos < len(text) and text[pos].isspace():
+        pos += 1
+    group = o["apiVersion"].rpartition("/")[0]
+    if o["kind"] != "CustomResourceDefinition":
+        o["metadata"].setdefault("annotations", {})["argocd.argoproj.io/tracking-id"] = (
+            "argocd:%s/%s:argocd/%s" % (group, o["kind"], o["metadata"]["name"]))
+    items.append(o)
+json.dump({"apiVersion": "v1", "kind": "List", "items": items}, sys.stdout)
+' >"$manifest.json"
+    kubectl apply --server-side --field-manager=argocd-controller -n argocd -f "$manifest.json" >/dev/null
+    rm -f "$manifest" "$manifest.err" "$manifest.json"
     for workload in $(kubectl -n argocd get deployment,statefulset -o name); do
       if ! kubectl -n argocd rollout status "$workload" --timeout=5m >/dev/null; then
         kubectl -n argocd get pods -o wide >&2 || true
