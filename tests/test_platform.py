@@ -1244,3 +1244,29 @@ def test_crds_created_ahead_from_what_argo_cd_will_render() -> None:
     script = (ROOT / "scripts/cluster.sh").read_text()
     assert "  precreate_crds\n  install_argocd\n" in script
     assert "--server-side --field-manager=argocd-controller" in script
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
+def test_precreate_crds_counts_a_crd_without_conditions_as_not_established() -> None:
+    """A CRD just applied has no status yet: kubectl's jsonpath filter failed on it and
+    ended `cluster.sh up` (#498's kind e2e), so the check reads the list with jq."""
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    program = re.search(r"kubectl get crd -o json \\\n\s*\| jq -r '([^']+)'", script)
+    assert program, "precreate_crds' Established check"
+    crds = {
+        "items": [
+            {"metadata": {"name": "new.x"}},
+            {
+                "metadata": {"name": "done.x"},
+                "status": {"conditions": [{"type": "Established", "status": "True"}]},
+            },
+            {
+                "metadata": {"name": "not-yet.x"},
+                "status": {"conditions": [{"type": "Established", "status": "False"}]},
+            },
+        ]
+    }
+    out = subprocess.run(
+        ["jq", "-r", program[1]], input=json.dumps(crds), capture_output=True, text=True, check=True
+    ).stdout
+    assert out.splitlines() == ["new.x=", "done.x=True", "not-yet.x=False"]

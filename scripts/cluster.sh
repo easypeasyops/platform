@@ -273,9 +273,11 @@ print(" ".join(sorted(seen)))' "$tmp/crds.json")
     for pid in "${pids[@]}"; do wait "$pid"; done
     phases+=("apply $((SECONDS - t))s"); t=$SECONDS
     # Established, from one list every 2 s: `kubectl wait` on 101 CRDs reads them one after
-    # another, 46 s on GKE and 19 s on kind once they were long established.
+    # another, 46 s on GKE and 19 s on kind once they were long established. jq, not a
+    # jsonpath filter: kubectl's fails on a CRD just applied, which has no conditions yet.
     for _ in $(seq 1 60); do
-      pending=$(kubectl get crd -o jsonpath='{range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Established")].status}{"\n"}{end}' \
+      pending=$(kubectl get crd -o json \
+        | jq -r '.items[] | "\(.metadata.name)=\(first(.status.conditions[]? | select(.type == "Established") | .status) // "")"' \
         | awk -F= -v made=" $made " 'index(made, " " $1 " ") && $2 != "True"' | wc -l | tr -d ' ')
       ((pending == 0)) && break
       sleep 2
