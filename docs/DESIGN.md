@@ -553,8 +553,7 @@ branch on the provider: a new cloud is a new module and a new profile, not a new
 | `deploy/argocd/platform/templates/applications.yaml`, `secret-store` | Fails unless `cluster.secret_store.provider` is `gcpsm`, and builds the `gcpsm` provider block from the outputs' fields | [Secret backend](#c-secrets) | PT-155: the modules hand the provider block whole, and the template patches it in |
 | `charts/service/templates/database.yaml` (backup) | `credentials: workloadIdentity` admits only a `gs://` path and writes `googleCredentials.gkeEnvironment` | [Bucket](#c-bucket) | PT-157: the credentials block comes whole from the bucket output (a chart release; apps move their pin) |
 | `deploy/profiles/gke/monitoring-values.yaml` | Names `standard-rwo` | [Default StorageClass](#c-storage) | Nothing: a profile is per provider. `deploy/profiles/eks` (PT-156) names `gp3` |
-| `scripts/gke-run.sh check` | Prints the front door's `k8s*` firewall rules (`gcloud compute`) | [LoadBalancer](#c-loadbalancer) | PT-152: a provider hook |
-| `scripts/gke-run.sh leftovers`, `reap` | Every listing and deletion is `gcloud`, by GCP label and description | Nothing: a run's teardown, not a contract item | PT-152: provider hooks (EKS's in PT-158) |
+| `scripts/cloud/gke.sh` | The run's GKE hooks: the front door's `k8s*` firewall rules, the bucket's listing, the leftovers and the reaper, all `gcloud`, by GCP label and description | [LoadBalancer](#c-loadbalancer), [bucket](#c-bucket) | Nothing: a hooks file is per provider (PT-152). EKS's comes with PT-158 |
 | `.github/workflows/gke-e2e.yml` | Google auth, `setup-gcloud` with `gke-gcloud-auth-plugin`, the state's `gke/` prefix, "Control plane settled" (`gcloud container`), the state check's `google_secret_manager_secret_version`, and `secret_store.cluster_location` read as the zone | Kube context, [secret backend](#c-secrets) | PT-152: a provider-neutral run calling GKE hooks |
 | `scripts/lib/e2e-checks.sh`, `scripts/cluster.sh install` | Nothing found: no `gcloud` and no GKE names outside comments | | |
 
@@ -663,15 +662,26 @@ under `gke/<run_id>`. Written before any account existed: nothing here has run y
 | GKE's Gateway API and Ingress off, its logging and monitoring of the system only | Envoy Gateway ships and owns the Gateway API CRDs; the platform has its own Prometheus and logs |
 | Everything named `platform-<run_id>` and labelled `run-id` | The reaper (PT-120) finds a failed run's leftovers by either; the VPC, subnet, router and firewall take no labels |
 
+**A cloud run's steps, and the provider's hooks** (PT-152). `scripts/cloud-run.sh <provider>
+<step>` is every step around Terraform that a run on any cloud takes: `check`, `drill`,
+`drain`, `leftovers`, `reap`. What only one cloud does is in that provider's hooks file,
+`scripts/cloud/<provider>.sh`, which it sources: `cloud_front_door_rules` (the firewall the
+front door's source ranges became), `cloud_bucket_has <url>` (the drill's backups seen in
+the bucket), `cloud_leftovers <run_id> <since>` (what the run left, one `<kind> <name>` a
+line) and `cloud_reap <cutoff>` (the reaper's listings and deletions, in the cloud's
+dependency order), with `CLOUD` and `CLOUD_LEFTOVER_KINDS` for its messages. The checks,
+the drill's waits and the drain are `kubectl` alone, the same on every cloud. A second
+cloud is a second hooks file, never an `if` in the steps.
+
 **The weekly run** (`gke-e2e.yml`, PT-120) is create, install, check, teardown, as CI:
 
 | Choice | Why |
 | --- | --- |
 | kind e2e's checks, from one library | `scripts/lib/e2e-checks.sh` is what kind's e2e runs on its one app; the GKE run runs it on every namespace Argo CD deployed, through the Gateway's load balancer. A check changed once changes on both |
-| The teardown runs whatever happened (`if: always()`), Kubernetes' resources first | Terraform doesn't know what controllers made in GCP: the front door's load balancer and the PVCs' disks. `gke-run.sh drain` stops Argo CD (nothing re-creates what goes), deletes the Gateways, the LoadBalancer Services and the namespaces with PVCs, and waits until no LoadBalancer Service and no PersistentVolume is left: their finalizers go only once GCP has deleted the load balancer or the disk. Then `terraform destroy` |
-| A run ends by proving it left nothing | `gke-run.sh leftovers` lists what carries the run's label, and what Kubernetes made since the run began, which carries none (a description naming a Kubernetes object). One run at a time, so "since" is this run's |
+| The teardown runs whatever happened (`if: always()`), Kubernetes' resources first | Terraform doesn't know what controllers made in GCP: the front door's load balancer and the PVCs' disks. `cloud-run.sh gke drain` stops Argo CD (nothing re-creates what goes), deletes the Gateways, the LoadBalancer Services and the namespaces with PVCs, and waits until no LoadBalancer Service and no PersistentVolume is left: their finalizers go only once GCP has deleted the load balancer or the disk. Then `terraform destroy` |
+| A run ends by proving it left nothing | `cloud-run.sh gke leftovers` lists what carries the run's label, and what Kubernetes made since the run began, which carries none (a description naming a Kubernetes object). One run at a time, so "since" is this run's |
 | A reaper by gcloud alone, every 3 hours | A run killed mid-way (runner lost, cancelled twice) never tears down. `gke-reaper.yml` deletes anything older than 3 hours that has a `run-id` label, was made by Kubernetes, or is named `platform-<run>` (the VPC takes no labels), in dependency order, then the runs' state. Terraform isn't needed, and a half-written state can't stop it. A run's job times out after 2 hours, so a live run is never touched; the project holds nothing but runs. It goes red when it deleted anything, so a missed teardown is never silent |
-| A backup proven by restoring it (PT-137) | A run installs with `BACKUPS=1`: no SeaweedFS (the bucket is the run's), and the restore drills, which read the bucket by workload identity as the databases write it (`scripts/restore-db.sh` copies the source's `googleCredentials`). After the apps' checks, `gke-run.sh drill` waits for the database canary's first base backup and WAL in the bucket, then runs its drill once (`drill-dbcanary-ops`, the CronJob Kyverno generated), and the run fails unless it passes. On kind the same drill runs daily, against SeaweedFS |
+| A backup proven by restoring it (PT-137) | A run installs with `BACKUPS=1`: no SeaweedFS (the bucket is the run's), and the restore drills, which read the bucket by workload identity as the databases write it (`scripts/restore-db.sh` copies the source's `googleCredentials`). After the apps' checks, `cloud-run.sh gke drill` waits for the database canary's first base backup and WAL in the bucket, then runs its drill once (`drill-dbcanary-ops`, the CronJob Kyverno generated), and the run fails unless it passes. On kind the same drill runs daily, against SeaweedFS |
 | A rerun is a new run | Its ID is `gh-<run id>-<attempt>`: a rerun gets its own names, labels and state, never a half-destroyed one's |
 | Dormant until the foundation exists, admitted only by name | Like `terraform-plan.yml`, it skips without the repository variables, and the provider admits it only from main and as listed in `ci_workflows` |
 | A run's cost by its label, from the billing export | The budget sees only the month. Cloud Billing's detailed usage cost export (a BigQuery dataset the foundation makes) has each resource's cost by hour with its labels, so `scripts/gke-run-cost.sh` sums a run's by `run-id` and service, and adds what carries no label (Cloud NAT, the load balancer Kubernetes made) in the run's hours: the project holds nothing but runs. `gke-run-cost.yml` writes it weekly into its summary, two days after the run, since the export lags a day. CI may read that dataset and no other |

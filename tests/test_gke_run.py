@@ -1,4 +1,5 @@
-"""The weekly GKE run (PT-120): .github/workflows/gke-e2e.yml and scripts/gke-run.sh.
+"""The weekly GKE run (PT-120): .github/workflows/gke-e2e.yml, and scripts/cloud-run.sh with
+the GKE hooks (scripts/cloud/gke.sh, PT-152).
 
 Nothing here calls GCP. The workflow is dormant until the foundation's repository
 variables exist; once awake, a failed or cancelled run still tears down, in order (what
@@ -62,9 +63,9 @@ def test_the_run_tears_down_in_order_whatever_happened() -> None:
     assert at[0] > names.index("The apps, as kind's e2e checks them")
     for i in at:
         assert steps[i]["if"].startswith("always() && ")
-    assert "scripts/gke-run.sh drain" in steps[at[0]]["run"]
+    assert "scripts/cloud-run.sh gke drain" in steps[at[0]]["run"]
     assert "terraform destroy" in steps[at[1]]["run"]
-    assert "scripts/gke-run.sh leftovers" in steps[at[2]]["run"]
+    assert "scripts/cloud-run.sh gke leftovers" in steps[at[2]]["run"]
 
 
 def test_the_checks_start_right_after_the_install() -> None:
@@ -155,7 +156,7 @@ def test_workload_replicas_reads_one_object_and_a_list(
 def _gke_run(
     tmp_path: Path, *args: str, listed: dict[str, str] | None = None, refused: str = ""
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    """scripts/gke-run.sh with a fake gcloud: `listed` maps the start of a list command
+    """scripts/cloud-run.sh gke with a fake gcloud: `listed` maps the start of a list command
     ("compute disks list") to what it prints, the others print nothing; `refused` is one
     that fails. Returns the run and the delete commands gcloud was given."""
     calls = tmp_path / "deletes"
@@ -167,7 +168,7 @@ def _gke_run(
     gcloud.write_text(f'#!/usr/bin/env bash\ncase "$*" in\n{deletes}{cases}  *) ;;\nesac\n')
     gcloud.chmod(0o755)
     run = subprocess.run(
-        [ROOT / "scripts/gke-run.sh", *args],
+        [ROOT / "scripts/cloud-run.sh", "gke", *args],
         env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "STATE_BUCKET": "p-tfstate"},
         capture_output=True,
         text=True,
@@ -236,7 +237,7 @@ def test_the_restore_drill_runs_after_the_apps_checks_and_before_the_teardown() 
     drill = names.index("The restore drill")
     assert names.index("The apps, as kind's e2e checks them") < drill
     assert drill < names.index("Drain what Kubernetes made in GCP")
-    assert "scripts/gke-run.sh drill" in steps[drill]["run"]
+    assert "scripts/cloud-run.sh gke drill" in steps[drill]["run"]
     assert ".bucket.value.url" in steps[drill]["run"]
     (install,) = [s for s in steps if s.get("name") == "Install the platform (profile gke)"]
     assert install["env"]["BACKUPS"] == "1"
@@ -304,6 +305,14 @@ def test_a_leftover_disk_fails_and_is_named(tmp_path: Path) -> None:
     assert run.returncode == 1
     assert "disk pvc-0123" in run.stdout
     assert "left 1 resources in GCP" in run.stderr
+
+
+def test_a_refused_list_fails_the_leftovers_rather_than_reading_as_nothing_left(
+    tmp_path: Path,
+) -> None:
+    run, _ = _gke_run(tmp_path, *LEFTOVERS, refused="compute addresses list")
+    assert run.returncode != 0
+    assert "left nothing" not in run.stdout
 
 
 DISK = "https://www.googleapis.com/compute/v1/projects/p/zones/us-west1-b/disks/pvc-0123"
@@ -402,6 +411,24 @@ def test_the_cost_says_so_when_no_run_is_in_the_export_yet(tmp_path: Path) -> No
     assert "No run with a run-id label in billing_export yet" in run.stdout
 
 
+def test_an_unknown_provider_is_refused(tmp_path: Path) -> None:
+    """PT-152: a provider is a hooks file, scripts/cloud/<provider>.sh; none, no run."""
+    run = subprocess.run(
+        [ROOT / "scripts/cloud-run.sh", "nocloud", "check"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 1
+    assert "no scripts/cloud/nocloud.sh" in run.stderr
+
+
+def test_nothing_of_gcp_is_left_outside_the_gke_hooks() -> None:
+    """PT-152: the steps are the same for every cloud; gcloud lives in scripts/cloud/gke.sh."""
+    for path in ("scripts/cloud-run.sh", "scripts/lib/e2e-checks.sh"):
+        assert not re.search(r"gcloud|gs://|googleapis", (ROOT / path).read_text()), path
+
+
 def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
     """PT-139: a push to main on these paths runs it (the provider admits main, and only
     main); runs never overlap, the reaper and `leftovers` assume one at a time."""
@@ -413,7 +440,8 @@ def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
     assert paths == [
         "infra/gcp/**",
         "deploy/profiles/gke/**",
-        "scripts/gke-run.sh",
+        "scripts/cloud-run.sh",
+        "scripts/cloud/gke.sh",
         "scripts/lib/e2e-checks.sh",
         ".github/workflows/gke-e2e.yml",
     ]

@@ -6,10 +6,10 @@ description: Start, watch and read the GKE run (gke-e2e.yml), confirm its teardo
 # The GKE run
 
 `gke-e2e.yml` makes a GKE cluster (`infra/gcp/gke`), installs the platform with
-`PROFILE=gke`, runs kind's e2e checks on every app namespace (`scripts/gke-run.sh check`),
+`PROFILE=gke`, runs kind's e2e checks on every app namespace (`scripts/cloud-run.sh gke check`),
 then tears down: `drain`, `terraform destroy`, `leftovers`. It runs Mondays 05:41 Los
 Angeles, on a merge to `main` touching `infra/gcp/**`, `deploy/profiles/gke/**`,
-`scripts/gke-run.sh`, `scripts/lib/e2e-checks.sh` or the workflow, and by hand; one at a
+`scripts/cloud-run.sh`, `scripts/cloud/gke.sh`, `scripts/lib/e2e-checks.sh` or the workflow, and by hand; one at a
 time. RUNBOOK: "The weekly GKE run". It costs money while up (about 0.25 USD an hour).
 
 - **Emrah's call:** starting `gke-e2e.yml` (only on his yes for that run), a real reaper
