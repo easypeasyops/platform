@@ -205,7 +205,7 @@ root_params() {
 # with its install. Without yq (scripts/install-prereqs.sh), or if a chart won't render,
 # Argo CD creates those CRDs as before, minutes slower.
 precreate_crds() {
-  local tmp root_args=() p kube_version children=0 pids=() pid made t=$SECONDS phases=()
+  local tmp root_args=() p kube_version children=0 pids=() pid made t=$SECONDS phases=() i pending
   kubectl -n argocd get statefulset argocd-application-controller >/dev/null 2>&1 && return 0
   phases+=("first-call $((SECONDS - t))s"); t=$SECONDS
   if ! command -v yq >/dev/null; then
@@ -259,10 +259,28 @@ json.dump({"apiVersion": "v1", "kind": "List", "items": items}, open(sys.argv[1]
 print(" ".join(sorted(seen)))' "$tmp/crds.json")
   phases+=("list $((SECONDS - t))s"); t=$SECONDS
   if [[ -n "$made" ]]; then
-    kubectl apply --server-side --field-manager=argocd-controller -f "$tmp/crds.json" >/dev/null
+    # In 8 batches side by side: kubectl applies a List one object at a time, and on a new
+    # GKE control plane each CRD took about 1 s, 106 s for the 101 (PT-148, run
+    # 47000018332; kind: 10 s). A failed batch fails the install, as the one apply did.
+    pids=()
+    for i in 0 1 2 3 4 5 6 7; do
+      jq --argjson i "$i" '.items |= [to_entries[] | select(.key % 8 == $i) | .value]' \
+        "$tmp/crds.json" >"$tmp/batch$i.json"
+      jq -e '.items | length > 0' "$tmp/batch$i.json" >/dev/null || continue
+      kubectl apply --server-side --field-manager=argocd-controller -f "$tmp/batch$i.json" >/dev/null &
+      pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do wait "$pid"; done
     phases+=("apply $((SECONDS - t))s"); t=$SECONDS
-    # shellcheck disable=SC2046,SC2086 # one CRD name per word
-    kubectl wait --for=condition=Established --timeout=120s $(printf 'crd/%s ' $made) >/dev/null
+    # Established, from one list every 2 s: `kubectl wait` on 101 CRDs reads them one after
+    # another, 46 s on GKE and 19 s on kind once they were long established.
+    for _ in $(seq 1 60); do
+      pending=$(kubectl get crd -o jsonpath='{range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Established")].status}{"\n"}{end}' \
+        | awk -F= -v made=" $made " 'index(made, " " $1 " ") && $2 != "True"' | wc -l | tr -d ' ')
+      ((pending == 0)) && break
+      sleep 2
+    done
+    ((pending == 0)) || { echo "crds: $pending of the platform's CRDs not Established after 120 s" >&2; return 1; }
     phases+=("established $((SECONDS - t))s"); t=$SECONDS
   fi
   # Each phase's seconds (PT-148): on GKE this took 2m31s against kind's 34 s.
