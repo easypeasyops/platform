@@ -5,6 +5,39 @@
 
 # shellcheck disable=SC2034 # read by scripts/cloud-run.sh
 CLOUD=GCP
+# shellcheck disable=SC2034
+CLOUD_TF_ROOT=infra/gcp/gke # the root a run applies; its state is gke/<run_id>
+# A new zonal control plane starts small. Argo CD's dry-run diffs of the platform's CRDs
+# overload it until GKE resizes it, about 17 minutes in, after the default waits (900 s,
+# 300 s) have given up (runs 46772185615, 46778192031).
+# shellcheck disable=SC2034
+CLOUD_WAIT_SCALE=2
+# The run's generated secrets reach Secret Manager write-only (PT-141): a version's
+# secret_data stays null in the state.
+# shellcheck disable=SC2034
+CLOUD_SECRET_VERSION=google_secret_manager_secret_version
+# shellcheck disable=SC2034
+CLOUD_SECRET_VALUE=secret_data
+
+# cloud_tf_backend <state_bucket> <run_id>: terraform init's backend settings, one a line.
+cloud_tf_backend() { printf '%s\n' "-backend-config=bucket=$1" "-backend-config=prefix=gke/$2"; }
+
+# cloud_control_plane_public_ip <outputs.json> <run_id>: the cluster's public IP endpoint,
+# empty without one (PT-142: reached only through its IAM-checked DNS endpoint).
+cloud_control_plane_public_ip() {
+  gcloud container clusters describe "platform-$2" --zone "$(jq -r .secret_store.value.cluster_location "$1")" \
+    --format='value(privateClusterConfig.publicEndpoint)'
+}
+
+# cloud_control_plane_status <outputs.json> <run_id>: the control plane's status, and the
+# operation on it still going (GKE resizes a new one once the platform's load arrives).
+cloud_control_plane_status() {
+  local zone
+  zone=$(jq -r .secret_store.value.cluster_location "$1")
+  echo "$(gcloud container clusters describe "platform-$2" --zone "$zone" --format='value(status)')" \
+    "$(gcloud container operations list --zone "$zone" \
+      --filter="status=RUNNING AND targetLink~platform-$2" --format='value(operationType)' | xargs)"
+}
 
 # The front door's firewall rules, printed, not judged: GKE makes one from the Service's
 # loadBalancerSourceRanges (PT-149), and names it. By name only: the API refuses a filter

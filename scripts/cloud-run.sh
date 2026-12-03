@@ -9,9 +9,24 @@
 #   scripts/cloud-run.sh <provider> leftovers <run_id> <since>   # what the run left; non-zero if any
 #   STATE_BUCKET=<b> scripts/cloud-run.sh <provider> reap [--dry-run]   # every run's, older than 3 hours
 #
+# And for the run's workflow (.github/workflows/cloud-run.yml), around its Terraform steps:
+#
+#   scripts/cloud-run.sh <provider> env                  # TF_ROOT=, WAIT_SCALE=, for $GITHUB_ENV
+#   scripts/cloud-run.sh <provider> backend <state_bucket> <run_id>   # terraform init's -backend-config
+#   scripts/cloud-run.sh <provider> private-control-plane <outputs.json> <run_id>   # fails if its public IP answers
+#   scripts/cloud-run.sh <provider> control-plane <outputs.json> <run_id>   # its status, and what runs on it
+#   terraform state pull | scripts/cloud-run.sh <provider> no-secret-in-state   # fails if it holds a generated value
+#
 # The hooks a provider file defines (scripts/cloud/gke.sh is GKE's):
 #
 #   CLOUD                              # the cloud's name in messages: GCP
+#   CLOUD_TF_ROOT                      # the Terraform root a run applies
+#   CLOUD_WAIT_SCALE                   # install's WAIT_SCALE: how much longer its waits are
+#   CLOUD_SECRET_VERSION, CLOUD_SECRET_VALUE   # the secret version's resource type, and the
+#                                      # attribute a write-only value leaves null in the state
+#   cloud_tf_backend <state_bucket> <run_id>   # prints terraform init's backend settings
+#   cloud_control_plane_public_ip <outputs.json> <run_id>   # prints it; empty without one
+#   cloud_control_plane_status <outputs.json> <run_id>      # prints one line
 #   cloud_front_door_rules             # prints the firewall the front door's source ranges became
 #   cloud_bucket_has <url>             # whether anything is stored under <url>
 #   cloud_leftovers <run_id> <since>   # prints "<kind> <name>" for each thing the run left
@@ -168,6 +183,27 @@ leftovers() {
   pass "run $run left nothing: no $CLOUD_LEFTOVER_KINDS"
 }
 
+# The control plane is reached from outside only through the provider's checked endpoint
+# (PT-142): the run fails if its public IP answers at all, even with a 403.
+private_control_plane() {
+  local ip
+  ip=$(cloud_control_plane_public_ip "$1" "$2")
+  if [[ -n $ip ]] && curl -sk --connect-timeout 10 -o /dev/null "https://$ip/version"; then
+    die "the control plane answers on its public IP $ip"
+  fi
+  pass "public IP endpoint ${ip:-(none)} doesn't answer; kubectl uses $(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')"
+}
+
+# The run's generated secrets reach the secret backend write-only (PT-141): the state, on
+# stdin, holds no value of them.
+no_secret_in_state() {
+  jq -e --arg type "$CLOUD_SECRET_VERSION" --arg value "$CLOUD_SECRET_VALUE" '[.resources[]
+    | select(.type == "random_password" or (.type == $type
+        and any(.instances[]; .attributes[$value] != null)))] == []' >/dev/null \
+    || die "the run's state holds a generated secret's value"
+  pass "no generated secret value in the state"
+}
+
 REAPED=()
 DRY=0
 # reap_each <kind> <delete command...>: delete each ID (a name or a URI) read on stdin. Fed
@@ -269,5 +305,10 @@ case "${1:-}" in
   drain) drain ;;
   leftovers) shift; leftovers "$@" ;;
   reap) shift; reap "$@" ;;
-  *) die "usage: $0 $PROVIDER check | drill <bucket_url> | drain | leftovers <run_id> <since> | reap [--dry-run]" ;;
+  env) printf 'TF_ROOT=%s\nWAIT_SCALE=%s\n' "$CLOUD_TF_ROOT" "$CLOUD_WAIT_SCALE" ;;
+  backend) shift; cloud_tf_backend "$@" ;;
+  private-control-plane) shift; private_control_plane "$@" ;;
+  control-plane) shift; echo "control plane: $(cloud_control_plane_status "$@")" ;;
+  no-secret-in-state) no_secret_in_state ;;
+  *) die "usage: $0 $PROVIDER check | drill <bucket_url> | drain | leftovers <run_id> <since> | reap [--dry-run] | env | backend | private-control-plane | control-plane | no-secret-in-state" ;;
 esac

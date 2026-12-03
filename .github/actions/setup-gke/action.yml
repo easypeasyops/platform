@@ -1,0 +1,28 @@
+name: GKE run setup
+description: >-
+  The GKE run's credentials and tools (PT-152): CI's service account through Workload
+  Identity Federation, and gcloud with gke-gcloud-auth-plugin, which kubectl reaches GKE
+  through. The CI half of the GKE hooks; scripts/cloud/gke.sh is the other.
+
+inputs:
+  workload-identity-provider:
+    description: The foundation's provider (repository variable GCP_WORKLOAD_IDENTITY_PROVIDER)
+    required: true
+  service-account:
+    description: CI's service account (repository variable GCP_CI_SERVICE_ACCOUNT)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The provider admits a token by its workflow_ref: the calling workflow, gke-e2e.yml,
+    # not this file or cloud-run.yml (infra/gcp/foundation, ci_workflows).
+    - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      with:
+        workload_identity_provider: ${{ inputs.workload-identity-provider }}
+        service_account: ${{ inputs.service-account }}
+
+    - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      with:
+        version: 594.0.0
+        install_components: gke-gcloud-auth-plugin

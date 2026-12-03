@@ -1752,13 +1752,15 @@ It is dormant until the foundation is bootstrapped: it skips without
 `GCP_WORKLOAD_IDENTITY_PROVIDER`, and the provider admits it and the reaper only once
 `ci_workflows` with `gke-e2e.yml` and `gke-reaper.yml` is applied from the laptop (The GCP foundation, above).
 
-- **Where a step lives** (PT-152): `scripts/cloud-run.sh gke <step>` is the run's steps
-  around Terraform, the same for every cloud; what is GCP's (`gcloud`: the front door's
-  firewall rules, the bucket's listing, `leftovers`, `reap`) is in the GKE hooks file,
-  `scripts/cloud/gke.sh`. DESIGN.md, The GKE run, lists the hooks.
+- **Where a step lives** (PT-152): `gke-e2e.yml` calls `.github/workflows/cloud-run.yml`
+  with `provider: gke`, so its log shows the steps under the job *GKE e2e / Cloud run*.
+  The steps are the same for every cloud and call `scripts/cloud-run.sh gke <step>`; what
+  is GCP's (auth and `gcloud`) is in the GKE hooks, `scripts/cloud/gke.sh` and
+  `.github/actions/setup-gke`. DESIGN.md, The GKE run, lists the hooks.
 - **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
   `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/cloud/gke.sh`,
-  `scripts/lib/e2e-checks.sh` or `.github/workflows/gke-e2e.yml`, apps on. Everything else
+  `scripts/lib/e2e-checks.sh`, `.github/actions/setup-gke/**`,
+  `.github/workflows/cloud-run.yml` or `.github/workflows/gke-e2e.yml`, apps on. Everything else
   on main waits for Monday. One run at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
   newest.
 - **Run it on demand:** `gh workflow run gke-e2e.yml` (main only: the provider refuses any
@@ -1787,7 +1789,7 @@ It is dormant until the foundation is bootstrapped: it skips without
     line; read it as Restore drills, below, says, with "credentials" meaning the copy's
     workload identity (`restore-drill` namespace, `backup_principals`), not `drill-backup`.
     The backups, Clusters and Jobs it lists follow.
-  - *Drain*, *Destroy* or *Nothing left in GCP*: something may be left and costing money.
+  - *Drain*, *Destroy* or *Nothing left in the cloud*: something may be left and costing money.
     Clean up by hand (below), now.
 - **Clean up by hand**, with the run's ID from its log (`RUN_ID`) and the project's:
 

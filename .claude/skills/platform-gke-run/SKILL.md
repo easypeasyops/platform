@@ -9,7 +9,8 @@ description: Start, watch and read the GKE run (gke-e2e.yml), confirm its teardo
 `PROFILE=gke`, runs kind's e2e checks on every app namespace (`scripts/cloud-run.sh gke check`),
 then tears down: `drain`, `terraform destroy`, `leftovers`. It runs Mondays 05:41 Los
 Angeles, on a merge to `main` touching `infra/gcp/**`, `deploy/profiles/gke/**`,
-`scripts/cloud-run.sh`, `scripts/cloud/gke.sh`, `scripts/lib/e2e-checks.sh` or the workflow, and by hand; one at a
+`scripts/cloud-run.sh`, `scripts/cloud/gke.sh`, `scripts/lib/e2e-checks.sh`, `setup-gke`,
+`cloud-run.yml` or the workflow, and by hand; one at a
 time. RUNBOOK: "The weekly GKE run". It costs money while up (about 0.25 USD an hour).
 
 - **Emrah's call:** starting `gke-e2e.yml` (only on his yes for that run), a real reaper
@@ -58,7 +59,8 @@ No `in_progress` run and no cluster: nothing costs. A run's cluster is
 
 ## 4. Nothing left in GCP
 
-After every run, *Drain*, *Destroy the cluster* and *Nothing left in GCP* must be green.
+After every run, *Drain what Kubernetes made in the cloud*, *Destroy the cluster* and
+*Nothing left in the cloud* must be green (the job *GKE e2e / Cloud run*).
 If one is red, something may still cost money: give Emrah RUNBOOK's "Clean up by hand"
 commands with the `RUN_ID` filled in, now. The reaper (`gke-reaper.yml`, every 3 hours)
 deletes what is older than 3 hours; a red reaper means a run's teardown didn't happen:
