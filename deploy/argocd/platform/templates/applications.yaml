@@ -246,9 +246,11 @@ spec:
   {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "restricted")) | nindent 2 }}
 {{- end }}
 {{- if $v.components.backups }}
+{{- if not $v.cluster.bucket }}
 ---
 # The backup bucket (SeaweedFS S3), and the ExternalSecret that makes its S3 identity from
-# the store (deploy/secrets/backups.yaml).
+# the store (deploy/secrets/backups.yaml). Not on a cluster with its own bucket (cluster
+# contract, bucket: a GKE run's GCS bucket, outside the cluster).
 {{ include "platform.meta" (dict "name" "backups" "wave" 0) }}
 spec:
   project: platform
@@ -263,9 +265,11 @@ spec:
       directory: { include: backups.yaml }
   destination: { server: {{ $dest }}, namespace: backups }
   {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "restricted")) | nindent 2 }}
+{{- end }}
 ---
 # The restore drills' namespace, what the drills run as, and the bucket's keys for their
-# scratch Clusters (deploy/restore-drill/; the CronJobs come from Kyverno, PT-44).
+# scratch Clusters (deploy/restore-drill/; the CronJobs come from Kyverno, PT-44). A
+# cluster's own bucket takes no keys: its drills read it by workload identity (PT-137).
 {{ include "platform.meta" (dict "name" "restore-drill" "wave" 0) }}
 spec:
   project: platform
@@ -273,6 +277,9 @@ spec:
     repoURL: {{ $v.repoURL }}
     targetRevision: {{ $v.revision }}
     path: deploy/restore-drill
+    {{- if $v.cluster.bucket }}
+    directory: { exclude: drill-backup.yaml }
+    {{- end }}
   destination: { server: {{ $dest }}, namespace: restore-drill }
   {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "restricted")) | nindent 2 }}
 {{- end }}

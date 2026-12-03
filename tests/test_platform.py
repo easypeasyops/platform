@@ -138,6 +138,23 @@ def test_the_restore_drill_policy_comes_with_the_namespace_it_generates_into(
     assert (ROOT / source["path"] / "restore-drill.yaml").is_file()
 
 
+@pytest.mark.parametrize("own_bucket", [True, False])
+def test_a_cluster_with_its_own_bucket_gets_drills_but_no_seaweedfs_or_keys(
+    own_bucket: bool,
+) -> None:
+    """cluster.bucket (a GKE run's, PT-137): the databases archive to it by workload identity,
+    so the backups keep their drills but lose the in-cluster bucket and its S3 keys."""
+    sets = ("cluster.bucket.url=gs://b", "cluster.bucket.credentials=workloadIdentity")
+    apps = {a["metadata"]["name"]: a for a in _render(*(sets if own_bucket else ()))}
+    assert ("backups" in apps) is not own_bucket
+    source = apps["restore-drill"]["spec"]["source"]
+    excluded = source.get("directory", {}).get("exclude")
+    assert excluded == ("drill-backup.yaml" if own_bucket else None)
+    assert (ROOT / source["path"] / "drill-backup.yaml").is_file()
+    assert "kyverno-policies" in apps
+    assert "directory" not in apps["kyverno-policies"]["spec"]["source"]
+
+
 GCPSM = {"provider": "gcpsm", "project_id": "p", "cluster_name": "c", "cluster_location": "z"}
 
 
