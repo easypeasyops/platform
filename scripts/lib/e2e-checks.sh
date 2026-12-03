@@ -10,8 +10,8 @@
 #
 # The checks: every Deployment, StatefulSet and Rollout Ready; the front door routes each
 # HTTPRoute hostname to the app; Prometheus scrapes every target of each ServiceMonitor and
-# PodMonitor, all up; Prometheus has loaded each PrometheusRule's groups. A failed check
-# exits (die).
+# PodMonitor, all up; Prometheus has loaded each PrometheusRule's groups; NetworkPolicy is
+# enforced on each app Service (netpol_probe). A failed check exits (die).
 PROM=/api/v1/namespaces/monitoring/services/http:kps-prometheus:9090/proxy
 
 pass() { echo "ok   $* (${SECONDS}s)"; }
@@ -47,6 +47,42 @@ workload_replicas() {
   kube -n "$ns" get "$@" -o json | jq '[if .items then .items[] else . end | .spec.replicas // 1] | add // 0'
 }
 
+# netpol_probe <namespace> <service>: from a pod in a namespace of its own (no app label, so
+# the admission policies don't apply, and not monitoring), the Service's http port answers and
+# its metrics port doesn't (PT-153). The chart's NetworkPolicy admits only Prometheus to the
+# metrics port, and step 3 showed Prometheus gets through; the http answer shows the probe's
+# network works, so the refusal is the policy's. A CNI that stores NetworkPolicies without
+# enforcing them (EKS's VPC CNI unless turned on) fails here.
+NETPOL_PROBE_NS=e2e-netpol-probe
+NETPOL_PROBE_IMAGE=python:3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+netpol_probe() {
+  local ns=$1 svc=$2 http metrics out policies
+  http=$(kube -n "$ns" get service "$svc" -o jsonpath='{.spec.ports[?(@.name=="http")].port}')
+  metrics=$(kube -n "$ns" get service "$svc" -o jsonpath='{.spec.ports[?(@.name=="metrics")].port}')
+  kube create namespace "$NETPOL_PROBE_NS" --dry-run=client -o yaml | kube apply -f - >/dev/null
+  # Restricted Pod Security, as any namespace may require it.
+  out=$(kube -n "$NETPOL_PROBE_NS" run "probe-$svc-$RANDOM" --rm -i --quiet --restart=Never \
+    --image="$NETPOL_PROBE_IMAGE" --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"probe","securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' \
+    -- python -c '
+import socket, sys
+for port in sys.argv[2:]:
+    try:
+        socket.create_connection((sys.argv[1], int(port)), timeout=5).close()
+        print(port, "open")
+    except OSError as e:
+        print(port, "closed", e)
+' "$svc.$ns.svc.cluster.local" "$http" "$metrics")
+  # The policies in the namespace that name the metrics port, for the log.
+  policies=$(kube -n "$ns" get networkpolicy -o json | jq -r --argjson p "$metrics" \
+    '[.items[] | select(any(.spec.ingress[]?.ports[]?; .port == $p)) | .metadata.name] | join(",")')
+  grep -q "^$http open" <<<"$out" \
+    || die "netpol: $svc's http port $http doesn't answer from $NETPOL_PROBE_NS, so a refusal would prove nothing: $(xargs <<<"$out")"
+  [[ -n "$policies" ]] || policies="(none on port $metrics: the chart's is $svc)"
+  grep -q "^$metrics closed" <<<"$out" \
+    || die "netpol: $svc's metrics port $metrics answered from $NETPOL_PROBE_NS: NetworkPolicy $policies isn't enforced"
+  pass "netpol: $svc answers on $http and refuses $metrics from $NETPOL_PROBE_NS (NetworkPolicy $policies)"
+}
+
 e2e_diagnostics() {
   local ns=$1 app=$2
   echo "--- $ns ---"
@@ -63,6 +99,7 @@ e2e_diagnostics() {
 e2e_checks() {
   local ns=$1 front_door=$2 tools=${3:-} listener url
   local workloads rollouts r w all hosts h code monitors m state groups missing loaded replicas
+  local services s
 
   # -------------------------------------------------------------- 1. workloads ready
   workloads=$(kube -n "$ns" get deployment,statefulset -o name)
@@ -139,5 +176,16 @@ e2e_checks() {
     pass "rules: Prometheus has $(echo "$groups" | wc -l | tr -d ' ') groups of $ns's PrometheusRules"
   else
     echo "skip rules: no PrometheusRule in $ns"
+  fi
+
+  # -------------------------------------------------------------- 5. NetworkPolicy enforced
+  # Each Service the service chart makes (an http and a metrics port), with pods behind it.
+  services=$(kube -n "$ns" get service -o json \
+    | jq -r '.items[] | select([.spec.ports[].name] | (index("http") and index("metrics"))) | .metadata.name')
+  if [[ "$replicas" == 0 ]]; then
+    echo "skip netpol: every workload in $ns is scaled to zero"
+  else
+    for s in $services; do netpol_probe "$ns" "$s"; done
+    [[ -n "$services" ]] || echo "skip netpol: no Service with an http and a metrics port in $ns"
   fi
 }
