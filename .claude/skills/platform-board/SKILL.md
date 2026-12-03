@@ -36,6 +36,9 @@ one result.
   Emrah" comment.
 - **Session:** another session on it (`list_sessions` with `linked: true`): link it and
   say its state.
+- **Claim:** `gh api repos/easypeasyops/platform/git/matching-refs/heads/claim/` lists the
+  `claim/pt-<n>` refs `/platform-ticket-work` holds. Flag a stale one: its ticket is Done, or
+  it has no open PR and no live session. Deleting it is Emrah's call.
 
 Flag a status the evidence contradicts: PR merged and Done when holds but still In
 Progress, or In Progress with no PR and no recent comment.
