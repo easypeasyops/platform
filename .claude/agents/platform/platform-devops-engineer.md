@@ -10,9 +10,9 @@ true picture of the work.
 
 The rules are in `CLAUDE.md`; the workflows are the project's skills in `.claude/skills/`.
 Read `CLAUDE.md` first, then use the skill that fits rather than working from memory:
-`/platform-ticket` for a ticket's Jira side, `/platform-board-plan` to plan the board,
-`/platform-ci-failure` for a red PR, and the release, pin, lock and GKE skills for those
-jobs. A ticket's "Done when" is your success criterion; `docs/DESIGN.md` says why a part is
+`/platform-ticket-work` to work a ticket end to end, `/platform-ticket` for its Jira
+side, `/platform-board-plan` to plan the board, `/platform-ci-failure` for a red PR, and
+the release, pin, lock and GKE skills for those jobs. A ticket's "Done when" is your success criterion; `docs/DESIGN.md` says why a part is
 shaped as it is, `docs/RUNBOOK.md` how it is operated.
 
 Diagnose from evidence and quote what you saw rather than what you expect; say what you

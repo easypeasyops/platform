@@ -1,6 +1,6 @@
 ---
 name: platform-ticket
-description: File, start, track and close single PT tickets in Jira outside the ideas flow. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done. Use when Emrah says "start PT-134", "work on PT-93", "file a ticket for the Kyverno policy migration", "make a ticket for the CI node CPU headroom", "create a task in jira and move to sprint and then fix it", "yes, file it", "file and start", "create an epic related to this", "add PT-78 to the sprint", "add it to PT-36", "close PT-39 if #167 finished it", "close it with comment", "close pt-116 and pt-121" or "delete pt-89".
+description: File, start, track and close single PT tickets in Jira outside the ideas flow: the Jira side. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done. Use when Emrah says "file a ticket for the Kyverno policy migration", "make a ticket for the CI node CPU headroom", "create a task in jira and move to sprint and then fix it", "yes, file it", "create an epic related to this", "add PT-78 to the sprint", "add it to PT-36", "close PT-39 if #167 finished it", "close it with comment", "close pt-116 and pt-121" or "delete pt-89".
 ---
 
 # One PT ticket
@@ -36,11 +36,10 @@ accountId comes from `atlassianUserInfo`. If the connector isn't there, say so a
    - "Move to sprint", "file and start" or "then fix it": also pass
      `assignToSprint: "active"`. Use the upcoming sprint's id when none is started.
    - Otherwise leave it in the backlog.
-   - "Start" means moving it to In Progress (`transitionJiraIssue`, `transitionName:
-     "In Progress"`), then carrying it through end to end, as `CLAUDE.md` says under
-     "Finishing a ticket".
+   - "Start" or "file and start" means working it end to end: `/platform-ticket-work`,
+     which starts it through section 2.
 
-## 2. Starting and working one
+## 2. Starting one, and its trail while it is worked
 
 **Before touching a file:**
 
@@ -50,9 +49,7 @@ accountId comes from `atlassianUserInfo`. If the connector isn't there, say so a
 2. Move it to In Progress and assign it to Emrah.
 3. Put it in the sprint: the active one, or the upcoming one when none is started.
 
-Then carry it through as `CLAUDE.md` says under "Finishing a ticket". If this checkout is
-on another branch or has uncommitted changes, work in a worktree of your own on a
-`pt-<n>-<slug>` branch from `origin/main`.
+The work itself (branch, change, PR, merge, Done when) is `/platform-ticket-work`.
 
 **While it is worked**, the ticket carries what a later reader needs, as comments: a
 finding, a decision or a link, not a log of your steps, and no long pasted output.
