@@ -1,0 +1,204 @@
+name: Cloud run
+
+# The platform on a cloud (PT-120, PT-152), the same steps for every provider: a fresh
+# cluster from the provider's Terraform root, the platform from this commit installed with
+# the provider's profile, the checks kind's e2e runs on every app namespace
+# (scripts/lib/e2e-checks.sh) and the restore drill, then everything deleted again, in
+# order: what Kubernetes made in the cloud first (drain), then `terraform destroy`, then a
+# check that nothing of the run is left. What only one cloud does is its hooks:
+# scripts/cloud/<provider>.sh, through scripts/cloud-run.sh <provider>, and the provider's
+# setup action, .github/actions/setup-<provider> (credentials and tools).
+#
+# Called by one workflow per provider (gke-e2e.yml), which holds the schedule, the push
+# paths, the concurrency group and the report job. A cloud's identity provider admits the
+# caller's file (its workflow_ref), not this one.
+on:
+  workflow_call:
+    inputs:
+      provider:
+        description: "The hooks: scripts/cloud/<provider>.sh, .github/actions/setup-<provider>"
+        type: string
+        required: true
+      apps:
+        description: "Let Argo CD deploy the apps and check them (false: the platform alone)"
+        type: boolean
+        default: true
+      state-bucket:
+        description: "The bucket the runs' Terraform state is kept in"
+        type: string
+        required: true
+      auth-provider:
+        description: "What the provider's setup authenticates through (GKE: the WIF provider)"
+        type: string
+        required: true
+      auth-identity:
+        description: "Who CI acts as there (GKE: CI's service account)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write # the OIDC token the cloud's identity federation exchanges
+
+jobs:
+  run:
+    name: Cloud run
+    runs-on: ubuntu-latest
+    # The target is 45 minutes end to end; the steps' own timeouts leave the teardown room.
+    timeout-minutes: 120
+    env:
+      TERRAFORM_VERSION: 1.17.2 # ci.yml's; Renovate moves both
+      PROVIDER: ${{ inputs.provider }}
+      # A rerun gets a run of its own: its own names, labels and state.
+      RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
+      STATE_BUCKET: ${{ inputs.state-bucket }}
+    steps:
+      # Create's outputs, which install reads as CLUSTER_OUTPUTS, go to $OUTPUTS.
+      - name: When the run began
+        id: start
+        run: |
+          echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a "$GITHUB_OUTPUT"
+          echo "OUTPUTS=$RUNNER_TEMP/outputs.json" >>"$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # One line per provider: `uses` can't be an expression.
+      - name: Credentials and tools (gke)
+        if: inputs.provider == 'gke'
+        uses: ./.github/actions/setup-gke
+        with:
+          workload-identity-provider: ${{ inputs.auth-provider }}
+          service-account: ${{ inputs.auth-identity }}
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - name: The provider's Terraform root and waits
+        run: scripts/cloud-run.sh "$PROVIDER" env | tee -a "$GITHUB_ENV"
+
+      - name: Init (state ${{ inputs.provider }}/${{ env.RUN_ID }})
+        id: init
+        run: |
+          mapfile -t backend < <(scripts/cloud-run.sh "$PROVIDER" backend "$STATE_BUCKET" "$RUN_ID")
+          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly "${backend[@]}"
+
+      - name: Create the cluster
+        timeout-minutes: 25
+        run: |
+          terraform -chdir="$TF_ROOT" apply -input=false -auto-approve -lock-timeout=60s \
+            -var "state_bucket=$STATE_BUCKET" -var "run_id=$RUN_ID"
+          terraform -chdir="$TF_ROOT" output -json >"$OUTPUTS"
+
+      # The front door admits only this runner, which makes the checks' requests (PT-149):
+      # added to create's outputs, so install patches the load balancer's source ranges.
+      - name: The runner's address
+        run: |
+          ip=$(curl -fsS --retry 3 https://api.ipify.org)
+          [[ $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "not an IPv4 address: $ip"; exit 1; }
+          jq --arg cidr "$ip/32" '. + {front_door_sources: {value: [$cidr]}}' \
+            "$OUTPUTS" >"$OUTPUTS.new" && mv "$OUTPUTS.new" "$OUTPUTS"
+          echo "front door admits $ip/32"
+
+      - name: Kube context
+        id: context
+        run: |
+          eval "$(jq -r .kube_context.value.get_credentials "$OUTPUTS")"
+          echo "name=$(jq -r .kube_context.value.name "$OUTPUTS")" | tee -a "$GITHUB_OUTPUT"
+
+      # The control plane is reached from outside only through the provider's checked
+      # endpoint (PT-142): the run fails if its public IP answers at all, even with a 403.
+      - name: No public IP to the control plane
+        run: scripts/cloud-run.sh "$PROVIDER" private-control-plane "$OUTPUTS" "$RUN_ID"
+
+      # The run's generated secrets reach the secret backend write-only (PT-141): the state
+      # holds no value of them, and the run fails if it does.
+      - name: No secret value in the state
+        run: terraform -chdir="$TF_ROOT" state pull | scripts/cloud-run.sh "$PROVIDER" no-secret-in-state
+
+      # As RUNBOOK's "A GKE run, by hand": no Slack token in CI (alerts stay in Alertmanager).
+      # With CLUSTER_OUTPUTS, the platform chart renders the apps' ApplicationSet: every app
+      # gets the run's bucket (its database archives to it through workload identity, no
+      # keys) and API server, and the profile's suspendedApps stay off (deploybot). The
+      # backups bring the restore drills, reading the same bucket the same way, and no
+      # SeaweedFS: the bucket is the run's (PT-137). WAIT_SCALE is the provider's.
+      - name: Install the platform (profile ${{ inputs.provider }})
+        timeout-minutes: 60
+        run: scripts/cluster.sh install
+        env:
+          CONTEXT: ${{ steps.context.outputs.name }}
+          PROFILE: ${{ inputs.provider }}
+          CLUSTER_OUTPUTS: ${{ runner.temp }}/outputs.json # $OUTPUTS
+          PLATFORM_REVISION: ${{ github.sha }}
+          ARGOCD_APPS: ${{ inputs.apps && '1' || '0' }}
+          SLACK: "0"
+          BACKUPS: "1"
+
+      # Right after the install, not once the cloud has resized the control plane: its API
+      # server refuses connections for moments while it does (run 46761863944), and the
+      # checks' kubectl calls try again through those (PT-146, scripts/lib/e2e-checks.sh's
+      # kube). Waiting the resize out cost up to 8 minutes (run 46972964586). The first
+      # line says whether it is still going on.
+      - name: The apps, as kind's e2e checks them
+        if: inputs.apps
+        timeout-minutes: 15
+        run: |
+          scripts/cloud-run.sh "$PROVIDER" control-plane "$OUTPUTS" "$RUN_ID"
+          scripts/cloud-run.sh "$PROVIDER" check
+
+      # A backup proven by restoring it (PT-137): dbcanary's first base backup and WAL in the
+      # run's bucket, then its restore drill, run once now. A failed drill fails the run.
+      - name: The restore drill
+        if: inputs.apps
+        timeout-minutes: 30
+        run: scripts/cloud-run.sh "$PROVIDER" drill "$(jq -r .bucket.value.url "$OUTPUTS")"
+
+      - name: Argo CD state (on failure)
+        if: (failure() || cancelled()) && steps.context.outcome == 'success'
+        run: |
+          kubectl -n argocd get applications -o wide || true
+          kubectl get pods -A | grep -vE "Running|Completed" || true
+          # A hook Job whose pod was never created leaves no pod: its events say why.
+          kubectl get jobs -A || true
+          # Why an app's sync fails (a resource the API server refused shows only here).
+          kubectl -n argocd get applications -o json | jq -r '.items[]
+            | select(.status.sync.status != "Synced" or .status.health.status != "Healthy")
+            | "== \(.metadata.name): \(.status.operationState.phase // "-") \(.status.operationState.message // "")",
+              (.status.conditions // [] | .[] | "  condition \(.type): \(.message)"),
+              (.status.operationState.syncResult.resources // [] | .[]
+                | select(.status != "Synced" or .hookPhase == "Failed" or .hookPhase == "Error")
+                | "  \(.kind)/\(.name) \(.status // "-") \(.hookPhase // "") \(.message // "")")' || true
+          kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -40 || true
+          # What the Jobs' pods in the apps' namespaces said (a migration hook, a CronJob's
+          # run): the cluster sends the cloud's logging only the system's logs, so it's here
+          # or gone.
+          for ns in $(kubectl get ns -l easypeasyops.github.io/app -o name | sed 's|^namespace/||'); do
+            kubectl -n "$ns" logs -l batch.kubernetes.io/job-name --all-containers --prefix \
+              --tail=30 --max-log-requests=20 --ignore-errors || true
+          done
+
+      # Teardown, whatever happened above: a failed or cancelled run deletes what it made.
+      - name: Drain what Kubernetes made in the cloud
+        if: always() && steps.context.outcome == 'success'
+        timeout-minutes: 20
+        run: scripts/cloud-run.sh "$PROVIDER" drain
+
+      - name: Destroy the cluster
+        if: always() && steps.init.outcome == 'success'
+        timeout-minutes: 25
+        run: |
+          terraform -chdir="$TF_ROOT" destroy -input=false -auto-approve -lock-timeout=60s \
+            -var "state_bucket=$STATE_BUCKET" -var "run_id=$RUN_ID"
+
+      - name: Nothing left in the cloud
+        if: always() && steps.init.outcome == 'success'
+        run: scripts/cloud-run.sh "$PROVIDER" leftovers "$RUN_ID" "$START"
+        env:
+          START: ${{ steps.start.outputs.at }}

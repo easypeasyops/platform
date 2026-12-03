@@ -7,6 +7,7 @@ Kubernetes made in GCP, then Terraform's own, then a check that nothing is left)
 workflow that acts as CI in GCP must be one the foundation's provider admits.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -25,12 +26,26 @@ def _workflow(name: str) -> dict[str, Any]:
     return loaded
 
 
+def _acts_in_gcp(job: dict[str, Any]) -> bool:
+    """A job that authenticates to GCP itself, or through cloud-run.yml's GKE setup."""
+    if job.get("uses") == "./.github/workflows/cloud-run.yml":
+        return bool(job["with"]["provider"] == "gke")
+    return any("google-github-actions/auth@" in s.get("uses", "") for s in job.get("steps", []))
+
+
 def _gcp_workflows() -> set[str]:
+    """The provider admits a token by its workflow_ref, the calling workflow's file."""
     return {
         p.name
         for p in WORKFLOWS.glob("*.yml")
-        if "uses: google-github-actions/auth@" in p.read_text()
+        if "workflow_call" not in _workflow(p.name)[True]  # type: ignore[index]
+        and any(_acts_in_gcp(j) for j in _workflow(p.name)["jobs"].values())
     }
+
+
+def _run_steps() -> list[dict[str, Any]]:
+    steps: list[dict[str, Any]] = _workflow("cloud-run.yml")["jobs"]["run"]["steps"]
+    return steps
 
 
 def test_every_workflow_acting_in_gcp_is_admitted_by_the_foundation() -> None:
@@ -48,31 +63,38 @@ def test_gcp_workflows_sleep_until_the_foundation_is_bootstrapped(name: str) -> 
     """A job that authenticates to GCP is gated; its report job (scripts/run-issue.sh) runs
     only after it ran, so a skipped one reports nothing."""
     for job in _workflow(name)["jobs"].values():
-        if any("google-github-actions/auth@" in s.get("uses", "") for s in job["steps"]):
+        if _acts_in_gcp(job):
             assert job["if"] == "vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''"
         else:
             assert "result == 'failure' || needs." in job["if"]
 
 
 def test_the_run_tears_down_in_order_whatever_happened() -> None:
-    steps = _workflow("gke-e2e.yml")["jobs"]["gke"]["steps"]
+    steps = _run_steps()
     names = [s.get("name", s.get("uses", "")) for s in steps]
-    teardown = ["Drain what Kubernetes made in GCP", "Destroy the cluster", "Nothing left in GCP"]
+    teardown = [
+        "Drain what Kubernetes made in the cloud",
+        "Destroy the cluster",
+        "Nothing left in the cloud",
+    ]
     at = [names.index(n) for n in teardown]
     assert at == sorted(at)
     assert at[0] > names.index("The apps, as kind's e2e checks them")
     for i in at:
         assert steps[i]["if"].startswith("always() && ")
-    assert "scripts/cloud-run.sh gke drain" in steps[at[0]]["run"]
-    assert "terraform destroy" in steps[at[1]]["run"]
-    assert "scripts/cloud-run.sh gke leftovers" in steps[at[2]]["run"]
+    assert 'scripts/cloud-run.sh "$PROVIDER" drain' in steps[at[0]]["run"]
+    assert 'terraform -chdir="$TF_ROOT" destroy' in steps[at[1]]["run"]
+    assert 'scripts/cloud-run.sh "$PROVIDER" leftovers' in steps[at[2]]["run"]
+
+
+INSTALL = "Install the platform (profile ${{ inputs.provider }})"
 
 
 def test_the_checks_start_right_after_the_install() -> None:
     """PT-146: no wait for GKE's control-plane resize in between (up to 8 minutes in run
     46972964586); the checks' kubectl calls try again through its refusals."""
-    names = [s.get("name", "") for s in _workflow("gke-e2e.yml")["jobs"]["gke"]["steps"]]
-    install = names.index("Install the platform (profile gke)")
+    names = [s.get("name", "") for s in _run_steps()]
+    install = names.index(INSTALL)
     assert names[install + 1] == "The apps, as kind's e2e checks them"
 
 
@@ -232,14 +254,14 @@ def test_check_fails_when_the_front_door_admits_every_address(tmp_path: Path) ->
 def test_the_restore_drill_runs_after_the_apps_checks_and_before_the_teardown() -> None:
     """PT-137: the run installs the backups (no SeaweedFS: the bucket is the run's) and
     proves one restores, from the bucket the create step made."""
-    steps = _workflow("gke-e2e.yml")["jobs"]["gke"]["steps"]
+    steps = _run_steps()
     names = [s.get("name", "") for s in steps]
     drill = names.index("The restore drill")
     assert names.index("The apps, as kind's e2e checks them") < drill
-    assert drill < names.index("Drain what Kubernetes made in GCP")
-    assert "scripts/cloud-run.sh gke drill" in steps[drill]["run"]
+    assert drill < names.index("Drain what Kubernetes made in the cloud")
+    assert 'scripts/cloud-run.sh "$PROVIDER" drill' in steps[drill]["run"]
     assert ".bucket.value.url" in steps[drill]["run"]
-    (install,) = [s for s in steps if s.get("name") == "Install the platform (profile gke)"]
+    (install,) = [s for s in steps if s.get("name") == INSTALL]
     assert install["env"]["BACKUPS"] == "1"
 
 
@@ -427,6 +449,49 @@ def test_nothing_of_gcp_is_left_outside_the_gke_hooks() -> None:
     """PT-152: the steps are the same for every cloud; gcloud lives in scripts/cloud/gke.sh."""
     for path in ("scripts/cloud-run.sh", "scripts/lib/e2e-checks.sh"):
         assert not re.search(r"gcloud|gs://|googleapis", (ROOT / path).read_text()), path
+    # cloud-run.yml names a provider only to pick its setup action (`uses` takes no
+    # expression); everything else in it is the same on every cloud.
+    code = [
+        ln.strip()
+        for ln in (WORKFLOWS / "cloud-run.yml").read_text().lower().splitlines()
+        if not ln.strip().startswith(("#", "description:"))
+    ]
+    assert [ln for ln in code if re.search(r"gke|gcp|gcloud|google", ln)] == [
+        "- name: credentials and tools (gke)",
+        "if: inputs.provider == 'gke'",
+        "uses: ./.github/actions/setup-gke",
+    ]
+
+
+def test_the_gke_run_calls_the_cloud_run_with_the_gke_hooks() -> None:
+    """PT-152: gke-e2e.yml holds when, one at a time, and the issue; cloud-run.yml the steps."""
+    job = _workflow("gke-e2e.yml")["jobs"]["gke"]
+    assert job["uses"] == "./.github/workflows/cloud-run.yml"
+    assert job["with"]["provider"] == "gke"
+    assert (ROOT / "scripts/cloud/gke.sh").exists()
+    assert (ROOT / ".github/actions/setup-gke/action.yml").exists()
+
+
+@pytest.mark.parametrize(
+    ("version", "fails"),
+    [
+        ({"attributes": {"secret_data": None, "secret_data_wo_version": 1}}, False),
+        ({"attributes": {"secret_data": "hunter2"}}, True),
+    ],
+)
+def test_a_secret_value_in_the_state_fails_the_run(version: dict[str, Any], fails: bool) -> None:
+    """PT-141: the run's secrets reach Secret Manager write-only; a value in the state fails."""
+    state = {
+        "resources": [{"type": "google_secret_manager_secret_version", "instances": [version]}]
+    }
+    run = subprocess.run(
+        [ROOT / "scripts/cloud-run.sh", "gke", "no-secret-in-state"],
+        input=json.dumps(state),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (run.returncode == 1) == fails, run.stderr
 
 
 def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
@@ -443,6 +508,8 @@ def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
         "scripts/cloud-run.sh",
         "scripts/cloud/gke.sh",
         "scripts/lib/e2e-checks.sh",
+        ".github/actions/setup-gke/**",
+        ".github/workflows/cloud-run.yml",
         ".github/workflows/gke-e2e.yml",
     ]
     for path in paths:

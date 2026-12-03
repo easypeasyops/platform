@@ -10,7 +10,7 @@
 version: 2
 updates:
   - package-ecosystem: github-actions # bumps the pinned SHAs (and their # vX comments)
-    directory: /
+    directories: [/, /.github/actions/*] # the workflows, and the local actions (setup-gke)
     schedule:
       interval: weekly
     groups:

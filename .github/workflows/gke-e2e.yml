@@ -1,16 +1,17 @@
 name: GKE e2e
 
-# The platform on a cloud, weekly (PT-120): a fresh GKE cluster (infra/gcp/gke, PT-119), the
-# platform from this commit installed with the gke profile, the checks kind's e2e runs on
-# every app namespace (scripts/lib/e2e-checks.sh), then everything deleted again, in order:
-# what Kubernetes made in GCP first (scripts/cloud-run.sh gke drain), then `terraform destroy`,
-# then a check that nothing with the run's label is left. A run that dies before its
-# teardown is cleaned up by the reaper (gke-reaper.yml).
+# The platform on a cloud, weekly (PT-120): cloud-run.yml with the GKE hooks (PT-152): a
+# fresh GKE cluster (infra/gcp/gke, PT-119), the platform from this commit installed with
+# the gke profile, the checks kind's e2e runs on every app namespace and the restore drill,
+# then everything deleted again, in order, and a check that nothing with the run's label is
+# left. A run that dies before its teardown is cleaned up by the reaper (gke-reaper.yml).
+# This file holds what is GKE's to decide: when it runs, one at a time, and its issue.
 #
 # Dormant until the foundation is bootstrapped (RUNBOOK.md, The GCP foundation), like
 # terraform-plan.yml: without the repository variable GCP_WORKLOAD_IDENTITY_PROVIDER the
 # job is skipped. The provider admits only this file, from main (infra/gcp/foundation,
-# ci_workflows): renaming it locks it out. Not part of ci.yml's gate: a red week is a signal
+# ci_workflows), as the token's workflow_ref is the caller's, not cloud-run.yml's:
+# renaming it locks it out. Not part of ci.yml's gate: a red week is a signal
 # to look, as the nightly is.
 on:
   schedule:
@@ -26,6 +27,8 @@ on:
       - scripts/cloud-run.sh
       - scripts/cloud/gke.sh
       - scripts/lib/e2e-checks.sh
+      - .github/actions/setup-gke/**
+      - .github/workflows/cloud-run.yml
       - .github/workflows/gke-e2e.yml
   workflow_dispatch:
     inputs:
@@ -36,7 +39,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # the OIDC token Workload Identity Federation exchanges
+  id-token: write # the OIDC token Workload Identity Federation exchanges (cloud-run.yml)
 
 # One run at a time: the leftovers check counts what Kubernetes made since the run began,
 # and the reaper takes anything older than a run. Merges during a run queue as one run (the
@@ -49,190 +52,14 @@ jobs:
   gke:
     name: GKE e2e
     if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
-    runs-on: ubuntu-latest
-    # The target is 45 minutes end to end; the steps' own timeouts leave the teardown room.
-    timeout-minutes: 120
-    env:
-      TERRAFORM_VERSION: 1.17.2 # ci.yml's; Renovate moves both
-      # A rerun gets a run of its own: its own names, labels and state.
-      RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
-      STATE_BUCKET: ${{ vars.GCP_PROJECT_ID }}-tfstate
-    defaults:
-      run:
-        working-directory: infra/gcp/gke
-    steps:
-      - name: When the run began
-        id: start
-        working-directory: .
-        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
-
-      # kubectl reaches GKE through gke-gcloud-auth-plugin.
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-        with:
-          version: 594.0.0
-          install_components: gke-gcloud-auth-plugin
-
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: ${{ env.TERRAFORM_VERSION }}
-          terraform_wrapper: false
-
-      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-        with:
-          version: v4.3.1
-
-      - name: Init (state gke/${{ env.RUN_ID }})
-        id: init
-        run: |
-          terraform init -input=false -lockfile=readonly \
-            -backend-config="bucket=$STATE_BUCKET" -backend-config="prefix=gke/$RUN_ID"
-
-      - name: Create the cluster
-        timeout-minutes: 25
-        run: |
-          terraform apply -input=false -auto-approve -lock-timeout=60s \
-            -var "state_bucket=$STATE_BUCKET" -var "run_id=$RUN_ID"
-          terraform output -json >"$RUNNER_TEMP/outputs.json"
-
-      # The front door admits only this runner, which makes the checks' requests (PT-149):
-      # added to create's outputs, so install patches the load balancer's source ranges.
-      - name: The runner's address
-        run: |
-          ip=$(curl -fsS --retry 3 https://api.ipify.org)
-          [[ $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "not an IPv4 address: $ip"; exit 1; }
-          jq --arg cidr "$ip/32" '. + {front_door_sources: {value: [$cidr]}}' \
-            "$RUNNER_TEMP/outputs.json" >"$RUNNER_TEMP/outputs.new" && mv "$RUNNER_TEMP/outputs.new" "$RUNNER_TEMP/outputs.json"
-          echo "front door admits $ip/32"
-
-      - name: Kube context
-        id: context
-        run: |
-          eval "$(jq -r .kube_context.value.get_credentials "$RUNNER_TEMP/outputs.json")"
-          echo "name=$(jq -r .kube_context.value.name "$RUNNER_TEMP/outputs.json")" | tee -a "$GITHUB_OUTPUT"
-
-      # The control plane is reached from outside only through its IAM-checked DNS endpoint
-      # (PT-142): the run fails if its public IP answers at all, even with a 403.
-      - name: No public IP to the control plane
-        run: |
-          zone=$(jq -r .secret_store.value.cluster_location "$RUNNER_TEMP/outputs.json")
-          ip=$(gcloud container clusters describe "platform-$RUN_ID" --zone "$zone" \
-            --format='value(privateClusterConfig.publicEndpoint)')
-          if [[ -n $ip ]] && curl -sk --connect-timeout 10 -o /dev/null "https://$ip/version"; then
-            echo "::error::the control plane answers on its public IP $ip"; exit 1
-          fi
-          echo "public IP endpoint ${ip:-(none)} doesn't answer; kubectl uses $(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')"
-
-      # The run's generated secrets reach Secret Manager write-only (PT-141): the state holds
-      # no value of them, and the run fails if it does.
-      - name: No secret value in the state
-        run: |
-          terraform state pull | jq -e '[.resources[]
-            | select(.type == "random_password" or (.type == "google_secret_manager_secret_version"
-                and any(.instances[]; .attributes.secret_data != null)))] == []' >/dev/null \
-            || { echo "::error::the run's state holds a generated secret's value"; exit 1; }
-          echo "no generated secret value in the state"
-
-      # As RUNBOOK's "A GKE run, by hand": no Slack token in CI (alerts stay in Alertmanager).
-      # With CLUSTER_OUTPUTS, the platform chart renders the apps' ApplicationSet: every app
-      # gets the run's bucket (its database archives to GCS through workload identity, no
-      # keys) and API server, and the gke profile's suspendedApps stay off (deploybot). The
-      # backups bring the restore drills, reading the same bucket the same way, and no
-      # SeaweedFS: the bucket is the run's (PT-137).
-      - name: Install the platform (profile gke)
-        timeout-minutes: 60
-        working-directory: .
-        run: scripts/cluster.sh install
-        env:
-          CONTEXT: ${{ steps.context.outputs.name }}
-          PROFILE: gke
-          # A new zonal control plane starts small. Argo CD's dry-run diffs of the platform's
-          # CRDs overload it until GKE resizes it, about 17 minutes in, after the default
-          # waits (900 s, 300 s) have given up (runs 46772185615, 46778192031).
-          WAIT_SCALE: "2"
-          CLUSTER_OUTPUTS: ${{ runner.temp }}/outputs.json
-          PLATFORM_REVISION: ${{ github.sha }}
-          # A schedule or a push has no inputs (null, which equals false here): apps on.
-          ARGOCD_APPS: ${{ (github.event_name == 'workflow_dispatch' && !inputs.apps) && '0' || '1' }}
-          SLACK: "0"
-          BACKUPS: "1"
-
-      # Right after the install, not once GKE has resized the control plane: its API server
-      # refuses connections for moments while it does (run 46761863944, RESIZE_CLUSTER
-      # 23:03-23:13 UTC), and the checks' kubectl calls try again through those (PT-146,
-      # scripts/lib/e2e-checks.sh's kube). Waiting the resize out cost up to 8 minutes (run
-      # 46972964586). The first line says whether it is still going on.
-      - name: The apps, as kind's e2e checks them
-        if: github.event_name != 'workflow_dispatch' || inputs.apps
-        timeout-minutes: 15
-        working-directory: .
-        run: |
-          zone=$(jq -r .secret_store.value.cluster_location "$RUNNER_TEMP/outputs.json")
-          echo "control plane: $(gcloud container clusters describe "platform-$RUN_ID" --zone "$zone" \
-            --format='value(status)') $(gcloud container operations list --zone "$zone" \
-            --filter="status=RUNNING AND targetLink~platform-$RUN_ID" --format='value(operationType)' | xargs)"
-          scripts/cloud-run.sh gke check
-
-      # A backup proven by restoring it (PT-137): dbcanary's first base backup and WAL in the
-      # run's bucket, then its restore drill, run once now. A failed drill fails the run.
-      - name: The restore drill
-        if: github.event_name != 'workflow_dispatch' || inputs.apps
-        timeout-minutes: 30
-        working-directory: .
-        run: scripts/cloud-run.sh gke drill "$(jq -r .bucket.value.url "$RUNNER_TEMP/outputs.json")"
-
-      - name: Argo CD state (on failure)
-        if: (failure() || cancelled()) && steps.context.outcome == 'success'
-        working-directory: .
-        run: |
-          kubectl -n argocd get applications -o wide || true
-          kubectl get pods -A | grep -vE "Running|Completed" || true
-          # A hook Job whose pod was never created leaves no pod: its events say why.
-          kubectl get jobs -A || true
-          # Why an app's sync fails (a resource the API server refused shows only here).
-          kubectl -n argocd get applications -o json | jq -r '.items[]
-            | select(.status.sync.status != "Synced" or .status.health.status != "Healthy")
-            | "== \(.metadata.name): \(.status.operationState.phase // "-") \(.status.operationState.message // "")",
-              (.status.conditions // [] | .[] | "  condition \(.type): \(.message)"),
-              (.status.operationState.syncResult.resources // [] | .[]
-                | select(.status != "Synced" or .hookPhase == "Failed" or .hookPhase == "Error")
-                | "  \(.kind)/\(.name) \(.status // "-") \(.hookPhase // "") \(.message // "")")' || true
-          kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -40 || true
-          # What the Jobs' pods in the apps' namespaces said (a migration hook, a CronJob's
-          # run): the cluster sends Cloud Logging only the system's logs, so it's here or gone.
-          for ns in $(kubectl get ns -l easypeasyops.github.io/app -o name | sed 's|^namespace/||'); do
-            kubectl -n "$ns" logs -l batch.kubernetes.io/job-name --all-containers --prefix \
-              --tail=30 --max-log-requests=20 --ignore-errors || true
-          done
-
-      # Teardown, whatever happened above: a failed or cancelled run deletes what it made.
-      - name: Drain what Kubernetes made in GCP
-        if: always() && steps.context.outcome == 'success'
-        timeout-minutes: 20
-        working-directory: .
-        run: scripts/cloud-run.sh gke drain
-
-      - name: Destroy the cluster
-        if: always() && steps.init.outcome == 'success'
-        timeout-minutes: 25
-        run: |
-          terraform destroy -input=false -auto-approve -lock-timeout=60s \
-            -var "state_bucket=$STATE_BUCKET" -var "run_id=$RUN_ID"
-
-      - name: Nothing left in GCP
-        if: always() && steps.init.outcome == 'success'
-        working-directory: .
-        run: scripts/cloud-run.sh gke leftovers "$RUN_ID" "$START"
-        env:
-          START: ${{ steps.start.outputs.at }}
+    uses: ./.github/workflows/cloud-run.yml
+    with:
+      provider: gke
+      # A schedule or a push has no inputs: apps on.
+      apps: ${{ github.event_name != 'workflow_dispatch' || inputs.apps }}
+      state-bucket: ${{ vars.GCP_PROJECT_ID }}-tfstate
+      auth-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      auth-identity: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
 
   # A red run opens the issue "GKE e2e is red", or comments on it while it's open, with the
   # run's first red step; a green run that checked the apps closes it (PT-140,

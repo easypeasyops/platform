@@ -553,8 +553,7 @@ branch on the provider: a new cloud is a new module and a new profile, not a new
 | `deploy/argocd/platform/templates/applications.yaml`, `secret-store` | Fails unless `cluster.secret_store.provider` is `gcpsm`, and builds the `gcpsm` provider block from the outputs' fields | [Secret backend](#c-secrets) | PT-155: the modules hand the provider block whole, and the template patches it in |
 | `charts/service/templates/database.yaml` (backup) | `credentials: workloadIdentity` admits only a `gs://` path and writes `googleCredentials.gkeEnvironment` | [Bucket](#c-bucket) | PT-157: the credentials block comes whole from the bucket output (a chart release; apps move their pin) |
 | `deploy/profiles/gke/monitoring-values.yaml` | Names `standard-rwo` | [Default StorageClass](#c-storage) | Nothing: a profile is per provider. `deploy/profiles/eks` (PT-156) names `gp3` |
-| `scripts/cloud/gke.sh` | The run's GKE hooks: the front door's `k8s*` firewall rules, the bucket's listing, the leftovers and the reaper, all `gcloud`, by GCP label and description | [LoadBalancer](#c-loadbalancer), [bucket](#c-bucket) | Nothing: a hooks file is per provider (PT-152). EKS's comes with PT-158 |
-| `.github/workflows/gke-e2e.yml` | Google auth, `setup-gcloud` with `gke-gcloud-auth-plugin`, the state's `gke/` prefix, "Control plane settled" (`gcloud container`), the state check's `google_secret_manager_secret_version`, and `secret_store.cluster_location` read as the zone | Kube context, [secret backend](#c-secrets) | PT-152: a provider-neutral run calling GKE hooks |
+| `scripts/cloud/gke.sh`, `.github/actions/setup-gke` | The run's GKE hooks: auth and `gcloud`, the Terraform root and state prefix, the control plane's endpoint and status, the secret version's type, the front door's `k8s*` firewall rules, the bucket's listing, the leftovers and the reaper | Kube context, [LoadBalancer](#c-loadbalancer), [bucket](#c-bucket), [secret backend](#c-secrets) | Nothing: hooks are per provider (PT-152). EKS's come with PT-158 |
 | `scripts/lib/e2e-checks.sh`, `scripts/cluster.sh install` | Nothing found: no `gcloud` and no GKE names outside comments | | |
 
 **A gap EKS doesn't close.** GKE's control plane is reached through an IAM-checked DNS
@@ -662,16 +661,30 @@ under `gke/<run_id>`. Written before any account existed: nothing here has run y
 | GKE's Gateway API and Ingress off, its logging and monitoring of the system only | Envoy Gateway ships and owns the Gateway API CRDs; the platform has its own Prometheus and logs |
 | Everything named `platform-<run_id>` and labelled `run-id` | The reaper (PT-120) finds a failed run's leftovers by either; the VPC, subnet, router and firewall take no labels |
 
-**A cloud run's steps, and the provider's hooks** (PT-152). `scripts/cloud-run.sh <provider>
-<step>` is every step around Terraform that a run on any cloud takes: `check`, `drill`,
-`drain`, `leftovers`, `reap`. What only one cloud does is in that provider's hooks file,
-`scripts/cloud/<provider>.sh`, which it sources: `cloud_front_door_rules` (the firewall the
-front door's source ranges became), `cloud_bucket_has <url>` (the drill's backups seen in
-the bucket), `cloud_leftovers <run_id> <since>` (what the run left, one `<kind> <name>` a
-line) and `cloud_reap <cutoff>` (the reaper's listings and deletions, in the cloud's
-dependency order), with `CLOUD` and `CLOUD_LEFTOVER_KINDS` for its messages. The checks,
-the drill's waits and the drain are `kubectl` alone, the same on every cloud. A second
-cloud is a second hooks file, never an `if` in the steps.
+**A cloud run's steps, and the provider's hooks** (PT-152). `.github/workflows/cloud-run.yml`
+is the run, the same steps for every cloud, called with a `provider` by one workflow per
+cloud (`gke-e2e.yml`), which keeps what is that cloud's to decide: the schedule, the push
+paths, the concurrency group and the issue. Its steps around Terraform are
+`scripts/cloud-run.sh <provider> <step>`: `check`, `drill`, `drain`, `leftovers`, `reap`,
+and for the workflow `env`, `backend`, `private-control-plane`, `control-plane` and
+`no-secret-in-state`. A provider is two files, its hooks:
+
+| Hook | GKE's |
+| --- | --- |
+| `.github/actions/setup-<provider>`: credentials and tools | Workload Identity Federation as CI's service account, `gcloud` with `gke-gcloud-auth-plugin`. The one step `cloud-run.yml` picks by provider (`uses` takes no expression) |
+| `CLOUD_TF_ROOT`, `cloud_tf_backend <state_bucket> <run_id>` | `infra/gcp/gke`, its state under `gke/<run_id>` in the state bucket. Every root takes `state_bucket` and `run_id` |
+| `CLOUD_WAIT_SCALE` | `2`: a new zonal control plane is resized under the platform's load |
+| `cloud_control_plane_public_ip`, `cloud_control_plane_status` | `gcloud container`: the public IP endpoint (PT-142), the resize still going |
+| `CLOUD_SECRET_VERSION`, `CLOUD_SECRET_VALUE` | `google_secret_manager_secret_version`, `secret_data`: null when written write-only (PT-141) |
+| `cloud_front_door_rules` | The `k8s*` firewall rules GKE made from the front door's source ranges |
+| `cloud_bucket_has <url>` | `gcloud storage ls`: the drill's backups in the bucket |
+| `cloud_leftovers <run_id> <since>`, `CLOUD_LEFTOVER_KINDS` | What carries the run's label, and what Kubernetes made since (a description naming a Kubernetes object) |
+| `cloud_reap <cutoff>` | The reaper's listings and deletions, in GCP's dependency order |
+| `CLOUD` | `GCP`, in messages |
+
+The shell hooks are `scripts/cloud/<provider>.sh`, which `cloud-run.sh` sources. The
+checks, the drill's waits and the drain are `kubectl` alone, the same on every cloud. A
+second cloud is a second hooks file and setup action, never an `if` in the steps.
 
 **The weekly run** (`gke-e2e.yml`, PT-120) is create, install, check, teardown, as CI:
 
