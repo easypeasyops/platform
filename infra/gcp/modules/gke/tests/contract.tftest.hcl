@@ -45,6 +45,9 @@ run "outputs" {
     condition = (
       google_container_cluster.this.private_cluster_config[0].enable_private_endpoint
       && google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic
+      && length(google_container_cluster.this.master_authorized_networks_config) == 1
+      && !google_container_cluster.this.master_authorized_networks_config[0].gcp_public_cidrs_access_enabled
+      && length(google_container_cluster.this.master_authorized_networks_config[0].cidr_blocks) == 0
     )
     error_message = "The control plane has no public IP endpoint and takes outside traffic through its DNS endpoint only."
   }
