@@ -44,6 +44,12 @@ resource "google_container_cluster" "this" {
       allow_external_traffic = true
     }
   }
+  # GKE refuses a private endpoint without authorized networks (run 46996013113). None are
+  # added: the private IP endpoint stays open only to the cluster's own ranges, and Google
+  # Cloud's public addresses stay out. The DNS endpoint isn't subject to them.
+  master_authorized_networks_config {
+    gcp_public_cidrs_access_enabled = false
+  }
 
   addons_config {
     # LoadBalancer Services need only the cloud controller; this addon is GKE's Ingress.
