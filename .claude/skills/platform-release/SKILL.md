@@ -1,0 +1,84 @@
+---
+name: platform-release
+description: Release the service chart (service/vX.Y.Z) or servicemonitor (servicemonitor/vX.Y.Z). Open the version PR, push the tag on Emrah's go-ahead, confirm the release published and verifies, then hand the chart's digest to /platform-chart-pin or deploy servicemonitor to ops. Use when he says "release the chart", "cut a chart release", "release 0.3.0", "Yes, release 0.8.0", "show me the command to tag", "push the tag", "tag the release" or "tag is pushed, continue".
+---
+
+# Release the chart or servicemonitor
+
+Which one: the request names it ("the chart", "servicemonitor"); a bare version that fits
+both, ask.
+
+| | Service chart | servicemonitor |
+|---|---|---|
+| Path | `charts/service` | `tools/servicemonitor` |
+| Version | `Chart.yaml` `version` | `pyproject.toml` `version`, then `uv lock -q` there |
+| Branch, PR title | `release-chart-<v>`, `service chart <v>` | `servicemonitor-<v>`, `servicemonitor <v>: <what it ships> (PT-n, …)` |
+| Tag, workflow | `service/v<v>`, `release-chart.yml` | `servicemonitor/v<v>`, `release.yml` |
+| Verify the digest | `gh attestation verify oci://ghcr.io/easypeasyops/charts/service@<digest> --owner easypeasyops --signer-workflow easypeasyops/platform/.github/workflows/release-chart.yml` | `scripts/verify-image.sh ghcr.io/easypeasyops/platform/servicemonitor@<digest>` |
+| Then | `/platform-chart-pin`, app by app | the ops deploy, step 4 |
+
+## 1. Version PR
+
+1. `git fetch origin --tags`, the last tag (`git tag -l '<prefix>/v*' --sort=-v:refname | head -1`)
+   and what changed since (`git log --oneline <last>..origin/main -- <path>`). Nothing:
+   stop and say so. No version given: propose one. A fix is patch, new behaviour or a new
+   value minor, a removed or renamed chart value major (and expand, migrate, contract).
+2. On the branch from `origin/main`, change only the version: `git diff --stat` shows one
+   line in each version file. Chart: if goldens carry the version, `UPDATE=1 scripts/chart-golden.sh`;
+   then `scripts/chart-golden.sh`.
+3. The description: one line per PR or ticket (#n, what it does for apps or on the page),
+   "On the cluster: nothing changes on merge", and that the tag waits on Emrah. Squash
+   auto-merge.
+
+## 2. Tag
+
+After the merge, check:
+
+- Chart: in a worktree detached at the merge commit,
+  `scripts/release-chart.sh check service/v<v>` (the workflow's own gate: tag matches
+  `Chart.yaml`, commit on `origin/main`, goldens match, version not in the registry).
+- servicemonitor: the merge commit is on `origin/main`, and
+  `git show <merge-sha>:tools/servicemonitor/pyproject.toml | grep ^version` says `<v>`
+  (release.yml refuses a tag that disagrees).
+- `git ls-remote --tags origin <tag>` is empty.
+
+Then show:
+
+```bash
+git fetch origin && git tag <tag> <merge-sha> && git push origin <tag>
+```
+
+Push it only when Emrah's go-ahead names this tag ("Yes, release 0.8.0" covers that one;
+"carry on" covers none). Otherwise end with `wrap_up`, "Push <tag>" first, or wait for
+"it's pushed". A burned version (published, or in the registry) is never re-tagged: the fix
+is a new patch.
+
+## 3. The release
+
+1. `gh run list --repo easypeasyops/platform --workflow <workflow> -L 3`, then
+   `gh run watch <id> --exit-status` in the background. If it fails, quote the failing
+   step (servicemonitor's Trivy scan fails a fixable HIGH or CRITICAL before anything is
+   published).
+2. The digest: the `sha256:` line of `gh release view <tag> --repo easypeasyops/platform`.
+3. Verify it with the table's command: exit 0 means verified (the attestation prints
+   nothing when it passes).
+
+**Chart:** report the version, digest, release link and verify result, and the apps whose
+`apps/*/envs/*.yaml` `chart.version` is older. End with `wrap_up`,
+`/platform-chart-pin <app> <v>` for staging first.
+
+## 4. servicemonitor: deploy to ops
+
+1. Branch `servicemonitor-ops-<v>`: set `image.digest` in
+   `tools/servicemonitor/deploy/envs/ops.yaml`, commented `# servicemonitor/v<v>`, and
+   nothing else. A release that needs a newer chart (0.9.0 needed 1.10.0, #424) also needs
+   `/platform-chart-pin servicemonitor <chart>`: say so.
+2. Title `servicemonitor-ops: release <v>, <summary> (PT-n)`; the description gives from
+   and to, the digest and its release run, and that on merge servicemonitor-ops rolls to
+   the new image. Squash auto-merge (ops isn't prod).
+3. After the merge, `scripts/app-status.sh servicemonitor-ops --expect <digest>` exits 0
+   (recheck for a minute or two) and http://servicemonitor.localhost:8090/ answers. Then
+   check each ticket's "Done when" on the live page, close it (`/platform-ticket`), and
+   delete both branches.
+
+Report the version, digest, release link, verify result, both PRs and when ops rolled.

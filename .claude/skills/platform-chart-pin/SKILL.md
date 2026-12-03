@@ -6,66 +6,40 @@ description: >-
 
 # Pin an app to a chart release
 
-This moves the chart an app renders with, not the app's release. The app's image digest
-and values live in the app's repo, and promoting them is a PR there (`docs/DESIGN.md`:
-"the platform owns how, the app owns what").
-
-Arguments: `<app> <version>`, and optionally `<env>`. The env defaults to the next one
-that isn't on that version yet: staging before prod. An app with a single env (`ops`:
-deploybot, servicemonitor) has one step.
-
-The pin lives in `apps/<app>/envs/<env>.yaml` under `chart:` (`version` and `digest`).
-Rules from `CLAUDE.md`:
-
-- Move a pin only to a released digest whose provenance verifies.
-- Staging goes before prod, one PR per environment.
-- Never edit the app's values from here.
-- A PR that changes `apps/<app>/envs/prod.yaml` is never auto-merged: Emrah merges it.
+This moves the chart an app renders with; the app's image and values are its own repo's.
+Arguments: `<app> <version> [<env>]`. The env defaults to the next one not on that
+version, staging before prod; `ops` apps (deploybot, servicemonitor) have one step. The
+pin is `chart.version` and `chart.digest` in `apps/<app>/envs/<env>.yaml`.
 
 ## 1. Check the release
 
-1. Get the digest from `gh release view service/v<version> --repo easypeasyops/platform`.
-   No release means stop, and offer `/platform-chart-release <version>`.
-2. Verify it:
-   `gh attestation verify oci://ghcr.io/easypeasyops/charts/service@<digest> --owner easypeasyops --signer-workflow easypeasyops/platform/.github/workflows/release-chart.yml`.
-   It prints nothing when it passes, so check the exit code: 0 means it verified. If it
-   fails, stop and quote the failure.
-3. **For prod only:** staging must already be on this digest on `origin/main`, and its
-   Application must be Synced and Healthy (step 3). If it isn't, pin staging first.
+1. The digest: `gh release view service/v<version> --repo easypeasyops/platform`. No
+   release: stop, and offer `/platform-release`.
+2. `gh attestation verify oci://ghcr.io/easypeasyops/charts/service@<digest> --owner easypeasyops --signer-workflow easypeasyops/platform/.github/workflows/release-chart.yml`
+   must exit 0 (it prints nothing when it passes). If it fails, stop and quote it.
+3. Prod only: staging is on this digest on `origin/main`, Synced and Healthy (step 3).
+   If not, pin staging first.
 
 ## 2. The PR
 
-1. Make a branch `chart-pin-<app>-<env>-<version>` from `origin/main`. Set `chart.version`
-   and `chart.digest` in `apps/<app>/envs/<env>.yaml`, and change nothing else.
-2. Run `uv run --script scripts/check-apps.py --out <scratch dir>` and quote its result.
-3. Open the PR with the title `apps: <app> <env> to service chart <version>`. The
-   description says:
-   - the version it moves from and to;
-   - what changes for the app (the release notes' list, or the chart's commits between
-     the two tags);
-   - that a merge re-renders `<app>-<env>` on the cluster right away.
-4. Merging:
-   - **staging, ops:** turn on squash auto-merge.
-   - **prod:** don't turn on auto-merge. Tell Emrah it's ready for him to merge, with the
-     link.
+1. Branch `chart-pin-<app>-<env>-<version>` from `origin/main`; set the two fields, nothing
+   else.
+2. `uv run --script scripts/check-apps.py --out <scratch dir>`; quote its result.
+3. Title `apps: <app> <env> to service chart <version>`. The description: from and to,
+   what changes for the app (the release notes, or the chart's commits between the
+   tags), and that the merge re-renders `<app>-<env>` right away.
+4. Staging and ops: squash auto-merge. Prod: no auto-merge; tell Emrah it's ready, with
+   the link.
 
-If the app's own repo pins the chart for its kind e2e (`CHART:` in its `ci.yml`), mention
-that it should follow in a PR there. That's the app's change, and its lock or Renovate
-moves it.
+If the app's repo pins the chart for its kind e2e (`CHART:` in its `ci.yml`), say it should
+follow there; its lock or Renovate moves it.
 
 ## 3. Verify after the merge
 
-Use read-only checks on `kind-shortly`:
+`scripts/app-status.sh <app>-<env> --expect <digest>` exits 0 (Synced, Healthy, pods
+Ready, the new digest), the sync it prints finished after the merge, and restarts didn't
+go up. Argo CD can take a minute: recheck before calling it stuck, then quote the
+Application's conditions.
 
-```bash
-scripts/app-status.sh <app>-<env> --expect <digest>
-```
-
-The step is done when it exits 0 (Synced, Healthy, pods Ready, the new digest in the
-revisions), the sync it prints finished after the merge, and the pods' restarts didn't go
-up. Argo CD can take a minute after the merge. Recheck a few times before calling it
-stuck. If it's stuck, quote the Application's conditions.
-
-Report the env, version, digest, the PR and when it synced (America/Los_Angeles). If this
-was staging, end with `wrap_up` offering prod's PR as the first button. If it was prod,
-say every environment of the app is on the new chart.
+Report the env, version, digest, PR and when it synced. After staging, end with `wrap_up`,
+prod's PR first; after prod, say every environment is on the new chart.
