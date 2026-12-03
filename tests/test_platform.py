@@ -1270,3 +1270,20 @@ def test_precreate_crds_counts_a_crd_without_conditions_as_not_established() -> 
         ["jq", "-r", program[1]], input=json.dumps(crds), capture_output=True, text=True, check=True
     ).stdout
     assert out.splitlines() == ["new.x=", "done.x=True", "not-yet.x=False"]
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
+def test_refresh_argocd_api_list_counts_crds_not_yet_established() -> None:
+    """refresh_argocd_api_list checks every CRD from one list, not `kubectl wait crd --all`
+    (one read per CRD, about 2 minutes on GKE: PT-147). A CRD without conditions counts."""
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    assert "kubectl wait crd" not in script
+    program = re.search(r"pending=\$\(jq '([^']+)' <<<\"\$crds\"\)", script)
+    assert program, "refresh_argocd_api_list's Established check"
+    established = {"conditions": [{"type": "Established", "status": "True"}]}
+    not_yet = {"conditions": [{"type": "Established", "status": "False"}]}
+    crds = {"items": [{"metadata": {}}, {"status": established}, {"status": not_yet}]}
+    out = subprocess.run(
+        ["jq", program[1]], input=json.dumps(crds), capture_output=True, text=True, check=True
+    ).stdout
+    assert out.strip() == "2"
