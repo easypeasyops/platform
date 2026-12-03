@@ -55,15 +55,8 @@ workload_replicas() {
 # enforcing them (EKS's VPC CNI unless turned on) fails here.
 NETPOL_PROBE_NS=e2e-netpol-probe
 NETPOL_PROBE_IMAGE=python:3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
-netpol_probe() {
-  local ns=$1 svc=$2 http metrics out policies
-  http=$(kube -n "$ns" get service "$svc" -o jsonpath='{.spec.ports[?(@.name=="http")].port}')
-  metrics=$(kube -n "$ns" get service "$svc" -o jsonpath='{.spec.ports[?(@.name=="metrics")].port}')
-  kube create namespace "$NETPOL_PROBE_NS" --dry-run=client -o yaml | kube apply -f - >/dev/null
-  # Restricted Pod Security, as any namespace may require it.
-  out=$(kube -n "$NETPOL_PROBE_NS" run "probe-$svc-$RANDOM" --rm -i --quiet --restart=Never \
-    --image="$NETPOL_PROBE_IMAGE" --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"probe","securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' \
-    -- python -c '
+# Prints "<port> open" or "<port> closed <why>" for each port given after the host.
+NETPOL_PROBE_PY='
 import socket, sys
 for port in sys.argv[2:]:
     try:
@@ -71,7 +64,21 @@ for port in sys.argv[2:]:
         print(port, "open")
     except OSError as e:
         print(port, "closed", e)
-' "$svc.$ns.svc.cluster.local" "$http" "$metrics")
+'
+netpol_probe() {
+  local ns=$1 svc=$2 http metrics overrides out policies
+  http=$(kube -n "$ns" get service "$svc" -o jsonpath='{.spec.ports[?(@.name=="http")].port}')
+  metrics=$(kube -n "$ns" get service "$svc" -o jsonpath='{.spec.ports[?(@.name=="metrics")].port}')
+  kube create namespace "$NETPOL_PROBE_NS" --dry-run=client -o yaml | kube apply -f - >/dev/null
+  # Restricted Pod Security, as any namespace may require it. --overrides replaces the
+  # container whole (run 47042260154), so it carries the image and command too.
+  overrides=$(jq -nc --arg image "$NETPOL_PROBE_IMAGE" --arg code "$NETPOL_PROBE_PY" \
+    --arg host "$svc.$ns.svc.cluster.local" --arg http "$http" --arg metrics "$metrics" '{spec: {
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: "RuntimeDefault"}},
+      containers: [{name: "probe", image: $image, command: ["python", "-c", $code, $host, $http, $metrics],
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}}]}}')
+  out=$(kube -n "$NETPOL_PROBE_NS" run "probe-$svc-$RANDOM" --rm -i --quiet --restart=Never \
+    --image="$NETPOL_PROBE_IMAGE" --overrides="$overrides")
   # The policies in the namespace that name the metrics port, for the log.
   policies=$(kube -n "$ns" get networkpolicy -o json | jq -r --argjson p "$metrics" \
     '[.items[] | select(any(.spec.ingress[]?.ports[]?; .port == $p)) | .metadata.name] | join(",")')
