@@ -122,8 +122,23 @@ install() {
   CONTEXT=${CONTEXT:-$(kubectl config current-context)}
   kubectl config use-context "$CONTEXT" >/dev/null
   trap startup_report EXIT # on success and on failure
-  precreate_crds
+  # The platform's CRDs are created while Argo CD installs, and waited for before the first
+  # Application: Argo CD's controller reads a cluster only once an Application targets it
+  # (v3.2, controller/cache/cache.go: isClusterHasApps, getSyncedCluster). On GKE the CRDs
+  # took 141 s and Argo CD's install 67 s, one after the other (PT-148, run 47031145630).
+  # Only before Argo CD is installed: on a cluster that has it, its controller is already
+  # watching and nothing here would help.
+  local crds="" t
+  if ! kubectl -n argocd get statefulset argocd-application-controller >/dev/null 2>&1; then
+    precreate_crds &
+    crds=$!
+  fi
   install_argocd
+  if [[ -n "$crds" ]]; then
+    t=$SECONDS
+    wait "$crds" # its failure fails the install
+    echo "crds: the install waited $((SECONDS - t))s for them after Argo CD was ready"
+  fi
   # Where the platform chart renders the apps' ApplicationSet (apps_in_chart), the apps root
   # brings only the apps' AppProjects, and before the platform: the ApplicationSet refuses
   # to generate an Application whose project doesn't exist yet.
@@ -184,8 +199,8 @@ root_params() {
   echo "$params"
 }
 
-# Create the platform's CRDs before Argo CD's application controller starts, so it finds
-# them already there (PT-144). The controller handles each CRD event it sees one at a time,
+# Create the platform's CRDs before Argo CD's application controller first reads the
+# cluster, so it finds them already there (PT-144). The controller handles each CRD event it sees one at a time,
 # holding its cache lock: a full discovery and a reload of the API server's whole OpenAPI
 # document (15 MB with the platform's CRDs) per event (gitops-engine v3.5.6,
 # pkg/cache/cluster.go, watchEvents; argoproj/argo-cd#21079). Created as Argo CD synced, the
@@ -200,14 +215,12 @@ root_params() {
 # chart rendered with its own release name, namespace and value files (the profile's over
 # them, where there is one), keeping only the CRDs. Applied server-side as Argo CD's own
 # field manager, so its first sync of an identical CRD changes nothing and makes no event.
-# Only CRDs not there yet, and only before Argo CD is installed: on a cluster that has it,
-# its controller is already watching and nothing here would help. Argo CD's own CRDs come
-# with its install. Without yq (scripts/install-prereqs.sh), or if a chart won't render,
-# Argo CD creates those CRDs as before, minutes slower.
+# Only CRDs not there yet; install runs this beside Argo CD's install, and only before
+# Argo CD is installed. Argo CD's own CRDs come with its install. Without yq
+# (scripts/install-prereqs.sh), or if a chart won't render, Argo CD creates those CRDs as
+# before, minutes slower.
 precreate_crds() {
   local tmp root_args=() p kube_version children=0 pids=() pid made t=$SECONDS phases=() i pending
-  kubectl -n argocd get statefulset argocd-application-controller >/dev/null 2>&1 && return 0
-  phases+=("first-call $((SECONDS - t))s"); t=$SECONDS
   if ! command -v yq >/dev/null; then
     echo "crds: not created ahead (no yq): Argo CD creates them as it syncs, minutes slower"
     return 0
@@ -285,7 +298,7 @@ print(" ".join(sorted(seen)))' "$tmp/crds.json")
     ((pending == 0)) || { echo "crds: $pending of the platform's CRDs not Established after 120 s" >&2; return 1; }
     phases+=("established $((SECONDS - t))s"); t=$SECONDS
   fi
-  # Each phase's seconds (PT-148): on GKE this took 2m31s against kind's 34 s.
+  # Each phase's seconds (PT-148): on GKE this took 2m21s against kind's 23 s.
   echo "crds: $(wc -w <<<"$made" | tr -d ' ') of the platform's CRDs created ahead of Argo CD, from $children charts (${phases[*]})"
   rm -rf "$tmp"
 }
