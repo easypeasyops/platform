@@ -63,7 +63,10 @@ Lead with the answer:
    waiting or held by another session). Two that touch different files can run side by
    side: say so.
 2. **Table:** ticket, status (Plan: priority was and now, sprint or backlog), the evidence
-   (PR, merged, Done when met, partly or not), the next step and who takes it.
+   (PR, merged, Done when met, partly or not), the next step and who takes it. Link
+   everything the table names: the ticket (`[PT-<n>](https://consultingcem.atlassian.net/browse/PT-<n>)`),
+   each PR, CI or GKE run and GitHub issue by its full URL, and a session as
+   `[its title](#local_<id>)`. Never a bare `#123` or run ID.
 3. **Waiting on Emrah:** what only he can do (merge a prod PR, push a tag, sign in,
    decide), each with the exact command or click.
 
