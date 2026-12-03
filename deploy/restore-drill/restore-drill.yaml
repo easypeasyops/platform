@@ -7,9 +7,9 @@
 #
 # The drill reads only the source's Cluster and ObjectStore (their spec: image, database,
 # bucket folder) and works only here: it never reads a Secret or execs into a pod in an
-# app's namespace. The bucket's keys come from the backup-bucket store, which admits this
-# namespace (deploy/secrets/bucket-store.yaml), and the bucket admits its Clusters' pods
-# (deploy/kind/backups.yaml).
+# app's namespace. The bucket's keys (drill-backup.yaml) come from the backup-bucket store,
+# which admits this namespace (deploy/secrets/bucket-store.yaml), and the bucket admits its
+# Clusters' pods (deploy/kind/backups.yaml).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -65,23 +65,3 @@ metadata:
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: restore-drill }
 subjects:
   - { kind: ServiceAccount, name: restore-drill, namespace: restore-drill }
----
-# The bucket's keys, as the service chart's ExternalSecret makes them in an app namespace
-# (same store, same keys): the scratch Clusters' ObjectStores read this Secret.
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
-metadata:
-  name: drill-backup
-  namespace: restore-drill
-spec:
-  refreshInterval: 1h
-  secretStoreRef: { kind: ClusterSecretStore, name: backup-bucket }
-  target:
-    name: drill-backup
-    template:
-      metadata: { annotations: {} } # not Argo CD's tracking annotation: the Secret isn't in git
-  data:
-    - secretKey: ACCESS_KEY_ID
-      remoteRef: { key: seaweedfs-s3, property: access-key }
-    - secretKey: ACCESS_SECRET_KEY
-      remoteRef: { key: seaweedfs-s3, property: secret-key }

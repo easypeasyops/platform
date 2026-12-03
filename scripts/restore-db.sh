@@ -27,6 +27,11 @@
 # Secret `drill-backup` already there. It only reads the source's Cluster and ObjectStore:
 # no Secret is copied, the tables aren't compared, and it doesn't create the namespace.
 #
+# A source that reaches its bucket by GKE's workload identity (its ObjectStore's
+# googleCredentials, a cluster with its own bucket: DESIGN.md, The GKE run) has no keys: the
+# copy reads the same way, as its own service account, which the bucket admits for the
+# whole namespace restore-drill (infra/gcp/gke's backup_principals, PT-137).
+#
 # Copying the restored data into the live database is a separate, deliberate step:
 # docs/RUNBOOK.md, Restore an app database.
 set -euo pipefail
@@ -74,6 +79,7 @@ db=${db:-$APP} owner=${owner:-$APP}
 image=$(jp cluster "$CLUSTER" '{.spec.imageName}')
 dest=$(jp objectstore "$CLUSTER" '{.spec.configuration.destinationPath}')
 endpoint=$(jp objectstore "$CLUSTER" '{.spec.configuration.endpointURL}')
+gke=$(jp objectstore "$CLUSTER" '{.spec.configuration.googleCredentials.gkeEnvironment}')
 
 primary() { kubectl -n "$1" get cluster "$2" -o jsonpath='{.status.currentPrimary}'; }
 sql() { kubectl -n "$1" exec "$(primary "$1" "$2")" -c postgres -- psql -d "$db" -tAc "$3"; }
@@ -105,8 +111,8 @@ trap cleanup EXIT
 
 # The bucket's keys. The drill's are there already (Secret drill-backup, from the
 # backup-bucket store); by hand they're copied from the source's (the chart's
-# ExternalSecret), piped, never printed or put in an argument.
-if [[ $DRILL == 0 ]]; then
+# ExternalSecret), piped, never printed or put in an argument. Workload identity: none.
+if [[ $DRILL == 0 && $gke != true ]]; then
   kubectl -n "$SOURCE" get secret "$CLUSTER-backup" -o json \
     | python3 -c '
 import json, sys
@@ -119,6 +125,14 @@ fi
 # stays the source's Cluster.
 dest=${FROM:-$dest}
 dest=${dest%/}
+if [[ $gke == true ]]; then
+  creds="googleCredentials: { gkeEnvironment: true }"
+else
+  creds="endpointURL: $endpoint
+    s3Credentials:
+      accessKeyId: { name: $KEYS, key: ACCESS_KEY_ID }
+      secretAccessKey: { name: $KEYS, key: ACCESS_SECRET_KEY }"
+fi
 
 start=$SECONDS
 kubectl -n "$NS" apply -f - >/dev/null <<YAML
@@ -128,10 +142,7 @@ metadata: { name: $COPY-source }
 spec:
   configuration:
     destinationPath: $dest
-    endpointURL: $endpoint
-    s3Credentials:
-      accessKeyId: { name: $KEYS, key: ACCESS_KEY_ID }
-      secretAccessKey: { name: $KEYS, key: ACCESS_SECRET_KEY }
+    $creds
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
