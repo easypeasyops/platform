@@ -13,6 +13,9 @@ recommended option first. A wrong or uncheckable "Done when" is a reason to stop
 
 1. `/platform-ticket` section 2: read it and its comments, check it isn't parked, waiting
    or held by another session, then In Progress, Emrah, the sprint.
+   A ticket's state can go stale within minutes. Read it yourself, never from a brief. An open
+   PR (`gh pr list --repo easypeasyops/platform --state open --search "PT-<n>"`) or a
+   `pt-<n>` worktree (`git worktree list`) also means it's held by another session: stop.
 2. Turn its "Done when" into the checks you'll run after the merge.
 3. Your own worktree on `pt-<n>-<slug>` from `origin/main`; never another session's branch.
 
