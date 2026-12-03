@@ -2,7 +2,7 @@ name: GKE reaper
 
 # What a GKE run left (PT-120): a run that died before its teardown (killed, its runner
 # lost) leaves a cluster, a load balancer or disks running up the bill. Every 3 hours this
-# deletes anything a run made that is older than 3 hours (scripts/gke-run.sh reap); a run's
+# deletes anything a run made that is older than 3 hours (scripts/cloud-run.sh gke reap); a run's
 # job times out after 2, so a live run is never touched. It deletes by gcloud alone, in
 # dependency order, and fails when it deleted anything: a red run, through the issue "GKE
 # reaper is red" (the report job), says which run's teardown didn't happen (RUNBOOK.md, The
@@ -53,7 +53,7 @@ jobs:
         run: |
           set -o pipefail
           if [[ "$DRY_RUN" == true ]]; then set -- --dry-run; fi
-          scripts/gke-run.sh reap "$@" 2>&1 | tee "$RUNNER_TEMP/reaped.txt"
+          scripts/cloud-run.sh gke reap "$@" 2>&1 | tee "$RUNNER_TEMP/reaped.txt"
         env:
           STATE_BUCKET: ${{ vars.GCP_PROJECT_ID }}-tfstate
           DRY_RUN: ${{ inputs.dry-run }} # empty on a schedule: a real reap

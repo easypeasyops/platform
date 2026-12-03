@@ -1721,7 +1721,7 @@ cd ../../..
 # restore drills read the bucket by workload identity (PT-137).
 CONTEXT="$(jq -r .kube_context.value.name "infra/gcp/gke/$RUN.outputs.json")" PROFILE=gke \
   CLUSTER_OUTPUTS="infra/gcp/gke/$RUN.outputs.json" SLACK=0 scripts/cluster.sh install
-scripts/gke-run.sh drill "$(jq -r .bucket.value.url "infra/gcp/gke/$RUN.outputs.json")"   # dbcanary's restore drill
+scripts/cloud-run.sh gke drill "$(jq -r .bucket.value.url "infra/gcp/gke/$RUN.outputs.json")"   # dbcanary's restore drill
 ```
 
 Then destroy it the same day: a run is never meant to outlive its tests.
@@ -1732,7 +1732,7 @@ gcloud compute forwarding-rules list && gcloud compute disks list   # empty: not
 ```
 
 A LoadBalancer Service or a PersistentVolume left in the cluster leaves a load balancer or
-a disk behind, which blocks deleting the VPC: `scripts/gke-run.sh drain` deletes them, and
+a disk behind, which blocks deleting the VPC: `scripts/cloud-run.sh gke drain` deletes them, and
 waits until GCP has, before `destroy`.
 
 ## The weekly GKE run
@@ -1740,8 +1740,8 @@ waits until GCP has, before `destroy`.
 `gke-e2e.yml` (PT-120) does the run above as CI, Mondays at 05:41 in Los Angeles (06:41 in
 summer: the cron is 13:41 UTC) and on a merge that changes it (below): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
 install the platform at the run's commit with `PROFILE=gke`, the checks kind's e2e runs on
-every app namespace (`scripts/gke-run.sh check`, the same `scripts/lib/e2e-checks.sh`),
-dbcanary's restore drill from the run's bucket (`scripts/gke-run.sh drill`, PT-137),
+every app namespace (`scripts/cloud-run.sh gke check`, the same `scripts/lib/e2e-checks.sh`),
+dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
 then the teardown, which runs whatever happened before it: `drain`, `terraform destroy`,
 then `leftovers`, which fails the run if anything labelled `run-id=<run>` (or made by
 Kubernetes since the run began) is still in GCP. A run that never reaches its teardown is
@@ -1752,10 +1752,14 @@ It is dormant until the foundation is bootstrapped: it skips without
 `GCP_WORKLOAD_IDENTITY_PROVIDER`, and the provider admits it and the reaper only once
 `ci_workflows` with `gke-e2e.yml` and `gke-reaper.yml` is applied from the laptop (The GCP foundation, above).
 
+- **Where a step lives** (PT-152): `scripts/cloud-run.sh gke <step>` is the run's steps
+  around Terraform, the same for every cloud; what is GCP's (`gcloud`: the front door's
+  firewall rules, the bucket's listing, `leftovers`, `reap`) is in the GKE hooks file,
+  `scripts/cloud/gke.sh`. DESIGN.md, The GKE run, lists the hooks.
 - **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
-  `deploy/profiles/gke/**`, `scripts/gke-run.sh`, `scripts/lib/e2e-checks.sh` or
-  `.github/workflows/gke-e2e.yml`, apps on. Everything else on main waits for Monday. One run
-  at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
+  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/cloud/gke.sh`,
+  `scripts/lib/e2e-checks.sh` or `.github/workflows/gke-e2e.yml`, apps on. Everything else
+  on main waits for Monday. One run at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
   newest.
 - **Run it on demand:** `gh workflow run gke-e2e.yml` (main only: the provider refuses any
   other ref). `-f apps=false` installs and checks the platform without the apps.
@@ -1789,11 +1793,11 @@ It is dormant until the foundation is bootstrapped: it skips without
 
   ```sh
   gcloud container clusters list --filter=resourceLabels.run-id=$RUN
-  gcloud container clusters get-credentials platform-$RUN --zone <zone> --dns-endpoint && scripts/gke-run.sh drain
+  gcloud container clusters get-credentials platform-$RUN --zone <zone> --dns-endpoint && scripts/cloud-run.sh gke drain
   cd infra/gcp/gke
   terraform init -reconfigure -backend-config=bucket=<project_id>-tfstate -backend-config=prefix=gke/$RUN
   terraform destroy -var state_bucket=<project_id>-tfstate -var run_id=$RUN
-  cd ../../.. && scripts/gke-run.sh leftovers $RUN <the run's start, e.g. 2026-11-23T13:41:00Z>
+  cd ../../.. && scripts/cloud-run.sh gke leftovers $RUN <the run's start, e.g. 2026-11-23T13:41:00Z>
   ```
 
   What `leftovers` still names, delete with `gcloud compute forwarding-rules delete`,
@@ -1802,7 +1806,7 @@ It is dormant until the foundation is bootstrapped: it skips without
   firewall rule (`k8s-…`) blocks deleting the VPC, `gcloud compute firewall-rules list
   --filter=network~platform-$RUN`.
 - **The reaper** (`gke-reaper.yml`, every 3 hours at :23) deletes what a run left that is
-  older than 3 hours, by gcloud alone (`scripts/gke-run.sh reap`): clusters, load
+  older than 3 hours, by gcloud alone (`scripts/cloud-run.sh gke reap`): clusters, load
   balancers, addresses, disks, secrets and buckets with a `run-id` label or made by
   Kubernetes, the `platform-<run>` VPC, and the runs' state under `gke/` in the state
   bucket. Each deletion is a `reap <kind> <id>` line in the log and the run's summary.
@@ -1810,7 +1814,7 @@ It is dormant until the foundation is bootstrapped: it skips without
   teardown didn't happen. The run ID
   is in the names; find that run (`gh run list --workflow gke-e2e.yml`) and why it
   stopped. `gh workflow run gke-reaper.yml -f dry-run=true` lists without deleting; by
-  hand, `STATE_BUCKET=<project_id>-tfstate scripts/gke-run.sh reap --dry-run`.
+  hand, `STATE_BUCKET=<project_id>-tfstate scripts/cloud-run.sh gke reap --dry-run`.
 - **If the reaper fails** (red with an error, not a list of deletions): a delete was
   refused, often because something still refers to it (a firewall rule to its network, a
   disk to a VM). Its log names the last `reap` line; clean that run up by hand as above,

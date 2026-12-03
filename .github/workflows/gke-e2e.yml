@@ -3,7 +3,7 @@ name: GKE e2e
 # The platform on a cloud, weekly (PT-120): a fresh GKE cluster (infra/gcp/gke, PT-119), the
 # platform from this commit installed with the gke profile, the checks kind's e2e runs on
 # every app namespace (scripts/lib/e2e-checks.sh), then everything deleted again, in order:
-# what Kubernetes made in GCP first (scripts/gke-run.sh drain), then `terraform destroy`,
+# what Kubernetes made in GCP first (scripts/cloud-run.sh gke drain), then `terraform destroy`,
 # then a check that nothing with the run's label is left. A run that dies before its
 # teardown is cleaned up by the reaper (gke-reaper.yml).
 #
@@ -23,7 +23,8 @@ on:
     paths:
       - infra/gcp/**
       - deploy/profiles/gke/**
-      - scripts/gke-run.sh
+      - scripts/cloud-run.sh
+      - scripts/cloud/gke.sh
       - scripts/lib/e2e-checks.sh
       - .github/workflows/gke-e2e.yml
   workflow_dispatch:
@@ -178,7 +179,7 @@ jobs:
           echo "control plane: $(gcloud container clusters describe "platform-$RUN_ID" --zone "$zone" \
             --format='value(status)') $(gcloud container operations list --zone "$zone" \
             --filter="status=RUNNING AND targetLink~platform-$RUN_ID" --format='value(operationType)' | xargs)"
-          scripts/gke-run.sh check
+          scripts/cloud-run.sh gke check
 
       # A backup proven by restoring it (PT-137): dbcanary's first base backup and WAL in the
       # run's bucket, then its restore drill, run once now. A failed drill fails the run.
@@ -186,7 +187,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.apps
         timeout-minutes: 30
         working-directory: .
-        run: scripts/gke-run.sh drill "$(jq -r .bucket.value.url "$RUNNER_TEMP/outputs.json")"
+        run: scripts/cloud-run.sh gke drill "$(jq -r .bucket.value.url "$RUNNER_TEMP/outputs.json")"
 
       - name: Argo CD state (on failure)
         if: (failure() || cancelled()) && steps.context.outcome == 'success'
@@ -217,7 +218,7 @@ jobs:
         if: always() && steps.context.outcome == 'success'
         timeout-minutes: 20
         working-directory: .
-        run: scripts/gke-run.sh drain
+        run: scripts/cloud-run.sh gke drain
 
       - name: Destroy the cluster
         if: always() && steps.init.outcome == 'success'
@@ -229,7 +230,7 @@ jobs:
       - name: Nothing left in GCP
         if: always() && steps.init.outcome == 'success'
         working-directory: .
-        run: scripts/gke-run.sh leftovers "$RUN_ID" "$START"
+        run: scripts/cloud-run.sh gke leftovers "$RUN_ID" "$START"
         env:
           START: ${{ steps.start.outputs.at }}
 
