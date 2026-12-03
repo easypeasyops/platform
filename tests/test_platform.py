@@ -1219,8 +1219,8 @@ def test_waits_for_the_children_run_side_by_side() -> None:
 
 
 def test_crds_created_ahead_from_what_argo_cd_will_render() -> None:
-    """scripts/cluster.sh creates the charts' CRDs before Argo CD's controller starts
-    (precreate_crds, PT-144), reading each chart child's first source: the release name,
+    """scripts/cluster.sh creates the charts' CRDs before Argo CD's controller first reads
+    the cluster (precreate_crds, PT-144), reading each chart child's first source: the release name,
     the chart pinned by digest with its version as the line's comment (the digest alone
     isn't enough for `helm template --version`), and value files from this repository."""
     pins = {(p["repo"], p["digest"]): p["version"] for p in VALUES["charts"].values()}
@@ -1242,7 +1242,12 @@ def test_crds_created_ahead_from_what_argo_cd_will_render() -> None:
         version = pins[(chart["repoURL"], chart["targetRevision"])]
         assert f"targetRevision: {chart['targetRevision']} # {version}\n" in raw, name
     script = (ROOT / "scripts/cluster.sh").read_text()
-    assert "  precreate_crds\n  install_argocd\n" in script
+    # Beside Argo CD's install (PT-148), and waited for before the first Application.
+    start = script.index("\ninstall() {")
+    install = script[start : script.index("\n}\n", start)]
+    started, argocd = install.index("    precreate_crds &\n"), install.index("  install_argocd\n")
+    waited, first_app = install.index('    wait "$crds"'), install.index("  if apps_in_chart; then")
+    assert started < argocd < waited < first_app
     assert "--server-side --field-manager=argocd-controller" in script
 
 
