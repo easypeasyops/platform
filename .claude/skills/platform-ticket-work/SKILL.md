@@ -45,7 +45,10 @@ Quote the real result; what you couldn't run goes in the PR description.
    ready for Emrah and stop.
 3. Comment the PR link on the ticket, and bind the PR (`mcp__ccd_pr__get_status`, then
    `bind_pr` if needed).
-4. Wait for the merge in the background. A red check is `/platform-ci-failure`.
+4. Don't wait for the merge with `gh event listen`: event subscriptions aren't enabled
+   for this account (HTTP 403), and polling CI or the PR is off limits. End the turn
+   saying what is left after the merge. Emrah, or the app's PR monitor, picks it up from
+   there. A red check is `/platform-ci-failure`.
 
 ## 5. After the merge
 
