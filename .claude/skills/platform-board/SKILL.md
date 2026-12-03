@@ -19,7 +19,10 @@ in a started sprint: a status alone doesn't put one there.
 
 - Brief: `project = PT AND sprint in openSprints() AND statusCategory != Done ORDER BY status, priority DESC`
   (no started sprint: `futureSprints()`, and say so). A question about one ticket briefs
-  only that one, in full.
+  only that one, in full. Then the backlog's To Do, the candidates for next:
+  `project = PT AND (sprint is EMPTY OR sprint not in openSprints()) AND statusCategory = "To Do" AND issuetype != Epic ORDER BY priority DESC`.
+  For these, check only Blocked, Session and Claim below: they have no PR or Done when
+  to check yet.
 - Plan: `project = PT AND statusCategory != Done ORDER BY priority DESC`.
 
 Ask only for summary, status, priority, labels and assignee: the whole sprint doesn't fit
@@ -60,9 +63,10 @@ and waiting tickets stay in the backlog.
 Lead with the answer:
 
 1. **Next:** one ticket and why: the highest priority that can start now (not parked,
-   waiting or held by another session). Two that touch different files can run side by
-   side: say so.
-2. **Table:** ticket, status (Plan: priority was and now, sprint or backlog), the evidence
+   waiting or held by another session), from the sprint or the backlog. A backlog one
+   needs a sprint move first (Brief offers it, Plan makes it). Two that touch different
+   files can run side by side: say so.
+2. **Table:** ticket, status, sprint or backlog (Plan: priority was and now), the evidence
    (PR, merged, Done when met, partly or not), the next step and who takes it. Link
    everything the table names: the ticket (`[PT-<n>](https://consultingcem.atlassian.net/browse/PT-<n>)`),
    each PR, CI or GKE run and GitHub issue by its full URL, and a session as
