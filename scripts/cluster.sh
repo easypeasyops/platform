@@ -494,9 +494,17 @@ json.dump(app, sys.stdout)' \
 # Then a hard refresh of the apps' Applications (the ApplicationSets'), so no render made
 # with the old list is kept: an Application that changed syncs (auto-sync).
 refresh_argocd_api_list() {
-  local controller=argocd-application-controller newest started apps app pending
-  kubectl wait crd --all --for=condition=Established --timeout=120s >/dev/null
-  newest=$(kubectl get crd -o jsonpath='{range .items[*]}{.metadata.creationTimestamp}{"\n"}{end}' | sort | tail -1)
+  local controller=argocd-application-controller newest started apps app pending crds
+  # Every CRD Established, from one list every 2 s, as precreate_crds checks: `kubectl wait
+  # crd --all` reads them one after another, and took about 2 minutes on GKE (PT-147).
+  for _ in $(seq 1 60); do
+    crds=$(kubectl get crd -o json)
+    pending=$(jq '[.items[] | select((first(.status.conditions[]? | select(.type == "Established") | .status) // "") != "True")] | length' <<<"$crds")
+    ((pending == 0)) && break
+    sleep 2
+  done
+  ((pending == 0)) || { echo "argocd: $pending CRDs not Established after 120 s" >&2; return 1; }
+  newest=$(jq -r '.items[].metadata.creationTimestamp' <<<"$crds" | sort | tail -1)
   started=$(kubectl -n argocd get pod "$controller-0" -o jsonpath='{.status.startTime}')
   # RFC 3339 times in UTC sort as strings. Started in the same second: restart, to be sure.
   [[ "$started" > "$newest" ]] && return 0
