@@ -228,6 +228,68 @@ def test_check_fails_when_the_front_door_admits_every_address(tmp_path: Path) ->
     assert "admits every address" in run.stderr
 
 
+def test_the_restore_drill_runs_after_the_apps_checks_and_before_the_teardown() -> None:
+    """PT-137: the run installs the backups (no SeaweedFS: the bucket is the run's) and
+    proves one restores, from the bucket the create step made."""
+    steps = _workflow("gke-e2e.yml")["jobs"]["gke"]["steps"]
+    names = [s.get("name", "") for s in steps]
+    drill = names.index("The restore drill")
+    assert names.index("The apps, as kind's e2e checks them") < drill
+    assert drill < names.index("Drain what Kubernetes made in GCP")
+    assert "scripts/gke-run.sh drill" in steps[drill]["run"]
+    assert ".bucket.value.url" in steps[drill]["run"]
+    (install,) = [s for s in steps if s.get("name") == "Install the platform (profile gke)"]
+    assert install["env"]["BACKUPS"] == "1"
+
+
+def _fake_drill_kubectl(tmp_path: Path, job: str, log: str) -> None:
+    """A kubectl for `drill`: dbcanary's base backup completed and WAL archiving, the drill's
+    CronJob there, and its Job ending as `job` ("<succeeded>/<failed>") with `log`."""
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in\n'
+        '  *"get backups.postgresql.cnpg.io -o"*) echo completed ;;\n'
+        '  *"get cluster dbcanary-db -o"*) echo True ;;\n'
+        '  *"get cronjob drill-dbcanary-ops"*) ;;\n'
+        '  *"create job"*) ;;\n'
+        f'  *"get job drill-dbcanary-ops-run"*) echo "{job}" ;;\n'
+        f'  *"logs job/drill-dbcanary-ops-run"*) echo "{log}" ;;\n'
+        "esac\n"
+    )
+    kubectl.chmod(0o755)
+
+
+DRILL = ("drill", "gs://p-backups-gh-1-1")
+IN_BUCKET = {"storage ls": "gs://p-backups-gh-1-1/dbcanary-ops/dbcanary-db/x"}
+
+
+def test_a_passing_drill_passes_and_says_what_it_restored(tmp_path: Path) -> None:
+    _fake_drill_kubectl(tmp_path, "1/", "ok: dbcanary-ops/dbcanary-db restored in 70s")
+    run, _ = _gke_run(tmp_path, *DRILL, listed=IN_BUCKET)
+    assert run.returncode == 0, run.stderr
+    assert "a base backup and WAL in gs://p-backups-gh-1-1/dbcanary-ops/dbcanary-db/" in run.stdout
+    assert "restore drill of dbcanary-ops/dbcanary-db: ok:" in run.stdout
+
+
+def test_a_failed_drill_fails_the_run_naming_the_database_and_why(tmp_path: Path) -> None:
+    _fake_drill_kubectl(tmp_path, "/1", "restore-db: the copy never became healthy")
+    run, _ = _gke_run(tmp_path, *DRILL, listed=IN_BUCKET)
+    assert run.returncode == 1
+    assert (
+        "FAIL: restore drill of dbcanary-ops/dbcanary-db failed:"
+        " restore-db: the copy never became healthy"
+    ) in run.stderr
+    assert "--- restore-drill ---" in run.stdout
+
+
+def test_no_backup_in_the_bucket_fails_before_the_drill(tmp_path: Path) -> None:
+    _fake_drill_kubectl(tmp_path, "1/", "ok")
+    run, _ = _gke_run(tmp_path, *DRILL)
+    assert run.returncode == 1
+    assert "no base backup under gs://p-backups-gh-1-1/dbcanary-ops/dbcanary-db/base/" in run.stderr
+
+
 LEFTOVERS = ("leftovers", "gh-1-1", "2026-11-21T00:00:00Z")
 
 

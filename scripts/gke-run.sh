@@ -3,6 +3,7 @@
 # the current kube context and gcloud project:
 #
 #   scripts/gke-run.sh check                # kind e2e's checks on every app namespace
+#   scripts/gke-run.sh drill <bucket_url>   # dbcanary's backups in the bucket, restored
 #   scripts/gke-run.sh drain                # what Kubernetes made in GCP, deleted and gone
 #   scripts/gke-run.sh leftovers <run_id> <since>   # what the run left in GCP; non-zero if any
 #   STATE_BUCKET=<b> scripts/gke-run.sh reap [--dry-run]   # every run's, older than 3 hours
@@ -10,6 +11,12 @@
 # check: each namespace the apps ApplicationSet labelled, through the front door's load
 # balancer (the Gateway's address), with scripts/lib/e2e-checks.sh, the checks kind's e2e
 # runs. A failed check prints that namespace's state and fails.
+#
+# drill (PT-137): the database canary's (dbcanary-ops, there for this) first base backup and
+# its WAL archived, both seen in the run's bucket (gs://<bucket>/<namespace>/<cluster>/),
+# then its daily restore drill run once, now: restore-drill/drill-dbcanary-ops, the CronJob
+# Kyverno generated, as kind's runs at 04:30. A failed drill fails the run, with the drill's
+# log, the database's backups and what is left in restore-drill.
 #
 # drain: Terraform knows nothing of what controllers inside the cluster made in GCP (the
 # front door's load balancer, the PersistentVolumes' disks), and destroying the cluster
@@ -226,10 +233,72 @@ print((d.datetime.now(d.timezone.utc) - d.timedelta(hours=float(os.environ["REAP
   fi
 }
 
+DRILL_DB=dbcanary-ops/dbcanary-db # <namespace>/<Cluster>: apps/dbcanary
+DRILL_WAIT=600                    # seconds for the first base backup and WAL, and for the CronJob
+drill_diagnostics() {
+  [[ $? -ne 0 ]] || return 0
+  local ns=${DRILL_DB%/*}
+  echo "--- $ns: backups, archiving ---"
+  kubectl -n "$ns" get backups.postgresql.cnpg.io,scheduledbackups.postgresql.cnpg.io,objectstores.barmancloud.cnpg.io || true
+  kubectl -n "$ns" get cluster "${DRILL_DB#*/}" -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.message}{"\n"}{end}' || true
+  echo "--- restore-drill ---"
+  kubectl -n restore-drill get cronjobs,jobs,pods,clusters.postgresql.cnpg.io,objectstores.barmancloud.cnpg.io || true
+  kubectl -n restore-drill get events --sort-by=.lastTimestamp | tail -20 || true
+}
+
+# until <seconds> <what> <command...>: the command, every 10 s until it succeeds; fails
+# naming <what> after <seconds>.
+until_ok() {
+  local limit=$1 what=$2
+  shift 2
+  local end=$((SECONDS + limit))
+  until "$@" >/dev/null 2>&1; do
+    ((SECONDS < end)) || die "$what, after ${limit}s"
+    sleep 10
+  done
+}
+
+drill() {
+  local bucket=${1:?drill needs the bucket of the run, gs://...} ns=${DRILL_DB%/*} cluster=${DRILL_DB#*/}
+  local job phase log
+  trap drill_diagnostics EXIT
+  completed() {
+    kube -n "$ns" get backups.postgresql.cnpg.io -o jsonpath='{.items[*].status.phase}' | grep -qw completed
+  }
+  archiving() {
+    [[ "$(kube -n "$ns" get cluster "$cluster" \
+      -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")].status}')" == True ]]
+  }
+  in_bucket() { [[ -n "$(gcloud storage ls "$bucket/$ns/$cluster/$1/" 2>/dev/null)" ]]; }
+  until_ok "$DRILL_WAIT" "$ns/$cluster: no completed base backup" completed
+  until_ok "$DRILL_WAIT" "$ns/$cluster: WAL isn't archiving (condition ContinuousArchiving)" archiving
+  in_bucket base || die "$ns/$cluster: no base backup under $bucket/$ns/$cluster/base/"
+  in_bucket wals || die "$ns/$cluster: no WAL under $bucket/$ns/$cluster/wals/"
+  pass "$ns/$cluster: a base backup and WAL in $bucket/$ns/$cluster/"
+  until_ok "$DRILL_WAIT" "no CronJob restore-drill/drill-$ns (Kyverno's restore-drill policy)" \
+    kube -n restore-drill get cronjob "drill-$ns"
+  job=drill-$ns-run
+  kube -n restore-drill create job --from="cronjob/drill-$ns" "$job" >/dev/null
+  # The Job's own deadline is 900 s (deploy/policies/restore-drill.yaml); a little over it.
+  local end=$((SECONDS + 960))
+  while :; do
+    phase=$(kube -n restore-drill get job "$job" \
+      -o jsonpath='{.status.succeeded}/{.status.failed}')
+    [[ $phase == 1/* || $phase == */1 ]] && break
+    ((SECONDS < end)) || break
+    sleep 10
+  done
+  log=$(kubectl -n restore-drill logs "job/$job" --tail=40 2>&1 || true)
+  echo "$log"
+  [[ $phase == 1/* ]] || die "restore drill of $ns/$cluster failed: $(echo "$log" | tail -1)"
+  pass "restore drill of $ns/$cluster: $(echo "$log" | tail -1)"
+}
+
 case "${1:-}" in
   check) check ;;
+  drill) shift; drill "$@" ;;
   drain) drain ;;
   leftovers) shift; leftovers "$@" ;;
   reap) shift; reap "$@" ;;
-  *) die "usage: $0 check | drain | leftovers <run_id> <since> | reap [--dry-run]" ;;
+  *) die "usage: $0 check | drill <bucket_url> | drain | leftovers <run_id> <since> | reap [--dry-run]" ;;
 esac
