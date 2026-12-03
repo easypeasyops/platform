@@ -8,7 +8,8 @@
       "uses": [
         "platform-board-plan",
         "platform-ci-failure",
-        "platform-ticket"
+        "platform-ticket",
+        "platform-ticket-work"
       ]
     },
     {
@@ -92,11 +93,23 @@
       "name": "platform-ticket",
       "kind": "skill",
       "path": ".claude/skills/platform-ticket/SKILL.md",
-      "summary": "File, start, track and close single PT tickets in Jira outside the ideas flow. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done.",
+      "summary": "File, start, track and close single PT tickets in Jira outside the ideas flow: the Jira side. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done.",
       "uses": [
         "platform-board-plan",
         "platform-ideas",
-        "platform-sprint-brief"
+        "platform-sprint-brief",
+        "platform-ticket-work"
+      ]
+    },
+    {
+      "name": "platform-ticket-work",
+      "kind": "skill",
+      "path": ".claude/skills/platform-ticket-work/SKILL.md",
+      "summary": "Work a PT ticket end to end, without asking between steps. Start it in Jira, make the change in a worktree, run the checks for what it touched, open the PR with auto-merge, see CI through, then check its \"Done when\" after the merge, close it with the evidence and clean up.",
+      "uses": [
+        "platform-ci-failure",
+        "platform-lock-move",
+        "platform-ticket"
       ]
     },
     {
