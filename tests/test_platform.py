@@ -1287,3 +1287,19 @@ def test_refresh_argocd_api_list_counts_crds_not_yet_established() -> None:
         ["jq", program[1]], input=json.dumps(crds), capture_output=True, text=True, check=True
     ).stdout
     assert out.strip() == "2"
+
+
+def test_argocd_controller_starts_after_the_precreated_crds_are_established() -> None:
+    """The rest of Argo CD starts while the CRDs become Established (76 s on GKE, PT-148);
+    its application controller, which lists the API once, only after."""
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    body = script[script.index("\ninstall_argocd() {") :]
+    body = body[: body.index("\n}\n")]
+    rest = body.index('.kind != "StatefulSet" or .metadata.name != "argocd-application-controller"')
+    controller = body.index(
+        '.kind == "StatefulSet" and .metadata.name == "argocd-application-controller"'
+    )
+    assert rest < body.index("    crds_established\n") < controller
+    assert body.index("  crds_established\n  if ! helm upgrade --install argocd") > controller
+    precreate = script[script.index("\nprecreate_crds() {") :]
+    assert "kubectl get crd -o json" not in precreate[: precreate.index("\n}\n")]

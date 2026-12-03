@@ -205,7 +205,7 @@ root_params() {
 # with its install. Without yq (scripts/install-prereqs.sh), or if a chart won't render,
 # Argo CD creates those CRDs as before, minutes slower.
 precreate_crds() {
-  local tmp root_args=() p kube_version children=0 pids=() pid made t=$SECONDS phases=() i pending
+  local tmp root_args=() p kube_version children=0 pids=() pid made t=$SECONDS phases=() i
   kubectl -n argocd get statefulset argocd-application-controller >/dev/null 2>&1 && return 0
   phases+=("first-call $((SECONDS - t))s"); t=$SECONDS
   if ! command -v yq >/dev/null; then
@@ -272,22 +272,32 @@ print(" ".join(sorted(seen)))' "$tmp/crds.json")
     done
     for pid in "${pids[@]}"; do wait "$pid"; done
     phases+=("apply $((SECONDS - t))s"); t=$SECONDS
-    # Established, from one list every 2 s: `kubectl wait` on 101 CRDs reads them one after
-    # another, 46 s on GKE and 19 s on kind once they were long established. jq, not a
-    # jsonpath filter: kubectl's fails on a CRD just applied, which has no conditions yet.
-    for _ in $(seq 1 60); do
-      pending=$(kubectl get crd -o json \
-        | jq -r '.items[] | "\(.metadata.name)=\(first(.status.conditions[]? | select(.type == "Established") | .status) // "")"' \
-        | awk -F= -v made=" $made " 'index(made, " " $1 " ") && $2 != "True"' | wc -l | tr -d ' ')
-      ((pending == 0)) && break
-      sleep 2
-    done
-    ((pending == 0)) || { echo "crds: $pending of the platform's CRDs not Established after 120 s" >&2; return 1; }
-    phases+=("established $((SECONDS - t))s"); t=$SECONDS
+    CRDS_MADE=$made # Established is waited for while Argo CD starts (crds_established)
   fi
   # Each phase's seconds (PT-148): on GKE this took 2m31s against kind's 34 s.
   echo "crds: $(wc -w <<<"$made" | tr -d ' ') of the platform's CRDs created ahead of Argo CD, from $children charts (${phases[*]})"
   rm -rf "$tmp"
+}
+
+# crds_established: wait until the CRDs precreate_crds made are Established, before Argo
+# CD's application controller starts: it lists the API once, and a CRD not served yet is
+# missing from that list (refresh_argocd_api_list). install_argocd calls it with the rest of
+# Argo CD already applied, so its pods start meanwhile: on GKE the 101 CRDs took 76 s to be
+# Established (PT-148, run 47031145630; kind: 7 s). One list every 2 s: `kubectl wait` reads
+# them one after another. jq, not a jsonpath filter: kubectl's fails on a CRD just applied,
+# which has no conditions yet.
+crds_established() {
+  local t=$SECONDS pending=0
+  [[ -n "${CRDS_MADE:-}" ]] || return 0
+  for _ in $(seq 1 60); do
+    pending=$(kubectl get crd -o json \
+      | jq -r '.items[] | "\(.metadata.name)=\(first(.status.conditions[]? | select(.type == "Established") | .status) // "")"' \
+      | awk -F= -v made=" $CRDS_MADE " 'index(made, " " $1 " ") && $2 != "True"' | wc -l | tr -d ' ')
+    ((pending == 0)) && break
+    sleep 2
+  done
+  ((pending == 0)) || { echo "crds: $pending of the platform's CRDs not Established after 120 s" >&2; return 1; }
+  echo "crds: Established $((SECONDS - t))s after the rest of Argo CD was applied, before its controller"
 }
 
 # Wait for an Application to be Synced AND Healthy. Healthy alone comes first when Argo CD
@@ -701,7 +711,13 @@ while pos < len(text.rstrip()):  # one object after another
     items.append(o)
 json.dump({"apiVersion": "v1", "kind": "List", "items": items}, sys.stdout)
 ' >"$manifest.json"
-    kubectl apply --server-side --field-manager=argocd-controller -n argocd -f "$manifest.json" >/dev/null
+    # The application controller last, once the CRDs precreate_crds made are Established:
+    # the rest starts meanwhile.
+    jq '.items |= map(select(.kind != "StatefulSet" or .metadata.name != "argocd-application-controller"))' \
+      "$manifest.json" | kubectl apply --server-side --field-manager=argocd-controller -n argocd -f - >/dev/null
+    crds_established
+    jq '.items |= map(select(.kind == "StatefulSet" and .metadata.name == "argocd-application-controller"))' \
+      "$manifest.json" | kubectl apply --server-side --field-manager=argocd-controller -n argocd -f - >/dev/null
     rm -f "$manifest" "$manifest.err" "$manifest.json"
     for workload in $(kubectl -n argocd get deployment,statefulset -o name); do
       if ! kubectl -n argocd rollout status "$workload" --timeout=5m >/dev/null; then
@@ -714,6 +730,7 @@ json.dump({"apiVersion": "v1", "kind": "List", "items": items}, sys.stdout)
     echo "argocd ready: Argo CD (chart $ARGOCD_VERSION) in namespace argocd, applied as Argo CD's own field manager"
     return 0
   fi
+  crds_established
   if ! helm upgrade --install argocd "$ARGOCD_CHART@$ARGOCD_DIGEST" --version "$ARGOCD_VERSION" \
     --namespace argocd --values "$ROOT/deploy/kind/argocd-values.yaml" \
     --server-side=true --force-conflicts --take-ownership \
