@@ -28,8 +28,6 @@ spec:
       {{- end }}
     - ports:
         - { port: {{ .Values.config.metricsPort }}, protocol: TCP }
-      from:
-        {{- required "networkPolicy.metricsFrom must name the scraper" .Values.networkPolicy.metricsFrom | toYaml | nindent 8 }}
   egress:
     {{- include "service.egress" . | nindent 4 }}
     {{- if .Values.rbac.clusterRead }}
