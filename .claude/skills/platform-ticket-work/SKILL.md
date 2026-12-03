@@ -11,13 +11,17 @@ recommended option first. A wrong or uncheckable "Done when" is a reason to stop
 
 ## 1. Start
 
-1. `/platform-ticket` section 2: read it and its comments, check it isn't parked, waiting
+1. Claim it, before anything else. Create-only, so only one session can win:
+   `gh api repos/easypeasyops/platform/git/refs -f ref=refs/heads/claim/pt-<n> -f sha="$(git rev-parse origin/main)"`.
+   A 422 ("Reference already exists") means another session holds the ticket: stop and
+   say so. Any other error: stop; don't work unclaimed.
+2. `/platform-ticket` section 2: read it and its comments, check it isn't parked, waiting
    or held by another session, then In Progress, Emrah, the sprint.
    A ticket's state can go stale within minutes. Read it yourself, never from a brief. An open
    PR (`gh pr list --repo easypeasyops/platform --state open --search "PT-<n>"`) or a
    `pt-<n>` worktree (`git worktree list`) also means it's held by another session: stop.
-2. Turn its "Done when" into the checks you'll run after the merge.
-3. Your own worktree on `pt-<n>-<slug>` from `origin/main`; never another session's branch.
+3. Turn its "Done when" into the checks you'll run after the merge.
+4. Your own worktree on `pt-<n>-<slug>` from `origin/main`; never another session's branch.
 
 ## 2. Change
 
@@ -61,6 +65,8 @@ Quote the real result; what you couldn't run goes in the PR description.
    (`/platform-lock-move`).
 2. All hold: the evidence goes on the PR as a comment, then close the ticket with it
    (`/platform-ticket` section 4). Some hold: leave it In Progress and say what is left.
-3. Remove your worktree and local branch.
+3. Remove your worktree and local branch, and release the claim:
+   `gh api -X DELETE repos/easypeasyops/platform/git/refs/heads/claim/pt-<n>`. Release it
+   too whenever you stop for good before this step, so another session can pick it up.
 
 Report the ticket, the PR, each "Done when" with its evidence, and anything left.
