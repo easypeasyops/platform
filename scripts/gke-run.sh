@@ -89,9 +89,12 @@ check() {
   sources=$(kube -n envoy-gateway-system get service front-door -o jsonpath='{.spec.loadBalancerSourceRanges}')
   [[ -n "$sources" ]] || die "the front door's Service admits every address: no loadBalancerSourceRanges"
   pass "front door admits only $sources"
-  # By name only: the API refuses a filter on allowed[].ports (run 46988836325).
-  gcloud compute firewall-rules list --filter="name~^k8s-fw-" \
-    --format='value(name,sourceRanges.list(),allowed[].map().firewall_rule().list())' || true
+  # By name only: the API refuses a filter on allowed[].ports (run 46988836325). GKE names
+  # it k8s-fw-* or k8s2-* by load balancer kind; run 47031145630 had no k8s-fw-* one.
+  rules=$(gcloud compute firewall-rules list --filter="name~^k8s" \
+    --format='value(name,sourceRanges.list(),allowed[].map().firewall_rule().list())' || true)
+  echo "front door firewall rules (name, sources, ports):"
+  echo "${rules:-  none named k8s*}"
   # An app environment's namespace has both labels; provenance-canary has only the app one
   # (so the admission policies treat it as an app's), and no workload to check.
   namespaces=$(kube get ns -l "$APP_LABEL,easypeasyops.github.io/env" -o name | sed 's|^namespace/||')
