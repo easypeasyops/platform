@@ -140,11 +140,12 @@ jobs:
             || { echo "::error::the run's state holds a generated secret's value"; exit 1; }
           echo "no generated secret value in the state"
 
-      # As RUNBOOK's "A GKE run, by hand": no Slack token in CI (alerts stay in Alertmanager)
-      # and no SeaweedFS or restore drills (they don't reach GCS yet, PT-119). With
-      # CLUSTER_OUTPUTS, the platform chart renders the apps' ApplicationSet: every app gets
-      # the run's bucket (its database archives to GCS through workload identity, no keys)
-      # and API server, and the gke profile's suspendedApps stay off (deploybot).
+      # As RUNBOOK's "A GKE run, by hand": no Slack token in CI (alerts stay in Alertmanager).
+      # With CLUSTER_OUTPUTS, the platform chart renders the apps' ApplicationSet: every app
+      # gets the run's bucket (its database archives to GCS through workload identity, no
+      # keys) and API server, and the gke profile's suspendedApps stay off (deploybot). The
+      # backups bring the restore drills, reading the same bucket the same way, and no
+      # SeaweedFS: the bucket is the run's (PT-137).
       - name: Install the platform (profile gke)
         timeout-minutes: 60
         working-directory: .
@@ -161,7 +162,7 @@ jobs:
           # A schedule or a push has no inputs (null, which equals false here): apps on.
           ARGOCD_APPS: ${{ (github.event_name == 'workflow_dispatch' && !inputs.apps) && '0' || '1' }}
           SLACK: "0"
-          BACKUPS: "0"
+          BACKUPS: "1"
 
       # Right after the install, not once GKE has resized the control plane: its API server
       # refuses connections for moments while it does (run 46761863944, RESIZE_CLUSTER
@@ -178,6 +179,14 @@ jobs:
             --format='value(status)') $(gcloud container operations list --zone "$zone" \
             --filter="status=RUNNING AND targetLink~platform-$RUN_ID" --format='value(operationType)' | xargs)"
           scripts/gke-run.sh check
+
+      # A backup proven by restoring it (PT-137): dbcanary's first base backup and WAL in the
+      # run's bucket, then its restore drill, run once now. A failed drill fails the run.
+      - name: The restore drill
+        if: github.event_name != 'workflow_dispatch' || inputs.apps
+        timeout-minutes: 30
+        working-directory: .
+        run: scripts/gke-run.sh drill "$(jq -r .bucket.value.url "$RUNNER_TEMP/outputs.json")"
 
       - name: Argo CD state (on failure)
         if: (failure() || cancelled()) && steps.context.outcome == 'success'

@@ -1338,7 +1338,9 @@ scratch copy and checked (PT-44). The CronJob `restore-drill/drill-<namespace>` 
 (`deploy/policies/restore-drill.yaml`), so a new app's database gets its drill with no edit
 here and a removed one loses it. The drill runs as `restore-drill/restore-drill`: it only
 reads the source's Cluster and ObjectStore, and restores with the bucket keys in Secret
-`drill-backup` (`deploy/restore-drill/`). A drill missed while the laptop slept starts on
+`drill-backup` (`deploy/restore-drill/drill-backup.yaml`), or, from a bucket reached by
+workload identity (a GKE run's), as the copy's own service account, with no keys. Each GKE
+run runs dbcanary's drill once (The weekly GKE run). A drill missed while the laptop slept starts on
 waking, up to 6 hours late.
 
 ```sh
@@ -1713,11 +1715,13 @@ terraform apply -var state_bucket=<project_id>-tfstate -var run_id=$RUN
 eval "$(terraform output -json kube_context | jq -r .get_credentials)"
 terraform output -json > "$RUN.outputs.json"  # what install needs (DESIGN.md, Cluster contract)
 cd ../../..
-# No Slack token on a run, and no SeaweedFS: the drills don't reach GCS yet (PT-119).
-# CLUSTER_OUTPUTS also makes the platform chart own the apps' ApplicationSet: the apps get
-# the run's bucket and API server, and the gke profile's suspendedApps (deploybot) stay off.
+# No Slack token on a run. CLUSTER_OUTPUTS also makes the platform chart own the apps'
+# ApplicationSet: the apps get the run's bucket and API server, and the gke profile's
+# suspendedApps (deploybot) stay off. With the run's bucket there is no SeaweedFS; the
+# restore drills read the bucket by workload identity (PT-137).
 CONTEXT="$(jq -r .kube_context.value.name "infra/gcp/gke/$RUN.outputs.json")" PROFILE=gke \
-  CLUSTER_OUTPUTS="infra/gcp/gke/$RUN.outputs.json" SLACK=0 BACKUPS=0 scripts/cluster.sh install
+  CLUSTER_OUTPUTS="infra/gcp/gke/$RUN.outputs.json" SLACK=0 scripts/cluster.sh install
+scripts/gke-run.sh drill "$(jq -r .bucket.value.url "infra/gcp/gke/$RUN.outputs.json")"   # dbcanary's restore drill
 ```
 
 Then destroy it the same day: a run is never meant to outlive its tests.
@@ -1737,6 +1741,7 @@ waits until GCP has, before `destroy`.
 summer: the cron is 13:41 UTC) and on a merge that changes it (below): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
 install the platform at the run's commit with `PROFILE=gke`, the checks kind's e2e runs on
 every app namespace (`scripts/gke-run.sh check`, the same `scripts/lib/e2e-checks.sh`),
+dbcanary's restore drill from the run's bucket (`scripts/gke-run.sh drill`, PT-137),
 then the teardown, which runs whatever happened before it: `drain`, `terraform destroy`,
 then `leftovers`, which fails the run if anything labelled `run-id=<run>` (or made by
 Kubernetes since the run began) is still in GCP. A run that never reaches its teardown is
@@ -1769,6 +1774,15 @@ It is dormant until the foundation is bootstrapped: it skips without
     Application isn't Synced/Healthy and why, as for kind (Argo CD alerts).
   - *The apps, as kind's e2e checks them*: the `FAIL:` line names the namespace and check,
     followed by the namespace's state, as kind's e2e prints it.
+  - *The restore drill*: the `FAIL:` line names the database (`dbcanary-ops/dbcanary-db`)
+    and the step. No completed base backup or `ContinuousArchiving` not True: the database
+    can't write to the bucket (its workload identity grant, `backup_principals` in
+    `infra/gcp/gke`). Nothing under `gs://<bucket>/dbcanary-ops/dbcanary-db/`: the same,
+    or a different `destinationPath`. No CronJob `drill-dbcanary-ops`: Kyverno's
+    `restore-drill` policy. `restore drill of ... failed`: the drill's log is above the
+    line; read it as Restore drills, below, says, with "credentials" meaning the copy's
+    workload identity (`restore-drill` namespace, `backup_principals`), not `drill-backup`.
+    The backups, Clusters and Jobs it lists follow.
   - *Drain*, *Destroy* or *Nothing left in GCP*: something may be left and costing money.
     Clean up by hand (below), now.
 - **Clean up by hand**, with the run's ID from its log (`RUN_ID`) and the project's:
