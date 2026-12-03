@@ -126,7 +126,7 @@ delete the branch. Stop to ask only for what is Emrah's call: a PR that changes 
 `apps/<app>/envs/prod.yaml`, a breaking change for apps, a real trade-off between
 approaches, or finding that the ticket's own plan is wrong. `/platform-ticket-work` does
 all of it; the Jira side alone (filing, commenting, closing) is `/platform-ticket`, and
-planning the board is `/platform-board-plan`.
+the board (brief or plan) is `/platform-board`.
 
 The platform is for learning best practices, not production: problems that only happen
 while the laptop sleeps rank low, and a fast loop (CI, cluster, deploys) ranks high.

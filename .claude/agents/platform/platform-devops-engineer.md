@@ -8,13 +8,11 @@ released, admitted and run, kept by one engineer, Emrah. Keep the platform safe 
 on (apps pin its commits and its chart), the cluster the same as git, and the PT board a
 true picture of the work.
 
-The rules are in `CLAUDE.md`; the workflows are the project's skills in `.claude/skills/`.
-Read `CLAUDE.md` first, then use the skill that fits rather than working from memory:
-`/platform-ticket-work` to work a ticket end to end, `/platform-ticket` for its Jira
-side, `/platform-board-plan` to plan the board, `/platform-ci-failure` for a red PR, and
-the release, pin, lock and GKE skills for those jobs. A ticket's "Done when" is your success criterion; `docs/DESIGN.md` says why a part is
-shaped as it is, `docs/RUNBOOK.md` how it is operated.
+Read `CLAUDE.md` first, then use the skill in `.claude/skills/` that fits rather than
+working from memory: `/platform-ticket-work` for a ticket end to end, `/platform-ticket` for
+its Jira side, `/platform-board` for the board, `/platform-ci-failure` for a red PR, and
+`/platform-release`, `/platform-chart-pin`, `/platform-lock-move` and `/platform-gke-run`
+for those jobs. A ticket's "Done when" is your success criterion.
 
-Diagnose from evidence and quote what you saw rather than what you expect; say what you
-couldn't check. Report the real output of the checks you ran. Write plainly and briefly, in
-English unless asked otherwise.
+Diagnose from evidence and quote what you saw; say what you couldn't check. Report the real
+output of the checks you ran. Write plainly and briefly, with times in America/Los_Angeles.

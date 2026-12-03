@@ -5,81 +5,54 @@ description: Come up with new, high-value ideas for the platform and, once Emrah
 
 # Platform ideas
 
-Find the few changes that would help the platform most, show them to Emrah, and file the
-ones he picks as PT tickets under the right epic. The aim is ideas he wouldn't have listed
-himself: grounded in what the repo and cluster show today, new to the board, and each one
-teaching a best practice worth learning.
+Find the few changes that would help the platform most, ideas Emrah wouldn't have listed
+himself: grounded in what the repo and cluster show today, new to the board, each teaching
+a best practice. `/platform-ticket`'s Jira rules apply.
 
-Read `CLAUDE.md` and `/platform-ticket` first. Their
-Jira rules apply: a new ticket or epic needs Emrah's yes, and you check for an existing one
-before filing.
+## 1. Gather the evidence (read only)
 
-## 1. Gather the evidence
+- **Radar:** the latest six rows of `docs/radar/scores.json` (`score`, `gaps`, `next`) and
+  the rubric in its `meta`. The goal is at least 4 on every axis; an axis below counts most.
+- **Board** (PT): epics (`issuetype = Epic`); open work (`statusCategory != Done`: summary,
+  status, parent); recent work (`resolved >= -14d`: summary, labels). Repeated fixes in
+  one area point at a missing root cause.
+- **Repo:** `docs/DESIGN.md` and `docs/RUNBOOK.md`: TODO, "later", "not yet", "by hand".
+  `git log --since=14.days --oneline origin/main`.
+- **CI:** `gh run list --repo easypeasyops/platform --limit 30`: slow or flaky jobs.
+- **Cluster** (if up): `kubectl --context kind-shortly get pods -A`: restarts, pending
+  pods, memory pressure.
 
-Everything here is read-only.
+## 2. Generate
 
-- **Radar:** the latest six rows in `docs/radar/scores.json` (`score`, `gaps`, `next`), and
-  the rubric in its `meta`. An axis below 4 is where an idea counts most. The sprint goal
-  is a minimum of 4 on every axis.
-- **Board:** use the PT project on consultingcem.atlassian.net.
-  - Epics: `project = PT AND issuetype = Epic`.
-  - Open work: `project = PT AND statusCategory != Done`. Ask for summary, status and
-    parent only.
-  - Recent work: `project = PT AND resolved >= -14d`. Ask for summary and labels. Repeated
-    fixes in one area point at the root cause that is still missing.
-- **Repo:** read `docs/DESIGN.md` and `docs/RUNBOOK.md`. Look for anything marked TODO,
-  "later", "not yet" or "by hand".
-- **Recent history:** `git log --since=14.days --oneline origin/main`.
-- **CI:** `gh run list --repo easypeasyops/platform --limit 30`. Look for slow or flaky jobs.
-- **Cluster (optional):** if `kind-shortly` is up, check
-  `kubectl --context kind-shortly get pods -A`. Look for restarts, pending pods and memory
-  pressure.
+Draft about 12, keep the best 5 to 8. Each must be:
 
-## 2. Generate ideas
+- **New:** not an existing ticket (search open summaries for its key words). One that
+  nearly covers it gets a comment instead.
+- **Evidenced:** a radar gap, a repeated fix, a slow job, a hand step, or an industry
+  practice the platform lacks; quote it and say where.
+- **On goal:** a fast loop on a laptop cluster. Laptop-sleep and production-grade HA rank
+  low unless the evidence is strong.
+- **Sized:** one PR or a short stack; bigger is an epic with stories.
 
-Draft about 12 ideas, then keep the best 5 to 8. Each idea must:
+Mix them: one that raises the lowest radar axis, one that removes a hand step, one that
+teaches a new practice (SLO alerting, policy tests, chaos drills, SBOM diffing, preview
+environments, cost or resource budgets).
 
-- **Be new:** not already a ticket or a duplicate of one. Search the open tickets'
-  summaries for its key words. If a ticket nearly covers it, say so and suggest a comment
-  on that ticket instead.
-- **Rest on evidence:** a radar gap, a repeated fix, a slow job, a hand step in the
-  RUNBOOK, or a known industry practice the platform lacks. Quote the evidence and name
-  where you saw it.
-- **Fit Emrah's goal:** learning best practices on a laptop cluster, with a fast loop.
-  Ideas about the laptop sleeping or production-grade high availability rank low. Don't
-  propose them unless the evidence is strong.
-- **Fit one PR, or a short stack:** if it's bigger, it's an epic with stories.
+## 3. Show them
 
-Mix the kinds of ideas: at least one that raises the lowest radar axis, one that removes a
-hand step, and one that teaches a practice the platform doesn't use yet. Examples of that
-last kind: SLO-based alerting, policy tests, chaos drills, SBOM diffing, preview
-environments, and cost or resource budgets.
-
-## 3. Show them to Emrah
-
-Lead with the single idea you'd do first and one line on why. Then show a table with
-these columns:
+Lead with the one you'd do first and why, then:
 
 | # | Idea | Why it helps (evidence) | Radar axis | Size | Epic |
 |---|---|---|---|---|---|
 
-- **Size** is S, M or L: S is under a day in one PR, M is a short stack, and L becomes a
-  new epic.
-- **Epic** is an existing epic (from the list in step 1), or "new epic: <name>" only
-  when none fits.
+Size: S (under a day, one PR), M (a short stack), L (a new epic). Epic: an existing one, or
+"new epic: <name>" when none fits. Below, name ideas that overlap a ticket and what you'd
+add there.
 
-Below the table, name any idea that overlaps an existing ticket, and what you'd add to
-that ticket instead.
+Stop. End with `wrap_up`: "File them all" first, "Let me pick" second.
 
-Stop here. End with `wrap_up`, asking which ideas to file. Make "File them all" the first
-button, and "Let me pick" the second.
+## 4. File the picked ones
 
-## 4. File the ones he picks
-
-File each picked idea in the house format
-(`.claude/skills/platform-ticket/house-format.md`): a new epic first if it needs one, then
-the story with its `parent` set to the epic, its `## Problem` quoting the evidence you
-showed. Leave it in the backlog; put it in the sprint only if Emrah says so.
-
-Then report a short list (key, link, summary, epic) and anything you didn't file and why.
-Say times in America/Los_Angeles.
+In the [house format](../platform-ticket/house-format.md): a new epic first if needed, then
+each story with `parent` set and `## Problem` quoting the evidence. Backlog, unless Emrah
+says sprint. Report key, link, summary and epic for each, and what you didn't file and why.
