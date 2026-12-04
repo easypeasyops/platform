@@ -539,6 +539,60 @@
       "evidence": "The last gap is fixed: the GKE run passes end to end, so its create, install, checks, drill and teardown are proven, not just the teardown. A fresh cluster's Argo CD is bootstrapped without a Helm release and with its tracking annotation (PT-147, PT-160), and its CRDs are created while it installs (PT-148). The cluster contract now says how EKS would meet each item (PT-151).",
       "gaps": "Unchanged: nothing alerts when Slack's token or an app's hand-loaded key goes missing later. cluster.sh wake is still manual. Tools use the admin login with no SSO. The root Application is applied by cluster.sh, not synced from git.",
       "next": "Alert when a hand-loaded secret (Slack's token, an app's key) goes missing or stops syncing."
+    },
+    {
+      "week": "2026-12-04",
+      "commit": "6f9fe37",
+      "axis": "Supply-chain security",
+      "score": 4.5,
+      "evidence": "Unchanged: images by digest with SLSA provenance, checked at deploy and at admission in Deny, Trivy, SHA-pinned actions and the signed chart. Nothing since 2026-12-03 touches it: the only change is the GKE run's refactor (PT-152).",
+      "gaps": "Unchanged: no e2e step applies a foreign or unsigned image and expects it refused, so Deny is proven only by offline tests. The local-build exception admits an image nothing verifies. The Argo Rollouts plugin checksums were still computed here, not published upstream.",
+      "next": "Add an e2e step that applies a foreign image and an image without provenance to an app namespace and fails unless both are refused."
+    },
+    {
+      "week": "2026-12-04",
+      "commit": "6f9fe37",
+      "axis": "Reliability and recovery",
+      "score": 4.0,
+      "evidence": "Unchanged at 4.0: the GKE run restores dbcanary's backup from its bucket and fails unless the drill passes (PT-137). It still passes after PT-152 moved the drill into scripts/cloud-run.sh, green on main at 6f9fe37.",
+      "gaps": "The kind e2e and the nightly still don't run a restore drill, so a restore is proven only on GKE runs: weekly and on merges that touch the GKE paths. Only dbcanary's drill runs there. One kind node is still one failure domain, and each Argo CD component runs one replica.",
+      "next": "Run the restore drill in the nightly kind e2e too, so every night proves a restore against SeaweedFS, not only the GKE runs."
+    },
+    {
+      "week": "2026-12-04",
+      "commit": "6f9fe37",
+      "axis": "Observability",
+      "score": 4.0,
+      "evidence": "Unchanged: metrics, logs, probes, burn-rate SLO alerts, servicemonitor's Graph tab, and the e2e checks of ServiceMonitor targets on kind and GKE. Nothing since 2026-12-03 touches it.",
+      "gaps": "Unchanged: no trace backend, so the chart's otel endpoint sends nowhere. The 30-day error budget looks back at most 10 days. Alerting still can't report its own outage; the heartbeat is only planned (PT-14).",
+      "next": "Run an OpenTelemetry collector and a trace store, and set otel.endpoint for every app."
+    },
+    {
+      "week": "2026-12-04",
+      "commit": "6f9fe37",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "Unchanged: the GKE run passes end to end with the apps on, again twice on 2026-12-03 after PT-152 (1c127a7, 6f9fe37). NetworkPolicy enforcement is checked on kind and GKE.",
+      "gaps": "Unchanged: the PR e2e runs only the template app, and a merge reaches prod within a minute with no gate between staging and prod. A PR can't run the GKE run; it proves a change only after the merge.",
+      "next": "Gate prod on staging: a chart or app change reaches prod only after its staging deploy's checks pass."
+    },
+    {
+      "week": "2026-12-04",
+      "commit": "6f9fe37",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "Unchanged: new-app.py, the profiles, the one-line enabled: false, and the skills and agents in git, listed in .claude/catalog.json. The platform-gke-run skill now names the new run's scripts (PT-152).",
+      "gaps": "Unchanged: adding a new app's repo to Renovate and loading its keys are still by hand. A new app's first deploy is proven only by the end-to-end runs done when it was built, not on a schedule.",
+      "next": "Have new-app.py add the new repo to Renovate and load its keys, so onboarding has no step by hand."
+    },
+    {
+      "week": "2026-12-04",
+      "commit": "6f9fe37",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "Unchanged at 4.5. New: the GKE run is now cloud-run.yml and scripts/cloud-run.sh, the same steps for every cloud, with GCP's calls in hooks (scripts/cloud/gke.sh, setup-gke), tested in tests/test_gke_run.py and green on main (PT-152). A second cloud is now a hooks file, but none exists yet, so the score holds.",
+      "gaps": "Unchanged: nothing alerts when Slack's token or an app's hand-loaded key goes missing later. cluster.sh wake is still manual. Tools use the admin login with no SSO. The root Application is applied by cluster.sh, not synced from git.",
+      "next": "Alert when a hand-loaded secret (Slack's token, an app's key) goes missing or stops syncing."
     }
   ],
   "meta": [
