@@ -700,11 +700,21 @@ second cloud is a second hooks file and setup action, never an `if` in the steps
 | A run's cost by its label, from the billing export | The budget sees only the month. Cloud Billing's detailed usage cost export (a BigQuery dataset the foundation makes) has each resource's cost by hour with its labels, so `scripts/gke-run-cost.sh` sums a run's by `run-id` and service, and adds what carries no label (Cloud NAT, the load balancer Kubernetes made) in the run's hours: the project holds nothing but runs. `gke-run-cost.yml` writes it weekly into its summary, two days after the run, since the export lags a day. CI may read that dataset and no other |
 | Failures by GitHub's email, not Slack | CI has no Slack credential (the bot token is in the laptop's Keychain and the cluster's store), as the nightly e2e |
 
-**What a run costs**, at us-west1 list prices (November 2026, to be measured on the first
-run): the Spot node about $0.04 an hour, its disk and the PVCs under $0.01, the front
-door's load balancer $0.025, NAT $0.0014 plus $0.045 per GB it carries (a fresh cluster
-pulls a few GB of images: about $0.15 a run). About $0.25 for a one-hour run, $1 a month
-weekly, well inside the $10 budget.
+**What a run costs**, measured from the billing export (`scripts/gke-run-cost.sh`, before
+credits; the free trial's credits brought each to $0), for three green runs on 2026-12-03:
+
+| Run | GKE fee | Compute (node, disks) | Network, no label (NAT, load balancer) | Total |
+|---|---|---|---|---|
+| `gh-47047999915-1` | $0.066 | $0.043 | $0.289 | $0.40 |
+| `gh-47206244674-1` | $0.063 | $0.032 | $0.163 | $0.26 |
+| `gh-47207232506-1` | $0.070 | $0.044 | $0.086 | $0.20 |
+
+The labelled part is steady, about $0.11 a run: the cluster's fee (GKE's free tier is a
+monthly credit, so it shows here) and the Spot node. The network varies, and it is an upper
+bound: it is what carries no label in the run's hours, and the export counts by the hour,
+so a run that shares an hour with another (all three did) is charged some of the other's
+NAT and load balancer too. About $0.20 to $0.40 a run, under $2 a month weekly, well inside
+the $10 budget. Storage, Secret Manager and logging rounded to $0.
 
 ## Checks
 
