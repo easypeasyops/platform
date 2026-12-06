@@ -74,9 +74,7 @@ ready, with the link. Bad in both: prod's PR first, then staging's.
 After the merge, Argo CD applies it within one or two minutes:
 `scripts/app-status.sh <app>-<env> --expect <digest>` exits 0 (Synced, Healthy, every pod
 Ready and on the digest). Rerun before calling it stuck; then quote the Application's
-conditions. It counts a CronJob's finished pods (`Succeeded`, `ready=false`) as not Ready
-and fails on them: when those are the only ones, judge by the rest of its lines and
-`kubectl --context kind-shortly -n <app>-<env> get pods --field-selector=status.phase!=Succeeded`. A canary that aborted showed Degraded; the rollback makes it Healthy again.
+conditions. A canary that aborted showed Degraded; the rollback makes it Healthy again.
 
 Report the environment, from and to (versions and digests), the PR, the time from the
 dispatch or edit to every pod ready, and the migrations check. The rolled-back release
