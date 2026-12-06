@@ -1,0 +1,8 @@
+# The root's values as `PROFILE=gke CLUSTER_OUTPUTS=<modules/gke's outputs> cluster.sh install`
+# sets them (tests/test_cloud_parity.py), with made-up names: what create hands to install
+# (DESIGN, Cluster contract), by the outputs the root reads.
+cluster:
+  secret_store: { provider: gcpsm, project_id: platform-run, cluster_name: platform-run, cluster_location: us-central1-a }
+  api_server: { cidrs: [172.16.0.2/32], port: 443 }
+  bucket: { url: gs://platform-run-backups, credentials: workloadIdentity }
+  front_door_sources: [203.0.113.7/32]

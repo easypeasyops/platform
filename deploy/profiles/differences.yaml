@@ -1,0 +1,29 @@
+# Where the gke and eks renders of the platform may differ (PT-156; DESIGN, Profiles), each
+# for a cluster contract item (`item`: its anchor in docs/DESIGN.md). tests/test_cloud_parity.py
+# fails on a difference at a path not listed here, and on a listed path that no longer differs.
+#   paths  render paths, <Kind>/<name>.<field path>; * matches anything, [ ] is literal
+#   gke, eks  that cloud's values here: its markers, with `markers` below. A marker of one
+#          cloud found anywhere in the other's render fails (a value in a file both share)
+markers:
+  gke: [cloud.google.com, googleapis.com]
+  eks: [amazonaws.com]
+items:
+  - item: c-storage
+    paths:
+      - "Application/monitoring.spec.sources[[]0].helm.values.prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName"
+    gke: [standard-rwo]
+    eks: [gp3]
+  # GKE serves the API itself; EKS gets the platform's child.
+  - item: c-metrics
+    paths: ["Application/metrics-server.*"]
+  # Until PT-155 hands the provider block whole, gke's is built in the template and eks has none.
+  - item: c-secrets
+    paths: ["Application/secret-store.spec.source.*"]
+    gke: [gcpsm]
+  # The apps' ApplicationSet carries each app's bucket and API server (one string).
+  - item: c-bucket
+    paths: ["ApplicationSet/apps.spec.templatePatch"]
+    gke: ["gs://", workloadIdentity]
+    eks: ["s3://", inheritFromIAMRole]
+  - item: c-netpol
+    paths: ["ApplicationSet/apps.spec.templatePatch"]
