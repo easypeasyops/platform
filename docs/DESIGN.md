@@ -347,6 +347,20 @@ only a person loads, into the laptop's store. A difference that a values file ca
 express is a [Cluster contract](#cluster-contract) leak: it is fixed in the contract or
 recorded there.
 
+The `eks` profile (PT-156) is written from the contract's EKS column, before any EKS
+cluster: `gp3` named for Prometheus, the platform's metrics-server on. Two leaks it can't
+express yet: metrics-server keeps kind's `--kubelet-insecure-tls` (a kustomize patch, not a
+values file), and the NLB's annotations have no way in (`gateway_service`, below).
+`tests/test_cloud_parity.py` keeps "the clouds differ only by the create step and a
+profile" true on every PR, in about a second. It renders the platform chart for gke and eks
+as `install` would, from fixture create outputs (`tests/cloud-parity/`), with each chart
+child's values files merged. Every path where the two renders differ must be listed in
+`deploy/profiles/differences.yaml` under a contract item. A GKE-only value put into a file
+both share renders the same on both, which a diff can't see. So each entry also names each
+cloud's values, which with the providers' domains are that cloud's markers, and one cloud's
+marker anywhere in the other's render fails, naming the path. A value no entry names yet
+still gets through.
+
 ### Components
 
 Each platform component, the Application (or script) that installs it, and its role. Versions

@@ -1,0 +1,8 @@
+# The root's values as `PROFILE=eks CLUSTER_OUTPUTS=<the EKS module's outputs> cluster.sh
+# install` would set them (PT-155), from the cluster contract's EKS column, with made-up
+# names. No secret_store yet: the root admits only gcpsm until PT-155 hands the provider
+# block whole. bucket.credentials is the chart value PT-157 adds.
+cluster:
+  api_server: { cidrs: [10.0.0.0/16], port: 443 }
+  bucket: { url: s3://platform-run-backups, credentials: inheritFromIAMRole }
+  front_door_sources: [203.0.113.7/32]

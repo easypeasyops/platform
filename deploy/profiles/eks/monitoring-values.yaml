@@ -1,0 +1,21 @@
+# Over deploy/kind/monitoring-values.yaml: EKS's default StorageClass (cluster contract,
+# default StorageClass: the EBS CSI driver's gp3), named. Named, not nulled, as in the gke
+# profile: this chart's storageSpec is {}, so a null would reach the Prometheus resource.
+prometheus:
+  prometheusSpec:
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+
+# A list is replaced whole, not merged: kind's extraManifests, without the class
+# (tests/test_profiles.py checks they stay the same otherwise).
+extraManifests:
+  - apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: grafana-plugins
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests: { storage: 1Gi }

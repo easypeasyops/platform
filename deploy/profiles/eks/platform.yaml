@@ -1,0 +1,10 @@
+# The eks profile (PROFILE=eks; DESIGN, Profiles): what differs from kind on a cluster
+# PT-155's EKS module makes. This file is the root's: which components the cluster already
+# has. Each other file here is layered over deploy/kind/'s of the same name; where they
+# differ from the gke profile is deploy/profiles/differences.yaml.
+#
+# components.metricsServer stays on: EKS doesn't serve the resource metrics API itself
+# (cluster contract, resource metrics).
+# deploybot's keys are loaded by hand into the laptop's store, and a second Socket Mode
+# connection would take the laptop deploybot's commands: a cloud run keeps it off (PT-119).
+suspendedApps: [deploybot-ops]
