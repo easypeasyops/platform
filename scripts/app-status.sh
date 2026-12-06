@@ -5,7 +5,8 @@
 #
 # Prints the Application's sync, health, revisions and when its last sync finished, then each
 # pod's name, image, readiness and restarts. Exits 0 only when the Application is Synced and
-# Healthy, every pod is Ready, and <text> (a chart digest, an image digest) appears in the
+# Healthy, every pod is Ready (a finished Job's pods, phase Succeeded, are left out; a Failed
+# one counts), and <text> (a chart digest, an image digest) appears in the
 # revisions or the images. Argo CD can take a minute after a merge: rerun before calling it
 # stuck. KUBE_CONTEXT picks the cluster (default kind-shortly); the namespace is <app>-<env>.
 set -euo pipefail
@@ -17,7 +18,7 @@ k=(kubectl --context "${KUBE_CONTEXT:-kind-shortly}")
 
 status=$("${k[@]}" -n argocd get application "$app" \
   -o jsonpath='{.status.sync.status} {.status.health.status} {.status.sync.revisions} {.status.sync.revision} {.status.operationState.finishedAt}')
-pods=$("${k[@]}" -n "$app" get pods \
+pods=$("${k[@]}" -n "$app" get pods --field-selector=status.phase!=Succeeded \
   -o jsonpath='{range .items[*]}{.metadata.name} {.spec.containers[0].image} ready={.status.containerStatuses[*].ready} restarts={.status.containerStatuses[*].restartCount}{"\n"}{end}')
 echo "application $app: $status"
 echo "$pods"
