@@ -1,132 +1,81 @@
 # Working on the platform
 
+The platform is for learning best practices, not production: a fast loop (CI, cluster,
+deploys) ranks high; problems that only happen while the laptop sleeps rank low.
+
 ## This repo is an API
 
-App repos call the reusable workflows and (from 3.2) the `service` chart, pinned by this
-repo's commit SHA or the chart's digest. What an app provides and what it gets in return is
-the app contract (platform plan): treat it like an API.
+Apps pin this repo's commit SHAs (reusable workflows, `platform.lock`) and the `service`
+chart's digest; the app contract is an API.
 
-- A change an app must react to (a workflow input renamed or made required, a chart value
-  removed, a stricter policy) is a breaking change: expand first (accept both), migrate the
-  apps, then contract. Never in one PR.
-- Never rewrite `main`'s history: apps pin its commit SHAs.
-- Admission policies decide what runs in every app's namespaces. A policy change says in the
-  PR which images it newly admits or refuses.
-- `deploy/policies/` and `scripts/verify-image.sh` (the deploy gate apps run) enforce the same
-  provenance rules: change them together (`tests/test_admission_policies.py` checks they agree).
+- A change an app must react to (workflow input renamed or made required, chart value
+  removed, stricter policy) is breaking: expand (accept both), migrate the apps, then
+  contract. Never in one PR. Apps catch breaks on their lock PRs, not here: after a change
+  to what apps run, move their locks with `/platform-lock-move`.
+- Never rewrite `main`'s history.
+- A policy change says in the PR which images it newly admits or refuses.
+- An app's code, values and runbook live in its own repo: describe the change it needs, don't
+  make it from here.
 
-## How a change reaches the apps
+## Change together, in the same PR
 
-The laptop cluster runs this repo's `main` (`scripts/cluster.sh` from a checkout here). An
-app's CI runs its kind e2e against the platform commit it pins (links: `platform.lock`,
-which also pins the reusable workflows): a change here reaches that e2e when the app moves
-its pin, in a PR of its own. So a platform change that an app's e2e would catch is caught
-on the app's lock PR, not here. Renovate opens that PR weekly in app-template and
-hotel_social_posts, and it auto-merges once green; after a change that touches what apps run,
-don't wait for Monday: trigger it from the repo's Dependency Dashboard. links still moves
-its lock by hand, but runs its own nightly kind e2e against this repo's `main` (PT-113), so a
-change here that breaks links shows the next morning.
+- `deploy/policies/` and `scripts/verify-image.sh` (`tests/test_admission_policies.py`).
+- `scripts/release-chart.sh` and `release-chart.yml`.
+- `docs/RUNBOOK.md` / `docs/DESIGN.md` and what they describe.
+- Generated files (they don't count toward PR size): service chart goldens
+  (`UPDATE=1 scripts/chart-golden.sh`; a refactor leaves them byte-identical),
+  `slo-rules.values.yaml` fixtures after any `scripts/gen_slo_rules.py` output change or
+  PyYAML bump (`scripts/test-slo-generator.sh`), and `.claude/catalog.json` after a change
+  under `.claude/skills` or `.claude/agents` (`scripts/gen_skill_catalog.py`).
+
+Never edit `deploy/platform/metrics-server/components.yaml` (vendored): bump it by replacing
+it with the upstream release plus `SHA256SUMS`.
 
 ## Checks
 
-CI (`ci.yml`): kubeconform on every manifest and on the platform chart rendered three ways,
-the metrics-server checksum, `uv run pytest` (tests/, through the platform's own
-`reusable-python-check.yml`, so ruff and mypy too), shellcheck (`-x`, entry points only),
-actionlint, and terraform fmt, validate (no backend) and tflint on every root configuration
-under `infra/` (job `terraform`). Run the Docker-free ones locally before pushing when a change touches them (see
-"The laptop cluster has no spare memory" below). `ci` is the one
-required check: add every new job to the gate's `needs`. A test that needs Docker or the
-network is marked `integration`.
-
-The service chart's behaviour is its golden renders (`charts/service/tests/<app>/<env>.golden.yaml`).
-A refactor leaves them byte for byte the same; an intended change regenerates them
-(`UPDATE=1 scripts/chart-golden.sh`) in the same PR, and the diff is the review. Golden
-files are generated: they don't count toward a PR's size.
-
-`scripts/gen_slo_rules.py` is part of the contract: its output's bytes end up in every app's
-goldens and PrometheusRules. Its dependencies are pinned in the script (PEP 723); a change
-to its output, or a PyYAML bump, regenerates every fixture's `slo-rules.values.yaml` in the
-same PR (`scripts/test-slo-generator.sh` fails on a stale one).
-
-`.claude/catalog.json` lists the project's skills and agents for servicemonitor's Skills tab:
-a change under `.claude/skills` or `.claude/agents` regenerates it
-(`scripts/gen_skill_catalog.py`) in the same PR (`tests/test_skill_catalog.py` fails on a
-stale one).
-
-`deploy/platform/metrics-server/components.yaml` is vendored byte for byte; never edit it.
-To bump it, replace it with the upstream release and update `SHA256SUMS` in the same PR.
+`ci` in `ci.yml` is the only required check: add every new job to its `needs`. Tests needing
+Docker or the network are marked `integration`. Before pushing a change to `apps/`, run
+`uv run --script scripts/check-apps.py --out <dir>`.
 
 ## The laptop cluster has no spare memory
 
-Local tests share the Docker VM with the kind node that prod runs on, and two loads at once
-took it down on 2026-11-18. So, locally: no Docker-backed tests (kyverno-cli, promtool,
-amtool containers), `uv run pytest -n 0` on the files you touched only, never
-`scripts/cluster.sh` against the live cluster to try something out, and only one
-cluster-loading step at a time across sessions and agents. CI runs the rest. Say this in
-every subagent's brief: subagents don't read the session's memory.
+Local tests share the Docker VM with the kind node prod runs on; two loads at once took it
+down (2026-11-18). Locally: no Docker-backed tests (kyverno-cli, promtool, amtool), only
+`uv run pytest -n 0 <files you touched>` and other Docker-free checks for what changed,
+never `scripts/cluster.sh` against the live cluster to try something, and one
+cluster-loading step at a time across all sessions and agents. CI runs the rest. Put this
+in every subagent's brief: subagents don't read memory.
 
-**Git is the deploy.** Change the cluster through a PR, never with `kubectl apply`, `edit`,
-`patch`, `scale` or `delete`; diagnose with read-only `kubectl --context kind-shortly` and
-quote what you saw. If an incident needs a hand-run command, propose it and wait for Emrah's
-yes. Secrets never go into git, logs, chat or a ticket: refer to them by name.
+**Git is the deploy.** Change the cluster only through a PR, never `kubectl apply`/`edit`/
+`patch`/`scale`/`delete`. Diagnose with read-only `kubectl --context kind-shortly` and quote
+what you saw. A hand-run incident command: propose it, wait for Emrah's yes. Secrets never
+go into git, logs, chat or tickets: refer to them by name.
 
-The `platform` root Application is applied by `cluster.sh`, not synced from git: a change to
-`deploy/argocd/platform-root.yaml` reaches the cluster only at the next `up` (or a patch),
-so re-apply it before merging anything that depends on it.
+The `platform` root Application is applied by `cluster.sh`, not synced: a change to
+`deploy/argocd/platform-root.yaml` lands only at the next `up` (or a patch), so re-apply it
+before merging anything that depends on it.
 
-## apps/
+## Releases and pins
 
-`apps/<app>/envs/<env>.yaml` is a deploy of the platform's side of an app: a changed chart
-digest re-renders that environment on merge. Move a pin only to a released digest (the
-release notes have it), staging before prod, one PR per environment. Never edit an app's
-values from here: they live in the app's repo. `scripts/check-apps.py` runs in CI; run it
-locally (`uv run --script scripts/check-apps.py --out <dir>`) before pushing a change to
-`apps/`.
+Chart versions are immutable: never re-tag or delete and re-push; a fix is a new version.
+Push a tag only on Emrah's go-ahead naming that tag (`/platform-release`). Move an app's
+chart pin only to a released digest, staging before prod (`/platform-chart-pin`).
 
-## Releasing the chart
+## Pull requests
 
-A release is a PR that bumps `charts/service/Chart.yaml`'s `version`, then a
-`service/vX.Y.Z` tag on its merge commit. The session can push it, but only when Emrah says
-so for that tag; one go-ahead doesn't cover later tags.
-`scripts/release-chart.sh` holds the logic `release-chart.yml` runs; change them together.
-A published version is immutable: never re-tag, never delete and re-push; a fix is a new
-version.
+- **No tool attribution** (Emrah): no "Generated with Claude Code" line, session link or
+  `---` separator; the description ends with its last point.
+- One problem per PR, about 200 changed lines (a guide, not a limit). Bigger changes go as a
+  stack, each PR green on its own (dormant pieces first, then the switch), its description
+  saying where it sits. Never mix a refactor and a behaviour change.
+- **Squash auto-merge on open** (Emrah): a merge reaches the cluster, prod included, at
+  once, so the description says what it changes there. Never auto-merge a PR touching
+  `apps/<app>/envs/prod.yaml`: Emrah merges it.
+- Ticket PRs are titled `PT-<n>: ...`.
 
-## Pull requests opened by Claude
+## Tickets
 
-- **No tool attribution in PR descriptions** (Emrah, 2026-10-29): no "Generated with/by
-  Claude Code" line, no claude.ai session link, no `---` separator for one. The description
-  ends with its last point. (The session's GitHub connection may append its own footer when
-  it writes a PR; that one is outside the session's control.)
-- **One problem per PR, small enough to review in one sitting**: aim for about 200 changed
-  lines (a sweet spot, not a hard limit). Vendored or generated files don't count, but say
-  so in the description.
-- A bigger change goes in as a stack: each PR leaves `main` working and CI green on its own
-  (dormant pieces first, then the switch that uses them), and its description says where it
-  sits in the stack.
-- A refactor and a behaviour change never share a PR.
-- **Auto-merge once CI is green** (Emrah, 2026-11-12): turn on auto-merge (squash) when
-  opening a PR, docs, code, CI, chart and policy alike. A merge here reaches the cluster,
-  prod included, right away: say in the description what it changes there. The exception
-  is a PR that changes an `apps/<app>/envs/prod.yaml` (the chart prod runs): never
-  auto-merge it, Emrah merges it.
-- Squash merges only: a PR's commits become one commit on `main`.
-- A PR for a ticket names it (`PT-<n>: ...` in the title). `docs/RUNBOOK.md` and
-  `docs/DESIGN.md` change in the same PR as what they describe.
-- An app's code, values and runbook live in its own repo: describe the change the app needs
-  rather than making it from here.
-
-## Finishing a ticket
-
-**End to end, without asking between steps** (Emrah, 2026-11-16). Once Emrah picks a PT
-ticket or a fix, carry it all the way: the ticket in the sprint and In Progress, a branch, the
-change, targeted tests, the PR with auto-merge, then after the merge check its "Done when"
-(CI times, cluster metrics), put the result on the PR and the ticket, move it to Done, and
-delete the branch. Stop to ask only for what is Emrah's call: a PR that changes an
-`apps/<app>/envs/prod.yaml`, a breaking change for apps, a real trade-off between
-approaches, or finding that the ticket's own plan is wrong. `/platform-ticket-work` does
-all of it; the Jira side alone (filing, commenting, closing) is `/platform-ticket`, and
-the board (brief or plan) is `/platform-board`.
-
-The platform is for learning best practices, not production: problems that only happen
-while the laptop sleeps rank low, and a fast loop (CI, cluster, deploys) ranks high.
+Once Emrah picks a PT ticket or fix, carry it end to end without asking between steps
+(`/platform-ticket-work`); stop only for his calls: a `prod.yaml` PR, a breaking change for
+apps, a real trade-off, or a wrong ticket plan. Jira alone is `/platform-ticket`, the board
+`/platform-board`.
