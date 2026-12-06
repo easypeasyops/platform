@@ -38,7 +38,9 @@ one result.
 - **Blocked:** a "Waits on" that hasn't happened, the `parked` label, an open "Left for
   Emrah" comment.
 - **Session:** another session on it (`list_sessions` with `linked: true`): link it and
-  say its state.
+  say its state. Without that tool, use what the session leaves in git: its claim ref
+  (below) and a `pt-<n>` worktree (`git worktree list`); say that live sessions weren't
+  checked.
 - **Claim:** `gh api repos/easypeasyops/platform/git/matching-refs/heads/claim/` lists the
   `claim/pt-<n>` refs `/platform-ticket-work` holds. Flag a stale one: its ticket is Done, or
   it has no open PR and no live session. Deleting it is Emrah's call.
