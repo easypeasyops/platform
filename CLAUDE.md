@@ -43,7 +43,9 @@ Local tests share the Docker VM with the kind node prod runs on; two loads at on
 down (2026-11-18). Locally: no Docker-backed tests (kyverno-cli, promtool, amtool), only
 `uv run pytest -n 0 <files you touched>` and other Docker-free checks for what changed,
 never `scripts/cluster.sh` against the live cluster to try something, and one
-cluster-loading step at a time across all sessions and agents. CI runs the rest. Put this
+cluster-loading step at a time across all sessions and agents. Anything that starts
+containers or adds pods is heavy, even one test file (xdist workers multiply it); skip a
+heavier run when `kubectl top node` shows memory near 80%. CI runs the rest. Put this
 in every subagent's brief: subagents don't read memory.
 
 **Git is the deploy.** Change the cluster only through a PR, never `kubectl apply`/`edit`/
