@@ -79,6 +79,15 @@
       ]
     },
     {
+      "name": "platform-rollback",
+      "kind": "skill",
+      "path": ".claude/skills/platform-rollback/SKILL.md",
+      "summary": "Roll an app environment back to the release before the one it runs: find that release and its digest, open the rollback PR in the app's repo (its own rollback workflow or promote script where it has one), then check read-only that the environment runs that digest, Synced, Healthy and Ready.",
+      "uses": [
+        "platform-chart-pin"
+      ]
+    },
+    {
       "name": "platform-ticket",
       "kind": "skill",
       "path": ".claude/skills/platform-ticket/SKILL.md",

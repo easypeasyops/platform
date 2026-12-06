@@ -1,0 +1,84 @@
+---
+name: platform-rollback
+description: >-
+  Roll an app environment back to the release before the one it runs: find that release and its digest, open the rollback PR in the app's repo (its own rollback workflow or promote script where it has one), then check read-only that the environment runs that digest, Synced, Healthy and Ready. Use when Emrah says "roll back shortly staging", "aipostit prod is broken, roll it back", "go back to v0.7.2", "rollback rust-hello" or "dry run a rollback of shortly staging". Not for the service chart's pin (/platform-chart-pin) or a roll forward with a fix (a new release).
+---
+
+# Roll back a release
+
+The how and why are PLAT's [Roll back a release](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/1146953):
+read it first, and follow it where this skill is silent. What an environment runs is the
+`image.digest` in the app's own `apps/<app>/deploy/envs/<env>.yaml`, on its repo's `main`;
+a rollback is a PR there that puts the previous release's digest back. Roll back first,
+investigate second.
+
+Arguments: `<app> <env> [<version>] [--dry-run]`. The version defaults to the release
+before the one the environment runs. `--dry-run` does every step up to the PR, prints the
+change it would make, and opens nothing.
+
+- **Emrah's call:** merging a prod rollback PR (never auto-merge it), and going back more
+  than one release when the one before is also bad.
+- **Not here:** the chart pin (`/platform-chart-pin`), and `kubectl` against the
+  environment: git is the deploy. Git or GitHub down mid-incident is break glass, the
+  RUNBOOK's "Break glass: turn auto-sync off", and Emrah's.
+
+## 1. Where the environment is
+
+1. In this repo, `apps/<app>/envs/<env>.yaml`: the app's repo (`values.repoURL`) and its env
+   file (the last of `values.files`). `enabled: false` means the environment is off: there
+   is nothing running to roll back; say so and stop.
+2. What it runs now, from the app's repo:
+   `gh api repos/easypeasyops/<repo>/contents/<env file> --jq .content | base64 -d`. The
+   `image.digest` line, its `# <app> vX.Y.Z` comment, and `image.repository` if it has one.
+3. On the cluster, read-only: `scripts/app-status.sh <app>-<env>`. Quote it: it is the
+   "before" the rollback is measured against.
+
+## 2. The release to go back to
+
+1. The release before: `gh release list --repo easypeasyops/<repo>`, the tag before the
+   current one with the same `<app>/` prefix (older ones may have none). Cross-check with
+   the env file's history:
+   `gh api "repos/easypeasyops/<repo>/commits?path=<env file>&per_page=10"` and the digests
+   those commits wrote: the previous release this environment ran should be that one. If
+   they disagree, say so and take the one the environment ran.
+2. Its digest and image from the release's notes:
+   `gh release view <tag> --repo easypeasyops/<repo> --json body -q .body | grep -oE '[a-z0-9./-]+@sha256:[0-9a-f]{64}' | head -1`.
+3. Its provenance: `scripts/verify-image.sh <image>@<digest>` (the apps' deploy gate) must
+   pass and name `refs/tags/<tag>`. If it fails, stop and quote it: CI would refuse the PR.
+4. The database: list the migrations between the two releases (their notes, or
+   `gh api repos/easypeasyops/<repo>/compare/<old tag>...<new tag> --jq '.files[].filename' | grep -i migrat`).
+   Any there: the old release runs against a schema the new one changed (the guide, "The
+   database isn't rolled back"). Say which, and ask Emrah before the PR.
+
+## 3. The PR
+
+Use the app's own tool where it has one; otherwise the hand edit. Each keeps the line's
+`# <app> vX.Y.Z` comment, which the app's workflows read.
+
+| The app's repo has | Run |
+|---|---|
+| `.github/workflows/rollback.yml` (hotel_social_posts: aipostit) | `gh workflow run rollback.yml -R easypeasyops/<repo> -f app=<app> -f env=<env>`; its PR is on `rollback/<app>-<env>-<version>` within about 20 s. Staging and prod only |
+| `apps/<app>/scripts/promote.sh` (links: shortly) | In the app's checkout beside this one, from its `main`: `apps/<app>/scripts/promote.sh <env> <image>@<digest> --pr` (it verifies provenance again, and refuses a prod digest staging never ran) |
+| Neither (rust-hello, app-template apps, ops environments) | A branch `rollback/<app>-<env>-<version>` from the app's `main`; set `image.digest` (and `image.repository` if the release names another), comment `# <app> vX.Y.Z, rolled back`; nothing else. Title "deploy: <app> <env> rolls back to <version>" |
+
+`--dry-run` stops here: print the env file's line before and after, the release, its
+provenance result and the migrations found, and open nothing.
+
+The description names the release rolled back from and to, both digests, why (Emrah's
+words), and the migrations check. Staging and ops: `gh pr merge <n> -R easypeasyops/<repo> --auto --squash`
+(the rollback workflow's PR does this itself). **Prod: no auto-merge**: tell Emrah it is
+ready, with the link. Bad in both: prod's PR first, then staging's.
+
+## 4. Check it
+
+After the merge, Argo CD applies it within one or two minutes:
+`scripts/app-status.sh <app>-<env> --expect <digest>` exits 0 (Synced, Healthy, every pod
+Ready and on the digest). Rerun before calling it stuck; then quote the Application's
+conditions. It counts a CronJob's finished pods (`Succeeded`, `ready=false`) as not Ready
+and fails on them: when those are the only ones, judge by the rest of its lines and
+`kubectl --context kind-shortly -n <app>-<env> get pods --field-selector=status.phase!=Succeeded`. A canary that aborted showed Degraded; the rollback makes it Healthy again.
+
+Report the environment, from and to (versions and digests), the PR, the time from the
+dispatch or edit to every pod ready, and the migrations check. The rolled-back release
+stays bad until a fixed one ships: say so, and that rolling forward is the guide's "Roll
+forward again".
