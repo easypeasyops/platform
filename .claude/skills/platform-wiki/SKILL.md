@@ -59,7 +59,10 @@ secret, token or Keychain entry.
 2. **Edit:** `updateConfluenceContent` with node `edits` (`insertNodeAfter` or
    `replaceNode` on a `localId` from the HTML read), that read's `snapshotToken`, and a
    `versionMessage` naming the change and ticket ("Steps 7 and 9: copy from rust-hello,
-   java-hello was removed (PT-104)"). A stale token: read again and redo.
+   java-hello was removed (PT-104)"). A stale token: read again and redo. A draft
+   edit refused with "RangeError from ProseMirror" (a corrupt collab draft, even for a
+   whole-body write): read the published page (no `draft`) and redo the edit with its
+   `v:<n>` token.
 3. **New page:** `createConfluenceContent`, `contentType: page`, an HTML body,
    `parent: {spaceId: "786434", parentContentId: <section id>}`.
 4. **Diagram:** offer a whiteboard; on his yes, create it under the page and embed
