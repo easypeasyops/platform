@@ -69,6 +69,13 @@
       ]
     },
     {
+      "name": "platform-pod-refused",
+      "kind": "skill",
+      "path": ".claude/skills/platform-pod-refused/SKILL.md",
+      "summary": "Diagnose a pod an admission policy refused in an app's namespace, read only. Find the denial, name the policy and rule under deploy/policies/ with its message quoted, and say who fixes it, the app (its values, in its repo) or the platform (a PR here, naming the images it newly admits).",
+      "uses": []
+    },
+    {
       "name": "platform-release",
       "kind": "skill",
       "path": ".claude/skills/platform-release/SKILL.md",
