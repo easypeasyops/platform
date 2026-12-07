@@ -5,3 +5,4 @@
 #
 # components.metricsServer stays on: EKS doesn't serve the resource metrics API itself
 # (cluster contract, resource metrics).
+{} # nothing else differs from kind here
