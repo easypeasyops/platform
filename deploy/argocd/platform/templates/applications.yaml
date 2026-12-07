@@ -127,12 +127,32 @@ spec:
   {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "baseline")) | nindent 2 }}
 ---
 # Argo Rollouts: prod's canary releases, with the Gateway API traffic-router plugin for
-# this node's architecture.
-{{- $plugin := dict "name" "argoproj-labs/gatewayAPI" "location" (printf "https://github.com/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi/releases/download/%s/gatewayapi-plugin-linux-%s" $v.gatewayAPIPlugin.version $v.arch) "sha256" (required (printf "no Gateway API plugin checksum for arch %q" $v.arch) (get $v.gatewayAPIPlugin.sha256 $v.arch)) }}
+# this node's architecture. An init container copies it from its image (pinned by digest)
+# into a volume the controller reads it from (`file://`), so a start downloads nothing
+# (PT-168). Its own volume: the controller copies it on into plugin-bin.
+{{- $pluginImage := printf "%s@%s" $v.gatewayAPIPlugin.image (required (printf "no Gateway API plugin image for arch %q" $v.arch) (get $v.gatewayAPIPlugin.digest $v.arch)) }}
+{{- $controller := fromYaml (printf `
+trafficRouterPlugins:
+  - name: argoproj-labs/gatewayAPI
+    location: file:///gatewayapi-plugin/gatewayapi-plugin
+initContainers:
+  - name: gatewayapi-plugin
+    image: %s
+    command: [cp, /bin/rollouts-plugin-trafficrouter-gatewayapi, /gatewayapi-plugin/gatewayapi-plugin]
+    volumeMounts: [{ name: gatewayapi-plugin, mountPath: /gatewayapi-plugin }]
+    resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities: { drop: [ALL] }
+      readOnlyRootFilesystem: true
+      seccompProfile: { type: RuntimeDefault }
+volumes: [{ name: gatewayapi-plugin, emptyDir: {} }]
+volumeMounts: [{ name: gatewayapi-plugin, mountPath: /gatewayapi-plugin, readOnly: true }]
+` $pluginImage) }}
 {{ include "platform.meta" (dict "name" "argo-rollouts" "wave" 0) }}
 spec:
   project: platform
-  {{- include "platform.chartSources" (dict "root" $ "chart" $v.charts.argoRollouts "release" "argo-rollouts" "values" "deploy/kind/argo-rollouts-values.yaml" "valuesObject" (dict "controller" (dict "trafficRouterPlugins" (list $plugin)))) | nindent 2 }}
+  {{- include "platform.chartSources" (dict "root" $ "chart" $v.charts.argoRollouts "release" "argo-rollouts" "values" "deploy/kind/argo-rollouts-values.yaml" "valuesObject" (dict "controller" $controller)) | nindent 2 }}
   destination: { server: {{ $dest }}, namespace: argo-rollouts }
   {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "restricted")) | nindent 2 }}
 {{- if $v.components.argocd }}

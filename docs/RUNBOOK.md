@@ -1467,7 +1467,7 @@ while kube-state-metrics is down that alert can't fire. Rules:
 
 | What you find | Cause | Fix |
 | --- | --- | --- |
-| The controller's pod is not Ready or in a crash loop, the log naming the Gateway API plugin | It downloads the plugin from GitHub at every start and refuses it unless the checksum matches (`gatewayAPIPlugin`, `deploy/argocd/platform/values.yaml`) | Check GitHub is reachable from the node; propose `kubectl -n argo-rollouts rollout restart deploy/argo-rollouts` |
+| The controller's pod is not Ready or in a crash loop, the log naming the Gateway API plugin | Its init container `gatewayapi-plugin` copies the plugin from its image (`gatewayAPIPlugin`, `deploy/argocd/platform/values.yaml`), pinned by digest: a pull failure (`ImagePullBackOff` on the init container) or a wrong path in `trafficRouterPlugins` | `kubectl --context kind-shortly -n argo-rollouts describe pod -l app.kubernetes.io/name=argo-rollouts`, `logs -c gatewayapi-plugin`; a pull failure clears when ghcr.io answers again, a wrong path is a PR |
 | No controller pod at all | The `argo-rollouts` Application | `kubectl -n argocd get application argo-rollouts`; An Application that won't sync, above |
 | The pod Ready, `ArgoRolloutsControllerDown` stays | The scrape | Prometheus's Targets page (http://prometheus.localhost:8090/targets), `argo-rollouts` |
 

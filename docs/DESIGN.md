@@ -461,9 +461,11 @@ What the children are for:
   instead of a hand-rolled StatefulSet and dumps. Backups go through the Barman Cloud
   plugin, which talks to the operator over mutual TLS (hence cert-manager), to a bucket in
   its own namespace (SeaweedFS in kind, [bucket](#c-bucket)), reachable only by backup and restore pods.
-- **Argo Rollouts**, with its Gateway API traffic-router plugin, pinned by version and
-  checksum. Upstream publishes no checksums: ours were computed when pinned, which guards
-  against a later swap, not a bad original.
+- **Argo Rollouts**, with its Gateway API traffic-router plugin from the project's own
+  image (`ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi`, signed with
+  cosign upstream), pinned by digest per architecture. An init container copies the binary
+  into a volume the controller loads it from (`file://`), so a pod start downloads nothing
+  and a GitHub outage can't crash-loop the controller (PT-168).
 
 ## Admission policies and the deploy gate
 
