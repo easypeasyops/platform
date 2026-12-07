@@ -16,10 +16,11 @@ items:
   # GKE serves the API itself; EKS gets the platform's child.
   - item: c-metrics
     paths: ["Application/metrics-server.*"]
-  # Until PT-155 hands the provider block whole, gke's is built in the template and eks has none.
+  # Each store's provider block, as create handed it (PT-167).
   - item: c-secrets
     paths: ["Application/secret-store.spec.source.*"]
     gke: [gcpsm]
+    eks: [SecretsManager]
   # The apps' ApplicationSet carries each app's bucket and API server (one string).
   - item: c-bucket
     paths: ["ApplicationSet/apps.spec.templatePatch"]

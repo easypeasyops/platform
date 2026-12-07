@@ -58,8 +58,8 @@ run "outputs" {
     error_message = "bucket: named <account>-<cluster>-backups, as the foundation's backups role matches."
   }
   assert {
-    condition     = output.secret_store == { provider = "aws", service = "SecretsManager", region = "us-east-2" }
-    error_message = "secret_store: Secrets Manager in the run's region."
+    condition     = output.secret_store == { aws = { service = "SecretsManager", region = "us-east-2" } }
+    error_message = "secret_store: the aws provider block, whole: Secrets Manager in the run's region."
   }
   assert {
     condition     = output.gateway_service.type == "LoadBalancer" && output.gateway_service.annotations["service.beta.kubernetes.io/aws-load-balancer-scheme"] == "internet-facing"

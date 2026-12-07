@@ -25,7 +25,7 @@ cloud_tf_backend() { printf '%s\n' "-backend-config=bucket=$1" "-backend-config=
 # cloud_control_plane_public_ip <outputs.json> <run_id>: the cluster's public IP endpoint,
 # empty without one (PT-142: reached only through its IAM-checked DNS endpoint).
 cloud_control_plane_public_ip() {
-  gcloud container clusters describe "platform-$2" --zone "$(jq -r .secret_store.value.cluster_location "$1")" \
+  gcloud container clusters describe "platform-$2" --zone "$(jq -r .secret_store.value.gcpsm.auth.workloadIdentity.clusterLocation "$1")" \
     --format='value(privateClusterConfig.publicEndpoint)'
 }
 
@@ -33,7 +33,7 @@ cloud_control_plane_public_ip() {
 # operation on it still going (GKE resizes a new one once the platform's load arrives).
 cloud_control_plane_status() {
   local zone
-  zone=$(jq -r .secret_store.value.cluster_location "$1")
+  zone=$(jq -r .secret_store.value.gcpsm.auth.workloadIdentity.clusterLocation "$1")
   echo "$(gcloud container clusters describe "platform-$2" --zone "$zone" --format='value(status)')" \
     "$(gcloud container operations list --zone "$zone" \
       --filter="status=RUNNING AND targetLink~platform-$2" --format='value(operationType)' | xargs)"
