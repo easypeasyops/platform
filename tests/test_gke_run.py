@@ -43,8 +43,8 @@ def _gcp_workflows() -> set[str]:
     }
 
 
-def _run_steps() -> list[dict[str, Any]]:
-    steps: list[dict[str, Any]] = _workflow("cloud-run.yml")["jobs"]["run"]["steps"]
+def _run_steps(job: str = "run") -> list[dict[str, Any]]:
+    steps: list[dict[str, Any]] = _workflow("cloud-run.yml")["jobs"][job]["steps"]
     return steps
 
 
@@ -73,7 +73,12 @@ def test_gcp_workflows_sleep_until_the_foundation_is_bootstrapped(name: str) -> 
 
 
 def test_the_run_tears_down_in_order_whatever_happened() -> None:
-    steps = _run_steps()
+    """In a job of its own, after the run job whatever it did: the verdict doesn't wait for
+    the teardown, and nothing of the teardown is left in the run job."""
+    teardown_job = _workflow("cloud-run.yml")["jobs"]["teardown"]
+    assert (teardown_job["needs"], teardown_job["if"]) == ("run", "always()")
+    assert not [s for s in _run_steps() if re.search(r"destroy|drain|leftovers", s.get("run", ""))]
+    steps = _run_steps("teardown")
     names = [s.get("name", s.get("uses", "")) for s in steps]
     teardown = [
         "Drain what Kubernetes made in the cloud",
@@ -82,7 +87,6 @@ def test_the_run_tears_down_in_order_whatever_happened() -> None:
     ]
     at = [names.index(n) for n in teardown]
     assert at == sorted(at)
-    assert at[0] > names.index("The apps, as kind's e2e checks them")
     for i in at:
         assert steps[i]["if"].startswith("always() && ")
     assert 'scripts/cloud-run.sh "$PROVIDER" drain' in steps[at[0]]["run"]
@@ -100,7 +104,9 @@ def test_the_destroy_leaves_the_node_pool_to_the_clusters_deletion() -> None:
     module, kind, name = forget[0].split(".")[1:]
     assert f'module "{module}"' in (ROOT / "infra/gcp/gke/main.tf").read_text()
     assert f'resource "{kind}" "{name}"' in (ROOT / "infra/gcp/modules/gke/cluster.tf").read_text()
-    destroy = next(s for s in _run_steps() if s.get("name") == "Destroy the cluster")["run"]
+    destroy = next(s for s in _run_steps("teardown") if s.get("name") == "Destroy the cluster")[
+        "run"
+    ]
     assert (
         destroy.index('"$PROVIDER" forget') < destroy.index("state rm") < destroy.index(" destroy ")
     )
@@ -277,7 +283,7 @@ def test_the_restore_drill_runs_after_the_apps_checks_and_before_the_teardown() 
     names = [s.get("name", "") for s in steps]
     drill = names.index("The restore drill")
     assert names.index("The apps, as kind's e2e checks them") < drill
-    assert drill < names.index("Drain what Kubernetes made in the cloud")
+    assert names[drill + 1 :] == ["Argo CD state (on failure)"]  # the teardown is the next job
     assert 'scripts/cloud-run.sh "$PROVIDER" drill' in steps[drill]["run"]
     assert ".bucket.value.url" in steps[drill]["run"]
     (install,) = [s for s in steps if s.get("name") == INSTALL]
@@ -479,7 +485,7 @@ def test_nothing_of_gcp_is_left_outside_the_gke_hooks() -> None:
         "- name: credentials and tools (gke)",
         "if: inputs.provider == 'gke'",
         "uses: ./.github/actions/setup-gke",
-    ]
+    ] * 2  # the run job's and the teardown job's
 
 
 def test_the_gke_run_calls_the_cloud_run_with_the_gke_hooks() -> None:

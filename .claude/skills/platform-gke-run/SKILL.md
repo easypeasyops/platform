@@ -38,7 +38,9 @@ No `in_progress` run and no cluster: nothing costs. A run's cluster is
    in `apps/` (suspended ones skipped), `false` the platform alone. A rerun is
    `gh-<id>-2`.
 2. `gh run watch <id> --repo easypeasyops/platform --exit-status` in the background.
-   30 to 50 minutes; the job's limit is 2 hours.
+   30 to 50 minutes; the jobs' limits add up to under 3 hours. The verdict is the job
+   *GKE e2e / Cloud run*, 11 to 16 minutes before the run ends (*GKE e2e / Teardown*
+   follows): `gh run view <id> --repo easypeasyops/platform --json jobs -q '.jobs[] | "\(.name): \(.conclusion)"'`.
 
 ## 3. Read a failure
 
@@ -60,7 +62,7 @@ No `in_progress` run and no cluster: nothing costs. A run's cluster is
 ## 4. Nothing left in GCP
 
 After every run, *Drain what Kubernetes made in the cloud*, *Destroy the cluster* and
-*Nothing left in the cloud* must be green (the job *GKE e2e / Cloud run*).
+*Nothing left in the cloud* must be green (the job *GKE e2e / Teardown*).
 If one is red, something may still cost money: give Emrah RUNBOOK's "Clean up by hand"
 commands with the `RUN_ID` filled in, now. The reaper (`gke-reaper.yml`, every 3 hours)
 deletes what is older than 3 hours; a red reaper means a run's teardown didn't happen:
