@@ -1704,7 +1704,7 @@ meanwhile: applying again in a project that wasn't deleted, within that time, ne
 
 `infra/aws/foundation/` (PT-154) is the AWS account's Terraform: the bucket that holds
 Terraform's state, the role GitHub Actions assumes (GitHub's OIDC provider, no key), the EKS
-run's cluster and node roles, a monthly budget, and two account-wide defaults (S3 Block
+run's cluster, node and pod roles, a monthly budget, and two account-wide defaults (S3 Block
 Public Access, EBS encryption by default). It is applied from Emrah's laptop with his own
 credentials: CI checks the code offline (ci.yml, `terraform`) and, once bootstrapped, plans
 it on every merge to main (`terraform-plan.yml`, which fails on any change).

@@ -425,6 +425,11 @@ jobs:
           terraform -chdir=infra/aws/modules/eks init -backend=false -input=false -lockfile=readonly
           terraform -chdir=infra/aws/modules/eks test
 
+      # The AWS foundation's tests: the pods' roles stay scoped to their own run and store
+      # (tests/pod-identity.tftest.hcl). A root: its own lock file, already initialised above.
+      - name: test infra/aws/foundation
+        run: terraform -chdir=infra/aws/foundation test
+
   # The one required status check (ruleset main-rules requires `ci` only). It passes when
   # every job above passed, so jobs can be split, renamed or added without a ruleset change.
   # Add a new job to `needs` or it isn't gating anything. One job may be skipped:

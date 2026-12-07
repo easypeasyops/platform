@@ -27,3 +27,8 @@ output "eks_node_role_arn" {
   description = "The role the EKS module's nodes run as."
   value       = aws_iam_role.eks_nodes.arn
 }
+
+output "eks_pod_role_arns" {
+  description = "The roles the EKS module associates with its pods' ServiceAccounts (pod-identity.tf), by use: ebs-csi, secret-store, backups."
+  value       = { for k, r in aws_iam_role.pods : k => r.arn }
+}
