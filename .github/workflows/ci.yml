@@ -366,10 +366,10 @@ jobs:
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
 
-  # infra/ (PT-118): the Terraform for GCP, checked offline with no cloud credentials:
-  # format, validate (no backend) and tflint, for every root configuration (a directory
-  # with a .terraform.lock.hcl; its modules are validated through it). Renovate moves the
-  # two versions below.
+  # infra/ (PT-118, PT-154): the Terraform for GCP and AWS, checked offline with no cloud
+  # credentials: format, validate (no backend) and tflint, for every root configuration (a
+  # directory with a .terraform.lock.hcl; its modules are validated through it). Renovate
+  # moves the two versions below.
   terraform:
     name: terraform
     runs-on: ubuntu-latest

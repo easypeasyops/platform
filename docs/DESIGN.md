@@ -654,6 +654,21 @@ not here; Terraform stops at the cluster API, and Argo CD owns what is inside it
 | The state bucket is out of CI's storage admin | CI administers every bucket but that one by an IAM condition, and only reads and writes objects in it: it can't delete the bucket or turn its versioning off |
 | A budget, not a spending cap | Billing budgets alert (email at 50%, 90%, 100%, and on a forecast above the $10 a month), on spend before credits, so free-trial credit doesn't hide a run that left its cluster up; they don't stop anything. What keeps the cost down is that each run destroys what it made, and the reaper (PT-120) whatever a failed run left |
 
+## The AWS foundation
+
+`infra/aws/foundation/` (PT-154, epic PT-136) is the same for the AWS account the EKS run
+(PT-155) builds in. It follows the GCP foundation's choices (made by hand once, state in a
+bucket it makes, providers pinned, checked offline, applied from the laptop); these are
+AWS's own:
+
+| Choice | Why |
+| --- | --- |
+| A dedicated account, on AWS's Free plan, in us-east-2 | Its spend is the platform's, so the budget and "nothing left" cover only runs. The Free plan puts the account in AWS's own organization, whose service control policies deny EKS and EC2 in us-east-1 and us-west-2 |
+| State in a versioned S3 bucket with S3's own lock file (`use_lockfile`) | No DynamoDB table to make and pay for. Old versions are kept 10 deep, as on GCS |
+| Cost is the account's spend, not a `run-id` query | A Free-plan account has no access to cost allocation tags, so cost can't be grouped by tag. The account holds nothing but runs, one at a time: its daily cost is the run's. Resources still carry `run-id`, for the reaper and the leftover check |
+| A budget on cost before credits | As on GCP: alerts at 50%, 90%, 100% and on a forecast above $10 a month, which the sign-up credits would otherwise hide |
+| Block Public Access for the whole account, EBS encrypted by default | A new account has both off. Account-wide, they cover every bucket and volume a run makes, whatever the run's own settings say |
+
 ## The GKE run
 
 `infra/gcp/modules/gke` (PT-119) is GKE's create step: a cluster that meets the
