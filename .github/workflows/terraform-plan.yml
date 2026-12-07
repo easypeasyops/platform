@@ -1,12 +1,15 @@
 name: Terraform plan
 
-# The GCP foundation on main is what GCP has: a plan with changes fails (PT-118). CI acts as
-# the CI service account through Workload Identity Federation, with no stored key.
+# The GCP foundation on main is what GCP has, and the AWS foundation what AWS has: a plan
+# with changes fails (PT-118, PT-154). CI acts as the CI service account through Workload
+# Identity Federation, and assumes the CI role through GitHub's OIDC provider, with no
+# stored key.
 #
-# Dormant until the foundation is bootstrapped (RUNBOOK.md, The GCP foundation): its last
-# step sets the repository variables below, and until then the job is skipped. It runs
-# after the merge, so it is not part of ci.yml's gate. The provider admits only this file,
-# from main (infra/gcp/foundation/wif.tf, ci_workflows): renaming it locks it out.
+# Each job is dormant until its foundation is bootstrapped (RUNBOOK.md, The GCP foundation,
+# The AWS foundation): its last step sets the repository variables below, and until then
+# the job is skipped. It runs after the merge, so it is not part of ci.yml's gate. GCP's
+# provider admits only this file, from main (infra/gcp/foundation/wif.tf, ci_workflows):
+# renaming it locks GCP out.
 on:
   push:
     branches: [main]
@@ -15,7 +18,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # the OIDC token Workload Identity Federation exchanges
+  id-token: write # the OIDC token Workload Identity Federation and AWS STS exchange
 
 concurrency:
   group: terraform-plan
@@ -54,5 +57,41 @@ jobs:
         run: |
           terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=${TF_VAR_project_id}-tfstate"
+          # -detailed-exitcode: 2 when there are changes, so drift fails the job.
+          terraform plan -input=false -lock-timeout=60s -detailed-exitcode
+
+  aws-foundation:
+    name: AWS foundation plan
+    if: vars.AWS_CI_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TERRAFORM_VERSION: 1.17.2 # ci.yml's; Renovate moves both
+      TF_VAR_account_id: ${{ vars.AWS_ACCOUNT_ID }}
+      TF_VAR_budget_email: ${{ secrets.AWS_BUDGET_EMAIL }} # a secret: the repository is public
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Only a token from main is admitted (infra/aws/foundation/oidc.tf).
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          aws-region: us-east-2
+
+      - name: Who CI is
+        run: aws sts get-caller-identity --query Arn --output text
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: No changes
+        working-directory: infra/aws/foundation
+        run: |
+          terraform init -input=false -lockfile=readonly \
+            -backend-config="bucket=${TF_VAR_account_id}-tfstate"
           # -detailed-exitcode: 2 when there are changes, so drift fails the job.
           terraform plan -input=false -lock-timeout=60s -detailed-exitcode

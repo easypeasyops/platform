@@ -61,10 +61,13 @@ def test_every_workflow_acting_in_gcp_is_admitted_by_the_foundation() -> None:
 @pytest.mark.parametrize("name", sorted(_gcp_workflows()))
 def test_gcp_workflows_sleep_until_the_foundation_is_bootstrapped(name: str) -> None:
     """A job that authenticates to GCP is gated; its report job (scripts/run-issue.sh) runs
-    only after it ran, so a skipped one reports nothing."""
+    only after it ran, so a skipped one reports nothing. One that assumes the AWS CI role
+    sleeps until the AWS foundation is bootstrapped."""
     for job in _workflow(name)["jobs"].values():
         if _acts_in_gcp(job):
             assert job["if"] == "vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''"
+        elif any("configure-aws-credentials@" in s.get("uses", "") for s in job.get("steps", [])):
+            assert job["if"] == "vars.AWS_CI_ROLE_ARN != ''"
         else:
             assert "result == 'failure' || needs." in job["if"]
 

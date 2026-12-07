@@ -24,3 +24,9 @@ variable "budget_email" {
   description = "Where the budget's alerts go."
   type        = string
 }
+
+variable "github_repository" {
+  description = "The repository whose workflows, from main, may assume the CI role (owner/name)."
+  type        = string
+  default     = "easypeasyops/platform"
+}

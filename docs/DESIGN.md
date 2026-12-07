@@ -668,6 +668,8 @@ AWS's own:
 | Cost is the account's spend, not a `run-id` query | A Free-plan account has no access to cost allocation tags, so cost can't be grouped by tag. The account holds nothing but runs, one at a time: its daily cost is the run's. Resources still carry `run-id`, for the reaper and the leftover check |
 | A budget on cost before credits | As on GCP: alerts at 50%, 90%, 100% and on a forecast above $10 a month, which the sign-up credits would otherwise hide |
 | Block Public Access for the whole account, EBS encrypted by default | A new account has both off. Account-wide, they cover every bucket and volume a run makes, whatever the run's own settings say |
+| CI assumes a role through GitHub's OIDC provider | No access key to leak or rotate. The role trusts a token whose `sub` is this repository's main branch: a PR, a branch or a fork gets nothing. IAM can't check the repository's ID or the workflow file as GCP's provider does, so any workflow on main may assume it; main changes only through a reviewed PR |
+| One CI role, which can't change IAM | `ReadOnlyAccess` to plan and to find leftovers, EKS, EC2 and load balancers in the one region, the state bucket's objects, and passing the two EKS roles the foundation makes (cluster, nodes) and nothing else. No `iam:Create*` or `Put*` beyond EKS's service-linked roles, so it can't grant itself more |
 
 ## The GKE run
 
