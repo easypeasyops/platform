@@ -40,18 +40,24 @@ permissions:
   contents: read
   id-token: write # the OIDC token the cloud's identity federation exchanges
 
+env:
+  TERRAFORM_VERSION: 1.17.2 # ci.yml's; Renovate moves both
+  PROVIDER: ${{ inputs.provider }}
+  # A rerun gets a run of its own: its own names, labels and state.
+  RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
+  STATE_BUCKET: ${{ inputs.state-bucket }}
+
+# Two jobs, so the run's verdict doesn't wait for its teardown (11 to 16 minutes of a GKE
+# run): `run` is green or red once the checks and the drill are done, and `teardown`
+# follows, whatever `run` did. Together they stay under the reaper's 3 hours.
 jobs:
   run:
     name: Cloud run
     runs-on: ubuntu-latest
-    # The target is 45 minutes end to end; the steps' own timeouts leave the teardown room.
+    # The target is 45 minutes end to end, the teardown included.
     timeout-minutes: 120
-    env:
-      TERRAFORM_VERSION: 1.17.2 # ci.yml's; Renovate moves both
-      PROVIDER: ${{ inputs.provider }}
-      # A rerun gets a run of its own: its own names, labels and state.
-      RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
-      STATE_BUCKET: ${{ inputs.state-bucket }}
+    outputs:
+      start: ${{ steps.start.outputs.at }}
     steps:
       # Create's outputs, which install reads as CLUSTER_OUTPUTS, go to $OUTPUTS.
       - name: When the run began
@@ -85,7 +91,6 @@ jobs:
         run: scripts/cloud-run.sh "$PROVIDER" env | tee -a "$GITHUB_ENV"
 
       - name: Init (state ${{ inputs.provider }}/${{ env.RUN_ID }})
-        id: init
         run: |
           mapfile -t backend < <(scripts/cloud-run.sh "$PROVIDER" backend "$STATE_BUCKET" "$RUN_ID")
           terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly "${backend[@]}"
@@ -184,9 +189,52 @@ jobs:
               --tail=30 --max-log-requests=20 --ignore-errors || true
           done
 
-      # Teardown, whatever happened above: a failed or cancelled run deletes what it made.
+  # Teardown, whatever happened above: a failed or cancelled run deletes what it made. A
+  # job of its own starts from the run's state in the bucket, not from the run job's files:
+  # what the state doesn't hold was never made.
+  teardown:
+    name: Teardown
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Credentials and tools (gke)
+        if: inputs.provider == 'gke'
+        uses: ./.github/actions/setup-gke
+        with:
+          workload-identity-provider: ${{ inputs.auth-provider }}
+          service-account: ${{ inputs.auth-identity }}
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: The provider's Terraform root
+        run: scripts/cloud-run.sh "$PROVIDER" env | tee -a "$GITHUB_ENV"
+
+      - name: Init (state ${{ inputs.provider }}/${{ env.RUN_ID }})
+        id: init
+        run: |
+          mapfile -t backend < <(scripts/cloud-run.sh "$PROVIDER" backend "$STATE_BUCKET" "$RUN_ID")
+          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly "${backend[@]}"
+
+      # No cluster in the state (the run died before or while creating it): nothing to
+      # drain, and the destroy takes what there is.
+      - name: Kube context
+        id: context
+        run: |
+          get=$(terraform -chdir="$TF_ROOT" output -json | jq -r '.kube_context.value.get_credentials // empty')
+          if [[ -n "$get" ]]; then eval "$get"; fi
+          echo "cluster=${get:+yes}" | tee -a "$GITHUB_OUTPUT"
+
       - name: Drain what Kubernetes made in the cloud
-        if: always() && steps.context.outcome == 'success'
+        if: always() && steps.context.outputs.cluster == 'yes'
         timeout-minutes: 20
         run: scripts/cloud-run.sh "$PROVIDER" drain
 
@@ -204,8 +252,10 @@ jobs:
           terraform -chdir="$TF_ROOT" destroy -input=false -auto-approve -lock-timeout=60s \
             -var "state_bucket=$STATE_BUCKET" -var "run_id=$RUN_ID"
 
+      # Since the run began; without that (its runner was lost before saying so), since
+      # the longest a run job lasts.
       - name: Nothing left in the cloud
         if: always() && steps.init.outcome == 'success'
-        run: scripts/cloud-run.sh "$PROVIDER" leftovers "$RUN_ID" "$START"
+        run: scripts/cloud-run.sh "$PROVIDER" leftovers "$RUN_ID" "${START:-$(date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%SZ)}"
         env:
-          START: ${{ steps.start.outputs.at }}
+          START: ${{ needs.run.outputs.start }}

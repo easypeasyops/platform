@@ -1855,7 +1855,8 @@ summer: the cron is 13:41 UTC) and on a merge that changes it (below): create (`
 install the platform at the run's commit with `PROFILE=gke`, the checks kind's e2e runs on
 every app namespace (`scripts/cloud-run.sh gke check`, the same `scripts/lib/e2e-checks.sh`),
 dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
-then the teardown, which runs whatever happened before it: `drain`, `terraform destroy`,
+then the teardown, a job of its own (the job *Cloud run* is the verdict, minutes before
+the run ends), which runs whatever happened before it: `drain`, `terraform destroy`,
 then `leftovers`, which fails the run if anything labelled `run-id=<run>` (or made by
 Kubernetes since the run began) is still in GCP. A run that never reaches its teardown is
 the reaper's (below). Target: under 45 minutes. Not part of the
