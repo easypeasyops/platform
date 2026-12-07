@@ -418,6 +418,13 @@ jobs:
           terraform -chdir=infra/gcp/modules/gke init -backend=false -input=false -lockfile=readonly
           terraform -chdir=infra/gcp/modules/gke test
 
+      # The EKS module's, the same way: infra/aws/eks pins its providers.
+      - name: test infra/aws/modules/eks
+        run: |
+          cp infra/aws/eks/.terraform.lock.hcl infra/aws/modules/eks/
+          terraform -chdir=infra/aws/modules/eks init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/aws/modules/eks test
+
   # The one required status check (ruleset main-rules requires `ci` only). It passes when
   # every job above passed, so jobs can be split, renamed or added without a ruleset change.
   # Add a new job to `needs` or it isn't gating anything. One job may be skipped:
