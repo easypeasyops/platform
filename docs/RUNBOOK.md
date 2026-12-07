@@ -209,10 +209,9 @@ It starts 7 to 13 hours late, usually late morning in Los Angeles: GitHub delays
 drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (PT-96).
 
 - **What it runs:** app-template's python-template in staging with `ci.yml`'s `app-e2e`
-  inputs (its `app-ref`, values files and main's chart), and aipostit in staging from
-  hotel_social_posts at `HOTEL_SOCIAL_POSTS_REF` with the chart
-  `apps/aipostit/envs/staging.yaml` pins. The `matrix` job reads both files; renaming
-  `app-e2e` or its inputs breaks it, loudly.
+  inputs (its `app-ref`, values files and main's chart). The `matrix` job reads them;
+  renaming `app-e2e` or its inputs breaks it, loudly. aipostit's entry left with the app
+  (git history has it).
 - **A failure reaches you** as the issue "Nightly app e2e is red": a red scheduled night
   opens it, or comments on it while it's open (the `report` job). Close it once a night is
   green again. GitHub's email alone was easy to miss (PT-96): it goes, for a scheduled run, to
@@ -220,10 +219,8 @@ drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (P
   (manual runs open no issue).
 - **Run it by hand:** `gh workflow run nightly-app-e2e.yml --ref <branch>` runs that
   branch's head.
-- **Red:** the failing job's log, as for a PR's app e2e above. Red on one app only: that
-  app's pin or values against main's platform; red on both: main, or drift.
-- **Move hotel_social_posts' pin** (`HOTEL_SOCIAL_POSTS_REF`) in a PR of its own, to a
-  commit on its main whose aipostit e2e passed.
+- **Red:** the failing job's log, as for a PR's app e2e above: the app's pin or values
+  against main's platform, main itself, or drift.
 
 ## Argo CD alerts
 
@@ -241,8 +238,7 @@ platform's own. Rules: `deploy/argocd/platform/files/argocd-rules.yaml`.
 | `ArgoCDRepoServerDown` | No repo server scraped for 10 minutes: nothing renders, so nothing merged lands, and `ArgoCDCantReachGit` is blind | `kubectl -n argocd get pods -l app.kubernetes.io/name=argocd-repo-server`; `kubectl -n argocd logs deploy/argocd-repo-server --tail=50` |
 | `ArgoCDApplicationSetDown` | No ApplicationSet controller scraped for 10 minutes: a new app or environment in `apps/` gets no Application ("`<app>-<env>` missing" below) | `kubectl -n argocd get pods -l app.kubernetes.io/name=argocd-applicationset-controller`; `kubectl -n argocd get applicationset apps -o jsonpath='{.status.conditions}'` |
 
-Then the tables below, and the app's own runbook for its Application (aipostit: "API
-health check fails").
+Then the tables below, and the app's own runbook for its Application.
 
 ### An Application that won't sync
 
@@ -673,10 +669,8 @@ mounts it. The channels are in git, one receiver each (`deploy/kind/monitoring-v
 
 | Receiver | Channel |
 | --- | --- |
-| `aipostit-prod` | #aipostit-alerts-prod |
-| `aipostit-staging` | #aipostit-alerts-staging |
 | `platform` | #platform-alerts |
-| `apps` | #<app>-alerts-<env>, every other app's (below) |
+| `apps` | #<app>-alerts-<env>, every app's (below) |
 
 **A new cluster gets Slack by itself.** Slack is on unless `SLACK=0` (and with
 `MONITORING=0`, which has no Alertmanager). With it on, every `scripts/cluster.sh up` copies
@@ -724,27 +718,19 @@ unset token
 ```
 
 **Where alerts go** (`deploy/kind/monitoring-values.yaml`, checked by
-`tests/test_alerting.py`). aipostit's rules (severity `page` or `ticket`) go to its
-environment's channel: `aipostit-prod` to #aipostit-alerts-prod, `aipostit-staging` to
-#aipostit-alerts-staging. Argo CD's alerts on its Applications go by the Application's name:
-`aipostit-staging`'s to staging, any other to prod. Argo CD's alerts on `deploybot-ops`
-(aipostit's release bot, hotel_social_posts `apps/deploybot/`) go to #aipostit-alerts-prod
-too, as tickets: it has no rules of its own, and a crash loop, a pod never Ready or a failed
-sync shows there as `ArgoCDAppUnhealthy` or `ArgoCDSyncFailed`, titled "in deploybot-ops". Grouped by alert and environment, repeated
-every 4 hours while firing, and a message when it resolves. A page is red and, in prod,
-notifies the channel (`@channel`); a ticket is yellow and doesn't. While a page fires in an
-environment, its tickets there are held back (inhibited). The stack's own warning and
-critical alerts on the same pods stay on `null`: aipostit's rules cover them.
-
-**Every other app** (PT-99): its rules' alerts (severity `page` or `ticket`) in `<app>-prod`
-or `<app>-staging`, and Argo CD's alerts on its Application `<app>-<env>`, go to the `apps`
-receiver, which picks the channel #<app>-alerts-<env> from the namespace or the
-Application's name. Its messages are aipostit's: titled "<alert> in <namespace>", red for a
-page and `@channel` on a page in prod. The channel must exist (public, so the bot needs no
-invite): if it doesn't, Slack refuses the post (`channel_not_found` in Alertmanager's log),
-the alert reaches no one, and `AlertmanagerFailedToSendAlerts` goes to #platform-alerts. The
-ops namespaces (`servicemonitor-ops`, `deploybot-ops`) stay out of it: their alerts stay in
-Alertmanager (`pager`, `tickets`), except deploybot's Argo CD alerts, above.
+`tests/test_alerting.py`). **Every app** (PT-99): its rules' alerts (severity `page` or
+`ticket`) in `<app>-prod` or `<app>-staging`, and Argo CD's alerts on its Application
+`<app>-<env>`, go to the `apps` receiver, which picks the channel #<app>-alerts-<env> from
+the namespace or the Application's name. Grouped by alert and environment, repeated every 4
+hours while firing, and a message when it resolves. Titled "<alert> in <namespace>"; a page
+is red and, in prod, notifies the channel (`@channel`); a ticket is yellow and doesn't.
+While a page fires for an SLO in a namespace, its ticket there is held back (inhibited). The
+stack's own warning and critical alerts on an app's pods stay on `null`: the app's rules
+cover them. The channel must exist (public, so the bot needs no invite): if it doesn't,
+Slack refuses the post (`channel_not_found` in Alertmanager's log), the alert reaches no
+one, and `AlertmanagerFailedToSendAlerts` goes to #platform-alerts. The ops namespaces
+(`servicemonitor-ops`, `dbcanary-ops`) stay out of it: their alerts stay in Alertmanager
+(`pager`, `tickets`).
 
 The platform's own alerts go to #platform-alerts: `ArgoCDDown`, and Argo CD's alerts on the
 platform's Applications (projects `platform` and `apps`), titled "on <Application>". All
@@ -780,15 +766,15 @@ the runbook. They open on the laptop only (`*.localhost:8090`).
 by hand, which resolves itself after its end time:
 
 ```sh
-amtool --alertmanager.url=http://alertmanager.localhost:8090 alert add AipostitTest \
-  namespace=aipostit-staging severity=ticket \
+amtool --alertmanager.url=http://alertmanager.localhost:8090 alert add ShortlyTest \
+  namespace=shortly-staging severity=ticket \
   --annotation=summary="Test alert, please ignore" --end="$(date -u -v+5M +%Y-%m-%dT%H:%M:%SZ)" \
-  --generator-url='http://prometheus.localhost:8090/graph?g0.expr=up%7Bnamespace%3D%22aipostit-staging%22%7D&g0.tab=1'
+  --generator-url='http://prometheus.localhost:8090/graph?g0.expr=up%7Bnamespace%3D%22shortly-staging%22%7D&g0.tab=1'
 ```
 
-It reaches #aipostit-alerts-staging after `group_wait` (30 s), and a resolved message about
-5 minutes after the end time. Its links open `up{namespace="aipostit-staging"}` at the
-moment it fired, aipostit-staging's logs around then, and a silence for it. `namespace=aipostit-prod severity=page` tests the prod channel
+It reaches #shortly-alerts-staging after `group_wait` (30 s), and a resolved message about
+5 minutes after the end time. Its links open `up{namespace="shortly-staging"}` at the
+moment it fired, shortly-staging's logs around then, and a silence for it. `namespace=<app>-prod severity=page` tests a prod channel
 and its `@channel`. Nothing arrives: `kubectl -n monitoring logs alertmanager-kps-alertmanager-0
 -c alertmanager | grep -i slack` (`invalid_auth` or `token_revoked` is a revoked token: save a new
 one, above; `not_in_channel` or `channel_not_found`: add the app to that channel).
@@ -844,10 +830,7 @@ To the app's own channel, #<app>-alerts-<env> (Slack alerts, above), for every a
 
 On a CronJob's run the stack's `KubeJobFailed` is held back (an inhibit rule, source
 `CronJobRunFailedInhibitor`, which is never sent): it would fire for the day the failed Job
-is kept, later successes or not (PT-64). aipostit's own `AipostitJobFailed` covers both
-`KubeJobFailed` and `CronJobLastRunFailed` on the same Job, so its channel hears once while
-it fires (6 hours); after that, `CronJobLastRunFailed` speaks only if no run has succeeded
-since. **A run skipped with no event at all:** the CronJob controller waits
+is kept, later successes or not (PT-64). **A run skipped with no event at all:** the CronJob controller waits
 for the next run on the VM's monotonic clock, which stops while the Docker VM is paused. A
 wait of hours that the laptop half-sleeps through can end past the 50-minute deadline
 (PT-99: aipostit's daily purges, 2026-11-17 and 18). Run it by hand if it matters
@@ -1855,7 +1838,7 @@ terraform output -json > "$RUN.outputs.json"  # what install needs (DESIGN.md, C
 cd ../../..
 # No Slack token on a run. CLUSTER_OUTPUTS also makes the platform chart own the apps'
 # ApplicationSet: the apps get the run's bucket and API server, and the gke profile's
-# suspendedApps (deploybot) stay off. With the run's bucket there is no SeaweedFS; the
+# suspendedApps (none now) stay off. With the run's bucket there is no SeaweedFS; the
 # restore drills read the bucket by workload identity (PT-137).
 CONTEXT="$(jq -r .kube_context.value.name "infra/gcp/gke/$RUN.outputs.json")" PROFILE=gke \
   CLUSTER_OUTPUTS="infra/gcp/gke/$RUN.outputs.json" SLACK=0 scripts/cluster.sh install

@@ -342,10 +342,10 @@ root's `profile` parameter, so each chart child layers the profile's file of the
 name over kind's (`ignoreMissingValueFiles`: most charts need none). Without a profile,
 nothing is added and kind renders as before. A profile's `platform.yaml` may also list
 environments the cluster runs suspended (`suspendedApps`, as `enabled: false` does, for
-the apps' ApplicationSet in the platform chart): the gke profile's deploybot, whose keys
-only a person loads, into the laptop's store. A difference that a values file can't
-express is a [Cluster contract](#cluster-contract) leak: it is fixed in the contract or
-recorded there.
+the apps' ApplicationSet in the platform chart), for an app whose keys only a person
+loads, into the laptop's store (none now; deploybot was, until it left the platform). A
+difference that a values file can't express is a [Cluster contract](#cluster-contract)
+leak: it is fixed in the contract or recorded there.
 
 The `eks` profile (PT-156) is written from the contract's EKS column, before any EKS
 cluster: `gp3` named for Prometheus, the platform's metrics-server on. Two leaks it can't
@@ -515,7 +515,7 @@ flowchart LR
   hand["Loaded by hand<br/>Slack bot token, app keys"] --> store
   store -->|"platform<br/>may read all"| p["monitoring, backups"]
   store -->|"backup-bucket<br/>one Secret"| a["app namespaces<br/>database backups"]
-  store -->|"aipostit, deploybot …<br/>one Secret each"| o["that app's namespaces<br/>secretEnv"]
+  store -->|"app-stores.yaml<br/>one Secret each"| o["that app's namespaces<br/>secretEnv"]
 ```
 
 | Choice | Why |

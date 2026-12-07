@@ -158,8 +158,7 @@ def test_each_app_store_hands_its_own_keys_to_its_own_namespaces_only() -> None:
     """An app's store (deploy/secrets/app-stores.yaml) reads one Secret, named after the app,
     and only that app's namespaces may use it: one app can't read another's keys."""
     docs = _all("deploy/secrets/app-stores.yaml")
-    stores = [d for d in docs if d["kind"] == "ClusterSecretStore"]
-    assert stores
+    stores = [d for d in docs if d["kind"] == "ClusterSecretStore"]  # none while no app has one
     by_kind_name = {(d["kind"], d["metadata"]["name"]): d for d in docs}
     for store in stores:
         app = store["metadata"]["name"]

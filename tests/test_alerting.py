@@ -208,15 +208,11 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         (["namespace=java-hello-prod", "severity=ticket"], "apps"),
         (["namespace=rust-hello-staging", "severity=ticket"], "apps"),
         # A CronJob's run missed (files/app-workloads-rules.yaml), and the stack's failed
-        # Job: to the app's channel, aipostit's included.
+        # Job: to the app's channel.
         (["alertname=CronJobRunMissed", "namespace=java-hello-staging", "severity=ticket"], "apps"),
         (
             ["alertname=CronJobLastRunFailed", "namespace=java-hello-prod", "severity=ticket"],
             "apps",
-        ),
-        (
-            ["alertname=CronJobLastRunFailed", "namespace=aipostit-prod", "severity=ticket"],
-            "aipostit-prod",
         ),
         # Only an inhibit rule's source: never sent.
         (
@@ -224,7 +220,6 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
             "null",
         ),
         (["alertname=KubeJobFailed", "namespace=java-hello-prod", "severity=warning"], "apps"),
-        (["alertname=KubeJobFailed", "namespace=aipostit-prod", "severity=warning"], "apps"),
         (["alertname=KubeJobFailed", "namespace=servicemonitor-ops", "severity=warning"], "null"),
         # The ops namespaces stay out of it: placeholders, as before.
         (["namespace=servicemonitor-ops", "severity=ticket"], "tickets"),
@@ -248,20 +243,9 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         (["alertname=InfoInhibitor", "severity=none"], "null"),
         (["namespace=aipostit-prod", "severity=critical"], "null"),
         (["namespace=shortly-prod", "severity=warning"], "null"),
-        # aipostit: every alert of its own to its environment's Slack channel.
-        (["namespace=aipostit-prod", "severity=page"], "aipostit-prod"),
-        (["namespace=aipostit-prod", "severity=ticket"], "aipostit-prod"),
-        (["namespace=aipostit-staging", "severity=page"], "aipostit-staging"),
-        (["namespace=aipostit-staging", "severity=ticket"], "aipostit-staging"),
-        # The stack's alerts on aipostit's pods: its own rules cover them.
-        (["namespace=aipostit-prod", "severity=warning"], "null"),
-        # Argo CD on aipostit's Applications: by Application; one not staging's goes to prod.
-        (["project=aipostit", "name=aipostit-staging", "severity=ticket"], "aipostit-staging"),
-        (["project=aipostit", "name=aipostit-prod", "severity=ticket"], "aipostit-prod"),
-        (["project=aipostit", "name=aipostit-preview", "severity=ticket"], "aipostit-prod"),
         (["project=shortly", "name=shortly-prod", "severity=ticket"], "tickets"),
         # The front door's, whichever app's route: the platform's. The route's namespace is
-        # in route_namespace, not namespace, so aipostit's routes above don't take it.
+        # in route_namespace, not namespace, so the apps' routes don't take it.
         (
             [
                 "alertname=FrontDoorRouteWithoutBackend",
@@ -284,7 +268,7 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
             ],
             "platform",
         ),
-        # Argo Rollouts' on an app's canary: the platform's, not aipostit's channel. The
+        # Argo Rollouts' on an app's canary: the platform's, not the app's channel. The
         # Rollout's namespace is in exported_namespace.
         (
             [
@@ -369,10 +353,6 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
             ],
             "tickets",
         ),
-        # deploybot: Argo CD on its Application to aipostit's prod channel; the stack's
-        # alerts on its pod stay on "null", as aipostit's.
-        (["project=deploybot", "name=deploybot-ops", "severity=ticket"], "aipostit-prod"),
-        (["namespace=deploybot-ops", "severity=warning"], "null"),
     ],
 )
 def test_alerts_route_to_the_right_receiver(
@@ -405,8 +385,8 @@ def test_the_stack_route_names_every_platform_namespace() -> None:
     assert deployed <= routed, f"not in the platform's route: {sorted(deployed - routed)}"
 
 
-def _slack(config: Path, data: dict[str, Any], who: str = "aipostit") -> str:
-    """aipostit's (or the platform's) Slack title and text for this notification."""
+def _slack(config: Path, data: dict[str, Any], who: str = "apps") -> str:
+    """The apps' (or the platform's) Slack title and text for this notification."""
     (config.parent / "data.json").write_text(json.dumps(data))
     (config.parent / "data.json").chmod(0o644)
     text = f'{{{{ template "{who}.slack.title" . }}}}\n{{{{ template "{who}.slack.text" . }}}}'
@@ -452,34 +432,21 @@ def _notification(
 
 
 @pytest.mark.integration
-def test_a_prod_page_is_red_and_notifies_the_channel(alertmanager_config: Path) -> None:
-    labels = {"namespace": "aipostit-prod", "severity": "page"}
-    message = _slack(alertmanager_config, _notification("aipostit-prod", "firing", labels))
-    assert message.startswith("🔴 AipostitApiDown in prod\n<!channel> "), message
-    assert "The API is down" in message
-    assert "<https://example.test#x|Runbook>" in message
-
-
-@pytest.mark.integration
 @pytest.mark.parametrize(
-    ("receiver", "status", "labels", "title"),
+    ("status", "labels", "title"),
     [
-        ("aipostit-prod", "firing", {"namespace": "aipostit-prod", "severity": "ticket"},
-         "🟡 AipostitApiDown in prod"),
-        ("aipostit-prod", "resolved", {"namespace": "aipostit-prod", "severity": "page"},
-         "🔴 RESOLVED AipostitApiDown in prod"),
-        ("aipostit-staging", "firing", {"namespace": "aipostit-staging", "severity": "page"},
-         "🔴 AipostitApiDown in staging"),
-        ("aipostit-prod", "firing", {"name": "aipostit-prod", "severity": "ticket"},
-         "🟡 AipostitApiDown in prod"),
-        ("aipostit-prod", "firing", {"name": "deploybot-ops", "severity": "ticket"},
-         "🟡 AipostitApiDown in deploybot-ops"),
+        ("firing", {"namespace": "java-hello-prod", "severity": "ticket"},
+         "🟡 AipostitApiDown in java-hello-prod"),
+        ("resolved", {"namespace": "java-hello-prod", "severity": "page"},
+         "🔴 RESOLVED AipostitApiDown in java-hello-prod"),
+        ("firing", {"name": "java-hello-prod", "severity": "ticket"},
+         "🟡 AipostitApiDown in java-hello-prod"),
     ],
 )  # fmt: skip
 def test_other_messages_never_notify_the_channel(
-    alertmanager_config: Path, receiver: str, status: str, labels: dict[str, str], title: str
+    alertmanager_config: Path, status: str, labels: dict[str, str], title: str
 ) -> None:
-    message = _slack(alertmanager_config, _notification(receiver, status, labels))
+    message = _slack(alertmanager_config, _notification("apps", status, labels))
     assert message.startswith(title + "\n"), message
     assert "<!channel>" not in message
 
@@ -553,16 +520,16 @@ def _ms(at: datetime) -> str:
     ("who", "labels", "extra", "namespace", "words", "dashboard"),
     [
         # An alert with a namespace: that namespace's logs.
-        ("aipostit", {"namespace": "aipostit-prod", "severity": "page"}, {},
-         "aipostit-prod", "", None),
+        ("apps", {"namespace": "java-hello-prod", "severity": "page"}, {},
+         "java-hello-prod", "", None),
         # The Certificate's or the ExternalSecret's own namespace, not the exporter's.
         ("platform", {"alertname": "ExternalSecretNotSynced", "namespace": "external-secrets",
                       "exported_namespace": "backups", "severity": "warning"}, {},
          "backups", "", None),
         # An Application's name only (Argo CD's): Argo CD's lines that name it.
-        ("aipostit", {"alertname": "ArgoCDSyncFailed", "project": "aipostit",
-                      "name": "aipostit-staging", "severity": "ticket"}, {},
-         "argocd", ' "aipostit-staging"', None),
+        ("apps", {"alertname": "ArgoCDSyncFailed", "project": "java-hello",
+                  "name": "java-hello-staging", "severity": "ticket"}, {},
+         "argocd", ' "java-hello-staging"', None),
         # The front door's: the route's namespace, and the rule's dashboard.
         ("platform", {"alertname": "FrontDoorRouteWithoutBackend",
                       "route_namespace": "aipostit-staging", "route": "aipostit",
@@ -616,7 +583,7 @@ def test_a_firing_message_links_to_the_evidence(
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("who", ["aipostit", "platform"])
+@pytest.mark.parametrize("who", ["apps", "platform"])
 def test_a_resolved_message_keeps_only_the_runbook(alertmanager_config: Path, who: str) -> None:
     labels = {"namespace": "aipostit-prod", "severity": "page"}
     data = _notification(f"{who}-x", "resolved", labels, extra={"dashboard_url": "/d/x"})
@@ -638,7 +605,6 @@ def test_the_links_use_grafanas_address() -> None:
         ({"namespace": "rust-hello-staging"}, "#rust-hello-alerts-staging"),
         ({"namespace": "my-app-staging"}, "#my-app-alerts-staging"),  # only the last -<env>
         ({"name": "java-hello-staging", "project": "java-hello"}, "#java-hello-alerts-staging"),
-        ({"namespace": "aipostit-prod"}, "#aipostit-alerts-prod"),  # aipostit's own names fit
     ],
 )
 def test_an_apps_channel_comes_from_its_namespace_or_application(
