@@ -700,7 +700,7 @@ is the run, the same steps for every cloud, called with a `provider` by one work
 cloud (`gke-e2e.yml`), which keeps what is that cloud's to decide: the schedule, the push
 paths, the concurrency group and the issue. Its steps around Terraform are
 `scripts/cloud-run.sh <provider> <step>`: `check`, `drill`, `drain`, `leftovers`, `reap`,
-and for the workflow `env`, `backend`, `private-control-plane`, `control-plane` and
+and for the workflow `env`, `backend`, `forget`, `private-control-plane`, `control-plane` and
 `no-secret-in-state`. A provider is two files, its hooks:
 
 | Hook | GKE's |
@@ -708,6 +708,7 @@ and for the workflow `env`, `backend`, `private-control-plane`, `control-plane` 
 | `.github/actions/setup-<provider>`: credentials and tools | Workload Identity Federation as CI's service account, `gcloud` with `gke-gcloud-auth-plugin`. The one step `cloud-run.yml` picks by provider (`uses` takes no expression) |
 | `CLOUD_TF_ROOT`, `cloud_tf_backend <state_bucket> <run_id>` | `infra/gcp/gke`, its state under `gke/<run_id>` in the state bucket. Every root takes `state_bucket` and `run_id` |
 | `CLOUD_WAIT_SCALE` | `2`: a new zonal control plane is resized under the platform's load |
+| `CLOUD_TF_FORGET` (optional) | The node pool: forgotten from the state before `terraform destroy`, so it goes with its cluster instead of 3 to 4 minutes before it |
 | `cloud_control_plane_public_ip`, `cloud_control_plane_status` | `gcloud container`: the public IP endpoint (PT-142), the resize still going |
 | `CLOUD_SECRET_VERSION`, `CLOUD_SECRET_VALUE` | `google_secret_manager_secret_version`, `secret_data`: null when written write-only (PT-141) |
 | `cloud_front_door_rules` | The `k8s*` firewall rules GKE made from the front door's source ranges |

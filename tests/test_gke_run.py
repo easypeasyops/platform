@@ -90,6 +90,22 @@ def test_the_run_tears_down_in_order_whatever_happened() -> None:
     assert 'scripts/cloud-run.sh "$PROVIDER" leftovers' in steps[at[2]]["run"]
 
 
+def test_the_destroy_leaves_the_node_pool_to_the_clusters_deletion() -> None:
+    """Terraform deletes the pool, then the cluster: 3 to 4 minutes for what deleting the
+    cluster does. The hooks name it (CLOUD_TF_FORGET) and it leaves the state first."""
+    forget = subprocess.run(
+        [ROOT / "scripts/cloud-run.sh", "gke", "forget"], capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert forget == ["module.gke.google_container_node_pool.spot"]
+    module, kind, name = forget[0].split(".")[1:]
+    assert f'module "{module}"' in (ROOT / "infra/gcp/gke/main.tf").read_text()
+    assert f'resource "{kind}" "{name}"' in (ROOT / "infra/gcp/modules/gke/cluster.tf").read_text()
+    destroy = next(s for s in _run_steps() if s.get("name") == "Destroy the cluster")["run"]
+    assert (
+        destroy.index('"$PROVIDER" forget') < destroy.index("state rm") < destroy.index(" destroy ")
+    )
+
+
 INSTALL = "Install the platform (profile ${{ inputs.provider }})"
 
 

@@ -13,6 +13,7 @@
 #
 #   scripts/cloud-run.sh <provider> env                  # TF_ROOT=, WAIT_SCALE=, for $GITHUB_ENV
 #   scripts/cloud-run.sh <provider> backend <state_bucket> <run_id>   # terraform init's -backend-config
+#   scripts/cloud-run.sh <provider> forget               # the state addresses destroy skips, one a line
 #   scripts/cloud-run.sh <provider> private-control-plane <outputs.json> <run_id>   # fails if its public IP answers
 #   scripts/cloud-run.sh <provider> control-plane <outputs.json> <run_id>   # its status, and what runs on it
 #   terraform state pull | scripts/cloud-run.sh <provider> no-secret-in-state   # fails if it holds a generated value
@@ -22,6 +23,8 @@
 #   CLOUD                              # the cloud's name in messages: GCP
 #   CLOUD_TF_ROOT                      # the Terraform root a run applies
 #   CLOUD_WAIT_SCALE                   # install's WAIT_SCALE: how much longer its waits are
+#   CLOUD_TF_FORGET                    # optional: state addresses the teardown forgets before
+#                                      # `terraform destroy`, as deleting their parent deletes them
 #   CLOUD_SECRET_VERSION, CLOUD_SECRET_VALUE   # the secret version's resource type, and the
 #                                      # attribute a write-only value leaves null in the state
 #   cloud_tf_backend <state_bucket> <run_id>   # prints terraform init's backend settings
@@ -307,8 +310,9 @@ case "${1:-}" in
   reap) shift; reap "$@" ;;
   env) printf 'TF_ROOT=%s\nWAIT_SCALE=%s\n' "$CLOUD_TF_ROOT" "$CLOUD_WAIT_SCALE" ;;
   backend) shift; cloud_tf_backend "$@" ;;
+  forget) for address in ${CLOUD_TF_FORGET:-}; do echo "$address"; done ;;
   private-control-plane) shift; private_control_plane "$@" ;;
   control-plane) shift; echo "control plane: $(cloud_control_plane_status "$@")" ;;
   no-secret-in-state) no_secret_in_state ;;
-  *) die "usage: $0 $PROVIDER check | drill <bucket_url> | drain | leftovers <run_id> <since> | reap [--dry-run] | env | backend | private-control-plane | control-plane | no-secret-in-state" ;;
+  *) die "usage: $0 $PROVIDER check | drill <bucket_url> | drain | leftovers <run_id> <since> | reap [--dry-run] | env | backend | forget | private-control-plane | control-plane | no-secret-in-state" ;;
 esac
