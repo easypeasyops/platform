@@ -4,7 +4,3 @@
 components:
   # GKE serves the resource metrics API itself (modules/gke's cluster_components).
   metricsServer: false
-# deploybot's keys (Slack's tokens, its GitHub App key) are loaded by hand into the laptop's
-# store, and a second Socket Mode connection would take the laptop deploybot's commands: a
-# GKE run keeps it off, as aipostit is (PT-119).
-suspendedApps: [deploybot-ops]

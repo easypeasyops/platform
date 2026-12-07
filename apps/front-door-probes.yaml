@@ -6,6 +6,4 @@
 #   listener  the Gateway listener the hostname is on (a blackbox module per listener)
 #   path      /healthz: the service chart's liveness probe, so the app contract
 appFrontDoorProbes:
-  - { hostname: rust-hello.localhost, listener: http, path: /healthz } # rust-hello-prod
-  - { hostname: staging.rust-hello.localhost, listener: http, path: /healthz } # rust-hello-staging
   - { hostname: staging.sho.rt.localhost, listener: http, path: /healthz } # shortly-staging

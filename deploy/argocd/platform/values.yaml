@@ -49,8 +49,8 @@ components:
   apps: false
 # Environments (<app>-<env>) this cluster runs suspended, whatever their env file says: the
 # chart's `suspended`, as `enabled: false` gives (no pods, no ExternalSecret). For an app
-# whose keys only a person can load, on a cluster nobody loads them into (the gke profile:
-# deploybot). Read only with components.apps.
+# whose keys only a person can load, on a cluster nobody loads them into (deploybot's, while
+# it ran). Read only with components.apps.
 suspendedApps: []
 
 # What the blackbox exporter asks for through the front door, every minute, as a user would
