@@ -10,6 +10,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "6.75.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "3.9.1"
+    }
   }
 
   backend "s3" {
@@ -65,4 +69,7 @@ module "eks" {
   node_role_arn        = local.foundation.eks_node_role_arn
   pod_role_arns        = local.foundation.eks_pod_role_arns
   admin_principal_arns = distinct([local.foundation.ci_role_arn, data.aws_iam_session_context.current.issuer_arn])
+  backup_principals    = var.backup_principals
+  secret_stores        = var.secret_stores
+  generated_secrets    = var.generated_secrets
 }

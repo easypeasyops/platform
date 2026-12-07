@@ -69,3 +69,42 @@ variable "addon_versions" {
     aws-ebs-csi-driver     = "v1.69.0-eksbuild.1"
   }
 }
+
+variable "backup_principals" {
+  description = "Who reads and writes the backup bucket: Kubernetes ServiceAccounts by namespace and name (a database's is its Cluster's name; a restore drill's copy is drill-<namespace> in restore-drill)."
+  type = list(object({
+    namespace       = string
+    service_account = optional(string)
+  }))
+  default = []
+
+  # GKE can grant a whole namespace; a Pod Identity association names one ServiceAccount.
+  validation {
+    condition     = alltrue([for p in var.backup_principals : p.service_account != null])
+    error_message = "On EKS a backup principal names its ServiceAccount: Pod Identity associates one ServiceAccount, not a namespace."
+  }
+}
+
+variable "secret_stores" {
+  description = "Each ClusterSecretStore's Kubernetes ServiceAccount (in namespace secret-store) and the Secrets Manager secrets it may read: a store reaches only its own (cluster contract, secret backend)."
+  type        = map(list(string))
+  default     = {}
+
+  # A secret is tagged with one store (access.tf's store_secrets): listed by two, merge()
+  # would keep one silently and the other store's ExternalSecrets wait on a 403 (PT-145).
+  validation {
+    condition     = length(flatten(values(var.secret_stores))) == length(distinct(flatten(values(var.secret_stores))))
+    error_message = "A secret is listed by more than one store: ${join(", ", [for s in distinct(flatten(values(var.secret_stores))) : s if length([for sa, secrets in var.secret_stores : sa if contains(secrets, s)]) > 1])}. A store reaches only its own secrets."
+  }
+}
+
+variable "generated_secrets" {
+  description = "Secrets of secret_stores whose values the run makes: secret name to the properties of its JSON value, each 24 random characters (as kind's generators). A secret not here stays empty, and an ExternalSecret reading it waits."
+  type        = map(list(string))
+  default     = {}
+
+  validation {
+    condition     = alltrue([for id, props in var.generated_secrets : length(props) > 0])
+    error_message = "A generated secret names at least one property."
+  }
+}
