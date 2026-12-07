@@ -36,6 +36,12 @@ on:
         description: "Let Argo CD deploy the apps and check them (false: the platform alone)"
         type: boolean
         default: true
+      # A trial: does a control plane that stays reachable while GKE resizes it take the
+      # 5 to 9 minute stall out of the install? Its fee is outside GKE's free tier.
+      regional:
+        description: "A regional control plane instead of the zonal one (a trial)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,6 +63,7 @@ jobs:
       provider: gke
       # A schedule or a push has no inputs: apps on.
       apps: ${{ github.event_name != 'workflow_dispatch' || inputs.apps }}
+      terraform-args: ${{ inputs.regional && '-var regional_control_plane=true' || '' }}
       state-bucket: ${{ vars.GCP_PROJECT_ID }}-tfstate
       auth-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
       auth-identity: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}

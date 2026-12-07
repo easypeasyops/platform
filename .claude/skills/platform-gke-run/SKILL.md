@@ -35,7 +35,8 @@ No `in_progress` run and no cluster: nothing costs. A run's cluster is
 1. Nothing `in_progress`, then
    `gh workflow run gke-e2e.yml --repo easypeasyops/platform --ref main -f apps=true`.
    Only from `main` (the GCP provider refuses other refs). `apps=true` deploys every app
-   in `apps/` (suspended ones skipped), `false` the platform alone. A rerun is
+   in `apps/` (suspended ones skipped), `false` the platform alone. `-f regional=true`
+   is the regional control plane's trial (its fee is outside the free tier). A rerun is
    `gh-<id>-2`.
 2. `gh run watch <id> --repo easypeasyops/platform --exit-status` in the background.
    30 to 50 minutes; the jobs' limits add up to under 3 hours. The verdict is the job

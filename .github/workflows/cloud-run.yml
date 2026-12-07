@@ -23,6 +23,10 @@ on:
         description: "Let Argo CD deploy the apps and check them (false: the platform alone)"
         type: boolean
         default: true
+      terraform-args:
+        description: "More arguments for the root's apply and destroy (a trial's -var)"
+        type: string
+        default: ""
       state-bucket:
         description: "The bucket the runs' Terraform state is kept in"
         type: string
@@ -46,6 +50,9 @@ env:
   # A rerun gets a run of its own: its own names, labels and state.
   RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
   STATE_BUCKET: ${{ inputs.state-bucket }}
+  # Terraform adds these to the command of that name; the destroy gets what the apply got.
+  TF_CLI_ARGS_apply: ${{ inputs.terraform-args }}
+  TF_CLI_ARGS_destroy: ${{ inputs.terraform-args }}
 
 # Two jobs, so the run's verdict doesn't wait for its teardown (11 to 16 minutes of a GKE
 # run): `run` is green or red once the checks and the drill are done, and `teardown`

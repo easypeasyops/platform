@@ -36,7 +36,7 @@ run "outputs" {
       toset(keys(output.kube_context)) == toset(["name", "endpoint", "ca_certificate", "get_credentials"])
       && output.kube_context.name == "gke_pt-test_us-west1-a_platform-weekly-1"
       && output.kube_context.endpoint == "https://gke-0123456789abcdef-pt-test.us-west1-a.gke.goog"
-      && output.kube_context.get_credentials == "gcloud container clusters get-credentials platform-weekly-1 --zone us-west1-a --project pt-test --dns-endpoint"
+      && output.kube_context.get_credentials == "gcloud container clusters get-credentials platform-weekly-1 --location us-west1-a --project pt-test --dns-endpoint"
     )
     error_message = "kube_context: gke-e2e.yml evals get_credentials and takes name as install's CONTEXT."
   }
@@ -154,5 +154,30 @@ run "generated_secrets" {
   assert {
     condition     = google_secret_manager_secret_version.generated["grafana-admin"].secret_data_wo_version == "1"
     error_message = "A generated version is written once."
+  }
+}
+
+# The trial: the control plane in the region, the one node still in the zone, and what
+# install and the hooks are handed names the region.
+run "regional_control_plane" {
+  variables {
+    regional_control_plane = true
+  }
+  assert {
+    condition = (
+      google_container_cluster.this.location == "us-west1"
+      && google_container_node_pool.spot.location == "us-west1"
+      && google_container_node_pool.spot.node_locations == toset(["us-west1-a"])
+      && google_container_node_pool.spot.node_count == 1
+    )
+    error_message = "A regional control plane keeps one node, in the zone."
+  }
+  assert {
+    condition = (
+      output.kube_context.name == "gke_pt-test_us-west1_platform-weekly-1"
+      && output.kube_context.get_credentials == "gcloud container clusters get-credentials platform-weekly-1 --location us-west1 --project pt-test --dns-endpoint"
+      && output.secret_store.gcpsm.auth.workloadIdentity.clusterLocation == "us-west1"
+    )
+    error_message = "The context, get_credentials and the secret store name the cluster's location: the region."
   }
 }

@@ -2,13 +2,15 @@ locals {
   name   = "platform-${var.run_id}"
   labels = { run-id = var.run_id }
   pool   = "${var.project_id}.svc.id.goog" # GKE's workload identity pool
+  # Where the control plane is: the zone, or the region (regional_control_plane).
+  location = var.regional_control_plane ? var.region : var.zone
 }
 
 # GKE Standard, zonal: Autopilot refuses the privileged pods node-exporter and the log
 # collector need, and one zonal cluster's management fee is within GKE's free tier.
 resource "google_container_cluster" "this" {
   name     = local.name
-  location = var.zone
+  location = local.location
 
   network         = google_compute_network.this.id
   subnetwork      = google_compute_subnetwork.this.id
@@ -80,10 +82,12 @@ resource "google_container_cluster" "this" {
 }
 
 resource "google_container_node_pool" "spot" {
-  name       = "spot"
-  cluster    = google_container_cluster.this.id
-  location   = var.zone
-  node_count = 1 # one node, like kind's: one architecture (cluster contract, nodes)
+  name     = "spot"
+  cluster  = google_container_cluster.this.id
+  location = local.location
+  # A regional cluster's pool has node_count nodes in each of its zones: only var.zone.
+  node_locations = var.regional_control_plane ? [var.zone] : null
+  node_count     = 1 # one node, like kind's: one architecture (cluster contract, nodes)
 
   management {
     auto_repair  = true

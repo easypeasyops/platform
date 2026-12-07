@@ -14,6 +14,12 @@ variable "zone_suffix" {
   default     = "b"
 }
 
+variable "regional_control_plane" {
+  description = "A trial (modules/gke): a regional control plane instead of the zonal one. A hand-started run asks for it (gke-e2e.yml's `regional`)."
+  type        = bool
+  default     = false
+}
+
 variable "backup_principals" {
   description = "Who uses the backup bucket (modules/gke): the restore drills' namespace, and each app database the run deploys (namespace <app>-<env>, service account its Cluster's name)."
   type = list(object({

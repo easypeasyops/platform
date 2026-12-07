@@ -46,13 +46,15 @@ provider "google" {
 module "gke" {
   source = "../modules/gke"
 
-  project_id           = local.foundation.project_id
-  project_number       = local.foundation.project_number
-  region               = local.foundation.region
-  zone                 = "${local.foundation.region}-${var.zone_suffix}"
-  run_id               = var.run_id
-  node_service_account = local.foundation.gke_node_service_account
-  backup_principals    = var.backup_principals
-  secret_stores        = var.secret_stores
-  generated_secrets    = var.generated_secrets
+  project_id     = local.foundation.project_id
+  project_number = local.foundation.project_number
+  region         = local.foundation.region
+  zone           = "${local.foundation.region}-${var.zone_suffix}"
+  run_id         = var.run_id
+
+  regional_control_plane = var.regional_control_plane
+  node_service_account   = local.foundation.gke_node_service_account
+  backup_principals      = var.backup_principals
+  secret_stores          = var.secret_stores
+  generated_secrets      = var.generated_secrets
 }
