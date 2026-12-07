@@ -14,8 +14,14 @@ variable "region" {
 }
 
 variable "zone" {
-  description = "The zone of the zonal cluster and its node pool, in region."
+  description = "The zone of the zonal cluster and of the node pool's one node, in region."
   type        = string
+}
+
+variable "regional_control_plane" {
+  description = "A trial: a regional control plane (three replicas across region, reachable while GKE resizes it) instead of the zonal one, whose resize stalls the install for 5 to 9 minutes. The one node stays in zone. Its fee is outside GKE's free tier."
+  type        = bool
+  default     = false
 }
 
 variable "run_id" {

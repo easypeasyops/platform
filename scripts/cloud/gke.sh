@@ -32,17 +32,17 @@ cloud_tf_backend() { printf '%s\n' "-backend-config=bucket=$1" "-backend-config=
 # cloud_control_plane_public_ip <outputs.json> <run_id>: the cluster's public IP endpoint,
 # empty without one (PT-142: reached only through its IAM-checked DNS endpoint).
 cloud_control_plane_public_ip() {
-  gcloud container clusters describe "platform-$2" --zone "$(jq -r .secret_store.value.gcpsm.auth.workloadIdentity.clusterLocation "$1")" \
+  gcloud container clusters describe "platform-$2" --location "$(jq -r .secret_store.value.gcpsm.auth.workloadIdentity.clusterLocation "$1")" \
     --format='value(privateClusterConfig.publicEndpoint)'
 }
 
 # cloud_control_plane_status <outputs.json> <run_id>: the control plane's status, and the
 # operation on it still going (GKE resizes a new one once the platform's load arrives).
 cloud_control_plane_status() {
-  local zone
-  zone=$(jq -r .secret_store.value.gcpsm.auth.workloadIdentity.clusterLocation "$1")
-  echo "$(gcloud container clusters describe "platform-$2" --zone "$zone" --format='value(status)')" \
-    "$(gcloud container operations list --zone "$zone" \
+  local where
+  where=$(jq -r .secret_store.value.gcpsm.auth.workloadIdentity.clusterLocation "$1")
+  echo "$(gcloud container clusters describe "platform-$2" --location "$where" --format='value(status)')" \
+    "$(gcloud container operations list --location "$where" \
       --filter="status=RUNNING AND targetLink~platform-$2" --format='value(operationType)' | xargs)"
 }
 
