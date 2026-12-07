@@ -1703,9 +1703,11 @@ meanwhile: applying again in a project that wasn't deleted, within that time, ne
 ## The AWS foundation
 
 `infra/aws/foundation/` (PT-154) is the AWS account's Terraform: the bucket that holds
-Terraform's state, a monthly budget, and two account-wide defaults (S3 Block Public Access,
-EBS encryption by default). It is applied from Emrah's laptop with his own credentials; CI
-checks the code offline (ci.yml, `terraform`).
+Terraform's state, the role GitHub Actions assumes (GitHub's OIDC provider, no key), the EKS
+run's cluster and node roles, a monthly budget, and two account-wide defaults (S3 Block
+Public Access, EBS encryption by default). It is applied from Emrah's laptop with his own
+credentials: CI checks the code offline (ci.yml, `terraform`) and, once bootstrapped, plans
+it on every merge to main (`terraform-plan.yml`, which fails on any change).
 
 It needs, once, from outside Terraform: an AWS account that holds nothing else, made with
 AWS's sign-up flow. Its ID is `<account_id>` below. On the Free plan the account works in
@@ -1756,7 +1758,26 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    aws ec2 get-ebs-encryption-by-default --region us-east-2           # true
    ```
 
+4. Wake up CI's plan: the account and the role are names, not secrets; the alert address
+   is a secret only because the repository is public. Then run it once.
+
+   ```sh
+   gh variable set AWS_ACCOUNT_ID --body <account_id>
+   gh variable set AWS_CI_ROLE_ARN --body "$(terraform output -raw ci_role_arn)"
+   gh secret set AWS_BUDGET_EMAIL              # prompts for the address
+   gh workflow run terraform-plan.yml && gh run watch
+   ```
+
+   Its AWS job's "Who CI is" step prints
+   `arn:aws:sts::<account_id>:assumed-role/platform-ci/GitHubActions`, and the plan ends
+   with "No changes."
+
 From then on, `terraform init` here takes `-backend-config=bucket=<account_id>-tfstate`.
+
+Only a token from this repository's main branch may assume `platform-ci` (`oidc.tf`): a
+refused one fails `configure-aws-credentials` with "Not authorized to perform
+sts:AssumeRoleWithWebIdentity". CI can't make or change IAM roles, so a run that needs
+another role, or more for this one, is a change here, applied from the laptop first.
 
 ### Tear it all down
 
@@ -1769,6 +1790,9 @@ printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
 terraform destroy                            # the bucket too, with every version in it (force_destroy)
 rm backend_override.tf terraform.tfstate*
+gh variable delete AWS_CI_ROLE_ARN           # terraform-plan.yml's AWS job goes dormant again
+gh variable delete AWS_ACCOUNT_ID
+gh secret delete AWS_BUDGET_EMAIL
 aws budgets describe-budgets --account-id <account_id>   # no "platform monthly"
 ```
 
