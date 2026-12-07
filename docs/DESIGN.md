@@ -747,6 +747,22 @@ so a run that shares an hour with another (all three did) is charged some of the
 NAT and load balancer too. About $0.20 to $0.40 a run, under $2 a month weekly, well inside
 the $10 budget. Storage, Secret Manager and logging rounded to $0.
 
+## The EKS run
+
+`infra/aws/modules/eks` (PT-155, epic PT-136) is EKS's create step, as `modules/gke` is
+GKE's; `infra/aws/eks/` is the root a run applies, reading the
+[AWS foundation](#the-aws-foundation)'s outputs from its state and keeping its own under
+`eks/<run_id>/`. Nothing here has run yet.
+
+| Choice | Why |
+| --- | --- |
+| A VPC per run in two zones, the node in the first, private subnets behind one NAT gateway | EKS needs two zones for the control plane's network interfaces; an EBS volume lives in one zone, so the node does too. No node has a public address ([egress](#c-egress)). The public subnets hold the NAT gateway and, tagged for it, the AWS Load Balancer Controller's NLB |
+| The VPC's range is kind's pod range, 10.244.0.0/16 | The VPC CNI gives pods addresses from the node's subnet, so the pods are in the range an app's values trust as their proxy, as on kind and GKE |
+| Kubernetes 1.37, standard support only | GKE's minor ([Kubernetes](#c-kubernetes)). `upgrade_policy` keeps the cluster out of extended support, which bills six times the control plane's fee |
+| Access entries, no `aws-auth` ConfigMap, no implicit admin for the creator | Cluster admin goes to CI's role and to the role of whoever applies, by name: the same entries whether CI or the laptop applies |
+| One on-demand `m6a.xlarge` in a managed node group, AL2023 | 4 vCPU and 16 GB, as GKE's `e2-standard-4`. On-demand: the account's plan denies Spot ([AWS foundation](#the-aws-foundation)). A launch template tags the instance and its disk with `run-id`, which a node group's instances otherwise lack |
+| Every add-on managed and pinned, EKS's unmanaged defaults off | VPC CNI with its network-policy agent on ([NetworkPolicy is enforced](#c-netpol-enforced)), kube-proxy, CoreDNS, the Pod Identity agent, and EBS CSI with its gp3 `WaitForFirstConsumer` default class and `run-id` on every volume ([default StorageClass](#c-storage)), acting as the foundation's `ebs-csi` role. The AWS Load Balancer Controller is a chart, not an add-on: the profile installs it (PT-156) |
+
 ## Checks
 
 What a schema can check, kubeconform checks on every manifest and on the platform chart
