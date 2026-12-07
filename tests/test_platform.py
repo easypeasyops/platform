@@ -400,12 +400,24 @@ def test_argocd_bootstrap_tracks_its_objects_as_argocd_would() -> None:
 
 @pytest.mark.parametrize("arch", ["amd64", "arm64"])
 def test_rollouts_plugin_matches_the_node_architecture(arch: str) -> None:
+    """PT-168: the plugin comes from its image, pinned by digest for the node's architecture,
+    and the controller reads it from a file: no download from github.com at a pod start."""
     app = next(a for a in _render(f"arch={arch}") if a["metadata"]["name"] == "argo-rollouts")
-    (plugin,) = app["spec"]["sources"][0]["helm"]["valuesObject"]["controller"][
-        "trafficRouterPlugins"
-    ]
-    assert plugin["location"].endswith(f"-linux-{arch}")
-    assert plugin["sha256"] == VALUES["gatewayAPIPlugin"]["sha256"][arch]
+    controller = app["spec"]["sources"][0]["helm"]["valuesObject"]["controller"]
+    (plugin,) = controller["trafficRouterPlugins"]
+    (init,) = controller["initContainers"]
+    assert plugin["location"].startswith("file:///")
+    assert "github.com" not in json.dumps(controller)
+    pinned = VALUES["gatewayAPIPlugin"]
+    assert init["image"] == f"{pinned['image']}@{pinned['digest'][arch]}"
+    assert re.fullmatch(r"sha256:[0-9a-f]{64}", pinned["digest"][arch])
+    # The init container writes where the controller reads.
+    path = plugin["location"].removeprefix("file://")
+    assert init["command"][-1] == path
+    (mount,) = controller["volumeMounts"]
+    assert path.startswith(mount["mountPath"] + "/")
+    assert mount["readOnly"]
+    assert init["volumeMounts"] == [{"name": mount["name"], "mountPath": mount["mountPath"]}]
 
 
 def test_helm_releases_handed_over_are_the_ones_argo_cd_renders() -> None:

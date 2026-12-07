@@ -128,12 +128,12 @@ charts:
     version: 3.10.0
     digest: sha256:290ff54d4b7d015ce2ffe5be84b60e2db5a59d8c5dcea772a8f6e32475c2eba2
 
-# Argo Rollouts' Gateway API traffic router. The controller downloads it when it starts and
-# refuses it unless the checksum matches. The project publishes no checksums: these were
-# computed from the release binaries when the version was pinned (that protects against a
-# later swap, not a bad original).
+# Argo Rollouts' Gateway API traffic router (PT-168): the project's own image, v0.17.0 (its
+# index sha256:bc40d5edf13307e455f6c18cbf9cc79715165cbee8b05a674fd88119f119d4a2, signed
+# with cosign in its release workflow), pinned to each architecture's manifest. An init
+# container copies the binary into the controller's pod, so a start downloads nothing.
 gatewayAPIPlugin:
-  version: v0.17.0
-  sha256:
-    amd64: 1904ca787d33107c140521899d61fff030ee75d99908bd175fca5a4647759061
-    arm64: 5221279f7bf2c9b2c0ff6ed7ff12718ecce1d4892f1ff5e5224bb723cfd0fd92
+  image: ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi
+  digest:
+    amd64: sha256:ae25d07d7e7af0321c6ec3b23a0736ca4dfb48e7b51d0cfa92d25b5df4181c63
+    arm64: sha256:dde1d6aea99e1b03b8764b16779a688eca7e6d8661a51c476ce915e7d138c691
