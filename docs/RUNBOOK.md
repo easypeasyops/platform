@@ -1710,7 +1710,7 @@ credentials: CI checks the code offline (ci.yml, `terraform`) and, once bootstra
 it on every merge to main (`terraform-plan.yml`, which fails on any change).
 
 It needs, once, from outside Terraform: an AWS account that holds nothing else, made with
-AWS's sign-up flow. Its ID is `<account_id>` below. On the Free plan the account works in
+AWS's sign-up flow. Its ID is `<account_id>` below. On the Free or Paid plan the account works in
 us-east-2 only: elsewhere an EC2 or EKS call fails with "explicit deny in a service control
 policy", and so does any call the plan's policies refuse.
 
@@ -1732,8 +1732,23 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    EOF
    ```
 
-   The exported credentials expire with the login session (an hour or so): run both
-   commands again when Terraform says the token has expired.
+   The exported credentials last about 15 minutes, and Terraform doesn't renew them: an
+   apply that outlives them fails with `ExpiredToken` and leaves its state in
+   `errored.tfstate`. For anything longer (an EKS run takes about 20 minutes), give
+   Terraform a profile that fetches fresh ones whenever they expire, instead of the
+   `eval` line:
+
+   ```sh
+   cat > ~/.aws/terraform-config <<EOF
+   [default]
+   region = us-east-2
+   credential_process = env AWS_CONFIG_FILE=$HOME/.aws/config aws configure export-credentials --format process
+   EOF
+   export AWS_CONFIG_FILE=~/.aws/terraform-config   # this shell only
+   ```
+
+   If an apply did fail that way: `terraform force-unlock <the lock's ID>`, then
+   `terraform state push errored.tfstate`, then plan again.
 
 2. The first apply, with a local backend: `backend_override.tf` replaces the `s3` backend
    for as long as it exists (git-ignored).
