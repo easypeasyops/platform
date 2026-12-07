@@ -43,11 +43,12 @@ output "identities" {
 }
 
 output "secret_store" {
-  description = "The secret backend External Secrets' stores use: Secrets Manager in this region, through Pod Identity on this cluster."
+  description = "The secret backend External Secrets' stores use, as External Secrets' provider block keyed by its name: Secrets Manager in this region, through Pod Identity on this cluster."
   value = {
-    provider = "aws"
-    service  = "SecretsManager"
-    region   = var.region
+    aws = {
+      service = "SecretsManager"
+      region  = var.region
+    }
   }
 }
 

@@ -2,7 +2,10 @@
 # sets them (tests/test_cloud_parity.py), with made-up names: what create hands to install
 # (DESIGN, Cluster contract), by the outputs the root reads.
 cluster:
-  secret_store: { provider: gcpsm, project_id: platform-run, cluster_name: platform-run, cluster_location: us-central1-a }
+  secret_store:
+    gcpsm:
+      projectID: platform-run
+      auth: { workloadIdentity: { clusterLocation: us-central1-a, clusterName: platform-run, clusterProjectID: platform-run } }
   api_server: { cidrs: [172.16.0.2/32], port: 443 }
   bucket: { url: gs://platform-run-backups, credentials: workloadIdentity }
   front_door_sources: [203.0.113.7/32]

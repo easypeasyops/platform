@@ -17,8 +17,10 @@ profile: ""
 # Cluster contract, "What create hands to install"; cluster.sh's CLUSTER_OUTPUTS, e.g.
 # modules/gke's `terraform output -json`). Empty on kind, whose are fixed: then nothing
 # below reads them and kind's renders are unchanged.
-#   secret_store  {provider, project_id, cluster_name, cluster_location}: the stores read
-#                 Secret Manager through workload identity (provider gcpsm only)
+#   secret_store  {<provider>: block}: External Secrets' provider block, whole, which
+#                 every ClusterSecretStore takes (with its reader, where the provider
+#                 names one). PT-167 expand: also modules/gke's earlier {provider,
+#                 project_id, cluster_name, cluster_location}
 #   api_server    {cidrs, port}: every app's networkPolicy.apiServerTo and apiServerPort
 #   bucket        {url, endpoint, credentials}: every app's database.cluster.backup
 #                 (destinationPath <url>/<namespace>; endpointURL if any; credentials)

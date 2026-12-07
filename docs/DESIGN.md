@@ -564,7 +564,7 @@ branch on the provider: a new cloud is a new module and a new profile, not a new
 
 | Where | What assumes GKE | Item | Removed by |
 | --- | --- | --- | --- |
-| `deploy/argocd/platform/templates/applications.yaml`, `secret-store` | Fails unless `cluster.secret_store.provider` is `gcpsm`, and builds the `gcpsm` provider block from the outputs' fields | [Secret backend](#c-secrets) | PT-155: the modules hand the provider block whole, and the template patches it in |
+| `deploy/argocd/platform/templates/applications.yaml`, `secret-store` | The provider block comes whole from `cluster.secret_store` (PT-167). Where the reader goes, by provider name (`gcpsm`: `workloadIdentity.serviceAccountRef`); and, until a GKE run has used the block, `modules/gke`'s earlier loose fields, turned into it | [Secret backend](#c-secrets) | The reader's place stays: a provider that names one says where. The loose fields: PT-167's contract step |
 | `charts/service/templates/database.yaml` (backup) | `credentials: workloadIdentity` admits only a `gs://` path and writes `googleCredentials.gkeEnvironment` | [Bucket](#c-bucket) | PT-157: the credentials block comes whole from the bucket output (a chart release; apps move their pin) |
 | `deploy/profiles/gke/monitoring-values.yaml` | Names `standard-rwo` | [Default StorageClass](#c-storage) | Nothing: a profile is per provider. `deploy/profiles/eks` (PT-156) names `gp3` |
 | `scripts/cloud/gke.sh`, `.github/actions/setup-gke` | The run's GKE hooks: auth and `gcloud`, the Terraform root and state prefix, the control plane's endpoint and status, the secret version's type, the front door's `k8s*` firewall rules, the bucket's listing, the leftovers and the reaper | Kube context, [LoadBalancer](#c-loadbalancer), [bucket](#c-bucket), [secret backend](#c-secrets) | Nothing: hooks are per provider (PT-152). EKS's come with PT-158 |
@@ -616,9 +616,10 @@ What isn't a value for every cluster of a kind comes from the cluster's own crea
 hands them to the root as `cluster.<output>`, by the names above, without reading them.
 kind passes none, and nothing then reads them.
 
-- `secret_store`: the secret-store child builds the same four files with kustomize and a
-  patch that turns each ClusterSecretStore's provider into Secret Manager (`gcpsm`), acting
-  as the same reader through workload identity, with the same conditions. The secrets'
+- `secret_store`: External Secrets' provider block, keyed by its name (`gcpsm`, `aws`). The
+  secret-store child builds the same four files with kustomize and a patch that puts the
+  block in each ClusterSecretStore unread, with the same conditions, and moves the store's
+  reader into it where the provider names one (`gcpsm`: through workload identity). The secrets'
   values are written at create (Terraform).
 
 - `bucket` and `api_server`: where a create step handed outputs, `install` sets

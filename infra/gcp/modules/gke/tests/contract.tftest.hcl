@@ -64,8 +64,8 @@ run "outputs" {
     error_message = "bucket: every app's database.cluster.backup (url, endpoint, credentials)."
   }
   assert {
-    condition     = output.secret_store == { provider = "gcpsm", project_id = "pt-test", cluster_name = "platform-weekly-1", cluster_location = "us-west1-a" }
-    error_message = "secret_store: the platform root's secret-store child patches each store with these."
+    condition     = output.secret_store == { gcpsm = { projectID = "pt-test", auth = { workloadIdentity = { clusterLocation = "us-west1-a", clusterName = "platform-weekly-1", clusterProjectID = "pt-test" } } } }
+    error_message = "secret_store: the gcpsm provider block, whole: the platform root's secret-store child patches it into each store."
   }
   assert {
     condition     = output.gateway_service == { type = "LoadBalancer", annotations = {} }

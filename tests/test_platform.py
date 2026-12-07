@@ -155,7 +155,27 @@ def test_a_cluster_with_its_own_bucket_gets_drills_but_no_seaweedfs_or_keys(
     assert "directory" not in apps["kyverno-policies"]["spec"]["source"]
 
 
-GCPSM = {"provider": "gcpsm", "project_id": "p", "cluster_name": "c", "cluster_location": "z"}
+# modules/gke's secret_store, and (PT-167 expand) its earlier loose fields, until a GKE run
+# has used the block.
+GCPSM: dict[str, Any] = {
+    "gcpsm": {
+        "projectID": "p",
+        "auth": {
+            "workloadIdentity": {
+                "clusterLocation": "z",
+                "clusterName": "c",
+                "clusterProjectID": "p",
+            }
+        },
+    }
+}
+GCPSM_FIELDS: dict[str, Any] = {
+    "provider": "gcpsm",
+    "project_id": "p",
+    "cluster_name": "c",
+    "cluster_location": "z",
+}
+AWS: dict[str, Any] = {"aws": {"service": "SecretsManager", "region": "us-east-2"}}
 
 
 def _secret_store(*sets: str) -> dict[str, Any]:
@@ -218,13 +238,17 @@ def test_with_front_door_sources_only_they_reach_the_load_balancer(tmp_path: Pat
     assert service["type"] == "LoadBalancer"
 
 
-def test_on_secret_manager_every_store_keeps_its_reader(tmp_path: Path) -> None:
-    """cluster.secret_store (DESIGN, Cluster contract): Argo CD builds deploy/secrets with
-    the Application's patch; each ClusterSecretStore reads Secret Manager as the service
-    account it used on kind, and keeps its conditions."""
+def _stores(tmp_path: Path, secret_store: dict[str, Any]) -> dict[str, Any]:
+    """The ClusterSecretStores Argo CD builds from deploy/secrets with the Application's patch."""
     if shutil.which("kubectl") is None:
         pytest.skip("kubectl not installed")
-    source = _secret_store(*(f"cluster.secret_store.{k}={v}" for k, v in GCPSM.items()))
+
+    def sets(value: Any, path: str) -> list[str]:
+        if isinstance(value, dict):
+            return [s for k, v in value.items() for s in sets(v, f"{path}.{k}")]
+        return [f"{path}={value}"]
+
+    source = _secret_store(*sets(secret_store, "cluster.secret_store"))
     assert "directory" not in source
     (patch,) = source["kustomize"]["patches"]
     (tmp_path / "patch.yaml").write_text(patch["patch"])
@@ -242,34 +266,50 @@ def test_on_secret_manager_every_store_keeps_its_reader(tmp_path: Path) -> None:
         text=True,
         check=True,
     ).stdout
-    kind = {
-        d["metadata"]["name"]: d
-        for f in ("store.yaml", "bucket-store.yaml", "app-stores.yaml")
-        for d in yaml.safe_load_all((ROOT / "deploy/secrets" / f).read_text())
-        if d and d["kind"] == "ClusterSecretStore"
-    }
-    stores = {
+    return {
         d["metadata"]["name"]: d
         for d in yaml.safe_load_all(built)
         if d["kind"] == "ClusterSecretStore"
     }
-    assert stores.keys() == kind.keys()
+
+
+KIND_STORES = {
+    d["metadata"]["name"]: d
+    for f in ("store.yaml", "bucket-store.yaml", "app-stores.yaml")
+    for d in yaml.safe_load_all((ROOT / "deploy/secrets" / f).read_text())
+    if d and d["kind"] == "ClusterSecretStore"
+}
+
+
+@pytest.mark.parametrize("secret_store", [GCPSM, GCPSM_FIELDS], ids=["block", "fields"])
+def test_on_secret_manager_every_store_keeps_its_reader(
+    tmp_path: Path, secret_store: dict[str, Any]
+) -> None:
+    """cluster.secret_store (DESIGN, Cluster contract): each ClusterSecretStore reads Secret
+    Manager as the service account it used on kind, and keeps its conditions."""
+    stores = _stores(tmp_path, secret_store)
+    assert stores.keys() == KIND_STORES.keys()
     for name, store in stores.items():
-        reader = kind[name]["spec"]["provider"]["kubernetes"]["auth"]["serviceAccount"]
+        reader = KIND_STORES[name]["spec"]["provider"]["kubernetes"]["auth"]["serviceAccount"]
+        workload_identity = GCPSM["gcpsm"]["auth"]["workloadIdentity"]
         assert store["spec"]["provider"] == {
             "gcpsm": {
                 "projectID": "p",
-                "auth": {
-                    "workloadIdentity": {
-                        "clusterLocation": "z",
-                        "clusterName": "c",
-                        "clusterProjectID": "p",
-                        "serviceAccountRef": reader,
-                    }
-                },
+                "auth": {"workloadIdentity": {**workload_identity, "serviceAccountRef": reader}},
             }
         }, name
-        assert store["spec"]["conditions"] == kind[name]["spec"]["conditions"], name
+        assert store["spec"]["conditions"] == KIND_STORES[name]["spec"]["conditions"], name
+
+
+def test_on_secrets_manager_every_store_takes_the_block_whole(tmp_path: Path) -> None:
+    """A provider block the template doesn't know (PT-167): put in each store unread, its
+    conditions kept. Whether External Secrets acts as the store's reader under Pod Identity
+    is the first EKS install's to show."""
+    stores = _stores(tmp_path, AWS)
+    assert stores.keys() == KIND_STORES.keys()
+    for name, store in stores.items():
+        assert store["spec"]["provider"] == AWS, name
+        assert store["spec"]["conditions"] == KIND_STORES[name]["spec"]["conditions"], name
 
 
 def test_components_can_be_switched_off() -> None:

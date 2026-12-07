@@ -43,12 +43,18 @@ output "identities" {
 }
 
 output "secret_store" {
-  description = "The secret backend External Secrets' stores use: Secret Manager in this project, through workload identity on this cluster."
+  description = "The secret backend External Secrets' stores use, as External Secrets' provider block keyed by its name: Secret Manager in this project, through workload identity on this cluster. The platform root adds each store's service account."
   value = {
-    provider         = "gcpsm"
-    project_id       = var.project_id
-    cluster_name     = google_container_cluster.this.name
-    cluster_location = var.zone
+    gcpsm = {
+      projectID = var.project_id
+      auth = {
+        workloadIdentity = {
+          clusterLocation  = var.zone
+          clusterName      = google_container_cluster.this.name
+          clusterProjectID = var.project_id
+        }
+      }
+    }
   }
 }
 

@@ -53,27 +53,34 @@ spec:
     targetRevision: {{ $v.revision }}
     path: deploy/secrets
     {{- with $v.cluster.secret_store }}
-    {{- if ne .provider "gcpsm" }}{{ fail (printf "cluster.secret_store.provider %q: only gcpsm" .provider) }}{{ end }}
-    # The same stores, on Secret Manager (cluster contract, secret backend): each store's
-    # provider becomes gcpsm, acting as the same reader service account through workload
-    # identity, so a store still reaches only what its account is granted. The files are
-    # deploy/secrets/kustomization.yaml's: the four kind's `directory.include` names.
+    {{- $block := . }}
+    {{- if hasKey . "provider" }}
+    {{- /* PT-167 expand: modules/gke's earlier loose fields, until a GKE run has used the block. */}}
+    {{- $block = dict "gcpsm" (dict "projectID" (required "cluster.secret_store.project_id" .project_id) "auth" (dict "workloadIdentity" (dict "clusterLocation" (required "cluster.secret_store.cluster_location" .cluster_location) "clusterName" (required "cluster.secret_store.cluster_name" .cluster_name) "clusterProjectID" .project_id))) }}
+    {{- end }}
+    {{- if ne (len $block) 1 }}{{ fail "cluster.secret_store: one External Secrets provider block, keyed by its name" }}{{ end }}
+    {{- $provider := keys $block | first }}
+    {{- /* Where a provider names the identity it acts as (cluster contract, secret backend):
+    the one place a provider's name appears. Not aws: under Pod Identity, no reference. */}}
+    {{- $readerPath := get (dict "gcpsm" "auth/workloadIdentity/serviceAccountRef") $provider }}
+    # The same stores, on the cloud's secret manager (cluster contract, secret backend): each
+    # store's provider becomes the block create handed, whole, acting as the same reader
+    # where the provider takes one, so a store still reaches only what its account is
+    # granted. The files are deploy/secrets/kustomization.yaml's: the four kind's
+    # `directory.include` names.
     kustomize:
       patches:
         - target: { group: external-secrets.io, kind: ClusterSecretStore }
           patch: |-
             - op: add
-              path: /spec/provider/gcpsm
+              path: /spec/provider/{{ $provider }}
               value:
-                projectID: {{ .project_id | quote }}
-                auth:
-                  workloadIdentity:
-                    clusterLocation: {{ .cluster_location | quote }}
-                    clusterName: {{ .cluster_name | quote }}
-                    clusterProjectID: {{ .project_id | quote }}
+                {{- get $block $provider | toYaml | nindent 16 }}
+            {{- with $readerPath }}
             - op: copy
               from: /spec/provider/kubernetes/auth/serviceAccount
-              path: /spec/provider/gcpsm/auth/workloadIdentity/serviceAccountRef
+              path: /spec/provider/{{ $provider }}/{{ . }}
+            {{- end }}
             - op: remove
               path: /spec/provider/kubernetes
     {{- else }}
