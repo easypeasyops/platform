@@ -1,0 +1,30 @@
+name: Dependabot auto-merge
+
+# Dependabot opens the PRs (dependabot.yaml) but has no auto-merge of its own: this turns on
+# squash auto-merge for its PRs, so they merge once `ci` passes. A major update (its inputs,
+# behaviour or API can change) stays for a person to merge. A base image digest bump has no
+# semver update type and merges like a patch.
+#
+# The merge is made with GITHUB_TOKEN, so it starts no workflow: ci.yml's run on main is
+# skipped for these merges. That run publishes nothing; the PR's own run is the gate.
+on:
+  pull_request:
+
+permissions:
+  contents: write # merge the PR
+  pull-requests: write # turn on its auto-merge
+
+jobs:
+  auto-merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Turn on auto-merge
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
