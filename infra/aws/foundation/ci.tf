@@ -45,6 +45,53 @@ data "aws_iam_policy_document" "ci" {
   }
 
   statement {
+    sid = "PassOnlyThePodRoles"
+    # Associate the pods' roles (pod-identity.tf) with a run's ServiceAccounts.
+    actions   = ["iam:PassRole"]
+    resources = [for r in aws_iam_role.pods : r.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["pods.eks.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid = "RunBackupBuckets"
+    # A run's backup bucket, <account_id>-platform-<run_id>-backups, and its objects (a
+    # destroy empties it). The state bucket's name doesn't match.
+    actions   = ["s3:*"]
+    resources = ["arn:aws:s3:::${var.account_id}-platform-*-backups", "arn:aws:s3:::${var.account_id}-platform-*-backups/*"]
+  }
+
+  statement {
+    sid = "MakeRunSecrets"
+    # A run's secrets are created with a run-id tag...
+    actions   = ["secretsmanager:CreateSecret", "secretsmanager:TagResource"]
+    resources = ["*"]
+
+    condition {
+      test     = "Null"
+      variable = "aws:RequestTag/run-id"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    sid = "ChangeRunSecrets"
+    # ...and only secrets with one are written or deleted. Reading a value isn't granted.
+    actions   = ["secretsmanager:PutSecretValue", "secretsmanager:UpdateSecret", "secretsmanager:DeleteSecret", "secretsmanager:UntagResource"]
+    resources = ["*"]
+
+    condition {
+      test     = "Null"
+      variable = "aws:ResourceTag/run-id"
+      values   = ["false"]
+    }
+  }
+
+  statement {
     sid = "ServiceLinkedRoles"
     # The first cluster, node group and load balancer each create their service's role.
     actions   = ["iam:CreateServiceLinkedRole"]
