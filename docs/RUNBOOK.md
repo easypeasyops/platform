@@ -1700,6 +1700,80 @@ A destroyed identity pool is kept, deleted, for 30 days, and its ID can't be reu
 meanwhile: applying again in a project that wasn't deleted, within that time, needs
 `gcloud iam workload-identity-pools undelete github --location=global` first.
 
+## The AWS foundation
+
+`infra/aws/foundation/` (PT-154) is the AWS account's Terraform: the bucket that holds
+Terraform's state, a monthly budget, and two account-wide defaults (S3 Block Public Access,
+EBS encryption by default). It is applied from Emrah's laptop with his own credentials; CI
+checks the code offline (ci.yml, `terraform`).
+
+It needs, once, from outside Terraform: an AWS account that holds nothing else, made with
+AWS's sign-up flow. Its ID is `<account_id>` below. On the Free plan the account works in
+us-east-2 only: elsewhere an EC2 or EKS call fails with "explicit deny in a service control
+policy", and so does any call the plan's policies refuse.
+
+### Bootstrap
+
+The state bucket is made by the configuration whose state it holds, so the first apply
+keeps its state on the laptop and moves it into the bucket afterwards.
+
+1. On the laptop, with AWS CLI 2 and Terraform 1.17:
+
+   ```sh
+   aws login                                    # the default profile
+   eval "$(aws configure export-credentials --format env)"   # for Terraform, this shell only
+   aws sts get-caller-identity --query Account --output text   # <account_id>
+   cd infra/aws/foundation
+   cat > terraform.tfvars <<'EOF'               # git-ignored
+   account_id   = "<account_id>"
+   budget_email = "<where the alerts go>"
+   EOF
+   ```
+
+   The exported credentials expire with the login session (an hour or so): run both
+   commands again when Terraform says the token has expired.
+
+2. The first apply, with a local backend: `backend_override.tf` replaces the `s3` backend
+   for as long as it exists (git-ignored).
+
+   ```sh
+   printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
+   terraform init
+   terraform apply                            # read the plan first
+   ```
+
+3. Move the state into the bucket, then check there is nothing left to do:
+
+   ```sh
+   rm backend_override.tf
+   terraform init -migrate-state -backend-config=bucket=<account_id>-tfstate
+   rm terraform.tfstate terraform.tfstate.backup
+   terraform plan                             # No changes.
+   aws s3 ls s3://<account_id>-tfstate/foundation/   # terraform.tfstate
+   aws budgets describe-budgets --account-id <account_id> \
+     --query 'Budgets[].[BudgetName,BudgetLimit.Amount]'   # platform monthly, 10.0
+   aws s3control get-public-access-block --account-id <account_id>   # all four true
+   aws ec2 get-ebs-encryption-by-default --region us-east-2           # true
+   ```
+
+From then on, `terraform init` here takes `-backend-config=bucket=<account_id>-tfstate`.
+
+### Tear it all down
+
+The bucket holds the state, so the state comes back to the laptop first. Destroying turns
+Block Public Access and EBS encryption by default off again.
+
+```sh
+cd infra/aws/foundation
+printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
+terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
+terraform destroy                            # the bucket too, with every version in it (force_destroy)
+rm backend_override.tf terraform.tfstate*
+aws budgets describe-budgets --account-id <account_id>   # no "platform monthly"
+```
+
+To end it altogether, close the account in AWS Settings once the destroy is done.
+
 ## A GKE run, by hand
 
 `infra/gcp/gke/` (PT-119) makes one run's cluster in the foundation's project: a zonal GKE
