@@ -30,3 +30,9 @@ variable "github_repository" {
   type        = string
   default     = "easypeasyops/platform"
 }
+
+variable "github_subject_prefix" {
+  description = "How that repository's OIDC tokens begin their sub claim: GitHub's immutable subject, with the owner's and the repository's IDs (gh api repos/<owner>/<name>/actions/oidc/customization/sub --jq .sub_claim_prefix)."
+  type        = string
+  default     = "repo:easypeasyops@348970405/platform@1436120298"
+}
