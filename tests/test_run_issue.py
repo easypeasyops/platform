@@ -1,5 +1,5 @@
-"""scripts/run-issue.sh (PT-96, PT-140): a red run opens its workflow's issue, or comments on
-it, naming the first red step; a green run closes it.
+"""scripts/run-issue.sh (PT-96, PT-140, PT-173): a red run opens its workflow's issue, or
+comments on it, naming the first red step and any detail; a green run closes it.
 
 `gh` is a fake on PATH: `gh issue list` prints the open issue's number (or nothing), `gh api`
 the run's jobs (or fails), every call is recorded.
@@ -74,6 +74,15 @@ def test_a_red_run_opens_the_issue(tmp_path: Path) -> None:
     assert "api repos/easypeasyops/platform/actions/runs/123/attempts/2/jobs --jq " in calls[1]
 
 
+def test_a_red_run_adds_its_detail(tmp_path: Path) -> None:
+    code, calls = _run_issue(tmp_path, "red", TITLE, "The GCP foundation drifted from main:")
+    assert code == 0
+    # The fake records one line per call: the body's lines follow its first.
+    assert "\n".join(calls[-3:]).endswith(
+        "Create the cluster.\n\nThe GCP foundation drifted from main:"
+    )
+
+
 def test_a_run_whose_jobs_cant_be_read_is_still_reported(tmp_path: Path) -> None:
     code, calls = _run_issue(tmp_path, "red", TITLE, jobs=None)
     assert code == 0
@@ -135,3 +144,18 @@ def test_the_gke_run_and_reaper_report_red_and_green(workflow: str, job: str, ti
     colour = f"needs.{job}.result == 'success' && 'green' || 'red'"
     assert step["env"]["COLOUR"] == f"${{{{ {colour} }}}}"
     assert step["run"] == f'scripts/run-issue.sh "$COLOUR" "{title}"'
+
+
+def test_the_terraform_plan_reports_red_and_green_with_what_each_plan_found() -> None:
+    """Either plan red is red; green needs a plan that ran and none cancelled."""
+    report = _report("terraform-plan.yml")
+    assert report["needs"] == ["foundation", "aws-foundation"]
+    assert (
+        "!contains(needs.*.result, 'cancelled') && contains(needs.*.result, 'success')"
+        in (report["if"])
+    )
+    step = report["steps"][-1]
+    assert step["env"]["COLOUR"] == "${{ contains(needs.*.result, 'failure') && 'red' || 'green' }}"
+    assert step["env"]["GCP_PLAN"] == "${{ needs.foundation.outputs.summary }}"
+    assert step["env"]["AWS_PLAN"] == "${{ needs.aws-foundation.outputs.summary }}"
+    assert 'scripts/run-issue.sh "$COLOUR" "Terraform plan is red" "$detail"' in step["run"]

@@ -1568,8 +1568,8 @@ holds Terraform's state, the identity GitHub Actions acts as (Workload Identity 
 no key), the GKE nodes' service account, a monthly budget and the dataset billing exports
 its costs to. Nothing in it touches the laptop cluster. It is
 applied from Emrah's laptop with his own credentials: CI checks the code offline (ci.yml,
-`terraform`) and, once bootstrapped, plans it on every merge to main
-(`terraform-plan.yml`, which fails on any change).
+`terraform`) and, once bootstrapped, plans it on every merge to main and weekly
+(`terraform-plan.yml`, which fails on any change: The weekly foundation plan).
 
 It needs, once, from outside Terraform: a Google account with billing, and a project with
 billing linked. Its ID is `<project_id>` below; nothing in git names it.
@@ -1707,7 +1707,8 @@ Terraform's state, the role GitHub Actions assumes (GitHub's OIDC provider, no k
 run's cluster, node and pod roles, a monthly budget, and two account-wide defaults (S3 Block
 Public Access, EBS encryption by default). It is applied from Emrah's laptop with his own
 credentials: CI checks the code offline (ci.yml, `terraform`) and, once bootstrapped, plans
-it on every merge to main (`terraform-plan.yml`, which fails on any change).
+it on every merge to main and weekly (`terraform-plan.yml`, which fails on any change: The
+weekly foundation plan).
 
 It needs, once, from outside Terraform: an AWS account that holds nothing else, made with
 AWS's sign-up flow. Its ID is `<account_id>` below. On the Free or Paid plan the account works in
@@ -1812,6 +1813,30 @@ aws budgets describe-budgets --account-id <account_id>   # no "platform monthly"
 ```
 
 To end it altogether, close the account in AWS Settings once the destroy is done.
+
+## The weekly foundation plan
+
+`terraform-plan.yml` plans both foundations on a merge that changes `infra/**`, and on
+Wednesdays at 14:17 UTC (PT-173), so a change made in a console, or by a provider on its
+own, shows within a week. Each foundation's job is dormant until it is bootstrapped.
+
+- **A failure reaches you** as the issue "Terraform plan is red" (the `report` job,
+  `scripts/run-issue.sh`, the nightly's mechanism): a red run, on push, scheduled or by
+  hand, opens it, or comments on it while it's open, with the run's first red step and what
+  each plan found (`scripts/terraform-drift.sh`). The next green run closes it.
+  `gh issue list --search "Terraform plan in:title"`.
+- **"The ... foundation drifted from main"** lists what Terraform would change, by action
+  and address, no values. Read the run's plan for the attributes, then either:
+  - *the change in the cloud is wanted:* bring it into git (a PR to `infra/<cloud>/foundation`
+    that makes the plan say "No changes"; the merge's run closes the issue), or
+  - *it isn't:* apply main from the laptop, as in the foundation's Bootstrap
+    (`terraform -chdir=infra/<cloud>/foundation apply`), then
+    `gh workflow run terraform-plan.yml` to close the issue.
+- **"The ... plan failed"**, or a red step before the plan (*Who CI is*, the auth step): the
+  plan couldn't run, so drift is unknown. An auth failure (`Not authorized to perform
+  sts:AssumeRoleWithWebIdentity`, "rejected by the attribute condition") is usually a run
+  from a branch (only main is admitted) or a variable that no longer matches the
+  foundation's outputs; run it again on main once fixed.
 
 ## A GKE run, by hand
 

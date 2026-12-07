@@ -3,18 +3,19 @@
 # GitHub's failure email goes to whoever last changed the cron, and links' nightly stayed
 # red for nine nights behind it.
 #
-#   scripts/run-issue.sh red "<title>"     # opens the issue <title>, or comments on it while open
-#   scripts/run-issue.sh green "<title>"   # closes the open issue <title> with a comment
+#   scripts/run-issue.sh red "<title>" ["<detail>"]  # opens the issue <title>, or comments on it while open
+#   scripts/run-issue.sh green "<title>"             # closes the open issue <title> with a comment
 #
 # A red run's entry names the run, its ID and its first red step (job / step), read from
-# the run's jobs. Run from a workflow's job with `issues: write` and `actions: read`,
-# GH_TOKEN and GH_REPO set; the run is GitHub's own (GITHUB_SERVER_URL, GITHUB_REPOSITORY,
-# GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_SHA).
+# the run's jobs, then the detail if given (PT-173: what a Terraform plan found). Run from
+# a workflow's job with `issues: write` and `actions: read`, GH_TOKEN and GH_REPO set; the
+# run is GitHub's own (GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID,
+# GITHUB_RUN_ATTEMPT, GITHUB_SHA).
 set -euo pipefail
 
-usage() { echo "usage: $0 red|green <title>" >&2; exit 2; }
-[[ $# -eq 2 && "$1" =~ ^(red|green)$ ]] || usage
-colour=$1 title=$2
+usage() { echo "usage: $0 red|green <title> [<detail>]" >&2; exit 2; }
+[[ ($# -eq 2 || $# -eq 3) && "$1" =~ ^(red|green)$ ]] || usage
+colour=$1 title=$2 detail=${3:-}
 
 run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 run="$(date -u +%F): [run]($run_url) (run ID $GITHUB_RUN_ID)"
@@ -35,6 +36,9 @@ step=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/${G
          | .steps[] | select(.conclusion == "failure") | "\($job) / \(.name)"][0] // empty' \
   || true)
 body="$run failed on $GITHUB_SHA. First red step: ${step:-none found, see the run}."
+if [[ -n "$detail" ]]; then
+  body+=$'\n\n'"$detail"
+fi
 if [[ -n "$number" ]]; then
   gh issue comment "$number" --body "$body"
 else

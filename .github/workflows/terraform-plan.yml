@@ -10,10 +10,19 @@ name: Terraform plan
 # the job is skipped. It runs after the merge, so it is not part of ci.yml's gate. GCP's
 # provider admits only this file, from main (infra/gcp/foundation/wif.tf, ci_workflows):
 # renaming it locks GCP out.
+#
+# Weekly too, so a change made in a console, or by a provider on its own, shows within a
+# week rather than at the next infra push (PT-173). A red run opens or updates the issue
+# "Terraform plan is red", saying what drifted or that the plan failed; a green one closes
+# it (the `report` job, scripts/run-issue.sh).
 on:
   push:
     branches: [main]
-    paths: ["infra/**", ".github/workflows/terraform-plan.yml"]
+    paths: ["infra/**", ".github/workflows/terraform-plan.yml", "scripts/terraform-drift.sh"]
+  schedule:
+    # Wednesdays 14:17 UTC: 06:17 in Los Angeles in winter, 07:17 in summer. Off the hour,
+    # and away from Monday's GKE run.
+    - cron: "17 14 * * 3"
   workflow_dispatch:
 
 permissions:
@@ -30,6 +39,8 @@ jobs:
     if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      summary: ${{ steps.plan.outputs.summary }}
     env:
       TERRAFORM_VERSION: 1.17.2 # ci.yml's; Renovate moves both
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
@@ -53,18 +64,21 @@ jobs:
           terraform_wrapper: false
 
       - name: No changes
+        id: plan
         working-directory: infra/gcp/foundation
         run: |
           terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=${TF_VAR_project_id}-tfstate"
-          # -detailed-exitcode: 2 when there are changes, so drift fails the job.
-          terraform plan -input=false -lock-timeout=60s -detailed-exitcode
+          # Any change fails the job, and its summary says what drifted.
+          "$GITHUB_WORKSPACE/scripts/terraform-drift.sh" "GCP foundation"
 
   aws-foundation:
     name: AWS foundation plan
     if: vars.AWS_CI_ROLE_ARN != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      summary: ${{ steps.plan.outputs.summary }}
     env:
       TERRAFORM_VERSION: 1.17.2 # ci.yml's; Renovate moves both
       TF_VAR_account_id: ${{ vars.AWS_ACCOUNT_ID }}
@@ -89,9 +103,43 @@ jobs:
           terraform_wrapper: false
 
       - name: No changes
+        id: plan
         working-directory: infra/aws/foundation
         run: |
           terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=${TF_VAR_account_id}-tfstate"
-          # -detailed-exitcode: 2 when there are changes, so drift fails the job.
-          terraform plan -input=false -lock-timeout=60s -detailed-exitcode
+          # Any change fails the job, and its summary says what drifted.
+          "$GITHUB_WORKSPACE/scripts/terraform-drift.sh" "AWS foundation"
+
+  # Either plan red opens the issue "Terraform plan is red", or comments on it while it's
+  # open, with the run's first red step and what each plan found; no red, and a plan that
+  # ran green, closes it (PT-173, scripts/run-issue.sh). A cancelled run, or one with both
+  # jobs skipped (dormant), reports nothing.
+  report:
+    needs: [foundation, aws-foundation]
+    if: >-
+      always() && (needs.foundation.result == 'failure' || needs.aws-foundation.result == 'failure'
+      || !contains(needs.*.result, 'cancelled') && contains(needs.*.result, 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read # scripts/run-issue.sh
+      actions: read # the run's jobs, for its first red step
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the plan's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COLOUR: ${{ contains(needs.*.result, 'failure') && 'red' || 'green' }}
+          GCP_PLAN: ${{ needs.foundation.outputs.summary }}
+          AWS_PLAN: ${{ needs.aws-foundation.outputs.summary }}
+        run: |
+          detail=""
+          for plan in "$GCP_PLAN" "$AWS_PLAN"; do
+            if [[ -n "$plan" ]]; then detail+="$plan"$'\n\n'; fi
+          done
+          scripts/run-issue.sh "$COLOUR" "Terraform plan is red" "$detail"
