@@ -19,6 +19,13 @@ CLOUD_SECRET_VERSION=google_secret_manager_secret_version
 # shellcheck disable=SC2034
 CLOUD_SECRET_VALUE=secret_data
 
+# Deleting a GKE cluster deletes its node pools. Terraform deletes the pool first, then the
+# cluster, one after the other: 3 to 4 minutes of every teardown (runs 47207232506,
+# 47044769716, 47036269232) for what the cluster's deletion does anyway. Forgotten from the
+# state before `terraform destroy`, the pool goes with its cluster.
+# shellcheck disable=SC2034
+CLOUD_TF_FORGET="module.gke.google_container_node_pool.spot"
+
 # cloud_tf_backend <state_bucket> <run_id>: terraform init's backend settings, one a line.
 cloud_tf_backend() { printf '%s\n' "-backend-config=bucket=$1" "-backend-config=prefix=gke/$2"; }
 
