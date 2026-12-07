@@ -57,8 +57,8 @@ Use the app's own tool where it has one; otherwise the hand edit. Each keeps the
 
 | The app's repo has | Run |
 |---|---|
-| `.github/workflows/rollback.yml` (hotel_social_posts: aipostit) | `gh workflow run rollback.yml -R easypeasyops/<repo> -f app=<app> -f env=<env>`; its PR is on `rollback/<app>-<env>-<version>` within about 20 s. Staging and prod only |
-| `apps/<app>/scripts/promote.sh` (links: shortly) | In the app's checkout beside this one, from its `main`: `apps/<app>/scripts/promote.sh <env> <image>@<digest> --pr` (it verifies provenance again, and refuses a prod digest staging never ran) |
+| `.github/workflows/rollback.yml` (links: shortly; hotel_social_posts: aipostit) | `gh workflow run rollback.yml -R easypeasyops/<repo> -f app=<app> -f env=<env>`; its PR is on `rollback/<app>-<env>-<version>` within about 20 s. Staging and prod only |
+| `apps/<app>/scripts/promote.sh` (links: shortly, for a release other than the previous one) | In the app's checkout beside this one, from its `main`: `apps/<app>/scripts/promote.sh <env> <image>@<digest> --pr` (it verifies provenance again, and refuses a prod digest staging never ran) |
 | Neither (rust-hello, app-template apps, ops environments) | A branch `rollback/<app>-<env>-<version>` from the app's `main`; set `image.digest` (and `image.repository` if the release names another), comment `# <app> vX.Y.Z, rolled back`; nothing else. Title "deploy: <app> <env> rolls back to <version>" |
 
 `--dry-run` stops here: print the env file's line before and after, the release, its
