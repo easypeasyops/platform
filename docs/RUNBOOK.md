@@ -1618,7 +1618,7 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    ```sh
    rm backend_override.tf
    terraform init -migrate-state -backend-config=bucket=<project_id>-tfstate
-   rm terraform.tfstate terraform.tfstate.backup
+   rm -f terraform.tfstate terraform.tfstate.backup   # no .backup after a single apply
    terraform plan                            # No changes.
    gcloud storage ls gs://<project_id>-tfstate/foundation/   # default.tfstate
    gcloud billing budgets list --billing-account=<billing_account>   # "<project_id> monthly", 10 USD, thresholds 0.5, 0.9, 1.0
@@ -1749,7 +1749,7 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    ```sh
    rm backend_override.tf
    terraform init -migrate-state -backend-config=bucket=<account_id>-tfstate
-   rm terraform.tfstate terraform.tfstate.backup
+   rm -f terraform.tfstate terraform.tfstate.backup   # no .backup after a single apply
    terraform plan                             # No changes.
    aws s3 ls s3://<account_id>-tfstate/foundation/   # terraform.tfstate
    aws budgets describe-budgets --account-id <account_id> \
