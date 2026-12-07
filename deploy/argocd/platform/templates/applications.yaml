@@ -53,13 +53,8 @@ spec:
     targetRevision: {{ $v.revision }}
     path: deploy/secrets
     {{- with $v.cluster.secret_store }}
-    {{- $block := . }}
-    {{- if hasKey . "provider" }}
-    {{- /* PT-167 expand: modules/gke's earlier loose fields, until a GKE run has used the block. */}}
-    {{- $block = dict "gcpsm" (dict "projectID" (required "cluster.secret_store.project_id" .project_id) "auth" (dict "workloadIdentity" (dict "clusterLocation" (required "cluster.secret_store.cluster_location" .cluster_location) "clusterName" (required "cluster.secret_store.cluster_name" .cluster_name) "clusterProjectID" .project_id))) }}
-    {{- end }}
-    {{- if ne (len $block) 1 }}{{ fail "cluster.secret_store: one External Secrets provider block, keyed by its name" }}{{ end }}
-    {{- $provider := keys $block | first }}
+    {{- if ne (len .) 1 }}{{ fail "cluster.secret_store: one External Secrets provider block, keyed by its name" }}{{ end }}
+    {{- $provider := keys . | first }}
     {{- /* Where a provider names the identity it acts as (cluster contract, secret backend):
     the one place a provider's name appears. Not aws: under Pod Identity, no reference. */}}
     {{- $readerPath := get (dict "gcpsm" "auth/workloadIdentity/serviceAccountRef") $provider }}
@@ -75,7 +70,7 @@ spec:
             - op: add
               path: /spec/provider/{{ $provider }}
               value:
-                {{- get $block $provider | toYaml | nindent 16 }}
+                {{- get $v.cluster.secret_store $provider | toYaml | nindent 16 }}
             {{- with $readerPath }}
             - op: copy
               from: /spec/provider/kubernetes/auth/serviceAccount

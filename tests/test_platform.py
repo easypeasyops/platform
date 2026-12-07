@@ -155,8 +155,7 @@ def test_a_cluster_with_its_own_bucket_gets_drills_but_no_seaweedfs_or_keys(
     assert "directory" not in apps["kyverno-policies"]["spec"]["source"]
 
 
-# modules/gke's secret_store, and (PT-167 expand) its earlier loose fields, until a GKE run
-# has used the block.
+# modules/gke's and modules/eks's secret_store.
 GCPSM: dict[str, Any] = {
     "gcpsm": {
         "projectID": "p",
@@ -168,12 +167,6 @@ GCPSM: dict[str, Any] = {
             }
         },
     }
-}
-GCPSM_FIELDS: dict[str, Any] = {
-    "provider": "gcpsm",
-    "project_id": "p",
-    "cluster_name": "c",
-    "cluster_location": "z",
 }
 AWS: dict[str, Any] = {"aws": {"service": "SecretsManager", "region": "us-east-2"}}
 
@@ -281,13 +274,10 @@ KIND_STORES = {
 }
 
 
-@pytest.mark.parametrize("secret_store", [GCPSM, GCPSM_FIELDS], ids=["block", "fields"])
-def test_on_secret_manager_every_store_keeps_its_reader(
-    tmp_path: Path, secret_store: dict[str, Any]
-) -> None:
+def test_on_secret_manager_every_store_keeps_its_reader(tmp_path: Path) -> None:
     """cluster.secret_store (DESIGN, Cluster contract): each ClusterSecretStore reads Secret
     Manager as the service account it used on kind, and keeps its conditions."""
-    stores = _stores(tmp_path, secret_store)
+    stores = _stores(tmp_path, GCPSM)
     assert stores.keys() == KIND_STORES.keys()
     for name, store in stores.items():
         reader = KIND_STORES[name]["spec"]["provider"]["kubernetes"]["auth"]["serviceAccount"]
