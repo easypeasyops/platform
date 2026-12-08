@@ -647,6 +647,60 @@
       "evidence": "Unchanged score. New: the foundations' Terraform plan runs weekly and a red plan opens an issue, so drift made in a console shows within a week (PT-173). The AWS account's state, budget and hardening are Terraform (PT-154), and the EKS module and its pod roles have offline tests in ci.yml (PT-155). No EKS run has happened yet, so nothing on AWS is proven.",
       "gaps": "Unchanged: nothing alerts when Slack's token or an app's hand-loaded key goes missing later. cluster.sh wake is still manual. Tools use the admin login with no SSO. The root Application is applied by cluster.sh, not synced from git.",
       "next": "Alert when a hand-loaded secret (Slack's token, an app's key) goes missing or stops syncing."
+    },
+    {
+      "week": "2026-12-08",
+      "commit": "1c42f3b",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "Up from 4.5: last scoring's gap is fixed. The e2e's step 6 dry-runs a foreign image and an unreleased one of the app in each app namespace and fails unless app-allowed-images and require-release-provenance refuse them by name (PT-171); PR #573's kind e2e logged both refusals. The Argo Rollouts plugin now comes from upstream's image pinned by digest, not a download checked against our own checksums (PT-168).",
+      "gaps": "In kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. The GKE run with step 6 was cancelled, so the refusals are proven on kind only. A policy change doesn't evict pods already running. Dependabot's minor and patch PRs now merge on a green ci with no review.",
+      "next": "Re-check running pods after a policy change, so an image the new policy refuses is reported, not left running."
+    },
+    {
+      "week": "2026-12-08",
+      "commit": "1c42f3b",
+      "axis": "Reliability and recovery",
+      "score": 4.0,
+      "evidence": "Unchanged score. New: the Rollouts controller copies its plugin from an image at start, so a GitHub outage can't crash-loop it (PT-168). shortly-prod is back on the cluster (PT-178). The GKE run's restore drill as before.",
+      "gaps": "Unchanged: the kind e2e and the nightly still don't run a restore drill, so a restore is proven only on GKE runs. Only dbcanary's drill runs there. One kind node is still one failure domain, and each Argo CD component runs one replica.",
+      "next": "Run the restore drill in the nightly kind e2e too, so every night proves a restore against SeaweedFS, not only the GKE runs."
+    },
+    {
+      "week": "2026-12-08",
+      "commit": "1c42f3b",
+      "axis": "Observability",
+      "score": 4.0,
+      "evidence": "Unchanged score. New: a hand-loaded secret gone from the store warns as ExternalSecretNotSyncing, with a promtool test for Slack's token (PT-172). Alert routing is now one rule for every app, aipostit's special routes gone with the app. Metrics, logs and burn-rate SLO alerts as before.",
+      "gaps": "Unchanged: no trace backend, so the chart's otel endpoint sends nowhere. The 30-day error budget looks back at most 10 days. Alerting still can't report its own outage: a missing Slack token is seen only in Alertmanager and Prometheus, and the heartbeat is only planned (PT-14).",
+      "next": "Run an OpenTelemetry collector and a trace store, and set otel.endpoint for every app."
+    },
+    {
+      "week": "2026-12-08",
+      "commit": "1c42f3b",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "Unchanged score, part of last scoring's gap fixed: CI refuses a prod chart pin to a digest staging hasn't had on main, so staging and prod can't move in one PR (PT-175, scripts/check-prod-follows-staging.py, with tests). Links checks its image digest the same way in its own repo.",
+      "gaps": "Staging having a chart on main doesn't mean it ran healthy there: nothing checks staging's deploy or its checks before prod moves. The PR e2e runs only the template app. A PR can't run the GKE run; it proves a change only after the merge.",
+      "next": "Refuse a prod pin unless staging's Application was Synced and Healthy on that chart, not only pinned to it."
+    },
+    {
+      "week": "2026-12-08",
+      "commit": "1c42f3b",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: Dependabot's minor and patch PRs merge themselves once ci passes (#555), the ticket skill waits for merges itself (#565) and proves a CI gate with draft demo PRs (#572), and /platform-gke-run watches a cancelled run's teardown (#575). Three unused apps left, so the repo describes only what runs.",
+      "gaps": "Unchanged: adding a new app's repo to Renovate and loading its keys are still by hand. A new app's first deploy is proven only by the end-to-end runs done when it was built, not on a schedule.",
+      "next": "Have new-app.py add the new repo to Renovate and load its keys, so onboarding has no step by hand."
+    },
+    {
+      "week": "2026-12-08",
+      "commit": "1c42f3b",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "Unchanged score, last scoring's gap mostly fixed: a hand-loaded secret that goes missing warns within about 75 minutes, and RUNBOOK says where to see it when it is Slack's own token (PT-172). deploybot's store and keys came back as links' bot (PT-177). Terraform drift plan weekly, as before.",
+      "gaps": "A missing Slack token can't reach Slack, so it is seen only if someone looks. cluster.sh wake is still manual. Tools use the admin login with no SSO. The root Application is applied by cluster.sh, not synced from git. No EKS run has happened yet.",
+      "next": "Sync the platform root Application from git, so a change to platform-root.yaml lands without a cluster.sh run."
     }
   ],
   "meta": [
