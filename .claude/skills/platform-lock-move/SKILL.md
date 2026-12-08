@@ -84,5 +84,5 @@ One row per app: lock from and to, the PR, its CI, who merges. After a merge, ch
 app's `main` names the new SHA, then remove your worktree and branch.
 
 End with `wrap_up` when something is his: links' lock PR is green ("I'll merge it" first),
-or Renovate's PR changes prod's rules. Offer Auto-fix (`mcp__ccd_pr__set_monitor`) only
+or Renovate's PR changes prod's rules. Offer Auto-fix (`mcp__ccd_pr__set_monitor`; without the `ccd_pr` tools, `/steward`) only
 for a PR in a repo matching this session's folders, one PR per session.

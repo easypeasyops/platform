@@ -53,7 +53,8 @@ Quote the real result; what you couldn't run goes in the PR description.
 2. Squash auto-merge, unless it changes an `apps/<app>/envs/prod.yaml`: then say it's
    ready for Emrah and stop.
 3. Comment the PR link on the ticket, and bind the PR (`mcp__ccd_pr__get_status`, then
-   `bind_pr` if needed).
+   `bind_pr` if needed). Without the `ccd_pr` tools (a terminal session), say so in one
+   line and suggest `/steward` on the branch.
 4. Watch for the merge yourself; never ask Emrah whether it merged. Start a background
    wait on the PR's state (`gh pr view <n> --json state` about once a minute,
    `run_in_background`; `gh event listen` gets HTTP 403 for this account) and go to step 5
