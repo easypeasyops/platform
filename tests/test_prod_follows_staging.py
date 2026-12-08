@@ -37,7 +37,7 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _pull_request(repo: Path, **pins: str) -> str:
+def _pull_request(repo: Path, refused: bool = False, **pins: str) -> str:
     """The PR's merge commit, as CI checks it out; returns the script's output."""
     _git(repo, "switch", "-q", "-c", "pr")
     for env, digest in pins.items():
@@ -48,7 +48,7 @@ def _pull_request(repo: Path, **pins: str) -> str:
     run = subprocess.run(
         ["python3", str(SCRIPT)], cwd=repo, capture_output=True, text=True, check=False
     )
-    assert run.returncode == 0, run.stderr  # warns only, for now
+    assert run.returncode == (1 if refused else 0), run.stderr
     return run.stdout
 
 
@@ -66,14 +66,14 @@ def test_prod_back_to_a_digest_staging_had_passes(repo: Path) -> None:
     assert _pull_request(repo, prod=OLD) == ""
 
 
-def test_prod_to_a_digest_staging_never_had_warns_naming_both(repo: Path) -> None:
-    out = _pull_request(repo, prod=NEW)
-    assert out.startswith("::warning::apps/shortly/envs/prod.yaml sets chart " + NEW)
+def test_prod_to_a_digest_staging_never_had_is_refused_naming_both(repo: Path) -> None:
+    out = _pull_request(repo, refused=True, prod=NEW)
+    assert out.startswith("::error::apps/shortly/envs/prod.yaml sets chart " + NEW)
     assert f"(it has {OLD})" in out
 
 
-def test_staging_and_prod_in_one_pull_request_warns(repo: Path) -> None:
-    out = _pull_request(repo, staging=NEW, prod=NEW)
+def test_staging_and_prod_in_one_pull_request_is_refused(repo: Path) -> None:
+    out = _pull_request(repo, refused=True, staging=NEW, prod=NEW)
     assert "has not had on main" in out
 
 
