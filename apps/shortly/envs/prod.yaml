@@ -6,8 +6,8 @@ env: prod
 # only to a released digest whose provenance verifies (the release's notes say how); move
 # staging's first.
 chart:
-  version: 1.10.1
-  digest: sha256:9955147073ded739668277ee88109c677253e31fbf6a495c813811edd74ebedb
+  version: 1.9.1
+  digest: sha256:81ebbe1e91dc468e54a59f8f047a13283a5cbf7c582dc3a6fbc58541347e1432
 # shortly's values, from links at this revision, layered in this order.
 values:
   repoURL: https://github.com/easypeasyops/links.git
