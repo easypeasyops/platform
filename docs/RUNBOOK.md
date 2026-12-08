@@ -1937,7 +1937,11 @@ It is dormant until the foundation is bootstrapped: it skips without
   `gcloud compute disks delete`, `gcloud compute addresses delete` or
   `gcloud storage rm -r gs://<bucket>`, then `destroy` again: a leftover load balancer's
   firewall rule (`k8s-…`) blocks deleting the VPC, `gcloud compute firewall-rules list
-  --filter=network~platform-$RUN`.
+  --filter=network~platform-$RUN`. A run cancelled during "Create the cluster" may have
+  left the state locked and without its cluster (run 48003114109): the run is over, so
+  `terraform force-unlock <the lock's ID>`, and delete the cluster with `gcloud container
+  clusters delete platform-$RUN --zone <zone>` before the destroy (since the teardown skips
+  the lock, it only needs that second part).
 - **The reaper** (`gke-reaper.yml`, every 3 hours at :23) deletes what a run left that is
   older than 3 hours, by gcloud alone (`scripts/cloud-run.sh gke reap`): clusters, load
   balancers, addresses, disks, secrets and buckets with a `run-id` label or made by
