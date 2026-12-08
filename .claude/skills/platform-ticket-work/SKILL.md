@@ -11,15 +11,25 @@ recommended option first. A wrong or uncheckable "Done when" is a reason to stop
 
 ## 1. Start
 
-1. Claim it, before anything else. Create-only, so only one session can win:
-   `gh api repos/easypeasyops/platform/git/refs -f ref=refs/heads/claim/pt-<n> -f sha="$(git rev-parse origin/main)"`.
-   A 422 ("Reference already exists") means another session holds the ticket: stop and
-   say so. Any other error: stop; don't work unclaimed.
+1. Claim it, before anything else. The claim names this session so `/platform-board` can
+   say who holds the ticket: a commit on `origin/main`'s tree whose message is
+   `claim PT-<n>`, then `session: <name> [<ref>]` from `ListAgents`' first line,
+   `kind: desktop` or `terminal`, `host: <hostname -s>` and `worktree: <path>`, one per line:
+   ```bash
+   sha=$(gh api repos/easypeasyops/platform/git/commits -f message="$msg" \
+     -f tree="$(git rev-parse 'origin/main^{tree}')" -f "parents[]=$(git rev-parse origin/main)" --jq .sha)
+   gh api repos/easypeasyops/platform/git/refs -f ref=refs/heads/claim/pt-<n> -f sha="$sha"
+   ```
+   The ref is create-only, so only one session can win. A 422 ("Reference already
+   exists") means another session holds the ticket: stop and say so. Any other error:
+   stop; don't work unclaimed.
 2. `/platform-ticket` section 2: read it and its comments, check it isn't parked, waiting
    or held by another session, then In Progress, Emrah, the sprint.
    A ticket's state can go stale within minutes. Read it yourself, never from a brief. An open
    PR (`gh pr list --repo easypeasyops/platform --state open --search "PT-<n>"`) or a
    `pt-<n>` worktree (`git worktree list`) also means it's held by another session: stop.
+   Then title the session `PT-<n>: <summary>` (`set_session_title` with `"self"`), so
+   session lists show the ticket. A terminal session has no such tool: its claim names it.
 3. Turn its "Done when" into the checks you'll run after the merge.
 4. A branch `pt-<n>-<slug>` from `origin/main`, in the session's own worktree when it runs in
    one (`git switch -c`: a hook refuses writes to any other worktree); otherwise a new

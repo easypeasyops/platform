@@ -131,6 +131,7 @@
       "path": ".claude/skills/platform-ticket-work/SKILL.md",
       "summary": "Work a PT ticket end to end, without asking between steps. Start it in Jira, make the change in a worktree, run the checks for what it touched, open the PR with auto-merge, see CI through, then check its \"Done when\" after the merge, close it with the evidence and clean up.",
       "uses": [
+        "platform-board",
         "platform-ci-failure",
         "platform-lock-move",
         "platform-ticket"
