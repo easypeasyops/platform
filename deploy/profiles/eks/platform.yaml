@@ -5,4 +5,6 @@
 #
 # components.metricsServer stays on: EKS doesn't serve the resource metrics API itself
 # (cluster contract, resource metrics).
-{} # nothing else differs from kind here
+# deploybot's keys are loaded by hand into the laptop's store, and a second Socket Mode
+# connection would take the laptop deploybot's commands: a cloud run keeps it off (PT-119).
+suspendedApps: [deploybot-ops]

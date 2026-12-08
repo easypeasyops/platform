@@ -729,7 +729,7 @@ stack's own warning and critical alerts on an app's pods stay on `null`: the app
 cover them. The channel must exist (public, so the bot needs no invite): if it doesn't,
 Slack refuses the post (`channel_not_found` in Alertmanager's log), the alert reaches no
 one, and `AlertmanagerFailedToSendAlerts` goes to #platform-alerts. The ops namespaces
-(`servicemonitor-ops`, `dbcanary-ops`) stay out of it: their alerts stay in Alertmanager
+(`servicemonitor-ops`, `dbcanary-ops`, `deploybot-ops`) stay out of it: their alerts stay in Alertmanager
 (`pager`, `tickets`).
 
 The platform's own alerts go to #platform-alerts: `ArgoCDDown`, and Argo CD's alerts on the
@@ -1847,7 +1847,7 @@ terraform output -json > "$RUN.outputs.json"  # what install needs (DESIGN.md, C
 cd ../../..
 # No Slack token on a run. CLUSTER_OUTPUTS also makes the platform chart own the apps'
 # ApplicationSet: the apps get the run's bucket and API server, and the gke profile's
-# suspendedApps (none now) stay off. With the run's bucket there is no SeaweedFS; the
+# suspendedApps (deploybot) stay off. With the run's bucket there is no SeaweedFS; the
 # restore drills read the bucket by workload identity (PT-137).
 CONTEXT="$(jq -r .kube_context.value.name "infra/gcp/gke/$RUN.outputs.json")" PROFILE=gke \
   CLUSTER_OUTPUTS="infra/gcp/gke/$RUN.outputs.json" SLACK=0 scripts/cluster.sh install

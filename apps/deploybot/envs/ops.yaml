@@ -1,0 +1,15 @@
+# deploybot: the Application deploybot-ops, in namespace deploybot-ops. Its code and values
+# are in hotel_social_posts; it runs links' shortly releases (APP=shortly there).
+app: deploybot
+env: ops
+# The platform's service chart, pinned by digest (the version is for people), as shortly's.
+chart:
+  version: 1.10.1
+  digest: sha256:9955147073ded739668277ee88109c677253e31fbf6a495c813811edd74ebedb
+# deploybot's values, from hotel_social_posts at this revision, layered in this order.
+values:
+  repoURL: https://github.com/easypeasyops/hotel_social_posts.git
+  revision: main
+  files:
+    - apps/deploybot/deploy/service/values.yaml
+    - apps/deploybot/deploy/envs/ops.yaml
