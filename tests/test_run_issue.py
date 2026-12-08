@@ -126,9 +126,16 @@ def _report(workflow: str) -> dict[str, Any]:
     return report
 
 
-def test_the_nightly_reports_through_it() -> None:
-    steps = _report("nightly-app-e2e.yml")["steps"]
-    assert steps[-1]["run"] == f'scripts/run-issue.sh red "{TITLE}"'
+def test_the_nightly_reports_red_and_green() -> None:
+    """A scheduled night, red if either job failed, green once its e2e passed (PT-180);
+    a cancelled night reports nothing."""
+    report = _report("nightly-app-e2e.yml")
+    assert report["needs"] == ["matrix", "e2e"]
+    assert "github.event_name == 'schedule'" in report["if"]
+    assert "contains(needs.*.result, 'failure') || needs.e2e.result == 'success'" in report["if"]
+    step = report["steps"][-1]
+    assert step["env"]["COLOUR"] == "${{ contains(needs.*.result, 'failure') && 'red' || 'green' }}"
+    assert step["run"] == f'scripts/run-issue.sh "$COLOUR" "{TITLE}"'
 
 
 @pytest.mark.parametrize(

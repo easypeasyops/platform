@@ -213,8 +213,8 @@ drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (P
   renaming `app-e2e` or its inputs breaks it, loudly. aipostit's entry left with the app
   (git history has it).
 - **A failure reaches you** as the issue "Nightly app e2e is red": a red scheduled night
-  opens it, or comments on it while it's open (the `report` job). Close it once a night is
-  green again. GitHub's email alone was easy to miss (PT-96): it goes, for a scheduled run, to
+  opens it, or comments on it while it's open, and the next green night closes it (the
+  `report` job, PT-180). GitHub's email alone was easy to miss (PT-96): it goes, for a scheduled run, to
   the account that last changed the `cron:` line, for a manual run to whoever started it
   (manual runs open no issue).
 - **Run it by hand:** `gh workflow run nightly-app-e2e.yml --ref <branch>` runs that
