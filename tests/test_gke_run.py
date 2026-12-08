@@ -112,6 +112,17 @@ def test_the_destroy_leaves_the_node_pool_to_the_clusters_deletion() -> None:
     )
 
 
+def test_the_teardown_doesnt_wait_on_a_lock_its_cancelled_run_left() -> None:
+    """A run cancelled during its apply leaves the state locked; the teardown, which runs
+    only after the run job ended, writes the state without the lock (run 48003114109)."""
+    destroy = next(s for s in _run_steps("teardown") if s.get("name") == "Destroy the cluster")[
+        "run"
+    ]
+    commands = [line for line in destroy.splitlines() if "terraform " in line]
+    assert commands
+    assert all("-lock=false" in c for c in commands), commands
+
+
 INSTALL = "Install the platform (profile ${{ inputs.provider }})"
 
 

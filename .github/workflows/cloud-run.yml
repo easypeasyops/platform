@@ -251,12 +251,15 @@ jobs:
         # What the provider's deletion of a parent deletes with it leaves the state first
         # (the hooks' CLOUD_TF_FORGET: GKE's node pool, minutes saved). An address the state
         # doesn't hold (the run died before creating it) is no reason to skip the destroy.
+        # No state lock: the run job has ended (needs: run), so nothing else writes this
+        # run's state, and a lock still there is its own, left by a run cancelled during its
+        # apply. Waiting on it failed the teardown and left the cluster up (run 48003114109).
         run: |
           mapfile -t forget < <(scripts/cloud-run.sh "$PROVIDER" forget)
           for address in "${forget[@]}"; do
-            terraform -chdir="$TF_ROOT" state rm -lock-timeout=60s "$address" || true
+            terraform -chdir="$TF_ROOT" state rm -lock=false "$address" || true
           done
-          terraform -chdir="$TF_ROOT" destroy -input=false -auto-approve -lock-timeout=60s \
+          terraform -chdir="$TF_ROOT" destroy -input=false -auto-approve -lock=false \
             -var "state_bucket=$STATE_BUCKET" -var "run_id=$RUN_ID"
 
       # Since the run began; without that (its runner was lost before saying so), since
