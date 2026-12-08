@@ -343,7 +343,7 @@ name over kind's (`ignoreMissingValueFiles`: most charts need none). Without a p
 nothing is added and kind renders as before. A profile's `platform.yaml` may also list
 environments the cluster runs suspended (`suspendedApps`, as `enabled: false` does, for
 the apps' ApplicationSet in the platform chart), for an app whose keys only a person
-loads, into the laptop's store (none now; deploybot was, until it left the platform). A
+loads, into the laptop's store (the gke and eks profiles: deploybot, links' release bot). A
 difference that a values file can't express is a [Cluster contract](#cluster-contract)
 leak: it is fixed in the contract or recorded there.
 

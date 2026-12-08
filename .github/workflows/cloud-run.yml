@@ -138,7 +138,7 @@ jobs:
       # As RUNBOOK's "A GKE run, by hand": no Slack token in CI (alerts stay in Alertmanager).
       # With CLUSTER_OUTPUTS, the platform chart renders the apps' ApplicationSet: every app
       # gets the run's bucket (its database archives to it through workload identity, no
-      # keys) and API server, and the profile's suspendedApps stay off (none now). The
+      # keys) and API server, and the profile's suspendedApps stay off (deploybot). The
       # backups bring the restore drills, reading the same bucket the same way, and no
       # SeaweedFS: the bucket is the run's (PT-137). WAIT_SCALE is the provider's.
       - name: Install the platform (profile ${{ inputs.provider }})

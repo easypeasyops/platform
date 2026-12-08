@@ -93,3 +93,11 @@ def test_suspended_apps_widen_the_off_condition_and_only_it() -> None:
     )
     assert off in original_patch
     assert patch == original_patch.replace(off, widened)
+
+
+@pytest.mark.parametrize("profile", ["gke", "eks"])
+def test_the_cloud_profiles_suspend_deploybot(profile: str) -> None:
+    """Its keys are loaded by hand into the laptop's store only, and a second Socket Mode
+    connection would take the laptop bot's commands."""
+    values = yaml.safe_load((ROOT / f"deploy/profiles/{profile}/platform.yaml").read_text())
+    assert values["suspendedApps"] == ["deploybot-ops"]
