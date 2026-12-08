@@ -523,7 +523,7 @@ def _ms(at: datetime) -> str:
         ("apps", {"namespace": "java-hello-prod", "severity": "page"}, {},
          "java-hello-prod", "", None),
         # The Certificate's or the ExternalSecret's own namespace, not the exporter's.
-        ("platform", {"alertname": "ExternalSecretNotSynced", "namespace": "external-secrets",
+        ("platform", {"alertname": "ExternalSecretNotSyncing", "namespace": "external-secrets",
                       "exported_namespace": "backups", "severity": "warning"}, {},
          "backups", "", None),
         # An Application's name only (Argo CD's): Argo CD's lines that name it.

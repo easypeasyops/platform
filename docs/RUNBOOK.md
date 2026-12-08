@@ -854,6 +854,15 @@ is the ExternalSecret's namespace (`namespace` is the controller's). Rules:
 | The store isn't ready | `kubectl get clustersecretstore` shows which; `kubectl describe clustersecretstore <name>` why (its ServiceAccount or Role in `secret-store`) | `deploy/secrets/`, through a PR |
 | Nothing wrong, after a fix | The next try is up to an hour away | `kubectl -n <ns> annotate externalsecret <name> force-sync=$(date +%s) --overwrite` |
 
+**A hand-loaded secret that goes missing** (Slack's token, an app's keys: Platform secrets,
+above) warns as `ExternalSecretNotSyncing` once its ExternalSecret next refreshes, so within
+an hour and 15 minutes. Its Kubernetes Secret keeps the last value until then and after, so
+nothing breaks at once. **When it is `monitoring/alertmanager-slack`, Slack can't carry the
+alert** (a revoked token posts nothing either): it is seen only in Alertmanager
+(http://alertmanager.localhost:8090) and on Prometheus's alerts page
+(http://prometheus.localhost:8090/alerts). A channel outside Slack is PT-14's job. Until
+then, after a token change, check `kubectl -n monitoring get externalsecret alertmanager-slack`.
+
 `ExternalSecretsDown` with the pod running is the scrape: Prometheus's Targets page
 (http://prometheus.localhost:8090/targets), `external-secrets-metrics`. On a Monday
 morning, `ExternalSecretsDown` firing and then resolving is the chaos drill (below).
