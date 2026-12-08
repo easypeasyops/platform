@@ -195,6 +195,9 @@ the PR, app-template at the commit `app-ref` pins, its values files from there
 - **Red:** the job log says which step. "Platform through Argo CD" failing once is retried
   in its own step with a warning; both failing, or "Deploy and check" failing, is the PR:
   the last lines before `FAIL:` and the namespace's state printed after it say what.
+- **Slow:** the end of "Platform through Argo CD" lists each platform Application's
+  seconds from the root's creation to created, first synced and Healthy, with its wave and
+  sync count, slowest first; the per-pod start-up report follows it (PT-169).
 - **Move app-template's pin** (`app-ref` in `ci.yml`) in a PR of its own, to a commit on
   app-template's main, never together with a platform change. The nightly below reads it
   from there.

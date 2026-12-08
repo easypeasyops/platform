@@ -121,7 +121,7 @@ create() {
 install() {
   CONTEXT=${CONTEXT:-$(kubectl config current-context)}
   kubectl config use-context "$CONTEXT" >/dev/null
-  trap startup_report EXIT # on success and on failure
+  trap 'applications_report; startup_report' EXIT # on success and on failure
   # The platform's CRDs are created while Argo CD installs, and waited for before the first
   # Application: Argo CD's controller reads a cluster only once an Application targets it
   # (v3.2, controller/cache/cache.go: isClusterHasApps, getSyncedCluster). On GKE the CRDs
@@ -348,6 +348,50 @@ wait_synced() {
       -o jsonpath='{range .status.conditions[*]}{.type}={.status} {end}' 2>&1)" >&2
   done < <(kubectl -n argocd get application "$app" -o jsonpath='{range .status.resources[?(@.health.status!="Healthy")]}{.kind}.{.group}|{.namespace}|{.name}{"\n"}{end}' 2>/dev/null)
   return 1
+}
+
+# Where the platform's sync time went, per Application (PT-169): seconds from the root
+# Application's creation to the child's creation, its first sync's end (the first entry of
+# its history) and its last move to Healthy, with its wave and how many syncs it took.
+# Slowest to Healthy first. Only for a root created in the last hour: on a cluster that was
+# already up, these times say nothing about this start-up. Printed when `up` ends, failed
+# or not; never fails it.
+applications_report() {
+  echo "== platform Applications, seconds after the root's creation (slowest to Healthy first)"
+  kubectl -n argocd get applications -o json 2>/dev/null | python3 -c '
+import json, sys, time
+from datetime import datetime
+
+def ts(s):
+    return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() if s else None
+
+text = sys.stdin.read()
+if not text.strip():
+    sys.exit(print("  (no Applications: Argo CD is not up)"))
+apps = {a["metadata"]["name"]: a for a in json.loads(text)["items"]
+        if a["metadata"]["name"] == "platform"
+        or a["metadata"].get("labels", {}).get("app.kubernetes.io/part-of") == "platform"}
+root = apps.get("platform")
+if not root:
+    sys.exit(print("  (no root Application)"))
+t0 = ts(root["metadata"]["creationTimestamp"])
+if time.time() - t0 > 3600:
+    sys.exit(print("  (the root is older than an hour: not this start-up)"))
+rel = lambda s: None if ts(s) is None else ts(s) - t0
+rows = []
+for name, a in apps.items():
+    st, history = a.get("status", {}), a.get("status", {}).get("history") or []
+    health, sync = st.get("health", {}), st.get("sync", {})
+    healthy = rel(health.get("lastTransitionTime")) if health.get("status") == "Healthy" else None
+    state = "%s/%s" % (sync.get("status", "?"), health.get("status", "?"))
+    rows.append((healthy, a["metadata"].get("annotations", {}).get("argocd.argoproj.io/sync-wave", "0"),
+                 rel(a["metadata"]["creationTimestamp"]), rel(history[0].get("deployedAt")) if history else None,
+                 len(history), name + " " + state))
+f = lambda v: "    -" if v is None else f"{v:5.0f}"
+print("   wave  created  synced  healthy  syncs  application")
+for healthy, wave, created, synced, syncs, name in sorted(rows, key=lambda r: -(r[0] if r[0] is not None else 1e9)):
+    print(f"  {wave:>5}    {f(created)}   {f(synced)}    {f(healthy)}  {syncs:5}  {name}")
+' || true
 }
 
 # Where a start-up's time went, per pod: seconds from the pod's creation to scheduled,
