@@ -12,8 +12,7 @@ first parent is main as it was; on main itself the change is already in, so noth
 The image digest is the app's: its repo checks it the same way (links:
 apps/shortly/tests/test_gitops.py, test_prod_runs_only_what_staging_ran).
 
-For now each finding is a GitHub warning and the exit is 0; refusing (an error, exit 1) is
-the next PR, once no open prod PR would turn red.
+Each finding is a GitHub error, and the exit is 1.
 """
 
 import re
@@ -60,9 +59,10 @@ def problems() -> list[str]:
 
 
 def main() -> int:
-    for problem in problems():
-        print(f"::warning::{problem}")
-    return 0
+    found = problems()
+    for problem in found:
+        print(f"::error::{problem}")
+    return 1 if found else 0
 
 
 if __name__ == "__main__":
