@@ -215,6 +215,13 @@ drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (P
   inputs (its `app-ref`, values files and main's chart). The `matrix` job reads them;
   renaming `app-e2e` or its inputs breaks it, loudly. aipostit's entry left with the app
   (git history has it).
+- **And a restore drill** (PT-170): the job `restore drill (dbcanary on kind)` brings up a
+  kind cluster of its own with the backups on and Argo CD deploying dbcanary alone
+  (`APPS=dbcanary scripts/cluster.sh up`). It waits for dbcanary's first base backup and WAL
+  in SeaweedFS, then runs its restore drill once, as the GKE run does
+  (`scripts/cloud-run.sh kind drill s3://cnpg-backups`). A failed drill makes the night red,
+  with the drill's log and the backups' state. It runs beside the e2e, so the night takes as
+  long as the slower of the two.
 - **A failure reaches you** as the issue "Nightly app e2e is red": a red scheduled night
   opens it, or comments on it while it's open, and the next green night closes it (the
   `report` job, PT-180). GitHub's email alone was easy to miss (PT-96): it goes, for a scheduled run, to

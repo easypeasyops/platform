@@ -17,6 +17,9 @@
 #                                       # then exits non-zero (RUNBOOK, Slack alerts)
 #   ARGOCD_APPS=0 scripts/cluster.sh up # don't let Argo CD manage the app (CI: the e2e
 #                                       # deploys with deploy.sh instead)
+#   APPS="dbcanary" scripts/cluster.sh up # Argo CD deploys only these apps, not every
+#                                       # folder in apps/ (kind only; the nightly's restore
+#                                       # drill, PT-170). Unset: all of them
 #   PLATFORM_REVISION=<sha> scripts/cluster.sh up # the platform from that commit, not main
 #   FRONT_DOOR=0 scripts/cluster.sh up  # no forwarders on the laptop's ports 8080 and 8090
 #                                       # (create's knob)
@@ -160,10 +163,12 @@ install() {
   # makes it (links' e2e does, as the ApplicationSet would).
   if on ARGOCD_APPS; then
     take_over_apps
-    if ! apps_in_chart; then
+    if [[ -n "${APPS:-}" ]]; then
+      apps_only
+    elif ! apps_in_chart; then
       kubectl apply -f "$APPS_ROOT/apps-project.yaml" -f "$APPS_ROOT/apps-root.yaml" >/dev/null
     fi
-    for f in "$ROOT"/apps/*/envs/*.yaml; do # one Application per file: <app>-<env>
+    for f in $(app_env_files); do # one Application per file: <app>-<env>
       # An environment that is off (enabled: false, PT-126) with a database shows Suspended:
       # the hibernated Cluster's health.
       wait_synced "$(basename "$(dirname "$(dirname "$f")")")-$(basename "$f" .yaml)" 300 \
@@ -178,6 +183,38 @@ install() {
     slack_token_missing
     exit 1
   fi
+}
+
+# The env files of the apps Argo CD deploys here: APPS's, else every app's.
+app_env_files() {
+  local app
+  if [[ -z "${APPS:-}" ]]; then
+    ls "$ROOT"/apps/*/envs/*.yaml
+    return
+  fi
+  for app in $APPS; do ls "$ROOT/apps/$app"/envs/*.yaml; done
+}
+
+# APPS set: what the apps root would apply, without it (it would sync git's whole list back),
+# its ApplicationSet reading only these apps' env files.
+apps_only() {
+  local app paths=()
+  [[ -z "${CLUSTER_OUTPUTS:-}" ]] || { echo "APPS is for kind: a create step's cluster deploys every app" >&2; return 1; }
+  for app in $APPS; do
+    [[ -f "$ROOT/apps/$app/project.yaml" ]] || { echo "APPS: no apps/$app/project.yaml" >&2; return 1; }
+    paths+=("apps/$app/envs/*.yaml")
+  done
+  kubectl apply -f "$APPS_ROOT/apps-project.yaml" >/dev/null
+  for app in $APPS; do kubectl apply -f "$ROOT/apps/$app/project.yaml" >/dev/null; done
+  # The generator's one files entry, apps/*/envs/*.yaml, becomes one entry per app.
+  grep -q '^          - path: apps/\*/envs/\*\.yaml$' "$ROOT/apps/applicationset.yaml" \
+    || { echo "apps/applicationset.yaml: no 'path: apps/*/envs/*.yaml' entry to narrow" >&2; return 1; }
+  awk -v paths="${paths[*]}" '
+    $0 == "          - path: apps/*/envs/*.yaml" {
+      n = split(paths, p, " "); for (i = 1; i <= n; i++) print "          - path: " p[i]; next
+    }
+    { print }' "$ROOT/apps/applicationset.yaml" | kubectl apply -f - >/dev/null
+  echo "Argo CD deploys only: $APPS"
 }
 
 # Whether the platform chart renders the apps' ApplicationSet (components.apps), so the

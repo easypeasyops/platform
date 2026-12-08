@@ -59,13 +59,65 @@ jobs:
       values-files: ${{ matrix.values-files }}
       platform-ref: ${{ github.sha }}
 
+  # Every night, a restore proven against SeaweedFS (PT-170), as the GKE run proves one
+  # against its bucket: a kind cluster of its own with the backups on and Argo CD deploying
+  # dbcanary alone (APPS), then the drill the GKE run runs (scripts/cloud-run.sh drill). A
+  # job of its own beside the apps' e2e, so the PR e2e stays as long as it was.
+  restore-drill:
+    name: restore drill (dbcanary on kind)
+    runs-on: ubuntu-latest
+    # The platform takes about 12 minutes to come up, the first base backup and the drill
+    # a few more, and a failed start-up gets one more try.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: shortly
+          config: deploy/kind/cluster.yaml
+
+      # As the kind e2e: start-up flaked once in four runs (PT-81), so one more try.
+      - name: Platform through Argo CD, with backups and dbcanary
+        id: up
+        continue-on-error: true
+        timeout-minutes: 18
+        run: scripts/cluster.sh up
+        env:
+          PLATFORM_REVISION: ${{ github.sha }}
+          APPS: dbcanary # the drill's database; the other apps add nothing to it
+          SLACK: "0" # no bot token in CI; alerts stay in Alertmanager (PT-97)
+
+      - name: Platform through Argo CD (retry, the first try failed)
+        if: steps.up.outcome == 'failure'
+        run: |
+          echo "::warning::platform start-up failed on its first try; retrying it once"
+          kubectl -n argocd get applications || true
+          scripts/cluster.sh up
+        env:
+          PLATFORM_REVISION: ${{ github.sha }}
+          APPS: dbcanary
+          SLACK: "0"
+
+      # dbcanary's first base backup and WAL in the bucket, then its restore drill, run once
+      # now; a failed drill fails the night, with the drill's log.
+      - name: The restore drill
+        run: scripts/cloud-run.sh kind drill s3://cnpg-backups
+
   # A red night opens one issue, or comments on it while it's open (PT-96,
   # scripts/run-issue.sh); a green one closes it (PT-180). A cancelled night reports nothing.
   report:
-    needs: [matrix, e2e]
+    needs: [matrix, e2e, restore-drill]
     if: >-
       always() && github.event_name == 'schedule'
-      && (contains(needs.*.result, 'failure') || needs.e2e.result == 'success')
+      && (contains(needs.*.result, 'failure')
+          || (needs.e2e.result == 'success' && needs.restore-drill.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
