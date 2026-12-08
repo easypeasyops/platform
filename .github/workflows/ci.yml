@@ -121,7 +121,8 @@ jobs:
   # apps/: what Argo CD will do with every env file (scripts/check-apps.py): its project
   # allows it, its chart digest is a released, verified service chart of the version it
   # names, and the chart renders with the app's values from the app's repo. Then the
-  # renders, the ApplicationSet and the AppProjects are schema-validated.
+  # renders, the ApplicationSet and the AppProjects are schema-validated. And prod's chart
+  # digest is one staging has had on main (PT-175; a warning until the next PR).
   apps:
     name: apps
     runs-on: ubuntu-latest
@@ -130,6 +131,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # staging's history, for check-prod-follows-staging.py
+
+      - name: Prod's chart is one staging has had
+        run: scripts/check-prod-follows-staging.py
 
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:

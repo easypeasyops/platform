@@ -18,7 +18,9 @@ pin is `chart.version` and `chart.digest` in `apps/<app>/envs/<env>.yaml`.
 2. `gh attestation verify oci://ghcr.io/easypeasyops/charts/service@<digest> --owner easypeasyops --signer-workflow easypeasyops/platform/.github/workflows/release-chart.yml`
    must exit 0 (it prints nothing when it passes). If it fails, stop and quote it.
 3. Prod only: staging is on this digest on `origin/main`, Synced and Healthy (step 3).
-   If not, pin staging first.
+   If not, pin staging first. CI checks the order too: the `apps` job flags a prod pin to a
+   digest staging hasn't had on main (`scripts/check-prod-follows-staging.py`), but not
+   staging's health.
 
 ## 2. The PR
 
