@@ -20,7 +20,7 @@ metadata:
       the operator's (its instance manager) and the Barman Cloud plugin's sidecar. In kind,
       also the app's own local build, <app>:dev or <app>:e2e.
 spec:
-  validationActions: [Deny]
+  validationActions: [Audit]
   matchConstraints:
     namespaceSelector:
       matchExpressions:
