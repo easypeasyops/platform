@@ -66,7 +66,9 @@ Quote the real result; what you couldn't run goes in the PR description.
 1. Check each "Done when" item, read only: a file on `origin/main`, a CI time
    (`gh run list`), a deploy (`scripts/app-status.sh <app>-<env>`), a metric or object on
    `kind-shortly`. If it touches what apps run, trigger their lock PRs now
-   (`/platform-lock-move`).
+   (`/platform-lock-move`). A CI gate ("a PR that does X is red") is shown on real CI:
+   one draft PR per case from `origin/main`, titled `PT-<n> demo, do not merge: ...`, never
+   auto-merged; quote the job's link and error line, then close it with `--delete-branch`.
 2. All hold: the evidence goes on the PR as a comment, then close the ticket with it
    (`/platform-ticket` section 4). Some hold: leave it In Progress and say what is left.
 3. Remove the worktree you created (not the session's own: leave it on `origin/main`) and
