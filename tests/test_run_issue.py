@@ -127,12 +127,16 @@ def _report(workflow: str) -> dict[str, Any]:
 
 
 def test_the_nightly_reports_red_and_green() -> None:
-    """A scheduled night, red if either job failed, green once its e2e passed (PT-180);
-    a cancelled night reports nothing."""
+    """A scheduled night, red if any job failed, green once its e2e and its restore drill
+    passed (PT-180, PT-170); a cancelled night reports nothing."""
     report = _report("nightly-app-e2e.yml")
-    assert report["needs"] == ["matrix", "e2e"]
+    assert report["needs"] == ["matrix", "e2e", "restore-drill"]
     assert "github.event_name == 'schedule'" in report["if"]
-    assert "contains(needs.*.result, 'failure') || needs.e2e.result == 'success'" in report["if"]
+    condition = " ".join(report["if"].split())
+    assert "contains(needs.*.result, 'failure')" in condition
+    assert (
+        "|| (needs.e2e.result == 'success' && needs.restore-drill.result == 'success')" in condition
+    )
     step = report["steps"][-1]
     assert step["env"]["COLOUR"] == "${{ contains(needs.*.result, 'failure') && 'red' || 'green' }}"
     assert step["run"] == f'scripts/run-issue.sh "$COLOUR" "{TITLE}"'
