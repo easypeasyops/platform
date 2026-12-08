@@ -49,7 +49,7 @@ def test_project_and_backups_admit_the_apps_namespaces() -> None:
     """An app's project names its own namespaces, <app>-<env> (platform plan, Phase 2); what
     serves every app selects their namespaces by the label the ApplicationSet gives them
     (5.7)."""
-    want = {"shortly-staging"}
+    want = {"shortly-staging", "shortly-prod"}
     project = yaml.safe_load((ROOT / "apps/shortly/project.yaml").read_text())
     assert {d["namespace"] for d in project["spec"]["destinations"]} == want
     docs = yaml.safe_load_all((ROOT / "deploy/kind/backups.yaml").read_text())

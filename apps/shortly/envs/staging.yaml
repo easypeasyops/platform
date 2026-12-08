@@ -1,6 +1,6 @@
 # shortly in staging: the Application shortly-staging, in namespace shortly-staging.
 # Back on the cluster after #80 removed it: the same file links' kind e2e deploys
-# (links apps/shortly/deploy/application/envs/staging.yaml). Prod follows in its own PR.
+# (links apps/shortly/deploy/application/envs/staging.yaml). Prod: envs/prod.yaml (PT-178).
 app: shortly
 env: staging
 # The platform's service chart, pinned by digest (the version is for people). Move a pin
