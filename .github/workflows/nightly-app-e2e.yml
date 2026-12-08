@@ -60,10 +60,12 @@ jobs:
       platform-ref: ${{ github.sha }}
 
   # A red night opens one issue, or comments on it while it's open (PT-96,
-  # scripts/run-issue.sh). Close the issue once the nightly is green again.
+  # scripts/run-issue.sh); a green one closes it (PT-180). A cancelled night reports nothing.
   report:
     needs: [matrix, e2e]
-    if: failure() && github.event_name == 'schedule'
+    if: >-
+      always() && github.event_name == 'schedule'
+      && (contains(needs.*.result, 'failure') || needs.e2e.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
@@ -74,8 +76,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Open or update the nightly's issue
+      - name: Open, update or close the nightly's issue
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: scripts/run-issue.sh red "Nightly app e2e is red"
+          COLOUR: ${{ contains(needs.*.result, 'failure') && 'red' || 'green' }}
+        run: scripts/run-issue.sh "$COLOUR" "Nightly app e2e is red"
