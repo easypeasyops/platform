@@ -11,7 +11,8 @@
 # The checks: every Deployment, StatefulSet and Rollout Ready; the front door routes each
 # HTTPRoute hostname to the app; Prometheus scrapes every target of each ServiceMonitor and
 # PodMonitor, all up; Prometheus has loaded each PrometheusRule's groups; NetworkPolicy is
-# enforced on each app Service (netpol_probe). A failed check exits (die).
+# enforced on each app Service (netpol_probe); the admission policies refuse a foreign image
+# and one without provenance (admission_refuses). A failed check exits (die).
 PROM=/api/v1/namespaces/monitoring/services/http:kps-prometheus:9090/proxy
 
 pass() { echo "ok   $* (${SECONDS}s)"; }
@@ -90,6 +91,25 @@ netpol_probe() {
   pass "netpol: $svc answers on $http and refuses $metrics from $NETPOL_PROBE_NS (NetworkPolicy $policies)"
 }
 
+# admission_refuses <namespace> <policy> <image>: a server-side dry-run create of a Pod running
+# the image in the namespace is refused, and the refusal names the policy (PT-171). The policies
+# are tested offline (tests/test_admission_policies.py); this shows they are live in the app's
+# namespace: the webhook registered, the namespace selected, the action Deny. The Pod passes Pod
+# Security "restricted", so only an image policy can refuse it, and a dry-run stores nothing.
+admission_refuses() {
+  local ns=$1 policy=$2 image=$3 out
+  out=$(jq -nc --arg image "$image" '{apiVersion: "v1", kind: "Pod", metadata: {name: "e2e-admission-probe"},
+      spec: {automountServiceAccountToken: false,
+        securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: "RuntimeDefault"}},
+        containers: [{name: "probe", image: $image,
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}}]}}' \
+    | kube -n "$ns" create --dry-run=server -f - 2>&1) \
+    && die "admission: $ns admitted $image: $policy didn't refuse it"
+  grep -q "denied the request: Policy $policy " <<<"$out" \
+    || die "admission: $image in $ns was refused, but not by $policy: $(head -c 400 <<<"$out")"
+  pass "admission: $ns refuses $image ($policy)"
+}
+
 e2e_diagnostics() {
   local ns=$1 app=$2
   echo "--- $ns ---"
@@ -106,7 +126,7 @@ e2e_diagnostics() {
 e2e_checks() {
   local ns=$1 front_door=$2 tools=${3:-} listener url
   local workloads rollouts r w all hosts h code monitors m state groups missing loaded replicas
-  local services s
+  local services s app
 
   # -------------------------------------------------------------- 1. workloads ready
   workloads=$(kube -n "$ns" get deployment,statefulset -o name)
@@ -195,4 +215,13 @@ e2e_checks() {
     for s in $services; do netpol_probe "$ns" "$s"; done
     [[ -n "$services" ]] || echo "skip netpol: no Service with an http and a metrics port in $ns"
   fi
+
+  # -------------------------------------------------------------- 6. foreign images refused
+  # An image from outside the allowed ones, and the namespace's own app from our registry at a
+  # digest no release built, so there is no provenance to find.
+  app=$(kube get namespace "$ns" -o jsonpath='{.metadata.labels.easypeasyops\.github\.io/app}')
+  [[ -n "$app" ]] || die "admission: $ns has no easypeasyops.github.io/app label, so no image policy selects it"
+  admission_refuses "$ns" app-allowed-images docker.io/library/busybox:1.37.0
+  admission_refuses "$ns" require-release-provenance \
+    "ghcr.io/easypeasyops/e2e-unreleased/$app@sha256:$(printf '0%.0s' {1..64})"
 }

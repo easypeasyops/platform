@@ -485,7 +485,11 @@ signed (Sigstore, keyless, logged in Rekor) by `easypeasyops/<repo>`'s `release.
 running at an `<app>/vX.Y.Z` tag. So CI builds, forks and branches don't qualify, one repo
 can't vouch for another's images nor one app for another's, and a new app is covered with
 no policy edit. `tests/test_admission_policies.py` runs the policies through the Kyverno
-CLI (offline cases and the real registry) and asserts the gate and the policy agree.
+CLI (offline cases and the real registry) and asserts the gate and the policy agree. On a
+live cluster, the e2e's step 6 (`admission_refuses` in `scripts/lib/e2e-checks.sh`, PT-171)
+dry-runs a foreign image and an unreleased one of the app in each app namespace, on kind and
+in the GKE run, and fails unless `app-allowed-images` and `require-release-provenance`
+refuse them by name.
 
 | Policy | Rule | In kind |
 | --- | --- | --- |
