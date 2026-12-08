@@ -63,7 +63,11 @@ No `in_progress` run and no cluster: nothing costs. A run's cluster is
 ## 4. Nothing left in GCP
 
 After every run, *Drain what Kubernetes made in the cloud*, *Destroy the cluster* and
-*Nothing left in the cloud* must be green (the job *GKE e2e / Teardown*).
+*Nothing left in the cloud* must be green (the job *GKE e2e / Teardown*). That includes a run
+Emrah asks to stop: `gh run cancel <id>` still runs the teardown (`if: always()`), so watch it
+to the end. A cancel during *Create the cluster* kills the apply, which can leave the state
+locked and the cluster missing from it (run 48003114109): RUNBOOK's "Clean up by hand"
+then starts with `terraform force-unlock` and `gcloud container clusters delete`.
 If one is red, something may still cost money: give Emrah RUNBOOK's "Clean up by hand"
 commands with the `RUN_ID` filled in, now. The reaper (`gke-reaper.yml`, every 3 hours)
 deletes what is older than 3 hours; a red reaper means a run's teardown didn't happen:
