@@ -30,7 +30,8 @@ Take the open one with a failing check; if two fit, ask.
 
 `mcp__ccd_pr__get_status`: bound here with `monitor.auto_fix` true, carry on here. Another
 session watches it (it opened it, or Auto-fix is on there): don't fix in parallel; name
-that session, or forward Emrah's words to it with SendMessage.
+that session, or forward Emrah's words to it with SendMessage. Without the `ccd_pr` tools,
+check the PR's recent commits and comments for another session's work instead.
 
 ## 3. Read the failure
 
@@ -81,6 +82,6 @@ failure that needs a design choice (links #157's two options), a new ticket.
 
 Lead with the class and repo#PR, then the failing job and step, the error line quoted, what
 you did (commit or rerun id) and what happens next. If you pushed or reran and Auto-fix is
-off, end with `wrap_up`, "Yes, turn on Auto-fix" first (`mcp__ccd_pr__set_monitor`,
+off (or the `ccd_pr` tools aren't loaded: then offer `/steward` instead), end with `wrap_up`, "Yes, turn on Auto-fix" first (`mcp__ccd_pr__set_monitor`,
 `auto_fix: true`; only for a PR in a repo matching this session's folders, one PR per
 session). A decision for him goes there instead, recommended option first.
