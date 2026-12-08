@@ -157,7 +157,11 @@ Release's notes hold its digest (README, Releasing the service chart). Semantic 
 since 1.0.0: a change an app must react to is a major version (`CHANGELOG.md`). Apps are
 pinned by digest, one environment per PR, staging first; `scripts/check-apps.py` verifies in
 CI that each pinned digest is a release whose provenance verifies and that the chart
-renders with the app's values fetched from its repo.
+renders with the app's values fetched from its repo. Staging first is checked, not only
+followed: `scripts/check-prod-follows-staging.py` flags a prod pin to a chart digest that
+staging has not had on main, so staging and prod can't move in one PR (PT-175; a warning
+for now, refusing next). The app's image digest is checked the same way in its own repo
+(links' `test_prod_runs_only_what_staging_ran`).
 
 **SLO rules.** `scripts/gen_slo_rules.py` turns an app's SLO spec into recording rules and
 multi-window burn-rate alerts (each needing a minimum of bad events, so a quiet hour can't
