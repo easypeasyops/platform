@@ -15,9 +15,11 @@ spec:
     - https://github.com/easypeasyops/links.git
     - https://github.com/easypeasyops/platform.git
   destinations:
-    # One namespace per app and environment: staging only until prod's env file is back.
+    # One namespace per app and environment.
     - { server: https://kubernetes.default.svc, namespace: shortly-staging }
+    - { server: https://kubernetes.default.svc, namespace: shortly-prod }
   clusterResourceWhitelist: # by name: its own namespaces, no other
     - { group: "", kind: Namespace, name: shortly-staging }
+    - { group: "", kind: Namespace, name: shortly-prod }
   namespaceResourceWhitelist:
     - { group: "*", kind: "*" }
