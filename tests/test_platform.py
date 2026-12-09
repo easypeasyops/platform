@@ -971,7 +971,7 @@ def test_the_operator_starts_after_its_crds_and_before_what_it_runs() -> None:
     """The Prometheus operator runs the controller of a CRD only if the CRD was there when
     it started, and never looks again: inside the monitoring Application, its CRDs are in
     an earlier wave than its Deployment. What it runs (Prometheus, Alertmanager) is healthy
-    only once it runs, so it can't be in a wave before the operator's."""
+    only once it runs, so it can't be in a wave before the operator's. Grafana goes with it."""
     chart = VALUES["charts"]["kubePrometheusStack"]
     _render()  # skips without helm
     out = subprocess.run(
@@ -999,6 +999,9 @@ def test_the_operator_starts_after_its_crds_and_before_what_it_runs() -> None:
     run = {"Prometheus", "Alertmanager", "ThanosRuler", "PrometheusAgent"}
     assert {k for k, _ in wave if k in run} == {"Prometheus", "Alertmanager"}
     assert all(w >= operator for (kind, _), w in wave.items() if kind in run)
+    # Grafana starts beside the operator, not before it (PT-169); its Service doesn't wait.
+    assert wave[("Deployment", "grafana")] == operator
+    assert wave[("Service", "grafana")] < operator
 
 
 @pytest.mark.integration

@@ -480,6 +480,12 @@ alertmanager:
 
 grafana:
   fullnameOverride: grafana
+  # In wave 1, beside the operator, not before it: nothing in wave 1 needs Grafana, and in
+  # wave 0 its start (the logs plugin's download, then Ready 48 s after the pod's creation)
+  # held back the operator and Prometheus, the slowest path of the platform's sync on a
+  # fresh cluster (PT-169, CI run 48251758873). Its Service stays in wave 0, for the tool
+  # routes.
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
   admin:
     existingSecret: grafana-admin # from the secret store (deploy/secrets/monitoring.yaml)
   # Reached at this address (deploy/kind/tools/monitoring.yaml); Grafana builds its links
