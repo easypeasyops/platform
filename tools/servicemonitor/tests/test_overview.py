@@ -83,13 +83,20 @@ def test_one_tile_per_namespace_apps_first_marked_by_its_worst_monitor() -> None
     assert "Showing" not in text  # the Monitors tab's count of filtered rows
 
 
-def test_the_tab_bar_has_both_tabs_and_marks_the_one_shown() -> None:
-    current = '<a href="{}" aria-current="page">{}</a>'
+def test_the_side_bar_has_every_tab_and_marks_the_one_shown() -> None:
+    current = '<a href="{}" aria-current="page">{}'
     assert current.format("/", "Overview") in page("/")
-    assert '<a href="/monitors">Monitors</a>' in page("/")
+    assert '<a href="/monitors">Monitors<span class="badge"' in page("/")
     for url in ("/monitors", "/apps/aipostit"):
         assert current.format("/monitors", "Monitors") in page(url)
         assert '<a href="/">Overview</a>' in page(url)
+
+
+def test_the_fonts_are_served_by_the_app_itself() -> None:
+    response = TestClient(app).get("/static/fonts/ibm-plex-sans-condensed-400.woff2")
+    assert response.status_code == 200
+    assert response.content[:4] == b"wOF2"
+    assert "https://" not in page("/").split("</style>")[0]  # no font from elsewhere
 
 
 def test_a_tile_s_link_is_the_monitors_tab_filtered_to_its_namespace() -> None:
@@ -208,7 +215,7 @@ def test_prometheus_never_answering_shows_nothing_as_healthy(
     cluster.down = {"targets", "alerts", "slo_budget", "replicas"}
     env_prometheus.down = {"images", "applications"}  # the environments' (app/environments.py)
     text = page()
-    assert "Stale: see below" in text
+    assert "Stale: see the notice" in text
     assert "Prometheus has not answered yet: the targets are unknown." in text
     assert "Prometheus's alerts API has not answered yet: the alerts are unknown." in text
     assert {tile[::2] for tile in tiles(text).values()} >= {

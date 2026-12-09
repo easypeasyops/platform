@@ -169,8 +169,12 @@ without a release. It isn't from the cluster, so it shows while the cluster does
 and isn't replaced on the 15 s refresh. A catalog that can't be fetched or read leaves one
 line saying why. Same egress as the radar.
 
-The tabs share `templates/base.html`: the header, the tab bar, the notices for a source
-that doesn't answer, the summary line and the 15 s refresh.
+The tabs share `templates/base.html`: the side bar (the tabs, the Monitors tab's count of
+the rows "Problems only" shows, whether the page is live, and links out to Prometheus,
+Grafana, Argo CD and the Cluster Atlas), the notices for a source that doesn't answer, the
+summary line and the 15 s refresh. Colour marks what needs you: Down and Alert are the only
+loud tones. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
+the OFL), are served by the app at `/static`, so a page asks nothing of a font CDN.
 
 ## What a page waits on
 

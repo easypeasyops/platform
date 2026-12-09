@@ -239,7 +239,11 @@ def _shell(
                 "spent": lowest["remaining"] <= 0,
             },
         },
+        # The Monitors tab's count in the side bar: the rows "Problems only" shows.
+        "problems": sum(row["problem"] for row in every),
         "prometheus": PROMETHEUS,
+        "grafana": GRAFANA,
+        "argocd": ARGOCD,
     }
 
 
