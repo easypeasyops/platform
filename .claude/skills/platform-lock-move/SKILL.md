@@ -1,7 +1,7 @@
 ---
 name: platform-lock-move
 description: >-
-  Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template and hotel_social_posts, and open links' lock PR by hand. Use when Emrah says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
+  Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template, hotel_social_posts and links, and open links' lock PR by hand when Renovate can't. Use when Emrah says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
 ---
 
 # Move the apps' platform lock
@@ -14,7 +14,7 @@ doesn't touch the cluster.
 |---|---|---|
 | app-template | Renovate, weekly | Renovate, once green |
 | hotel_social_posts | Renovate, early Monday | GitHub squash auto-merge, once green |
-| links | Claude, by hand | Emrah (links' CI PRs are never auto-merged) |
+| links | Renovate, weekly (Claude by hand when links has no Dependency Dashboard) | Emrah (Renovate's config never auto-merges it) |
 
 rust-hello has Renovate but no lock auto-merge and no Dependency Dashboard: check its open
 PRs, and say so if there are none.
@@ -55,12 +55,13 @@ PRs, and say so if there are none.
    ```
    That changes aipostit prod's alert rules: ask Emrah before it merges.
 
-## 3. links: by hand
+## 3. links: Renovate, or by hand
 
 1. Links' nightly runs its kind e2e against platform `main`:
    `gh run list -R easypeasyops/links --workflow ci.yml --event schedule -L 3`. Red: read
    why first; the lock PR would fail the same way.
-2. In a worktree, never on links' `main`:
+2. links has a Dependency Dashboard issue: section 2, then step 4 here. None (Renovate
+   isn't running there): by hand, in a worktree, never on links' `main`:
    ```bash
    L=~/Documents/Claude/Projects/teach_me_python/links
    git -C $L fetch -q origin
@@ -73,8 +74,8 @@ PRs, and say so if there are none.
    The description: from and to, what changes for shortly's CI, the platform commits
    between, the nightly's result, "On the cluster: nothing". No auto-merge.
 4. When the kind e2e (13 to 23 minutes) fails because links' own scripts trip on the
-   change (links #185: `admission-check.sh`, `e2e-appset.py`), fix them in this PR and say
-   so: the lock can't move without them.
+   change (links #185: `admission-check.sh`, `e2e-appset.py`), fix them on the lock PR's
+   branch, Renovate's or yours, and say so: the lock can't move without them.
 5. A PR stacked on the lock PR: retarget it to `main` before the lock PR merges, or the
    merge closes it.
 

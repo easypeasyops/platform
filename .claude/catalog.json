@@ -76,7 +76,7 @@
       "name": "platform-lock-move",
       "kind": "skill",
       "path": ".claude/skills/platform-lock-move/SKILL.md",
-      "summary": "Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template and hotel_social_posts, and open links' lock PR by hand.",
+      "summary": "Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template, hotel_social_posts and links, and open links' lock PR by hand when Renovate can't.",
       "uses": [
         "platform-ci-failure"
       ]
