@@ -15,9 +15,6 @@ extraManifests:
     kind: PersistentVolumeClaim
     metadata:
       name: grafana-plugins
-      # With Grafana, its one user: a claim binds only once a pod uses it, so in an earlier
-      # wave its sync would wait for it forever (PT-169).
-      annotations: { argocd.argoproj.io/sync-wave: "1" }
     spec:
       accessModes: [ReadWriteOnce]
       resources:
