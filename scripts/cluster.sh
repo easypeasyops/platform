@@ -11,6 +11,10 @@
 #   MONITORING=0 scripts/cluster.sh up # skip kube-prometheus-stack, node-exporter, VictoriaLogs and the log collector (saves ~1 GB of RAM)
 #   POLICIES=0 scripts/cluster.sh up   # skip Kyverno and the admission policies
 #   BACKUPS=0 scripts/cluster.sh up    # skip the backup bucket (the databases can't archive)
+#   TRACES=1 scripts/cluster.sh up     # add the traces path: an OpenTelemetry collector,
+#                                       # Tempo and its Grafana data source (PT-174). Off
+#                                       # by default: the laptop has no memory for it (CI
+#                                       # and the cloud run turn it on)
 #   SLACK=0 scripts/cluster.sh up      # alerts stay in Alertmanager. With Slack on (the
 #                                       # default, with monitoring), no bot token in Keychain
 #                                       # or the store is an error: `up` brings up the rest,
@@ -239,6 +243,9 @@ root_params() {
   params=$(printf '[{"name":"arch","value":"%s"},{"name":"revision","value":"%s"},{"name":"components.monitoring","value":"%s"},{"name":"components.slack","value":"%s"},{"name":"components.policies","value":"%s"},{"name":"components.backups","value":"%s"},{"name":"components.argocd","value":"true"}]' \
     "$arch" "${PLATFORM_REVISION:-main}" "$(bool MONITORING)" "$1" "$(bool POLICIES)" "$(bool BACKUPS)")
   if apps_in_chart; then params=${params%]}',{"name":"components.apps","value":"true"}]'; fi
+  # Off unless asked for, unlike the others, and then left out: the laptop's root keeps the
+  # parameters it had.
+  if [[ "${TRACES:-0}" != 0 ]]; then params=${params%]}',{"name":"components.traces","value":"true"}]'; fi
   echo "$params"
 }
 

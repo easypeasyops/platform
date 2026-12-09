@@ -19,7 +19,7 @@ from tests.test_status import FIXTURES, Cluster, read
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
 RECORDED_AT = 1794980276.212  # the recording's evaluation time
 REDIS = "argocd-redis-5f476768f6-kmpbq/redis"  # argocd's container closest to its limit
-ARGOCD = "argocd Healthy Platform · 6/6 up · pods 5/5 ready · {} · 0 alerts"
+ARGOCD = "argocd Platform · Healthy · 6/6 up · pods 5/5 · {} · alerts 0"
 
 
 @pytest.fixture(autouse=True)
@@ -141,7 +141,7 @@ def test_the_queries_never_answering_leave_the_tile_unknown_never_healthy(
     )
     assert tiles(text)["argocd"][::2] == (
         "unknown",
-        ARGOCD.format("restarts unknown").replace("Healthy", "Unknown"),
+        ARGOCD.format("restarts unknown · memory unknown").replace("Healthy", "Unknown"),
     )
     assert re.search(r'<span class="pill unknown">restarts unknown</span>', page("/monitors"))
 

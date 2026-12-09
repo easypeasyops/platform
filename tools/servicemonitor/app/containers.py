@@ -74,21 +74,33 @@ def facts(containers: dict[str, Any] | None, name: str) -> dict[str, Any]:
     say, no container), whether that makes it Alert, and its tone. `containers` is read()'s
     answer, None: unknown."""
     if containers is None:
-        return {"text": "restarts unknown", "alerting": False, "tone": "unknown"}
+        return {
+            "text": "restarts unknown",
+            "alerting": False,
+            "tone": "unknown",
+            "restarts": "unknown",
+            "memory": "unknown",
+        }
     mine = containers["namespaces"].get(name)
     if mine is None:
-        return {"text": None, "alerting": False, "tone": "ok"}
+        return {"text": None, "alerting": False, "tone": "ok", "restarts": None, "memory": None}
     window = containers["window"]
-    if window < 60:
-        said = ["restarts not counted yet: the node has just booted"]
-    else:
-        said = [
-            f"restarts {mine['restarts']} in {'1 h' if window == HOUR else f'{window // 60} min'}"
-        ]
+    # The Overview's table has a column for each: the restarts and the memory alone.
+    restarts = "not counted yet: the node has just booted"
+    if window >= 60:
+        restarts = f"{mine['restarts']} in {'1 h' if window == HOUR else f'{window // 60} min'}"
     if mine["oom"]:
-        said.append("OOM killed")
+        restarts += " · OOM killed"
+    memory = None
     if mine["memory"]:
         used = mine["memory"]["used"]
-        said.append(f"memory {round(used * 100)}% of limit{' (near it)' if used >= HIGH else ''}")
+        memory = f"{round(used * 100)}% of limit{' (near it)' if used >= HIGH else ''}"
+    said = [f"restarts {restarts}"] + ([f"memory {memory}"] if memory else [])
     alerting = bool(mine["restarts"] or mine["oom"])
-    return {"text": " · ".join(said), "alerting": alerting, "tone": "warn" if alerting else "ok"}
+    return {
+        "text": " · ".join(said),
+        "alerting": alerting,
+        "tone": "warn" if alerting else "ok",
+        "restarts": restarts,
+        "memory": memory,
+    }

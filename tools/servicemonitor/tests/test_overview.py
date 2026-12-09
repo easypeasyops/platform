@@ -3,10 +3,12 @@
 
 import html
 import re
+from typing import Any
 
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
+from app import pages
 from app.main import app
 from tests import test_status
 from tests.conftest import Prometheus
@@ -29,20 +31,41 @@ def text_of(markup: str) -> str:
     return " ".join(re.sub(r"<.*?>", " ", said).split())
 
 
+def rows(text: str) -> dict[str, str]:
+    """Each namespace's row of the table, by its name."""
+    found = re.findall(r'<tr class="ns \w+">.*?</tr>', text, re.S)
+    return {re.findall(r'href=".*?">(.*?)</a>', row)[0]: row for row in found}
+
+
+# The table's columns, as each cell is said: its column's name, then what it says.
+COLUMNS = ("", "", "", "pods", "restarts", "memory", "cron", "alerts", "SLO")
+
+
 def tiles(text: str) -> dict[str, tuple[str, str, str]]:
-    """Each namespace's tile: its class, where it links to, what it says."""
-    found = re.findall(r'<a class="tile (\w+)" href="(.*?)">(.*?)</a>', text, re.S)
-    return {text_of(body).split()[0]: (tone, href, text_of(body)) for tone, href, body in found}
+    """Each namespace's row: its class, where its name links to, and what its cells say,
+    each but the first three after its column's name, the squares and an empty cell left
+    out: "argocd Platform · Healthy · 6/6 up · pods 5/5 · alerts 0"."""
+    found = {}
+    for name, row in rows(text).items():
+        tone, href = re.findall(
+            r'<tr class="ns (\w+)">\n<th scope="row"><a class="mono" href="(.*?)">', row
+        )[0]
+        cells = re.findall(
+            r"<t[hd][^>]*>(.*?)</t[hd]>", re.sub(r'<span class="sq">.*?</span> ', "", row), re.S
+        )
+        said = [
+            f"{column} {text_of(cell)}".strip() for column, cell in zip(COLUMNS, cells, strict=True)
+        ]
+        found[name] = (tone, href, " · ".join(cell for cell in said if not cell.endswith("—")))
+    return found
 
 
 def squares(text: str, namespace: str) -> list[tuple[str, str, str, str]]:
     """A namespace's squares: class, link, what it says, and the mark that is drawn."""
-    row = text[text.index(f'<div class="ns">\n<span class="mono">{namespace}</span>') :]
     return [
         (tone, href, text_of(body), "".join(re.findall(r'aria-hidden="true">(.)<', body)))
         for tone, href, body in re.findall(
-            r'<a class="square (\w+)" href="(.*?)" title=".*?">(.*?)</a>',
-            row.split("</div>")[0],
+            r'<a class="square (\w+)" href="(.*?)" title=".*?">(.*?)</a>', rows(text)[namespace]
         )
     ]
 
@@ -55,24 +78,24 @@ def test_one_tile_per_namespace_apps_first_marked_by_its_worst_monitor() -> None
         "aipostit-prod": (
             "warn",
             "/monitors?q=aipostit-prod",
-            "aipostit-prod Alert App · 2/2 up · pods 4/4 ready · 1 alert · SLO -1501%",
+            "aipostit-prod App · Alert · 2/2 up · pods 4/4 · alerts 1 · SLO -1501%",
         ),
         "aipostit-staging": (
             "warn",
             "/monitors?q=aipostit-staging",
-            "aipostit-staging Alert App · 1/1 up · pods 3/3 ready · 0 alerts · SLO -769%",
+            "aipostit-staging App · Alert · 1/1 up · pods 3/3 · alerts 0 · SLO -769%",
         ),
         "argocd": (
             "ok",
             "/monitors?q=argocd",
-            "argocd Healthy Platform · 6/6 up · pods 5/5 ready · 0 alerts",
+            "argocd Platform · Healthy · 6/6 up · pods 5/5 · alerts 0",
         ),
         # PrometheusDuplicateTimestamps, on kps-prometheus's job: on the other monitors'
         # rows too, and one alert.
         "monitoring": (
             "warn",
             "/monitors?q=monitoring",
-            "monitoring Alert Platform · 5/5 up · pods 7/7 ready · 1 alert",
+            "monitoring Platform · Alert · 5/5 up · pods 7/7 · alerts 1",
         ),
     }
     assert list(tiles(text)) == ["aipostit-prod", "aipostit-staging", "argocd", "monitoring"]
@@ -83,13 +106,20 @@ def test_one_tile_per_namespace_apps_first_marked_by_its_worst_monitor() -> None
     assert "Showing" not in text  # the Monitors tab's count of filtered rows
 
 
-def test_the_tab_bar_has_both_tabs_and_marks_the_one_shown() -> None:
-    current = '<a href="{}" aria-current="page">{}</a>'
+def test_the_side_bar_has_every_tab_and_marks_the_one_shown() -> None:
+    current = '<a href="{}" aria-current="page">{}'
     assert current.format("/", "Overview") in page("/")
-    assert '<a href="/monitors">Monitors</a>' in page("/")
+    assert '<a href="/monitors">Monitors<span class="badge"' in page("/")
     for url in ("/monitors", "/apps/aipostit"):
         assert current.format("/monitors", "Monitors") in page(url)
         assert '<a href="/">Overview</a>' in page(url)
+
+
+def test_the_fonts_are_served_by_the_app_itself() -> None:
+    response = TestClient(app).get("/static/fonts/ibm-plex-sans-condensed-400.woff2")
+    assert response.status_code == 200
+    assert response.content[:4] == b"wOF2"
+    assert "https://" not in page("/").split("</style>")[0]  # no font from elsewhere
 
 
 def test_a_tile_s_link_is_the_monitors_tab_filtered_to_its_namespace() -> None:
@@ -133,7 +163,7 @@ def test_a_target_down_turns_its_tile_down_and_its_square_down_with_a_cross(
     assert tiles(text)["argocd"] == (
         "down",
         "/monitors?q=argocd",
-        "argocd Down Platform · 5/6 up · pods 5/5 ready · 0 alerts",
+        "argocd Platform · Down · 5/6 up · pods 5/5 · alerts 0",
     )
     assert '<span class="pill down">Down</span>' in text
     marks = [
@@ -147,7 +177,7 @@ def test_a_target_down_turns_its_tile_down_and_its_square_down_with_a_cross(
 def test_down_wins_over_an_alert_and_a_spent_budget(cluster: Cluster) -> None:
     next(t for t in cluster.targets if t["labels"]["job"] == "aipostit")["health"] = "down"
     assert tiles(page())["aipostit-prod"][2] == (
-        "aipostit-prod Down App · 1/2 up · pods 4/4 ready · 1 alert · SLO -1501%"
+        "aipostit-prod App · Down · 1/2 up · pods 4/4 · alerts 1 · SLO -1501%"
     )
 
 
@@ -156,7 +186,7 @@ def test_a_monitor_with_no_targets_turns_its_tile_down(cluster: Cluster) -> None
     text = page()
     assert tiles(text)["argocd"][::2] == (
         "down",
-        "argocd Down Platform · 5/5 up · 1 monitor without targets · pods 5/5 ready · 0 alerts",
+        "argocd Platform · Down · 5/5 up 1 monitor without targets · pods 5/5 · alerts 0",
     )
     assert len(squares(text, "argocd")) == 5  # a square is a target: it has none
 
@@ -166,7 +196,7 @@ def test_an_alert_that_is_only_in_the_namespace_leaves_the_tile_healthy(cluster:
     cluster.budgets[:] = [b for b in cluster.budgets if b["metric"]["namespace"] != "aipostit-prod"]
     assert tiles(page())["aipostit-prod"][::2] == (
         "ok",
-        "aipostit-prod Healthy App · 2/2 up · pods 4/4 ready · 1 alert",
+        "aipostit-prod App · Healthy · 2/2 up · pods 4/4 · alerts 1",
     )
 
 
@@ -178,28 +208,21 @@ def test_a_target_prometheus_has_not_scraped_yet_is_unknown_not_up(cluster: Clus
     assert tiles(text)["aipostit-prod"][0] == "down"  # like its row: a target that isn't up
 
 
-def test_every_tile_and_square_is_a_link_whose_text_says_its_state(cluster: Cluster) -> None:
+def test_every_row_says_its_state_and_every_square_is_a_link_that_does(cluster: Cluster) -> None:
     targets = cluster.targets
     next(t for t in targets if t["labels"]["job"] == "kyverno-svc-metrics")["health"] = "down"
     next(t for t in targets if t["labels"]["job"] == "aipostit")["health"] = "unknown"
     text = page()
-    live = text[text.index('<div id="live">') :].split("</main>")[0]
-    links = re.findall(
-        r'<a class="(tile|square) \w+" href="/monitors\?q=.*?">(.*?)</a>', live, re.S
-    )
-    assert [kind for kind, _ in links].count("tile") == 4
-    assert [kind for kind, _ in links].count("square") == 14
-    for kind, body in links:
-        states = (
-            ("Healthy", "Alert", "Down", "Unknown") if kind == "tile" else ("up", "down", "unknown")
-        )
-        assert any(f" {state}" in text_of(body) for state in states), body
-    assert {text_of(body).split()[1] for kind, body in links if kind == "tile"} == {"Down", "Alert"}
-    assert sorted({text_of(body).split()[-1] for kind, body in links if kind == "square"}) == [
-        "down",
-        "unknown",
-        "up",
+    # The table's header names each column, so a screen reader says it with each cell.
+    assert '<th scope="col">State</th>' in text
+    assert {said.split(" · ")[1] for _, _, said in tiles(text).values()} == {"Down", "Alert"}
+    squares_said = [
+        text_of(body)
+        for row in rows(text).values()
+        for body in re.findall(r'<a class="square \w+" href="/monitors\?q=.*?">(.*?)</a>', row)
     ]
+    assert len(squares_said) == 14
+    assert sorted({said.split()[-1] for said in squares_said}) == ["down", "unknown", "up"]
 
 
 def test_prometheus_never_answering_shows_nothing_as_healthy(
@@ -208,21 +231,19 @@ def test_prometheus_never_answering_shows_nothing_as_healthy(
     cluster.down = {"targets", "alerts", "slo_budget", "replicas"}
     env_prometheus.down = {"images", "applications"}  # the environments' (app/environments.py)
     text = page()
-    assert "Stale: see below" in text
+    assert "Stale: see the notice" in text
     assert "Prometheus has not answered yet: the targets are unknown." in text
     assert "Prometheus's alerts API has not answered yet: the alerts are unknown." in text
     assert {tile[::2] for tile in tiles(text).values()} >= {
         (
             "unknown",
-            "argocd Unknown Platform · targets unknown · pods unknown · alerts unknown"
-            " · SLO unknown",
+            "argocd Platform · Unknown · unknown · pods unknown · alerts unknown · SLO unknown",
         )
     }
     assert {tone for tone, _, _ in tiles(text).values()} == {"unknown"}
     assert "Healthy" not in text
     assert '<a class="square' not in text
-    row = text[text.index('<div class="ns">\n<span class="mono">argocd</span>') :]
-    assert text_of(row.split("</div>")[0]) == "argocd unknown"
+    assert tiles(text)["argocd"][2].split(" · ")[2] == "unknown"  # its targets
 
 
 def test_alerts_never_answering_leaves_a_tile_with_every_target_up_unknown(
@@ -232,9 +253,9 @@ def test_alerts_never_answering_leaves_a_tile_with_every_target_up_unknown(
     text = page()
     assert tiles(text)["argocd"][::2] == (
         "unknown",
-        "argocd Unknown Platform · 6/6 up · pods 5/5 ready · alerts unknown",
+        "argocd Platform · Unknown · 6/6 up · pods 5/5 · alerts unknown",
     )
-    assert tiles(text)["aipostit-prod"][2].startswith("aipostit-prod Alert ")  # its budget
+    assert tiles(text)["aipostit-prod"][2].startswith("aipostit-prod App · Alert ")  # its budget
     assert len(squares(text, "argocd")) == 6  # the targets are known
 
 
@@ -254,3 +275,53 @@ def test_the_overview_is_counted_under_its_own_route() -> None:
     assert REGISTRY.get_sample_value(
         "http_request_duration_seconds_count", {"method": "GET", "route": "/"}
     )
+
+
+def verdict(text: str) -> tuple[str, list[str], str]:
+    """The top of the Overview: its sentence, each line of what needs you, and the rest."""
+    part = text[text.index('<section class="verdict') :].split("</section>")[0]
+    (headline,) = re.findall(r'<h2 id="verdict">(.*?)</h2>', part)
+    needs = [text_of(item) for item in re.findall(r"<li class=\"\w+\">(.*?)</li>", part)]
+    return (
+        headline,
+        needs,
+        " ".join(text_of(p) for p in re.findall(r'<p class="rest">(.*?)</p>', part)),
+    )
+
+
+def test_the_verdict_says_what_needs_you_down_first_and_why() -> None:
+    headline, needs, rest = verdict(page())
+    # The recording's components file names monitors the recording doesn't have: Down.
+    assert headline == "3 namespaces and 7 platform components need you."
+    assert [line.split()[0] for line in needs] == ["Down"] * 7 + ["Alert"] * 3
+    assert needs[-3:] == [
+        "Alert aipostit-prod namespace SLO aipostit-latency budget at -1501%",
+        "Alert aipostit-staging namespace SLO aipostit-latency budget at -769%",
+        "Alert monitoring namespace firing PrometheusDuplicateTimestamps",
+    ]
+    assert rest.endswith("Healthy: argocd")
+
+
+def test_a_target_down_puts_its_namespace_in_the_verdict_with_how_many(cluster: Cluster) -> None:
+    next(t for t in cluster.targets if t["labels"]["job"] == "kyverno-svc-metrics")["health"] = (
+        "down"
+    )
+    _, needs, rest = verdict(page())
+    assert "Down argocd namespace 1 of 6 targets not up" in needs
+    assert "Healthy" not in rest
+
+
+def test_the_verdict_s_sentence_counts_what_needs_you() -> None:
+    def item(tone: str) -> dict[str, Any]:
+        return {"name": "x", "tone": tone, "href": "/", "dashboard": None}
+
+    ok, warn, unknown = item("ok"), item("warn"), item("unknown")
+    assert pages._verdict([ok], [ok])["headline"] == (
+        "Nothing needs you: every namespace and platform component is healthy."
+    )
+    assert pages._verdict([warn, ok], [ok])["headline"] == "1 namespace needs you."
+    assert pages._verdict([ok], [warn, warn])["headline"] == "2 platform components need you."
+    assert pages._verdict([unknown], [ok])["headline"] == (
+        "Nothing is failing that this page can see, but 1 part is unknown."
+    )
+    assert pages._verdict([warn], [unknown])["tone"] == "warn"

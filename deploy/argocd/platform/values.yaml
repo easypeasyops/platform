@@ -47,6 +47,10 @@ components:
   # cluster's own values (`cluster`, below) to every app (PT-119). Off: the apps root
   # (deploy/argocd/apps-root.yaml) still owns it, from apps/applicationset.yaml.
   apps: false
+  # The traces path (PT-174; DESIGN, Traces): an OpenTelemetry collector, Tempo and Grafana's
+  # data source for it. Off by default, and on the laptop, whose node has no memory to spare
+  # for it; cluster.sh's TRACES=1 sets it (the kind e2e, the cloud run).
+  traces: false
 # Environments (<app>-<env>) this cluster runs suspended, whatever their env file says: the
 # chart's `suspended`, as `enabled: false` gives (no pods, no ExternalSecret). For an app
 # whose keys only a person can load, on a cluster nobody loads them into (the gke and eks
@@ -117,6 +121,14 @@ charts:
     repo: oci://ghcr.io/cloudnative-pg/charts/plugin-barman-cloud
     version: 0.9.0
     digest: sha256:d34ada2eedffaee9153c6ae31e0e5b93fd28765cc8fba7c5fb45d4ed6b60df1a
+  tempo: # Tempo 3.1.1 (single binary): the apps' traces, with components.traces
+    repo: oci://ghcr.io/grafana-community/helm-charts/tempo
+    version: 3.2.1
+    digest: sha256:7cf66b47c9b6693900b8886d9accf296d57e5a226164d236f043ada17ff54844
+  otelCollector: # OpenTelemetry Collector 0.166.0: where the apps send spans, for Tempo
+    repo: oci://ghcr.io/open-telemetry/opentelemetry-helm-charts/opentelemetry-collector
+    version: 0.184.3
+    digest: sha256:bfc154ed8dee27d977b84fa1788c810b2d32b535907c9dde8f85572058993e06
   # Argo CD v3.5.6 itself: scripts/cluster.sh bootstraps it before the platform,
   # from this pin and deploy/kind/argocd-values.yaml; the `argocd` Application, the same.
   argocd:

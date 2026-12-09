@@ -1,0 +1,36 @@
+# Tempo, single binary: where the apps' traces are kept (PT-174; DESIGN, Traces). On only
+# with components.traces (cluster.sh's TRACES=1: the kind e2e and the cloud run), never on
+# the laptop, whose node has no memory to spare for it. The OpenTelemetry collector
+# (trace-collector-values.yaml) is its only writer, Grafana its only reader
+# (traces-network-policies.yaml).
+fullnameOverride: tempo # the Service the collector and Grafana name: OTLP 4317, API 3200
+tempo:
+  reportingEnabled: false # no usage report to grafana.com
+  # A day: a CI or cloud run's cluster lives for hours, and nobody reads older traces there.
+  retention: 24h
+  # The chart's receivers stay (its Service template needs them); the NetworkPolicy opens
+  # only OTLP over gRPC (4317), to the collector, and the API (3200), to Grafana.
+  # A first guess for a few test requests' traces, not a measurement: measure it on a run
+  # (RUNBOOK, Node memory) before it goes anywhere it shares a node.
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { memory: 512Mi }
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities: { drop: [ALL] }
+    seccompProfile: { type: RuntimeDefault }
+  extraVolumeMounts:
+    - { name: data, mountPath: /var/tempo }
+# The pod's: the chart's own (user 10001), plus the seccomp profile "restricted" asks for.
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  runAsNonRoot: true
+  seccompProfile: { type: RuntimeDefault }
+# Traces on an emptyDir: they go with the pod, as they go with the cluster.
+persistence:
+  enabled: false
+extraVolumes:
+  - name: data
+    emptyDir: { sizeLimit: 1Gi }

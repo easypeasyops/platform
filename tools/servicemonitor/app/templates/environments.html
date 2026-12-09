@@ -11,7 +11,7 @@
 @media (max-width: 600px) { .envrow { grid-template-columns: minmax(0, 1fr) } }
 </style>
 <section class="panel" aria-labelledby="environments">
-<h2 id="environments" class="title">Environments · what each one runs</h2>
+<h2 id="environments" class="title">Environments <span class="sub">what each one runs</span></h2>
 <div class="envs">
 {% for error in environments.errors %}<p class="envrow error">unknown: Prometheus's query API did not answer. <span class="mono">{{ error }}</span></p>
 {% endfor %}

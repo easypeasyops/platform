@@ -48,7 +48,8 @@ def next_week(github: GitHub, **scores: float) -> None:
 
 def panel() -> str:
     text = html.unescape(client.get("/").text)
-    return text[text.index('aria-labelledby="radar"') : text.index("Last 24 hours")]
+    start = text.index('aria-labelledby="radar"')
+    return text[start : text.index("</section>", start)]
 
 
 def test_it_reads_main_on_github() -> None:
@@ -94,7 +95,7 @@ def test_the_newest_week_is_drawn_over_last_week_s_dashed_shape(github: GitHub) 
     assert view["axes"][1]["last"] == "2.5"
     text = panel()
     assert '<polygon class="last" points="' in text
-    assert "Platform Radar · scored 2026-11-23 · commit abc1234" in text
+    assert 'Platform Radar <span class="sub">scored 2026-11-23, commit abc1234</span>' in text
     assert "scored 2026-11-16: 3.67 (grey dashed shape)" in text
 
 

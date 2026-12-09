@@ -7,58 +7,83 @@
 {# Without JavaScript the whole page reloads instead (and closes the open rows). #}
 <noscript><meta http-equiv="refresh" content="15"></noscript>
 <style>
+@font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 400; font-display: swap; src: url("/static/fonts/ibm-plex-sans-condensed-400.woff2") format("woff2") }
+@font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 600; font-display: swap; src: url("/static/fonts/ibm-plex-sans-condensed-600.woff2") format("woff2") }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url("/static/fonts/ibm-plex-mono-400.woff2") format("woff2") }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; font-display: swap; src: url("/static/fonts/ibm-plex-mono-600.woff2") format("woff2") }
+/* Colour is for what needs you: Down and Alert are the only loud tones, healthy stays quiet. */
 :root {
   color-scheme: light dark;
-  --bg: #F6F7F9; --surface: #FFFFFF; --head: #FAFBFC; --group: #F1F3F6;
-  --border: #E2E5EA; --border-soft: #EDEFF2; --border-strong: #C9CED6;
-  --ink: #15181E; --ink-2: #3D4350; --muted: #4A5160;
-  --link: #1F4FBF; --link-hover: #163A8C;
-  --ok-ink: #145A33; --ok-bg: #E3F2E9; --ok-dot: #17663A;
-  --down-ink: #9B1C12; --down-bg: #FDE8E6; --down-dot: #B42318; --down-row: #FFF7F6; --down-border: #F3C3BD;
-  --warn-ink: #7A3E00; --warn-bg: #FFF1DC; --warn-dot: #B86E00; --warn-row: #FFFBF3; --warn-border: #F0D3A6;
-  --square-up: #3E9B66; --square-mark: #FFFFFF; --down-2: #7A140D; --warn-2: #8A4F00;
-  --app-ink: #163A8C; --app-bg: #E3EAFB; --platform-ink: #3D4350; --platform-bg: #E2E5EA;
-  --on-bg: #15181E; --on-ink: #FFFFFF;
+  --sans: "IBM Plex Sans Condensed", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --rail: 184px;
+  --bg: #F3F5F8; --surface: #FFFFFF; --head: #F7F9FB; --group: #EEF1F5;
+  --border: #DCE1E8; --border-soft: #E8ECF1; --border-strong: #C3CBD6;
+  --ink: #18202C; --ink-2: #3A4555; --muted: #5A6576;
+  --link: #2457C5; --link-hover: #1A418F;
+  --ok-ink: #2F6B52; --ok-bg: #E6F0EB; --ok-dot: #3F8A6A;
+  --down-ink: #A3231A; --down-bg: #FCE7E5; --down-dot: #C8392E; --down-row: #FFF6F5; --down-border: #F2C2BC;
+  --warn-ink: #7A4A00; --warn-bg: #FDF0DA; --warn-dot: #C07F12; --warn-row: #FFFBF2; --warn-border: #EFD3A2;
+  --square-up: #7FAE99; --square-mark: #FFFFFF; --down-2: #7A140D; --warn-2: #8A4F00;
+  --app-ink: #1A418F; --app-bg: #E4EBFA; --platform-ink: #3A4555; --platform-bg: #E3E7ED;
+  --on-bg: #18202C; --on-ink: #FFFFFF;
   --columns: 28px minmax(230px, 2.2fr) 110px 120px 110px minmax(170px, 1.4fr) minmax(160px, 1.2fr) minmax(210px, 1.5fr);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0F1115; --surface: #171A20; --head: #1C2027; --group: #20242C;
-    --border: #2B303A; --border-soft: #232831; --border-strong: #3A404C;
-    --ink: #E8EAEE; --ink-2: #C2C7D0; --muted: #A3AAB6;
-    --link: #8FB0FF; --link-hover: #B5CBFF;
-    --ok-ink: #7FD6A4; --ok-bg: #12301F; --ok-dot: #3E9B66;
-    --down-ink: #FF9C92; --down-bg: #3A1512; --down-dot: #E5534B; --down-row: #231514; --down-border: #6B2A25;
-    --warn-ink: #F2B866; --warn-bg: #33240C; --warn-dot: #E8A23A; --warn-row: #211B10; --warn-border: #5C4318;
-    --square-mark: #0F1115; --down-2: #FF9C92; --warn-2: #FBD8A5;
-    --app-ink: #A9C1FF; --app-bg: #1B2748; --platform-ink: #C2C7D0; --platform-bg: #2B303A;
-    --on-bg: #E8EAEE; --on-ink: #15181E;
+    --bg: #0E1420; --surface: #151D2B; --head: #1A2334; --group: #1C2638;
+    --border: #243044; --border-soft: #1D2738; --border-strong: #34425A;
+    --ink: #DCE3EE; --ink-2: #B4BFCF; --muted: #8D99AC;
+    --link: #7AA7FF; --link-hover: #A8C4FF;
+    --ok-ink: #8FBFA8; --ok-bg: #17272B; --ok-dot: #4F9479;
+    --down-ink: #FF8F84; --down-bg: #3A1A1E; --down-dot: #E5574B; --down-row: #231A24; --down-border: #6A2B30;
+    --warn-ink: #F0BC68; --warn-bg: #33270F; --warn-dot: #E0A03A; --warn-row: #211F1E; --warn-border: #5E4718;
+    --square-up: #3B6A5B; --square-mark: #0E1420; --down-2: #FF8F84; --warn-2: #F6D29A;
+    --app-ink: #A8C4FF; --app-bg: #1C2A48; --platform-ink: #B4BFCF; --platform-bg: #243044;
+    --on-bg: #DCE3EE; --on-ink: #0E1420;
   }
 }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/18px Inter, system-ui, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/19px var(--sans); font-variant-numeric: tabular-nums }
 a { color: var(--link); text-decoration: none }
 a:hover { color: var(--link-hover); text-decoration: underline }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px }
-.mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px }
+.mono { font-family: var(--mono); font-size: 12px }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-.wrap { max-width: 1600px; margin: 0 auto; padding: 0 16px }
-header { background: var(--surface); border-bottom: 1px solid var(--border) }
-header .wrap { display: flex; flex-wrap: wrap; align-items: center; padding-block: 6px; gap: 6px 14px }
-h1 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px }
-.logo rect { fill: var(--ink) } .logo path { stroke: var(--surface) }
 .spacer { flex: 1 1 auto }
 .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; display: inline-block; background: var(--border-strong) }
 .dot.ok { background: var(--ok-dot) } .dot.down { background: var(--down-dot) } .dot.warn { background: var(--warn-dot) }
-.live { display: flex; align-items: center; gap: 8px; color: var(--muted) }
+/* The frame: a side bar to move between tabs and out to the tools, the tab beside it. */
+.frame { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 100vh }
+.rail { position: sticky; top: 0; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 12px 10px; background: var(--surface); border-right: 1px solid var(--border) }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 15px; font-weight: 600; color: var(--ink) }
+.brand:hover { color: var(--ink); text-decoration: none }
+.logo rect { fill: var(--ink) } .logo path { stroke: var(--surface) }
+.tabs { display: grid; gap: 1px }
+.tabs a { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; font-weight: 600; color: var(--ink-2) }
+.tabs a:hover { background: var(--group); color: var(--ink); text-decoration: none }
+.tabs a[aria-current] { background: var(--group); color: var(--ink); box-shadow: inset 2px 0 var(--link) }
+.badge:empty { display: none }
+.badge { margin-left: auto; min-width: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; text-align: center; font-size: 12px; line-height: 18px; color: var(--square-mark); background: var(--warn-dot) }
+.live { display: flex; align-items: flex-start; gap: 8px; padding: 0 6px; font-size: 12px; line-height: 16px; color: var(--muted) }
+.live .dot { margin-top: 4px }
+.out { margin: auto 0 0; padding: 10px 6px 0; list-style: none; display: grid; gap: 4px; border-top: 1px solid var(--border); font-size: 13px }
+.out a { color: var(--ink-2) } .out a:hover { color: var(--link-hover) }
 /* One column no wider than the screen: the table scrolls in its own box. */
-main.wrap { padding-block: 10px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px }
+main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12px 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px }
 #live { display: contents }
-.banner { margin: 0; background: var(--down-bg); color: var(--down-ink); border-radius: 8px; padding: 6px 12px; font-weight: 500 }
-.summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; color: var(--muted) }
-.summary b { font-size: 16px; color: var(--ink) } .summary b.down { color: var(--down-ink) } .summary b.warn { color: var(--warn-ink) }
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border) }
-.tabs a { padding: 7px 14px; margin-bottom: -1px; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent }
-.tabs a[aria-current] { font-weight: 600; color: var(--ink); border-color: var(--ink) }
+.banner { margin: 0; background: var(--down-bg); color: var(--down-ink); border-radius: 6px; padding: 6px 12px; font-weight: 600 }
+.summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 0; color: var(--muted) }
+.summary > span { padding: 0 14px; border-left: 1px solid var(--border) } .summary > span:first-child { border-left: none }
+.summary > .spacer { border-left: none }
+.summary b { font-size: 16px; font-weight: 600; color: var(--ink) } .summary b.down { color: var(--down-ink) } .summary b.warn { color: var(--warn-ink) }
+@media (max-width: 760px) {
+  .frame { grid-template-columns: minmax(0, 1fr) }
+  .rail { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 14px; border-right: none; border-bottom: 1px solid var(--border) }
+  .tabs { display: flex; flex-wrap: wrap } .tabs a[aria-current] { box-shadow: inset 0 -2px var(--link) }
+  .out { margin: 0; padding: 0; border-top: none; display: flex; flex-wrap: wrap; gap: 4px 12px }
+  main.wrap { padding-inline: 12px }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
 .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px }
 .filter form { flex: 1 1 240px; max-width: 360px; display: flex }
 .filter input { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 10px; font: inherit; background: var(--surface); color: var(--ink) }
@@ -85,7 +110,7 @@ details[open] summary svg { transform: rotate(90deg) }
 .name { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--ink) }
 .name .mono { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .pill { justify-self: start; font-weight: 600; border-radius: 999px; padding: 0 8px; color: var(--muted); background: var(--group) }
-.pill.ok { color: var(--ok-ink); background: var(--ok-bg) }
+.pill.ok { color: var(--ink-2); background: none; box-shadow: inset 0 0 0 1px var(--border) }
 .pill.down { color: var(--down-ink); background: var(--down-bg) }
 .pill.warn { color: var(--warn-ink); background: var(--warn-bg) }
 .alerts { display: flex; flex-wrap: wrap; gap: 4px; padding-right: 10px }
@@ -108,23 +133,47 @@ a.alert.dim, a.alert.dim:hover { font-weight: 400; color: var(--muted); backgrou
 .spec { padding: 3px 10px; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 14px }
 .spec .mono { font-size: 11px }
 /* The Overview tab. */
-h2.title { margin: 0; font-size: 11px; font-weight: 700; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em }
+h2.title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink) }
+h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-top: 6px }
-a.tile, a.tile:hover { display: grid; gap: 2px; padding: 6px 10px; border-radius: 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); text-decoration: none }
-a.tile.warn { background: var(--warn-row); border-color: var(--warn-border) }
-a.tile.down { background: var(--down-row); border-color: var(--down-border) }
-a.tile:hover { border-color: var(--ink-2) }
-.tile .top { display: flex; justify-content: space-between; align-items: center; gap: 6px }
-.tile .mono { font-weight: 600; overflow-wrap: anywhere }
-.tile .pill { font-size: 11px; white-space: nowrap }
-.tile .facts { font-size: 11px; color: var(--muted) }
 .panels { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start }
 .panel { flex: 1 1 420px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px }
 .panel h2 { padding: 5px 12px; background: var(--head); border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0 }
-.squares { padding: 8px 12px; display: grid; gap: 6px }
-.squares .ns { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 11px; color: var(--ink-2) }
-.squares .mono { font-size: 11px; overflow-wrap: anywhere }
-.squares .ns > :last-child, .legend, .legend span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px }
+/* The Overview's verdict: the one large thing on the page, a sentence on what needs you. */
+.verdict { padding: 12px 16px 10px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: 6px; display: grid; gap: 8px }
+.verdict.down { border-left-color: var(--down-dot) } .verdict.warn { border-left-color: var(--warn-dot) } .verdict.ok { border-left-color: var(--ok-dot) }
+.verdict h2 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); max-width: 60ch }
+.needs { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px }
+.needs li { display: grid; grid-template-columns: 64px minmax(130px, max-content) 140px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 3px 0; border-top: 1px solid var(--border-soft) }
+.needs .pill { justify-self: start; font-size: 12px }
+.needs a { font-weight: 600; color: var(--ink) }
+.needs .kind { font-size: 12px; color: var(--muted) }
+.needs .why { color: var(--ink-2) }
+.rest { margin: 0; font-size: 13px; color: var(--muted) } .rest a { color: var(--ink-2) }
+/* Under the table, the panels two by two: what happened, the platform, what runs, the radar. */
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 10px; align-items: start }
+.drawing summary { padding: 0 12px 6px; font-size: 13px; color: var(--link); cursor: pointer }
+@media (max-width: 760px) {
+  .verdict h2 { font-size: 20px; line-height: 26px }
+  .needs li { grid-template-columns: auto minmax(0, 1fr) } .needs .kind { display: none } .needs .why { grid-column: 1 / -1 }
+}
+/* The Overview's namespaces: a row each, a column per signal; only a problem row is coloured. */
+.nsscroll { overflow-x: auto }
+.nstable { width: 100%; min-width: 980px; border-collapse: collapse; font-size: 13px; color: var(--ink-2) }
+.nstable th, .nstable td { padding: 4px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border-soft) }
+.nstable thead th { font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap }
+.nstable tbody th { font-weight: 400; white-space: nowrap }
+.nstable tbody th a { font-weight: 600; color: var(--ink) }
+.nstable .num { text-align: right }
+.nstable .pill { font-size: 12px; white-space: nowrap }
+.nstable .tag { margin-left: 4px }
+.nstable .error { color: var(--down-ink) }
+.nstable tr.down { background: var(--down-row) } .nstable tr.down th { box-shadow: inset 3px 0 var(--down-dot) }
+.nstable tr.warn { background: var(--warn-row) } .nstable tr.warn th { box-shadow: inset 3px 0 var(--warn-dot) }
+.nstable tr.unknown th { box-shadow: inset 3px 0 var(--border-strong) }
+.sq { display: inline-flex; flex-wrap: wrap; gap: 2px; vertical-align: middle; max-width: 300px }
+.sq .square { width: 12px; height: 12px; font-size: 10px }
+.nslegend { padding: 6px 12px }
 .square, a.square:hover { width: 14px; height: 14px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; font-weight: 700; text-decoration: none; color: var(--ink); background: var(--border-strong) }
 .square.up { background: var(--square-up) }
 .square.down, a.square.down:hover { color: var(--square-mark); background: var(--down-dot) }
@@ -139,6 +188,7 @@ a.tile:hover { border-color: var(--ink-2) }
 @media (max-width: 600px) {
   .component { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name pill" "targets dash" "signal signal" }
 }
+.legend, .legend span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px }
 .legend { gap: 4px 14px; padding-top: 2px; font-size: 11px; color: var(--muted) }
 .legend .square { width: 10px; height: 10px; border-radius: 2px; margin-right: 1px }
 .history { padding: 8px 12px; display: grid; gap: 4px }
@@ -156,16 +206,16 @@ a.tile:hover { border-color: var(--ink-2) }
 .axis > :last-child { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted) }
 .history .legend .cell { display: inline-block; width: 10px; height: 10px; margin-right: 1px }
 .radar-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px }
-.radar-head a { text-transform: none; letter-spacing: 0; font-weight: 500 }
-.radar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 6px 12px }
-.radar svg { flex: 0 1 400px; max-width: 100%; height: auto }
+.radar-head a { font-weight: 400 }
+.radar { display: grid; gap: 6px; padding: 8px 12px }
+.radar svg { display: block; width: 400px; max-width: 100%; height: auto }
 .radar .ring { fill: none; stroke: var(--border) } .radar .ring.outer { fill: var(--head); stroke: var(--border-strong) }
 .radar .ring.target { stroke: var(--link); stroke-dasharray: 4 3 }
 .radar .spokes { stroke: var(--border) }
 .radar .now { fill: var(--link); fill-opacity: 0.16; stroke: var(--link); stroke-width: 2; stroke-linejoin: round }
 .radar .last { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4 }
 .radar text { font-size: 11px; fill: var(--ink-2) } .radar .v { font-weight: 700; fill: var(--ink) }
-.rscores { flex: 1 1 320px; min-width: 0; max-width: 720px; display: grid; gap: 4px; color: var(--muted) }
+.rscores { min-width: 0; display: grid; gap: 4px; color: var(--muted) }
 .rscores p { margin: 0 } .rscores p b { font-size: 20px; color: var(--ink) }
 .raxes { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px }
 .raxes li { display: grid; grid-template-columns: minmax(0, 13em) 2.5em minmax(40px, 1fr) 72px; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-2) }
@@ -180,25 +230,26 @@ a.tile:hover { border-color: var(--ink-2) }
 </style>
 </head>
 <body>
-<header>
-<div class="wrap">
-<h1><svg class="logo" width="20" height="20" viewBox="0 0 26 26" aria-hidden="true"><rect x="0.5" y="0.5" width="25" height="25" rx="6"></rect><path d="M5 14h4l2-5 4 9 2-4h4" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>ServiceMonitors</h1>
-<div class="spacer"></div>
-<div class="live" id="status">
-{% if stale %}<span class="dot down" aria-hidden="true"></span>Stale: see below
-{% else %}<span class="dot ok" aria-hidden="true"></span><span>Live · updated <time datetime="{{ as_of }}">{{ as_of }}</time>, refreshes every 15 s</span>{% endif %}
-</div>
-<a href="{{ prometheus }}/targets">Prometheus targets ↗</a>
-<a href="https://claude.ai/artifact/6ZJkcYwy7Y6jSyBDv5R3rQ" title="Diagrams of the cluster, its deploys, network path and monitoring">Cluster Atlas ↗</a>
-</div>
-</header>
-
-<main class="wrap">
+<div class="frame">
+<aside class="rail">
+<a class="brand" href="/"><svg class="logo" width="20" height="20" viewBox="0 0 26 26" aria-hidden="true"><rect x="0.5" y="0.5" width="25" height="25" rx="6"></rect><path d="M5 14h4l2-5 4 9 2-4h4" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>ServiceMonitors</a>
 <nav class="tabs" aria-label="View">
-{% for name, href in (("Overview", "/"), ("Monitors", "/monitors"), ("Graph", "/graph"), ("Skills", "/skills")) %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}</a>
+{% for name, href in (("Overview", "/"), ("Monitors", "/monitors"), ("Graph", "/graph"), ("Skills", "/skills")) %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}{% if name == "Monitors" %}<span class="badge" id="problems">{% if known and problems %}{{ problems }}<span class="sr"> with a problem</span>{% endif %}</span>{% endif %}</a>
 {% endfor %}
 </nav>
+<div class="live" id="status">
+{% if stale %}<span class="dot down" aria-hidden="true"></span>Stale: see the notice
+{% else %}<span class="dot ok" aria-hidden="true"></span><span>Live · updated <time datetime="{{ as_of }}">{{ as_of }}</time>, refreshes every 15 s</span>{% endif %}
+</div>
+<ul class="out" aria-label="Tools">
+<li><a href="{{ prometheus }}/targets">Prometheus targets ↗</a></li>
+<li><a href="{{ grafana }}">Grafana ↗</a></li>
+<li><a href="{{ argocd }}">Argo CD ↗</a></li>
+<li><a href="https://claude.ai/artifact/6ZJkcYwy7Y6jSyBDv5R3rQ" title="Diagrams of the cluster, its deploys, network path and monitoring">Cluster Atlas ↗</a></li>
+</ul>
+</aside>
 
+<main class="wrap">
 {% block controls %}{% endblock %}
 
 {# Everything below is replaced on each refresh. #}
@@ -212,6 +263,7 @@ a.tile:hover { border-color: var(--ink-2) }
 {% endfor %}
 
 {% if known %}
+{% block lead %}{% endblock %}
 <section class="summary" aria-label="Summary">
 <span><b>{{ summary.monitors }}</b> monitors ({{ summary.kinds }})</span>
 {% if summary.targets_known %}
@@ -243,6 +295,7 @@ a.tile:hover { border-color: var(--ink-2) }
 {# Not from the cluster, and not replaced on each refresh. #}
 {% block still %}{% endblock %}
 </main>
+</div>
 <script>
 // Times in the reader's own time zone, not UTC.
 const localTimes = () => {
@@ -269,6 +322,7 @@ setInterval(async () => {
     const focus = [...live.querySelectorAll("summary, a")].indexOf(document.activeElement);
     live.replaceWith(fresh.getElementById("live"));
     status.replaceWith(fresh.getElementById("status"));
+    document.getElementById("problems").replaceWith(fresh.getElementById("problems"));
     open.forEach((id) => document.getElementById(id)?.setAttribute("open", ""));
     document.getElementById("live").querySelectorAll("summary, a")[focus]?.focus();
     localTimes();
