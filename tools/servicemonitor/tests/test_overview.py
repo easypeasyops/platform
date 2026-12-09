@@ -3,10 +3,12 @@
 
 import html
 import re
+from typing import Any
 
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
+from app import pages
 from app.main import app
 from tests import test_status
 from tests.conftest import Prometheus
@@ -273,3 +275,53 @@ def test_the_overview_is_counted_under_its_own_route() -> None:
     assert REGISTRY.get_sample_value(
         "http_request_duration_seconds_count", {"method": "GET", "route": "/"}
     )
+
+
+def verdict(text: str) -> tuple[str, list[str], str]:
+    """The top of the Overview: its sentence, each line of what needs you, and the rest."""
+    part = text[text.index('<section class="verdict') :].split("</section>")[0]
+    (headline,) = re.findall(r'<h2 id="verdict">(.*?)</h2>', part)
+    needs = [text_of(item) for item in re.findall(r"<li class=\"\w+\">(.*?)</li>", part)]
+    return (
+        headline,
+        needs,
+        " ".join(text_of(p) for p in re.findall(r'<p class="rest">(.*?)</p>', part)),
+    )
+
+
+def test_the_verdict_says_what_needs_you_down_first_and_why() -> None:
+    headline, needs, rest = verdict(page())
+    # The recording's components file names monitors the recording doesn't have: Down.
+    assert headline == "3 namespaces and 7 platform components need you."
+    assert [line.split()[0] for line in needs] == ["Down"] * 7 + ["Alert"] * 3
+    assert needs[-3:] == [
+        "Alert aipostit-prod namespace SLO aipostit-latency budget at -1501%",
+        "Alert aipostit-staging namespace SLO aipostit-latency budget at -769%",
+        "Alert monitoring namespace firing PrometheusDuplicateTimestamps",
+    ]
+    assert rest.endswith("Healthy: argocd")
+
+
+def test_a_target_down_puts_its_namespace_in_the_verdict_with_how_many(cluster: Cluster) -> None:
+    next(t for t in cluster.targets if t["labels"]["job"] == "kyverno-svc-metrics")["health"] = (
+        "down"
+    )
+    _, needs, rest = verdict(page())
+    assert "Down argocd namespace 1 of 6 targets not up" in needs
+    assert "Healthy" not in rest
+
+
+def test_the_verdict_s_sentence_counts_what_needs_you() -> None:
+    def item(tone: str) -> dict[str, Any]:
+        return {"name": "x", "tone": tone, "href": "/", "dashboard": None}
+
+    ok, warn, unknown = item("ok"), item("warn"), item("unknown")
+    assert pages._verdict([ok], [ok])["headline"] == (
+        "Nothing needs you: every namespace and platform component is healthy."
+    )
+    assert pages._verdict([warn, ok], [ok])["headline"] == "1 namespace needs you."
+    assert pages._verdict([ok], [warn, warn])["headline"] == "2 platform components need you."
+    assert pages._verdict([unknown], [ok])["headline"] == (
+        "Nothing is failing that this page can see, but 1 part is unknown."
+    )
+    assert pages._verdict([warn], [unknown])["tone"] == "warn"

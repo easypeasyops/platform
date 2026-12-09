@@ -48,7 +48,8 @@ def next_week(github: GitHub, **scores: float) -> None:
 
 def panel() -> str:
     text = html.unescape(client.get("/").text)
-    return text[text.index('aria-labelledby="radar"') : text.index("Last 24 hours")]
+    start = text.index('aria-labelledby="radar"')
+    return text[start : text.index("</section>", start)]
 
 
 def test_it_reads_main_on_github() -> None:

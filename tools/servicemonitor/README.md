@@ -46,6 +46,14 @@ each namespace's replicas and containers. It reads Prometheus only (`/api/v1/ale
 monitor's row: an alert on a job the monitor scrapes, and one that is only in a namespace
 it scrapes, dimmed; the lowest budget as a bar, below zero as its real number.
 
+The Overview opens with a sentence on what needs you ("3 namespaces and 1 platform component
+need you.", or "Nothing needs you" when every namespace and component is Healthy), then a line
+for each namespace and component that is Down or Alert, Down first, with why: targets not up,
+a monitor without targets, pods short, restarts, a CronJob late or failed, the alerts firing
+on it, an SLO whose budget is spent. Below it, the Unknown ones and the Healthy ones, by name.
+Under the table, the last 24 hours, the platform components, the environments and the radar
+sit two by two.
+
 The Overview tab is the same data at a glance: a table with a row per namespace, marked by
 its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
 an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy), whose

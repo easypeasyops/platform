@@ -399,6 +399,32 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         if not budgets_known
         else budgets and min(budgets, key=lambda slo: slo["remaining"])["left"],
     }
+    # Why a row is Down or Alert, for the Overview's list of what needs you.
+    why = []
+    if not_up := sum(t["health"] != "up" for t in targets):
+        why.append(f"{not_up} of {len(targets)} targets not up")
+    if cells["empty"]:
+        why.append(cells["empty"])
+    if counts and counts["none"]:
+        why.append("a workload has no pod ready")
+    elif counts and counts["short"]:
+        why.append(f"pods {counts['ready']}/{counts['desired']} ready")
+    if mine["alerting"]:
+        why.append(f"restarts {mine['restarts']}")
+    why += [
+        f"CronJob {row['name']} {row['state']}"
+        for row in cron["rows"] or []
+        if row["tone"] in ("down", "warn") and row["state"] != "suspended"
+    ]
+    names = sorted({a["name"] for row in rows for a in row["alerts"] or [] if not a["dim"]})
+    if names:
+        why.append("firing " + ", ".join(names))
+    spent = {
+        row["slo"]["name"]: row["slo"]["left"]
+        for row in rows
+        if row["slo"] and row["slo"].get("spent")
+    }
+    why += [f"SLO {name} budget at {left}" for name, left in sorted(spent.items())]
     monitors = f"/monitors?q={quote(ns['name'])}"
     return {
         "name": ns["name"],
@@ -406,6 +432,7 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         "word": word,
         "tone": tone,
         "cells": cells,
+        "why": why,
         "href": monitors,
         # None: unknown, Prometheus never said which targets there are.
         "squares": [
@@ -445,8 +472,16 @@ def _component(
         targets_known and alerts is not None and reading["error"] is None,
     )
     targets = [t for row in mine for t in row["targets"]]
+    why = [f"monitor {m} not found" for m in missing]
+    if not_up := sum(t["health"] != "up" for t in targets):
+        why.append(f"{not_up} of {len(targets)} targets not up")
+    if empty := sum(row["tone"] == "warn" for row in mine):
+        why.append(f"{empty} {'monitor' if empty == 1 else 'monitors'} without targets")
+    if alerts:
+        why.append("firing " + ", ".join(sorted({a["name"] for a in alerts})))
     return {
         "name": component["name"],
+        "why": why,
         "word": word,
         "tone": tone,
         "targets": f"{sum(t['health'] == 'up' for t in targets)}/{len(targets)} up"
@@ -477,11 +512,53 @@ def overview(
         firing = list(
             {tuple(sorted(a["labels"].items())): a for a in alerts + status["unattached"]}.values()
         )
+    tiles = [_tile(ns, rows, status) for ns, rows in namespaces]
+    lines = [_component(c, every, firing) for c in components]
     return {
         **_shell(model, status, every),
         "tab": "overview",
-        "namespaces": [_tile(ns, rows, status) for ns, rows in namespaces],
-        "components": [_component(c, every, firing) for c in components],
+        "verdict": _verdict(tiles, lines),
+        "namespaces": tiles,
+        "components": lines,
+    }
+
+
+def _count(n: int, what: str) -> str:
+    return f"{n} {what}{'' if n == 1 else 's'}"
+
+
+def _verdict(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[str, Any]:
+    """The top of the Overview: one sentence on what needs you, the namespaces and
+    components that are Down or Alert (Down first) and why, and the rest by name."""
+    items = [{**t, "kind": "namespace"} for t in tiles] + [
+        {**c, "kind": "platform component", "href": c["dashboard"] or "#components"} for c in lines
+    ]
+    needs = sorted(
+        (item for item in items if item["tone"] in ("down", "warn")),
+        key=lambda item: item["tone"] != "down",
+    )
+    unknown = [item for item in items if item["tone"] == "unknown"]
+    parts = [
+        _count(n, kind)
+        for kind in ("namespace", "platform component")
+        if (n := sum(item["kind"] == kind for item in needs))
+    ]
+    if needs:
+        headline = f"{' and '.join(parts)} {'needs' if len(needs) == 1 else 'need'} you."
+    elif unknown:
+        verb = "is" if len(unknown) == 1 else "are"
+        headline = (
+            "Nothing is failing that this page can see, but "
+            f"{_count(len(unknown), 'part')} {verb} unknown."
+        )
+    else:
+        headline = "Nothing needs you: every namespace and platform component is healthy."
+    return {
+        "tone": needs[0]["tone"] if needs else "unknown" if unknown else "ok",
+        "headline": headline,
+        "needs": needs,
+        "unknown": unknown,
+        "healthy": [t for t in tiles if t["tone"] == "ok"],
     }
 
 
