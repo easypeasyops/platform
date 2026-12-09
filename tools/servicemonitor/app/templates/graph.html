@@ -17,15 +17,17 @@
 .graph text.mono { font-family: var(--mono); font-size: 10.5px }
 .graph circle { fill: var(--border-strong) } .graph circle.ok { fill: var(--ok-dot) }
 .graph circle.warn { fill: var(--warn-dot) } .graph circle.down { fill: var(--down-dot) }
-.node { border: 1.5px solid var(--ink-2); border-radius: 10px; background: var(--surface) }
-.node > h3 { margin: 0; padding: 6px 12px; font-size: 12px; background: var(--head); border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0 }
+.node { border: 1px solid var(--border); border-radius: 8px; background: var(--surface) }
+.node > h3 { margin: 0; padding: 6px 12px; font-size: 13px; background: var(--head); border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0 }
 .node details { border-bottom: 1px solid var(--border-soft) }
 .mem { padding: 6px 12px; display: grid; gap: 4px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--ink-2) }
 .mem .bar { position: relative; height: 8px; overflow: visible; border-radius: 4px; background: var(--border-soft); border: 1px solid var(--border) }
 .mem .used { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--border-strong) }
 .mem .used.ok { background: var(--ok-dot) } .mem .used.warn { background: var(--warn-dot) } .mem .used.down { background: var(--down-dot) }
 .mem .requested { position: absolute; top: -3px; bottom: -3px; height: auto; width: 2px; margin-left: -1px; background: var(--ink) }
-.node summary { padding: 4px 12px; display: flex; gap: 8px; align-items: center }
+.node summary, .gpanel summary { padding: 3px 12px; display: flex; gap: 8px; align-items: center }
+.gpanel summary { padding-inline: 0; min-height: 24px }
+.gpanel details + details { margin-top: -6px }
 .pods { margin: 0 12px 6px 28px; padding: 0; list-style: none; display: grid; gap: 1px }
 .pods li { display: grid; grid-template-columns: 10px minmax(0, 1fr) minmax(0, 0.8fr) 80px; gap: 8px; align-items: center }
 .pods .mono { overflow-wrap: anywhere } .pods li.policy { display: block }
@@ -36,7 +38,7 @@
 {% endfor %}
 
 <section class="panel" aria-labelledby="entry">
-<h2 id="entry" class="title">Entry point · where requests come into the cluster</h2>
+<h2 id="entry" class="title">Entry point <span class="sub">where requests come into the cluster</span></h2>
 <div class="gpanel">
 {% if graph.entry is none %}<p class="note">unknown: the load balancers' addresses did not answer</p>
 {% else %}{% for b in graph.entry.balancers %}
@@ -52,7 +54,7 @@
 </section>
 
 <section class="panel" aria-labelledby="path">
-<h2 id="path" class="title">Request path · front door → route → Service → ready pods (5 min)</h2>
+<h2 id="path" class="title">Request path <span class="sub">front door, route, Service, ready pods; traffic over 5 min</span></h2>
 <div class="gpanel graph scroll">
 {% if graph.path is none %}<p class="note">unknown: Envoy's routes did not answer</p>
 {% elif not graph.path %}<p class="note">no HTTPRoute on the front door</p>
@@ -89,7 +91,7 @@
 {% include "_netpol.html" %}
 
 <section aria-labelledby="nodes">
-<h2 id="nodes" class="title">Nodes · every pod, by namespace</h2>
+<h2 id="nodes" class="title">Nodes <span class="sub">every pod, by namespace</span></h2>
 {% if graph.apiserver %}{% for a in graph.apiserver.instances %}
 <p class="gpanel entry" data-apiserver>
 <span class="dot {{ a.tone }}" aria-hidden="true"></span><b>API server</b> <span class="mono">{{ a.address }}</span>

@@ -242,7 +242,7 @@ def test_the_graph_tab_shows_them(laptop: Policies) -> None:
     response = TestClient(app).get("/graph")
     assert response.status_code == 200
     text = html.unescape(response.text)
-    assert "who may talk to whom, as declared (not observed)" in text
+    assert "who may talk to whom, as declared, not observed" in text
     assert '<details id="policies-servicemonitor-ops">' in text
     assert "default-deny ingress" in text
     assert 'to <span class="mono">185.199.108.0/22</span> on TCP 443' in text
