@@ -271,21 +271,17 @@ spec:
 {{- if $v.components.backups }}
 {{- if not $v.cluster.bucket }}
 ---
-# The backup bucket (SeaweedFS S3), and the ExternalSecret that makes its S3 identity from
-# the store (deploy/secrets/backups.yaml). Not on a cluster with its own bucket (cluster
-# contract, bucket: a GKE run's GCS bucket, outside the cluster).
+# The backup bucket's in-cluster name, for SeaweedFS S3 outside the cluster (kind's
+# create starts it, scripts/lib/bucket.sh; PT-45). Not on a cluster with its own bucket
+# (cluster contract, bucket: a GKE run's GCS bucket, outside the cluster).
 {{ include "platform.meta" (dict "name" "backups" "wave" 0) }}
 spec:
   project: platform
-  sources:
-    - repoURL: {{ $v.repoURL }}
-      targetRevision: {{ $v.revision }}
-      path: deploy/kind
-      directory: { include: backups.yaml }
-    - repoURL: {{ $v.repoURL }}
-      targetRevision: {{ $v.revision }}
-      path: deploy/secrets
-      directory: { include: backups.yaml }
+  source:
+    repoURL: {{ $v.repoURL }}
+    targetRevision: {{ $v.revision }}
+    path: deploy/kind
+    directory: { include: backups.yaml }
   destination: { server: {{ $dest }}, namespace: backups }
   {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "restricted")) | nindent 2 }}
 {{- end }}

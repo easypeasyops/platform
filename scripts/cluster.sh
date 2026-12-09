@@ -11,8 +11,6 @@
 #   MONITORING=0 scripts/cluster.sh up # skip kube-prometheus-stack, node-exporter, VictoriaLogs and the log collector (saves ~1 GB of RAM)
 #   POLICIES=0 scripts/cluster.sh up   # skip Kyverno and the admission policies
 #   BACKUPS=0 scripts/cluster.sh up    # skip the backup bucket (the databases can't archive)
-#   BUCKET_OUTSIDE=1 scripts/cluster.sh up # also start the bucket outside the cluster, which
-#                                       # `down` keeps (create's knob; PT-45, not used yet)
 #   SLACK=0 scripts/cluster.sh up      # alerts stay in Alertmanager. With Slack on (the
 #                                       # default, with monitoring), no bot token in Keychain
 #                                       # or the store is an error: `up` brings up the rest,
@@ -40,7 +38,7 @@
 #                                       # Argo CD broke itself)
 #   scripts/cluster.sh wake            # after the laptop slept: restart the CronJob
 #                                       # scheduler, so the cleanup CronJob runs on time
-#   scripts/cluster.sh down            # keeps the outside bucket's backups (its volume)
+#   scripts/cluster.sh down            # keeps the backup bucket's volume, and its backups
 #   scripts/cluster.sh down --purge-backups # and deletes them
 #
 # What runs where:
@@ -114,8 +112,9 @@ up() {
   CONTEXT="kind-$CLUSTER" install
 }
 
-# What only kind needs: the cluster itself, its LoadBalancer implementation, and the
-# forwarders to the laptop's ports. Nothing on the cluster is installed here.
+# What only kind needs: the cluster itself, its LoadBalancer implementation, the
+# forwarders to the laptop's ports, and the backup bucket beside it (with its keys in the
+# store), as a cloud's create step makes its bucket. Nothing else on the cluster.
 create() {
   if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
     kind create cluster --config "$ROOT/deploy/kind/cluster.yaml" --wait 120s
@@ -123,7 +122,7 @@ create() {
   kubectl config use-context "kind-$CLUSTER" >/dev/null
   load_balancer
   if on FRONT_DOOR; then front_door; fi
-  if on BACKUPS && [[ "${BUCKET_OUTSIDE:-0}" == 1 ]]; then bucket_up "kind-$CLUSTER"; fi
+  if on BACKUPS; then bucket_up "kind-$CLUSTER"; fi
 }
 
 # The platform and the apps, on any cluster: the kube context CONTEXT, or the current one.

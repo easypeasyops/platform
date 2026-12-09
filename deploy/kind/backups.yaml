@@ -1,103 +1,18 @@
-# LOCAL ONLY: S3-compatible object storage for Postgres backups, in its own namespace.
-# Deployed by Argo CD (the platform's `backups` Application). In a real cloud this is a bucket (S3, GCS) in another
-# account or region, with versioning and object lock, and the database is a managed one
-# whose provider also takes continuous (point-in-time) backups.
+# LOCAL ONLY: the S3 bucket the databases' backups go to, by its in-cluster name. The bucket
+# itself runs outside the cluster (PT-45): SeaweedFS in a container beside the kind node, on
+# the kind network, with its data on a Docker volume that `scripts/cluster.sh down` keeps
+# (scripts/lib/bucket.sh, started by `create`). A new cluster finds every backup, as a cloud
+# bucket in another account outlives the cluster it backs up. Deployed by Argo CD (the
+# platform's `backups` Application).
 #
-# SeaweedFS rather than MinIO: MinIO's community images stopped in Oct 2025 and its
-# repository is archived. SeaweedFS (Apache-2.0) serves S3 from one process.
-#
-# Backups live apart from what they protect: a namespace (and in a real setup an account)
-# of their own, reachable only by backup and restore pods (NetworkPolicy below).
+# The name pods use, http://seaweedfs.backups.svc:8333 (the service chart's default
+# endpoint), resolves to the container's: CoreDNS asks the node's resolver, Docker's, which
+# knows every container on the kind network. Outside the cluster no NetworkPolicy reaches
+# it: any pod can connect, and only the S3 keys guard it (DESIGN, Known limitations).
 apiVersion: v1
 kind: Service
 metadata:
   name: seaweedfs
 spec:
-  selector: { app: seaweedfs }
-  ports: [{ name: s3, port: 8333 }]
----
-apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  name: seaweedfs
-spec:
-  serviceName: seaweedfs
-  replicas: 1
-  selector:
-    matchLabels: { app: seaweedfs }
-  template:
-    metadata:
-      labels: { app: seaweedfs }
-    spec:
-      automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-        fsGroup: 1000
-        seccompProfile: { type: RuntimeDefault }
-      containers:
-        - name: seaweedfs
-          # 4.48, pinned by digest (the tag is what it is, the digest that it can't change).
-          image: chrislusf/seaweedfs@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
-          command: [/usr/bin/weed]
-          args:
-            - server # master + volume + filer + S3 gateway in one process
-            - -dir=/data
-            - -ip.bind=0.0.0.0
-            - -master.volumeSizeLimitMB=64 # small volumes: the PVC is 1 Gi
-            - -volume.max=0 # as many volumes as the disk allows
-            - -s3
-            - -s3.port=8333
-            - -s3.config=/etc/seaweedfs/s3.json # the one identity backups use
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities: { drop: [ALL] }
-          ports: [{ name: s3, containerPort: 8333 }]
-          readinessProbe:
-            tcpSocket: { port: s3 }
-            periodSeconds: 3
-          resources:
-            # Peak 8m on the laptop (5-minute rate, a day of use, 2026-11-17; PT-71).
-            requests: { cpu: 15m, memory: 208Mi } # memory: median +10% (PT-121)
-            limits: { memory: 512Mi }
-          volumeMounts:
-            - { name: data, mountPath: /data }
-            - { name: s3-config, mountPath: /etc/seaweedfs, readOnly: true }
-      volumes:
-        - name: s3-config
-          secret: { secretName: seaweedfs-s3 } # from the secret store (deploy/secrets/backups.yaml)
-  volumeClaimTemplates:
-    - metadata: { name: data }
-      spec:
-        accessModes: [ReadWriteOnce]
-        resources: { requests: { storage: 1Gi } }
----
-# Nothing reaches the bucket except the pods of a CloudNativePG Cluster (label
-# cnpg.io/cluster) in the app namespaces and the restore drill's scratch namespace: their
-# Barman Cloud sidecar archives WAL and base backups, and restores from them.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: seaweedfs
-spec:
-  podSelector: {}
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchExpressions:
-              # Every app's namespaces, by the label the apps ApplicationSet gives them (5.7).
-              - { key: easypeasyops.github.io/app, operator: Exists }
-          podSelector:
-            matchExpressions:
-              - { key: cnpg.io/cluster, operator: Exists }
-        - namespaceSelector:
-            matchExpressions:
-              # The restore drill's scratch namespace.
-              - { key: kubernetes.io/metadata.name, operator: In, values: [restore-drill] }
-          podSelector:
-            matchExpressions:
-              - { key: cnpg.io/cluster, operator: Exists }
-      ports:
-        - { port: 8333, protocol: TCP }
+  type: ExternalName
+  externalName: shortly-backups # BUCKET_CONTAINER in scripts/lib/bucket.sh
