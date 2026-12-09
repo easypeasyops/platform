@@ -111,11 +111,24 @@ configs:
       return hs
     # Report an Application's own health, so the platform root's sync waves wait for each
     # wave's children to be Healthy before the next (Argo CD dropped this default in 1.8).
+    # A child that has never synced is Progressing whatever its own health says: before its
+    # first sync it reads Healthy or Missing, which doesn't hold its wave, and wave 0 was
+    # created at +23 s while External Secrets (wave -1) was Healthy at +157 s (PT-182).
+    # Once it has synced, or is Synced without a sync of its own (the `argocd` child adopts
+    # the Argo CD cluster.sh installed), its health counts: later drift doesn't hold the root.
     resource.customizations.health.argoproj.io_Application: |
       hs = {}
       hs.status = "Progressing"
       hs.message = ""
-      if obj.status ~= nil and obj.status.health ~= nil then
+      if obj.status == nil then
+        return hs
+      end
+      local synced = obj.status.sync ~= nil and obj.status.sync.status == "Synced"
+      if not synced and (obj.status.history == nil or #obj.status.history == 0) then
+        hs.message = "not synced yet"
+        return hs
+      end
+      if obj.status.health ~= nil then
         hs.status = obj.status.health.status
         if obj.status.health.message ~= nil then
           hs.message = obj.status.health.message
