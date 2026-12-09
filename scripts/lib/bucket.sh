@@ -1,0 +1,101 @@
+# shellcheck shell=bash
+# kind's backup bucket outside the cluster (PT-45): SeaweedFS serving S3 from a container
+# beside the kind node, on the kind network, with its data on a named volume. `cluster.sh
+# down` deletes the cluster, not the volume, so a new cluster finds every backup, as a cloud
+# bucket outlives the cluster it backs up. Sourced by scripts/cluster.sh (create starts it,
+# down stops it); the names live here so the Service that points at it agrees.
+#
+# The bucket's one S3 identity lives with the data, in the volume (identity/): the cluster
+# that comes and goes reads it from there, never the other way round. `create` seeds it once,
+# from the cluster's store where one already has keys (so a running cluster keeps its
+# databases' keys), else new; then copies it into the store's Secret seaweedfs-s3, which the
+# databases' and the restore drills' keys come from (the backup-bucket store). The keys pass
+# through pipes, never arguments, and are never printed.
+BUCKET_CONTAINER=$CLUSTER-backups # also its name on the kind network, which pods resolve
+BUCKET_VOLUME=$CLUSTER-backups
+BUCKET_STORE_SECRET=seaweedfs-s3 # in namespace secret-store
+# 4.48, pinned by digest, as deploy/kind/backups.yaml's. Its /data belongs to uid 1000, and a
+# new named volume takes that owner.
+BUCKET_IMAGE=docker.io/chrislusf/seaweedfs@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+
+# Run a shell in the volume, as the bucket's user, with stdin passed through.
+bucket_sh() {
+  docker run --rm -i --user 1000:1000 --network none -v "$BUCKET_VOLUME:/data" \
+    --entrypoint sh "$BUCKET_IMAGE" -c "$1"
+}
+
+# "<access-key> <secret-key>" from the store of kube context $1, or nothing.
+bucket_store_keys() {
+  kubectl --context "$1" -n secret-store get secret "$BUCKET_STORE_SECRET" --ignore-not-found \
+    -o go-template='{{with .data}}{{index . "access-key" | base64decode}} {{index . "secret-key" | base64decode}}{{end}}'
+}
+
+# Start the bucket for the cluster of kube context $1, or leave it running when it runs this
+# image; then make sure the store has its keys.
+bucket_up() {
+  local context=$1 keys stored from a s
+  docker volume create "$BUCKET_VOLUME" >/dev/null
+  if ! bucket_sh 'test -s /data/identity/keys'; then
+    keys=$(bucket_store_keys "$context") from="the store's"
+    if [[ -z "$keys" ]]; then
+      keys=$(python3 -c 'import secrets, string
+a = string.ascii_letters + string.digits
+print(*("".join(secrets.choice(a) for _ in range(40)) for _ in range(2)))')
+      from=new
+    fi
+    # keys: "<access> <secret>"; s3.json: the one identity backups use, as the store's
+    # ExternalSecret in deploy/secrets/backups.yaml makes it for the in-cluster bucket.
+    # shellcheck disable=SC2016 # expanded by the container's shell
+    printf '%s\n' "$keys" | bucket_sh 'set -e; umask 077; mkdir -p /data/identity
+      read -r a s; printf "%s %s\n" "$a" "$s" >/data/identity/keys
+      printf "{\"identities\":[{\"name\":\"backup\",\"credentials\":[{\"accessKey\":\"%s\",\"secretKey\":\"%s\"}],\"actions\":[\"Admin\",\"Read\",\"Write\",\"List\",\"Tagging\"]}]}" \
+        "$a" "$s" >/data/identity/s3.json'
+    echo "backups: volume $BUCKET_VOLUME holds the bucket's S3 identity ($from keys)"
+  fi
+  if [[ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' "$BUCKET_CONTAINER" 2>/dev/null)" \
+    != "$BUCKET_IMAGE true" ]]; then
+    docker rm -f "$BUCKET_CONTAINER" >/dev/null 2>&1 || true
+    # Not published on the laptop: only the cluster's pods reach it, by its name. The same
+    # server and flags as the in-cluster StatefulSet's.
+    docker run -d --name "$BUCKET_CONTAINER" --restart unless-stopped --network kind \
+      --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
+      --memory 512m --log-opt max-size=10m --log-opt max-file=2 \
+      -v "$BUCKET_VOLUME:/data" --entrypoint /usr/bin/weed "$BUCKET_IMAGE" \
+      server -dir=/data -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=64 -volume.max=0 \
+      -s3 -s3.port=8333 -s3.config=/data/identity/s3.json >/dev/null
+  fi
+  keys=$(bucket_sh 'cat /data/identity/keys')
+  stored=$(bucket_store_keys "$context")
+  if [[ -z "$stored" ]]; then
+    # Argo CD creates the namespace later (the secret-store Application); same label as its
+    # managedNamespaceMetadata, as slack_token_to_store does.
+    kubectl --context "$context" create namespace secret-store --dry-run=client -o yaml \
+      | kubectl --context "$context" label --local -f - -o yaml \
+        pod-security.kubernetes.io/enforce=restricted \
+      | kubectl --context "$context" apply --server-side --field-manager=backup-bucket -f - >/dev/null
+    read -r a s <<<"$keys"
+    printf '%s' "$a" | kubectl --context "$context" -n secret-store create secret generic \
+      "$BUCKET_STORE_SECRET" --from-file=access-key=/dev/stdin --dry-run=client -o json \
+      | S="$s" jq '.data["secret-key"] = (env.S | @base64)' \
+      | kubectl --context "$context" apply --server-side --field-manager=backup-bucket -f - >/dev/null
+    echo "backups: S3 identity copied from volume $BUCKET_VOLUME into secret-store/$BUCKET_STORE_SECRET"
+  elif [[ "$stored" != "$keys" ]]; then
+    echo "FAIL: secret-store/$BUCKET_STORE_SECRET holds other keys than the bucket's (volume" >&2
+    echo "      $BUCKET_VOLUME), so the databases couldn't write to it" >&2
+    return 1
+  fi
+  echo "backups: SeaweedFS ($BUCKET_CONTAINER) serves S3 at http://$BUCKET_CONTAINER:8333, data in volume $BUCKET_VOLUME"
+}
+
+# Stop the bucket. The volume, and every backup in it, stays unless $1 is --purge-backups.
+bucket_down() {
+  docker rm -f "$BUCKET_CONTAINER" >/dev/null 2>&1 || true
+  if ! docker volume inspect "$BUCKET_VOLUME" >/dev/null 2>&1; then return 0; fi
+  if [[ "${1:-}" == --purge-backups ]]; then
+    docker volume rm "$BUCKET_VOLUME" >/dev/null
+    echo "backups: deleted volume $BUCKET_VOLUME, every backup in it, and the bucket's keys"
+  else
+    echo "backups: kept in volume $BUCKET_VOLUME; the next \`up\` serves them again."
+    echo "  To delete them: scripts/cluster.sh down --purge-backups"
+  fi
+}
