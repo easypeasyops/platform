@@ -461,7 +461,10 @@ What the children are for:
   spare (RUNBOOK, Node memory). There, the path would ask for 256 MiB of requests (Tempo
   192, the collector 64) and up to 704 MiB of limits, first guesses that a run's
   measurement replaces before it goes anywhere it shares a node. Off, the platform chart's
-  render is byte for byte what it was. Instrumenting an app is its own repo's work: links'
+  render is byte for byte what it was. Where it runs with the apps under the platform chart
+  (the cloud run), the ApplicationSet sets every app's `otel.endpoint` to the collector, and
+  the service chart then opens the app's egress to it (`networkPolicy.otelTo`): an app that
+  sends nothing costs nothing. Instrumenting an app is its own repo's work: links'
   shortly sends spans, and app-template's python-template doesn't yet (PT-181).
 - **The chaos drill** shows an alert works by setting it off: a promtool test proves a rule's
   expression, not that the metric it reads still exists, that it reaches Alertmanager or

@@ -5,7 +5,9 @@ byte for byte, and Argo CD adopts it without touching an app's Application. With
 cluster's values (cluster.api_server, cluster.bucket), each app's chart gets them as its
 Application's valuesObject, over the app's own files: they are the cluster's facts, not the
 app's. Inserted into the template patch as JSON; `{{ .app }}-{{ .env }}` in the bucket's path
-is the ApplicationSet's to fill. `suspendedApps` widens the env file's `enabled: false`
+is the ApplicationSet's to fill. With components.traces, every app's otel.endpoint is the
+collector's OTLP/HTTP address (PT-174): an app that sends no spans ignores it, and the chart
+opens its egress to the collector only then. `suspendedApps` widens the env file's `enabled: false`
 condition to those environments, by name.
 */}}
 {{- if .Values.components.apps }}
@@ -20,6 +22,9 @@ condition to those environments, by name.
 {{- $backup := dict "credentials" .credentials "destinationPath" (printf "%s/{{ .app }}-{{ .env }}" (trimSuffix "/" .url)) }}
 {{- with .endpoint }}{{ $_ := set $backup "endpointURL" . }}{{ end }}
 {{- $_ := set $over "database" (dict "cluster" (dict "backup" $backup)) }}
+{{- end }}
+{{- if .Values.components.traces }}
+{{- $_ := set $over "otel" (dict "endpoint" "http://trace-collector.traces.svc:4318") }}
 {{- end }}
 {{- if $over }}
 {{- $anchor := "            releaseName: {{ .app | quote }}\n" }}
