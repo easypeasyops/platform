@@ -110,7 +110,7 @@ details[open] summary svg { transform: rotate(90deg) }
 .name { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--ink) }
 .name .mono { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .pill { justify-self: start; font-weight: 600; border-radius: 999px; padding: 0 8px; color: var(--muted); background: var(--group) }
-.pill.ok { color: var(--ok-ink); background: var(--ok-bg) }
+.pill.ok { color: var(--ink-2); background: none; box-shadow: inset 0 0 0 1px var(--border) }
 .pill.down { color: var(--down-ink); background: var(--down-bg) }
 .pill.warn { color: var(--warn-ink); background: var(--warn-bg) }
 .alerts { display: flex; flex-wrap: wrap; gap: 4px; padding-right: 10px }
@@ -134,6 +134,7 @@ a.alert.dim, a.alert.dim:hover { font-weight: 400; color: var(--muted); backgrou
 .spec .mono { font-size: 11px }
 /* The Overview tab. */
 h2.title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink) }
+h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-top: 6px }
 .panels { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start }
 .panel { flex: 1 1 420px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px }
