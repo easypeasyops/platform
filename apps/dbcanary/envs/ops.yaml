@@ -4,8 +4,8 @@ app: dbcanary
 env: ops
 # The platform's service chart, pinned by digest (the version is for people).
 chart:
-  version: 1.10.1
-  digest: sha256:9955147073ded739668277ee88109c677253e31fbf6a495c813811edd74ebedb
+  version: 1.11.0
+  digest: sha256:738a097fd9abcde478319de750680d5211004785a8b41eb735137d3008672109
 # dbcanary's values, from this repo at this revision, layered in this order.
 values:
   repoURL: https://github.com/easypeasyops/platform.git
