@@ -364,9 +364,9 @@ wait_synced() {
   # Synced/Healthy, for a few seconds: this wait used to pass on that and report "platform
   # ready" before Argo CD had looked at the new commit. So ask Argo CD to refresh, and
   # wait until it has (it removes the annotation when done). An Application that doesn't
-  # exist yet has no stale state: skip.
-  if kubectl -n argocd annotate application "$app" argocd.argoproj.io/refresh=normal \
-    --overwrite >/dev/null 2>&1; then
+  # exist yet has no stale state: skip. So does one the caller knows is fresh (NO_REFRESH).
+  if [[ -z "${NO_REFRESH:-}" ]] && kubectl -n argocd annotate application "$app" \
+    argocd.argoproj.io/refresh=normal --overwrite >/dev/null 2>&1; then
     for _ in $(seq 1 30); do
       [[ -z "$(kubectl -n argocd get application "$app" \
         -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/refresh}' 2>/dev/null)" ]] && break
@@ -570,8 +570,15 @@ json.dump(app, sys.stdout)' \
   # after another, those add up even when every child is already Synced/Healthy (21
   # children took 80 s after the root on links #171); side by side, the whole takes the
   # slowest child's time.
+  # After a fresh bootstrap, every child was created by this `up` and has no comparison from
+  # before it to refresh away, so they skip the refresh: it redoes a child's server-side diff
+  # (ServerSideDiff=true: a dry-run apply of each resource), and 23 of them at once took
+  # 41 s with every child already Synced/Healthy (PT-169, CI run 48251758873).
   local pids=() failed=0 pid
-  for app in $children; do wait_synced "${app#*/}" 300 & pids+=("$!"); done
+  for app in $children; do
+    NO_REFRESH=${ARGOCD_BOOTSTRAPPED:+1} wait_synced "${app#*/}" 300 &
+    pids+=("$!")
+  done
   for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
   ((failed == 0)) || exit 1
   kubectl -n argocd get applications -l app.kubernetes.io/part-of=platform

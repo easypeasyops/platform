@@ -1360,8 +1360,20 @@ def test_waits_read_a_fresh_comparison() -> None:
 def test_waits_for_the_children_run_side_by_side() -> None:
     """The platform's children are waited for at once, and any one failing fails `up`."""
     script = (ROOT / "scripts/cluster.sh").read_text()
-    assert 'wait_synced "${app#*/}" 300 & pids+=("$!")' in script
+    assert 'wait_synced "${app#*/}" 300 &\n    pids+=("$!")' in script
     assert 'wait "$pid" || failed=1' in script
+
+
+def test_children_skip_the_refresh_only_after_a_fresh_bootstrap() -> None:
+    """A requested refresh redoes a child's server-side diff (41 s for the 23 children in CI,
+    PT-169). Only children this `up` created skip it: on a cluster that was up, a child the
+    root just rewrote still shows its last comparison."""
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    assert 'NO_REFRESH=${ARGOCD_BOOTSTRAPPED:+1} wait_synced "${app#*/}"' in script
+    assert script.count("NO_REFRESH=") == 1
+    start = script.index("wait_synced() {")
+    body = script[start : script.index("\n}\n", start)]
+    assert '[[ -z "${NO_REFRESH:-}" ]] && kubectl -n argocd annotate' in body
 
 
 def test_crds_created_ahead_from_what_argo_cd_will_render() -> None:
