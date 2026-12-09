@@ -29,20 +29,41 @@ def text_of(markup: str) -> str:
     return " ".join(re.sub(r"<.*?>", " ", said).split())
 
 
+def rows(text: str) -> dict[str, str]:
+    """Each namespace's row of the table, by its name."""
+    found = re.findall(r'<tr class="ns \w+">.*?</tr>', text, re.S)
+    return {re.findall(r'href=".*?">(.*?)</a>', row)[0]: row for row in found}
+
+
+# The table's columns, as each cell is said: its column's name, then what it says.
+COLUMNS = ("", "", "", "pods", "restarts", "memory", "cron", "alerts", "SLO")
+
+
 def tiles(text: str) -> dict[str, tuple[str, str, str]]:
-    """Each namespace's tile: its class, where it links to, what it says."""
-    found = re.findall(r'<a class="tile (\w+)" href="(.*?)">(.*?)</a>', text, re.S)
-    return {text_of(body).split()[0]: (tone, href, text_of(body)) for tone, href, body in found}
+    """Each namespace's row: its class, where its name links to, and what its cells say,
+    each but the first three after its column's name, the squares and an empty cell left
+    out: "argocd Platform · Healthy · 6/6 up · pods 5/5 · alerts 0"."""
+    found = {}
+    for name, row in rows(text).items():
+        tone, href = re.findall(
+            r'<tr class="ns (\w+)">\n<th scope="row"><a class="mono" href="(.*?)">', row
+        )[0]
+        cells = re.findall(
+            r"<t[hd][^>]*>(.*?)</t[hd]>", re.sub(r'<span class="sq">.*?</span> ', "", row), re.S
+        )
+        said = [
+            f"{column} {text_of(cell)}".strip() for column, cell in zip(COLUMNS, cells, strict=True)
+        ]
+        found[name] = (tone, href, " · ".join(cell for cell in said if not cell.endswith("—")))
+    return found
 
 
 def squares(text: str, namespace: str) -> list[tuple[str, str, str, str]]:
     """A namespace's squares: class, link, what it says, and the mark that is drawn."""
-    row = text[text.index(f'<div class="ns">\n<span class="mono">{namespace}</span>') :]
     return [
         (tone, href, text_of(body), "".join(re.findall(r'aria-hidden="true">(.)<', body)))
         for tone, href, body in re.findall(
-            r'<a class="square (\w+)" href="(.*?)" title=".*?">(.*?)</a>',
-            row.split("</div>")[0],
+            r'<a class="square (\w+)" href="(.*?)" title=".*?">(.*?)</a>', rows(text)[namespace]
         )
     ]
 
@@ -55,24 +76,24 @@ def test_one_tile_per_namespace_apps_first_marked_by_its_worst_monitor() -> None
         "aipostit-prod": (
             "warn",
             "/monitors?q=aipostit-prod",
-            "aipostit-prod Alert App · 2/2 up · pods 4/4 ready · 1 alert · SLO -1501%",
+            "aipostit-prod App · Alert · 2/2 up · pods 4/4 · alerts 1 · SLO -1501%",
         ),
         "aipostit-staging": (
             "warn",
             "/monitors?q=aipostit-staging",
-            "aipostit-staging Alert App · 1/1 up · pods 3/3 ready · 0 alerts · SLO -769%",
+            "aipostit-staging App · Alert · 1/1 up · pods 3/3 · alerts 0 · SLO -769%",
         ),
         "argocd": (
             "ok",
             "/monitors?q=argocd",
-            "argocd Healthy Platform · 6/6 up · pods 5/5 ready · 0 alerts",
+            "argocd Platform · Healthy · 6/6 up · pods 5/5 · alerts 0",
         ),
         # PrometheusDuplicateTimestamps, on kps-prometheus's job: on the other monitors'
         # rows too, and one alert.
         "monitoring": (
             "warn",
             "/monitors?q=monitoring",
-            "monitoring Alert Platform · 5/5 up · pods 7/7 ready · 1 alert",
+            "monitoring Platform · Alert · 5/5 up · pods 7/7 · alerts 1",
         ),
     }
     assert list(tiles(text)) == ["aipostit-prod", "aipostit-staging", "argocd", "monitoring"]
@@ -140,7 +161,7 @@ def test_a_target_down_turns_its_tile_down_and_its_square_down_with_a_cross(
     assert tiles(text)["argocd"] == (
         "down",
         "/monitors?q=argocd",
-        "argocd Down Platform · 5/6 up · pods 5/5 ready · 0 alerts",
+        "argocd Platform · Down · 5/6 up · pods 5/5 · alerts 0",
     )
     assert '<span class="pill down">Down</span>' in text
     marks = [
@@ -154,7 +175,7 @@ def test_a_target_down_turns_its_tile_down_and_its_square_down_with_a_cross(
 def test_down_wins_over_an_alert_and_a_spent_budget(cluster: Cluster) -> None:
     next(t for t in cluster.targets if t["labels"]["job"] == "aipostit")["health"] = "down"
     assert tiles(page())["aipostit-prod"][2] == (
-        "aipostit-prod Down App · 1/2 up · pods 4/4 ready · 1 alert · SLO -1501%"
+        "aipostit-prod App · Down · 1/2 up · pods 4/4 · alerts 1 · SLO -1501%"
     )
 
 
@@ -163,7 +184,7 @@ def test_a_monitor_with_no_targets_turns_its_tile_down(cluster: Cluster) -> None
     text = page()
     assert tiles(text)["argocd"][::2] == (
         "down",
-        "argocd Down Platform · 5/5 up · 1 monitor without targets · pods 5/5 ready · 0 alerts",
+        "argocd Platform · Down · 5/5 up 1 monitor without targets · pods 5/5 · alerts 0",
     )
     assert len(squares(text, "argocd")) == 5  # a square is a target: it has none
 
@@ -173,7 +194,7 @@ def test_an_alert_that_is_only_in_the_namespace_leaves_the_tile_healthy(cluster:
     cluster.budgets[:] = [b for b in cluster.budgets if b["metric"]["namespace"] != "aipostit-prod"]
     assert tiles(page())["aipostit-prod"][::2] == (
         "ok",
-        "aipostit-prod Healthy App · 2/2 up · pods 4/4 ready · 1 alert",
+        "aipostit-prod App · Healthy · 2/2 up · pods 4/4 · alerts 1",
     )
 
 
@@ -185,28 +206,21 @@ def test_a_target_prometheus_has_not_scraped_yet_is_unknown_not_up(cluster: Clus
     assert tiles(text)["aipostit-prod"][0] == "down"  # like its row: a target that isn't up
 
 
-def test_every_tile_and_square_is_a_link_whose_text_says_its_state(cluster: Cluster) -> None:
+def test_every_row_says_its_state_and_every_square_is_a_link_that_does(cluster: Cluster) -> None:
     targets = cluster.targets
     next(t for t in targets if t["labels"]["job"] == "kyverno-svc-metrics")["health"] = "down"
     next(t for t in targets if t["labels"]["job"] == "aipostit")["health"] = "unknown"
     text = page()
-    live = text[text.index('<div id="live">') :].split("</main>")[0]
-    links = re.findall(
-        r'<a class="(tile|square) \w+" href="/monitors\?q=.*?">(.*?)</a>', live, re.S
-    )
-    assert [kind for kind, _ in links].count("tile") == 4
-    assert [kind for kind, _ in links].count("square") == 14
-    for kind, body in links:
-        states = (
-            ("Healthy", "Alert", "Down", "Unknown") if kind == "tile" else ("up", "down", "unknown")
-        )
-        assert any(f" {state}" in text_of(body) for state in states), body
-    assert {text_of(body).split()[1] for kind, body in links if kind == "tile"} == {"Down", "Alert"}
-    assert sorted({text_of(body).split()[-1] for kind, body in links if kind == "square"}) == [
-        "down",
-        "unknown",
-        "up",
+    # The table's header names each column, so a screen reader says it with each cell.
+    assert '<th scope="col">State</th>' in text
+    assert {said.split(" · ")[1] for _, _, said in tiles(text).values()} == {"Down", "Alert"}
+    squares_said = [
+        text_of(body)
+        for row in rows(text).values()
+        for body in re.findall(r'<a class="square \w+" href="/monitors\?q=.*?">(.*?)</a>', row)
     ]
+    assert len(squares_said) == 14
+    assert sorted({said.split()[-1] for said in squares_said}) == ["down", "unknown", "up"]
 
 
 def test_prometheus_never_answering_shows_nothing_as_healthy(
@@ -221,15 +235,13 @@ def test_prometheus_never_answering_shows_nothing_as_healthy(
     assert {tile[::2] for tile in tiles(text).values()} >= {
         (
             "unknown",
-            "argocd Unknown Platform · targets unknown · pods unknown · alerts unknown"
-            " · SLO unknown",
+            "argocd Platform · Unknown · unknown · pods unknown · alerts unknown · SLO unknown",
         )
     }
     assert {tone for tone, _, _ in tiles(text).values()} == {"unknown"}
     assert "Healthy" not in text
     assert '<a class="square' not in text
-    row = text[text.index('<div class="ns">\n<span class="mono">argocd</span>') :]
-    assert text_of(row.split("</div>")[0]) == "argocd unknown"
+    assert tiles(text)["argocd"][2].split(" · ")[2] == "unknown"  # its targets
 
 
 def test_alerts_never_answering_leaves_a_tile_with_every_target_up_unknown(
@@ -239,9 +251,9 @@ def test_alerts_never_answering_leaves_a_tile_with_every_target_up_unknown(
     text = page()
     assert tiles(text)["argocd"][::2] == (
         "unknown",
-        "argocd Unknown Platform · 6/6 up · pods 5/5 ready · alerts unknown",
+        "argocd Platform · Unknown · 6/6 up · pods 5/5 · alerts unknown",
     )
-    assert tiles(text)["aipostit-prod"][2].startswith("aipostit-prod Alert ")  # its budget
+    assert tiles(text)["aipostit-prod"][2].startswith("aipostit-prod App · Alert ")  # its budget
     assert len(squares(text, "argocd")) == 6  # the targets are known
 
 

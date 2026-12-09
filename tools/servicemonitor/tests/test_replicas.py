@@ -63,7 +63,7 @@ def test_full_strength_counts_every_namespace_s_pods() -> None:
     }
     assert tiles(page())["argocd"][::2] == (
         "ok",
-        "argocd Healthy Platform · 6/6 up · pods 5/5 ready · 0 alerts",
+        "argocd Platform · Healthy · 6/6 up · pods 5/5 · alerts 0",
     )
     text = page("/monitors")
     assert groups(text)["argocd"] == "Platform pods 5/5 ready 4 monitors"
@@ -75,7 +75,7 @@ def test_a_namespace_without_deployments_or_statefulsets_says_nothing_about_pods
 ) -> None:
     cluster.bodies["replicas"]["ready"]["data"]["result"] = []
     cluster.bodies["replicas"]["desired"]["data"]["result"] = []
-    assert tiles(page())["argocd"][::2] == ("ok", "argocd Healthy Platform · 6/6 up · 0 alerts")
+    assert tiles(page())["argocd"][::2] == ("ok", "argocd Platform · Healthy · 6/6 up · alerts 0")
     assert groups(page("/monitors"))["argocd"] == "Platform 4 monitors"
 
 
@@ -84,7 +84,7 @@ def test_one_short_past_the_grace_period_turns_the_tile_alert(cluster: Cluster) 
     answer(cluster, "short", "argocd", 1)
     assert tiles(page())["argocd"][::2] == (
         "warn",
-        "argocd Alert Platform · 6/6 up · pods 4/5 ready · 0 alerts",
+        "argocd Platform · Alert · 6/6 up · pods 4/5 · alerts 0",
     )
     text = page("/monitors")
     assert groups(text)["argocd"] == "Platform pods 4/5 ready · Alert 4 monitors"
@@ -95,7 +95,7 @@ def test_a_brief_dip_inside_the_grace_period_shows_in_the_count_only(cluster: Cl
     answer(cluster, "ready", "argocd", 4)
     assert tiles(page())["argocd"][::2] == (
         "ok",
-        "argocd Healthy Platform · 6/6 up · pods 4/5 ready · 0 alerts",
+        "argocd Platform · Healthy · 6/6 up · pods 4/5 · alerts 0",
     )
     text = page("/monitors")
     assert groups(text)["argocd"] == "Platform pods 4/5 ready 4 monitors"
@@ -108,7 +108,7 @@ def test_a_workload_with_none_ready_turns_the_tile_down_at_once(cluster: Cluster
     answer(cluster, "none", "aipostit-staging", 1)
     assert tiles(page())["aipostit-staging"][::2] == (
         "down",
-        "aipostit-staging Down App · 1/1 up · pods 2/3 ready · 0 alerts · SLO -769%",
+        "aipostit-staging App · Down · 1/1 up · pods 2/3 · alerts 0 · SLO -769%",
     )
     text = page("/monitors")
     assert groups(text)["aipostit-staging"] == "App pods 2/3 ready · Down 1 monitor"
@@ -125,7 +125,7 @@ def test_the_query_never_answering_leaves_the_pods_unknown_never_healthy(
     assert "connection refused" in text
     assert tiles(text)["argocd"][::2] == (
         "unknown",
-        "argocd Unknown Platform · 6/6 up · pods unknown · 0 alerts",
+        "argocd Platform · Unknown · 6/6 up · pods unknown · alerts 0",
     )
     assert tiles(text)["monitoring"][0] == "warn"  # its alert still marks it
     text = page("/monitors")
@@ -141,4 +141,4 @@ def test_the_query_failing_keeps_the_last_counts_and_says_since_when(
     text = page()
     assert "Prometheus's query API has not answered since" in text
     assert "the pods ready below are what it said then." in text
-    assert tiles(text)["argocd"][2].endswith("· pods 5/5 ready · 0 alerts")
+    assert tiles(text)["argocd"][2].endswith("· pods 5/5 · alerts 0")

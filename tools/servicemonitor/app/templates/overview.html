@@ -1,15 +1,33 @@
 {% extends "base.html" %}
 
 {% block live %}
-<section aria-labelledby="namespaces">
-<h2 id="namespaces" class="title">Namespaces · click one to see its monitors</h2>
-<div class="tiles">
-{% for ns in namespaces %}
-<a class="tile {{ ns.tone }}" href="{{ ns.href }}">
-<span class="top"><span class="mono">{{ ns.name }}</span><span class="pill {{ ns.tone }}">{{ ns.word }}</span></span>
-<span class="facts">{{ ns.owner | capitalize }} · {{ ns.facts }}</span>
-</a>
+<section class="panel" aria-labelledby="namespaces">
+<h2 id="namespaces" class="title">Namespaces</h2>
+<div class="nsscroll">
+<table class="nstable">
+<thead><tr><th scope="col">Namespace</th><th scope="col">State</th><th scope="col">Scrape targets</th><th scope="col" class="num">Pods ready</th><th scope="col">Restarts</th><th scope="col">Memory, closest to limit</th><th scope="col">CronJobs on time</th><th scope="col" class="num">Alerts</th><th scope="col" class="num">Lowest SLO budget</th></tr></thead>
+<tbody>
+{% for ns in namespaces %}{% set c = ns.cells %}
+<tr class="ns {{ ns.tone }}">
+<th scope="row"><a class="mono" href="{{ ns.href }}">{{ ns.name }}</a> <span class="tag {{ ns.owner }}">{{ ns.owner | capitalize }}</span></th>
+<td><span class="pill {{ ns.tone }}">{{ ns.word }}</span></td>
+<td><span class="sq">{% for square in ns.squares or [] %}<a class="square {{ square.health }}" href="{{ square.href }}" title="{{ square.label }}"><span class="sr">{{ square.label }}</span>{% if square.health != "up" %}<span aria-hidden="true">{{ "×" if square.health == "down" else "?" }}</span>{% endif %}</a>{% endfor %}</span> {{ c.targets }}{% if c.empty %} <span class="error">{{ c.empty }}</span>{% endif %}</td>
+<td class="num">{{ c.pods or "—" }}</td>
+<td>{{ c.restarts or "—" }}</td>
+<td>{{ c.memory or "—" }}</td>
+<td>{{ c.cron or "—" }}</td>
+<td class="num">{{ c.alerts }}</td>
+<td class="num">{{ c.slo or "—" }}</td>
+</tr>
 {% endfor %}
+</tbody>
+</table>
+</div>
+<div class="legend nslegend">
+<span><span class="square up" aria-hidden="true"></span>target up</span>
+<span><span class="square down" aria-hidden="true"></span>down (×)</span>
+<span><span class="square" aria-hidden="true"></span>unknown (?)</span>
+<span>A namespace opens its monitors; a square, its monitor's row.</span>
 </div>
 </section>
 
@@ -35,30 +53,6 @@
 </span>
 </div>
 {% endfor %}
-</section>
-<section class="panel" aria-labelledby="targets">
-<h2 id="targets" class="title">Every scrape target</h2>
-<div class="squares">
-{% for ns in namespaces %}
-<div class="ns">
-<span class="mono">{{ ns.name }}</span>
-<span>
-{% if ns.squares is none %}unknown
-{% else %}
-{% for square in ns.squares %}<a class="square {{ square.health }}" href="{{ square.href }}" title="{{ square.label }}"><span class="sr">{{ square.label }}</span>{% if square.health != "up" %}<span aria-hidden="true">{{ "×" if square.health == "down" else "?" }}</span>{% endif %}</a>
-{% else %}no targets
-{% endfor %}
-{% endif %}
-</span>
-</div>
-{% endfor %}
-<div class="legend">
-<span><span class="square up" aria-hidden="true"></span>up</span>
-<span><span class="square down" aria-hidden="true"></span>down (×)</span>
-<span><span class="square" aria-hidden="true"></span>unknown (?)</span>
-<span>Hover a square for its endpoint.</span>
-</div>
-</div>
 </section>
 </div>
 
