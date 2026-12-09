@@ -25,6 +25,8 @@ spec:
     - oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg
     - oci://ghcr.io/cloudnative-pg/charts/plugin-barman-cloud
     - oci://ghcr.io/argoproj/argo-helm/argo-cd # Argo CD itself (the argocd Application)
+    - oci://ghcr.io/grafana-community/helm-charts/tempo
+    - oci://ghcr.io/open-telemetry/opentelemetry-helm-charts/opentelemetry-collector
   destinations:
     # Platform namespaces only: staging and prod belong to the app's project.
     - { server: https://kubernetes.default.svc, namespace: argocd } # the child Applications, tool routes
@@ -34,6 +36,7 @@ spec:
     - { server: https://kubernetes.default.svc, namespace: argo-rollouts }
     - { server: https://kubernetes.default.svc, namespace: monitoring } # kube-prometheus-stack, VictoriaLogs
     - { server: https://kubernetes.default.svc, namespace: log-collector } # vlagent, and nothing else
+    - { server: https://kubernetes.default.svc, namespace: traces } # the collector, Tempo (components.traces)
     - { server: https://kubernetes.default.svc, namespace: node-exporter } # node-exporter, and nothing else
     - { server: https://kubernetes.default.svc, namespace: event-exporter } # Kubernetes events into the logs
     - { server: https://kubernetes.default.svc, namespace: kyverno }

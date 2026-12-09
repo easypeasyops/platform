@@ -52,7 +52,7 @@ def _render(*sets: str) -> list[dict[str, Any]]:
     return [d for d in yaml.safe_load_all(out) if d and d["kind"] == "Application"]
 
 
-ALL_ON = ("components.argocd=true",)
+ALL_ON = ("components.argocd=true", "components.traces=true")
 ALL_OFF = (
     "components.monitoring=false",
     "components.policies=false",
@@ -442,7 +442,7 @@ def test_one_application_sets_each_namespaces_labels() -> None:
     """Two Applications in one namespace (CloudNativePG and its plugin): only one of them may
     manage the namespace's metadata, or each sync would undo the other's."""
     managers: dict[str, list[str]] = {}
-    for app in _render():
+    for app in _render(*ALL_ON):
         if "managedNamespaceMetadata" in app["spec"]["syncPolicy"]:
             ns = app["spec"]["destination"]["namespace"]
             managers.setdefault(ns, []).append(app["metadata"]["name"])
@@ -883,6 +883,8 @@ def test_node_exporter_reports_the_nodes_disk_once() -> None:
         ("kubePrometheusStack", "monitoring", "monitoring-values.yaml"),
         ("victoriaLogs", "logs", "victoria-logs-values.yaml"),
         ("blackboxExporter", "blackbox-exporter", "blackbox-exporter-values.yaml"),
+        ("tempo", "tempo", "tempo-values.yaml"),  # the traces namespace, also restricted
+        ("otelCollector", "trace-collector", "trace-collector-values.yaml"),
     ],
 )
 def test_monitoring_pods_meet_the_restricted_level(name: str, release: str, values: str) -> None:
@@ -1075,6 +1077,74 @@ def test_grafana_reads_the_logs_from_the_store_that_admits_it() -> None:
     ]
     (claim,) = [m for m in values["extraManifests"] if m["kind"] == "PersistentVolumeClaim"]
     assert volume["existingClaim"] == claim["metadata"]["name"]
+
+
+def test_traces_are_off_unless_switched_on() -> None:
+    """Off (the laptop), no trace Application and no Tempo data source: the render is the one
+    the laptop's memory budget was measured on (PT-174)."""
+    names = {a["metadata"]["name"] for a in _render()}
+    assert not names & {"traces", "trace-collector"}
+    (monitoring,) = [a for a in _render() if a["metadata"]["name"] == "monitoring"]
+    assert "grafana" not in (_sources(monitoring)[0]["helm"].get("valuesObject") or {})
+    on = {a["metadata"]["name"]: a for a in _render("components.traces=true")}
+    assert {"traces", "trace-collector"} <= set(on)
+    assert on["traces"]["spec"]["syncPolicy"]["managedNamespaceMetadata"]["labels"] == {
+        "pod-security.kubernetes.io/enforce": "restricted"
+    }
+
+
+def test_the_traces_path_names_agree() -> None:
+    """Apps -> collector -> Tempo <- Grafana: the Services, ports and NetworkPolicies are four
+    files' worth of names, and a rename on one side must fail here, not in a run."""
+    tempo = yaml.safe_load((ROOT / "deploy/kind/tempo-values.yaml").read_text())
+    collector = yaml.safe_load((ROOT / "deploy/kind/trace-collector-values.yaml").read_text())
+    policies = {
+        d["metadata"]["name"]: d["spec"]
+        for d in yaml.safe_load_all((ROOT / "deploy/kind/traces-network-policies.yaml").read_text())
+    }
+    on = {a["metadata"]["name"]: a for a in _render("components.traces=true")}
+    namespace = on["traces"]["spec"]["destination"]["namespace"]
+    assert on["trace-collector"]["spec"]["destination"]["namespace"] == namespace
+    assert {
+        p["metadata"]["namespace"]
+        for p in yaml.safe_load_all((ROOT / "deploy/kind/traces-network-policies.yaml").read_text())
+    } == {namespace}
+    # The policies come with Tempo's Application.
+    assert _sources(on["traces"])[-1]["directory"] == {"include": "traces-network-policies.yaml"}
+    tempo_host = f"{tempo['fullnameOverride']}.{namespace}.svc"
+    # The collector sends to Tempo's OTLP port, which Tempo's policy opens to the collector.
+    config = collector["alternateConfig"]
+    (exporter,) = config["service"]["pipelines"]["traces"]["exporters"]
+    assert config["exporters"][exporter]["endpoint"] == f"{tempo_host}:4317"
+    from_collector, from_grafana = policies["tempo"]["ingress"]
+    assert from_collector["from"] == [
+        {
+            "podSelector": {
+                "matchLabels": {"app.kubernetes.io/instance": collector["fullnameOverride"]}
+            }
+        }
+    ]
+    assert from_collector["ports"] == [{"port": 4317, "protocol": "TCP"}]
+    assert policies["tempo"]["podSelector"]["matchLabels"] == {
+        "app.kubernetes.io/instance": tempo["fullnameOverride"]
+    }
+    # Grafana reads Tempo's API, on the port Tempo's policy opens to Grafana.
+    (port,) = from_grafana["ports"]
+    grafana = _sources(on["monitoring"])[0]["helm"]["valuesObject"]["grafana"]
+    (source,) = grafana["datasources"]["tempo.yaml"]["datasources"]
+    assert source["url"] == f"http://{tempo_host}:{port['port']}"
+    assert source["access"] == "proxy"  # from Grafana's pod: the policy admits no browser
+    # Every app namespace may reach the collector's two OTLP ports, as the chart opens them.
+    (rule,) = policies["trace-collector"]["ingress"]
+    assert rule["from"] == [
+        {
+            "namespaceSelector": {
+                "matchExpressions": [{"key": "easypeasyops.github.io/app", "operator": "Exists"}]
+            }
+        }
+    ]
+    assert {p["port"] for p in rule["ports"]} == {4317, 4318}
+    assert {k for k, v in collector["ports"].items() if v["enabled"]} == {"otlp", "otlp-http"}
 
 
 def test_logs_are_kept_for_a_time_and_a_size_that_fit_the_volume() -> None:

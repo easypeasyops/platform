@@ -386,6 +386,8 @@ and digests are in `deploy/argocd/platform/values.yaml`; values in `deploy/kind/
 | kube-prometheus-stack | `monitoring` · `monitoring` | Prometheus Operator, Prometheus, Alertmanager (to Slack, by namespace), Grafana and kube-state-metrics: each app's ServiceMonitors, rules and dashboards come with its chart |
 | VictoriaLogs | `logs` · `monitoring` | Keeps every pod's log lines and the cluster's events, queried from Grafana |
 | Log collector (vlagent) | `log-collector` · `log-collector` | Sends every pod's log lines from the node to VictoriaLogs (Pod Security `privileged`: reads the node's files) |
+| Tempo | `traces` · `traces` | Keeps the apps' traces for a day, queried from Grafana (only with `components.traces`: CI and cloud runs, not the laptop) |
+| Trace collector (OpenTelemetry) | `trace-collector` · `traces` | Where the apps send their spans (OTLP); hands them to Tempo (only with `components.traces`) |
 | Event exporter | `event-exporter` · `event-exporter` | Writes every Kubernetes event as a log line, so events outlive the API server's hour |
 | node-exporter | `node-exporter` · `node-exporter` | The node's CPU, memory and disk for Prometheus (`privileged`: reads the node's files) |
 | Blackbox exporter | `blackbox-exporter` · `monitoring` | Asks each hostname through the front door every minute, as a user would |
@@ -446,6 +448,21 @@ What the children are for:
   from Envoy's traffic: Envoy names a route but not its backends, and has no series for a
   route nobody has used yet. Envoy adds only how a route is doing (requests, latency,
   healthy endpoints).
+- **Traces** (PT-174). An app that sends spans sends them over OTLP to an OpenTelemetry
+  collector, which hands them to Tempo; Grafana reads Tempo (a data source of its own).
+  NetworkPolicies let every app namespace reach the collector's two OTLP ports, and only
+  the collector and Grafana reach Tempo. A collector in between, rather than apps writing
+  to Tempo, so the store can change without any app's values changing, and so the
+  collector can batch and drop under memory pressure. Tempo runs as one binary with its
+  traces on an emptyDir for a day, since nobody reads older traces on a cluster that
+  lives for hours.
+  It runs only where `components.traces` is on (`cluster.sh`'s `TRACES=1`): the kind e2e
+  and the cloud run, not the laptop (Emrah, 2026-12-06). The laptop node has no memory to
+  spare (RUNBOOK, Node memory). There, the path would ask for 256 MiB of requests (Tempo
+  192, the collector 64) and up to 704 MiB of limits, first guesses that a run's
+  measurement replaces before it goes anywhere it shares a node. Off, the platform chart's
+  render is byte for byte what it was. Instrumenting an app is its own repo's work: links'
+  shortly sends spans, and app-template's python-template doesn't yet (PT-181).
 - **The chaos drill** shows an alert works by setting it off: a promtool test proves a rule's
   expression, not that the metric it reads still exists, that it reaches Alertmanager or
   that the component comes back. One component to start with, whose absence breaks
