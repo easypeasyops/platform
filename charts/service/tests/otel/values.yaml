@@ -1,0 +1,12 @@
+# An app that sends spans (otel.endpoint set, as the apps ApplicationSet sets it where the
+# traces path runs, PT-174): its NetworkPolicies let it reach the platform's collector.
+app:
+  name: demo
+image:
+  repository: ghcr.io/easypeasyops/example/demo
+otel:
+  endpoint: http://trace-collector.traces.svc:4318
+env:
+  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+    value: "{{ .Values.otel.endpoint }}"
+    when: "{{ .Values.otel.endpoint }}"

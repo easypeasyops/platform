@@ -280,6 +280,8 @@
         "databasePort": { "type": "integer" },
         "apiServerTo": { "$ref": "#/definitions/objects" },
         "apiServerPort": { "type": "integer" },
+        "otelTo": { "$ref": "#/definitions/objects" },
+        "otelPorts": { "type": "array", "items": { "type": "integer" } },
         "extraEgress": { "$ref": "#/definitions/objects" }
       }
     }

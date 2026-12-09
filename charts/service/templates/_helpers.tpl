@@ -67,6 +67,14 @@ app.kubernetes.io/part-of: {{ include "service.partOf" .root }}
   ports:
     - { port: 6379, protocol: TCP }
 {{- end }}
+{{- if .Values.otel.endpoint }}
+- to: # the platform's OpenTelemetry collector, where otel.endpoint sends the spans
+    {{- toYaml .Values.networkPolicy.otelTo | nindent 4 }}
+  ports:
+    {{- range .Values.networkPolicy.otelPorts }}
+    - { port: {{ . }}, protocol: TCP }
+    {{- end }}
+{{- end }}
 {{- with .Values.networkPolicy.extraEgress }}
 {{ toYaml . }}
 {{- end }}

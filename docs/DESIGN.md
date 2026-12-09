@@ -99,7 +99,7 @@ to it (its name, image, env list, hostnames); the chart's defaults are productio
 | --- | --- |
 | (always) | Deployment (`maxUnavailable: 0`, `maxSurge: 1`), Service, startup, liveness (`/healthz`) and readiness (`/readyz`) probes, a `preStop` sleep before SIGTERM, topology spread. Pods run as UID 10001, non-root, read-only root filesystem, no capabilities, seccomp `RuntimeDefault`, no ServiceAccount token |
 | `autoscaling`, `podDisruptionBudget` | An HPA on CPU (and no `replicas` on the workload, which would reset the live count at every sync); a PDB when the minimum replica count is above 1. Rendering fails if `maxReplicas × config.dbPoolSize` exceeds `autoscaling.maxDbConnections` |
-| `networkPolicy` | Ingress to the app port from `httpFrom`, to the metrics port from Prometheus only; egress to DNS, the database and `extraEgress`, nothing else |
+| `networkPolicy` | Ingress to the app port from `httpFrom`, to the metrics port from Prometheus only; egress to DNS, the database, the platform's trace collector when `otel.endpoint` is set (`otelTo`, PT-174) and `extraEgress`, nothing else |
 | `gateway` | An HTTPRoute attaching the release to the platform's Gateway by hostname |
 | `canary` | An Argo Rollout in place of the Deployment (below) |
 | `monitoring` | A ServiceMonitor; from the one `clusterWide` release per cluster (prod), the app's PrometheusRules and dashboards, the platform's SLO dashboard among them |
