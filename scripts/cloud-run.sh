@@ -147,9 +147,15 @@ check() {
 }
 
 drain() {
-  local lbs namespaces left
-  kube -n argocd scale statefulset/argocd-application-controller deployment/argocd-applicationset-controller --replicas=0
-  kube delete gateways.gateway.networking.k8s.io -A --all --wait=false
+  local controllers lbs namespaces left
+  # Only what the install got to: a run that died before Argo CD has neither (PT-184).
+  controllers=$(kube -n argocd get statefulset/argocd-application-controller \
+    deployment/argocd-applicationset-controller --ignore-not-found -o name | xargs)
+  # shellcheck disable=SC2086 # one object per word
+  if [[ -n "$controllers" ]]; then kube -n argocd scale $controllers --replicas=0; else echo "no Argo CD to stop"; fi
+  if [[ -n "$(kube get crd gateways.gateway.networking.k8s.io --ignore-not-found -o name)" ]]; then
+    kube delete gateways.gateway.networking.k8s.io -A --all --wait=false
+  fi
   lbs=$(kube get svc -A -o json | jq -r '.items[] | select(.spec.type == "LoadBalancer") | "\(.metadata.namespace) \(.metadata.name)"')
   while read -r ns name; do
     [[ -z "$ns" ]] || kube -n "$ns" delete svc "$name" --wait=false --ignore-not-found
