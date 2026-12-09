@@ -1002,6 +1002,8 @@ def test_the_operator_starts_after_its_crds_and_before_what_it_runs() -> None:
     # Grafana starts beside the operator, not before it (PT-169); its Service doesn't wait.
     assert wave[("Deployment", "grafana")] == operator
     assert wave[("Service", "grafana")] < operator
+    # Its claim binds only once Grafana's pod uses it: an earlier wave would never finish.
+    assert wave[("PersistentVolumeClaim", "grafana-plugins")] == operator
 
 
 @pytest.mark.integration
