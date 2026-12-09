@@ -15,9 +15,11 @@ doesn't touch the cluster.
 | app-template | Renovate, weekly | Renovate, once green |
 | hotel_social_posts | Renovate, early Monday | GitHub squash auto-merge, once green |
 | links | Renovate, weekly (Claude by hand when links has no Dependency Dashboard) | GitHub squash auto-merge, once `ci` is green |
+| rust-hello | Renovate, weekly | Renovate, once green |
 
-rust-hello has Renovate but no lock auto-merge and no Dependency Dashboard: check its open
-PRs, and say so if there are none.
+Every app's lock PR auto-merges once green (Emrah, 2026-12-09); a new app gets it from
+app-template. rust-hello has no Dependency Dashboard and Renovate has never opened its
+lock PR: check its open PRs, and say so if there are none.
 
 ## 1. The target
 
