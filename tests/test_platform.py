@@ -361,6 +361,18 @@ def test_argo_cd_manages_itself_from_what_cluster_sh_bootstraps() -> None:
     assert {"Prune=false", "ServerSideApply=true"} <= set(options)
 
 
+def test_prometheus_and_alertmanager_starting_up_are_progressing() -> None:
+    """PT-169: the operator's start-up reasons read Progressing, not Degraded, so a fresh
+    sync doesn't fail and retry; any other reason is still Degraded. One check for both."""
+    cm = yaml.safe_load((ROOT / "deploy/kind/argocd-values.yaml").read_text())["configs"]["cm"]
+    key = "resource.customizations.health.monitoring.coreos.com_"
+    prometheus, alertmanager = cm[key + "Prometheus"], cm[key + "Alertmanager"]
+    assert prometheus == alertmanager
+    for reason in ("SomePodsNotReady", "StatefulSetNotFound", "NoPodReady"):
+        assert f"{reason} = true" in prometheus
+    assert 'hs.status = "Degraded"' in prometheus
+
+
 def test_argocd_bootstrap_tracks_its_objects_as_argocd_would() -> None:
     """PT-160: each object but the CRDs carries the tracking-id Argo CD's first sync would add
     (format read off a live cluster), so that sync writes nothing."""
