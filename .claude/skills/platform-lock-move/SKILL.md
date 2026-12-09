@@ -14,7 +14,7 @@ doesn't touch the cluster.
 |---|---|---|
 | app-template | Renovate, weekly | Renovate, once green |
 | hotel_social_posts | Renovate, early Monday | GitHub squash auto-merge, once green |
-| links | Renovate, weekly (Claude by hand when links has no Dependency Dashboard) | Emrah (Renovate's config never auto-merges it) |
+| links | Renovate, weekly (Claude by hand when links has no Dependency Dashboard) | GitHub squash auto-merge, once `ci` is green |
 
 rust-hello has Renovate but no lock auto-merge and no Dependency Dashboard: check its open
 PRs, and say so if there are none.
@@ -72,7 +72,8 @@ PRs, and say so if there are none.
    Then `uv run pytest -n 0 tests/test_platform_lock.py` from `apps/shortly`.
 3. Title `platform.lock: easypeasyops/platform@<new7> (platform main, with <the change that matters>)`.
    The description: from and to, what changes for shortly's CI, the platform commits
-   between, the nightly's result, "On the cluster: nothing". No auto-merge.
+   between, the nightly's result, "On the cluster: nothing". Squash auto-merge, as
+   Renovate's would.
 4. When the kind e2e (13 to 23 minutes) fails because links' own scripts trip on the
    change (links #185: `admission-check.sh`, `e2e-appset.py`), fix them on the lock PR's
    branch, Renovate's or yours, and say so: the lock can't move without them.
@@ -84,6 +85,5 @@ PRs, and say so if there are none.
 One row per app: lock from and to, the PR, its CI, who merges. After a merge, check the
 app's `main` names the new SHA, then remove your worktree and branch.
 
-End with `wrap_up` when something is his: links' lock PR is green ("I'll merge it" first),
-or Renovate's PR changes prod's rules. Offer Auto-fix (`mcp__ccd_pr__set_monitor`; without the `ccd_pr` tools, `/steward`) only
+End with `wrap_up` when something is his: Renovate's PR changes prod's rules. Offer Auto-fix (`mcp__ccd_pr__set_monitor`; without the `ccd_pr` tools, `/steward`) only
 for a PR in a repo matching this session's folders, one PR per session.
