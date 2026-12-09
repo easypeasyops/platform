@@ -1,8 +1,8 @@
 """kind's backup bucket outside the cluster (scripts/lib/bucket.sh, PT-45).
 
-`cluster.sh down` keeps the bucket's volume, and every backup in it, unless asked to purge
-it; the container runs the same SeaweedFS as the in-cluster StatefulSet. Docker is a stub
-here: these tests start nothing.
+The databases reach the bucket by its in-cluster name, which resolves to a container
+beside the kind node; `cluster.sh down` keeps the bucket's volume, and every backup in it,
+unless asked to purge it. Docker is a stub here: these tests start nothing.
 """
 
 import re
@@ -16,17 +16,31 @@ ROOT = Path(__file__).resolve().parent.parent
 LIB = ROOT / "scripts/lib/bucket.sh"
 
 
-def _bucket_image() -> str:
-    match = re.search(r"^BUCKET_IMAGE=(\S+)$", LIB.read_text(), re.M)
+def _lib_value(name: str) -> str:
+    match = re.search(rf"^{name}=(\S+)", LIB.read_text(), re.M)
     assert match
     return match.group(1)
 
 
-def test_the_outside_bucket_runs_the_in_cluster_bucket_s_seaweedfs() -> None:
-    docs = [d for d in yaml.safe_load_all((ROOT / "deploy/kind/backups.yaml").read_text()) if d]
-    (sts,) = [d for d in docs if d["kind"] == "StatefulSet"]
-    (container,) = sts["spec"]["template"]["spec"]["containers"]
-    assert _bucket_image() == "docker.io/" + container["image"]
+def test_the_bucket_endpoint_resolves_outside_the_cluster_s_node() -> None:
+    """The databases' endpoint names a Service whose DNS answer is the container cluster.sh
+    starts beside the node, not a pod: the manifests and the script agree on its name."""
+    (service,) = [
+        d for d in yaml.safe_load_all((ROOT / "deploy/kind/backups.yaml").read_text()) if d
+    ]
+    assert service["kind"] == "Service"
+    assert service["metadata"]["name"] == "seaweedfs"
+    assert service["spec"]["type"] == "ExternalName"
+    assert "selector" not in service["spec"]
+    container = _lib_value("BUCKET_CONTAINER").replace("$CLUSTER", "shortly")
+    assert service["spec"]["externalName"] == container
+    assert re.search(r"^CLUSTER=shortly$", (ROOT / "scripts/cluster.sh").read_text(), re.M)
+    chart = yaml.safe_load((ROOT / "charts/service/values.yaml").read_text())
+    backup = chart["database"]["cluster"]["backup"]
+    assert backup["endpointURL"] == "http://seaweedfs.backups.svc:8333"
+    assert "-s3.port=8333" in LIB.read_text()
+    # And the nightly reads the same container.
+    assert f"docker exec {container} " in (ROOT / "scripts/cloud/kind.sh").read_text()
 
 
 def _down(tmp_path: Path, *args: str) -> tuple[str, list[str]]:

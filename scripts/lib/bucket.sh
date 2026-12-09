@@ -14,8 +14,10 @@
 BUCKET_CONTAINER=$CLUSTER-backups # also its name on the kind network, which pods resolve
 BUCKET_VOLUME=$CLUSTER-backups
 BUCKET_STORE_SECRET=seaweedfs-s3 # in namespace secret-store
-# 4.48, pinned by digest, as deploy/kind/backups.yaml's. Its /data belongs to uid 1000, and a
-# new named volume takes that owner.
+# 4.48, pinned by digest (the tag is what it is, the digest that it can't change). SeaweedFS
+# rather than MinIO: MinIO's community images stopped in Oct 2025 and its repository is
+# archived; SeaweedFS (Apache-2.0) serves S3 from one process. Its /data belongs to uid
+# 1000, and a new named volume takes that owner.
 BUCKET_IMAGE=docker.io/chrislusf/seaweedfs@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
 
 # Run a shell in the volume, as the bucket's user, with stdin passed through.
@@ -43,8 +45,7 @@ a = string.ascii_letters + string.digits
 print(*("".join(secrets.choice(a) for _ in range(40)) for _ in range(2)))')
       from=new
     fi
-    # keys: "<access> <secret>"; s3.json: the one identity backups use, as the store's
-    # ExternalSecret in deploy/secrets/backups.yaml makes it for the in-cluster bucket.
+    # keys: "<access> <secret>"; s3.json: the one identity backups use.
     # shellcheck disable=SC2016 # expanded by the container's shell
     printf '%s\n' "$keys" | bucket_sh 'set -e; umask 077; mkdir -p /data/identity
       read -r a s; printf "%s %s\n" "$a" "$s" >/data/identity/keys
@@ -55,8 +56,9 @@ print(*("".join(secrets.choice(a) for _ in range(40)) for _ in range(2)))')
   if [[ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' "$BUCKET_CONTAINER" 2>/dev/null)" \
     != "$BUCKET_IMAGE true" ]]; then
     docker rm -f "$BUCKET_CONTAINER" >/dev/null 2>&1 || true
-    # Not published on the laptop: only the cluster's pods reach it, by its name. The same
-    # server and flags as the in-cluster StatefulSet's.
+    # Not published on the laptop: only the cluster's pods reach it, by its name
+    # (deploy/kind/backups.yaml). Master, volume, filer and S3 gateway in one process; small
+    # volumes (64 MB), as many as the disk allows.
     docker run -d --name "$BUCKET_CONTAINER" --restart unless-stopped --network kind \
       --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
       --memory 512m --log-opt max-size=10m --log-opt max-file=2 \

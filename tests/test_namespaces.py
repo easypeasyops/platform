@@ -52,16 +52,8 @@ def test_project_and_backups_admit_the_apps_namespaces() -> None:
     want = {"shortly-staging", "shortly-prod"}
     project = yaml.safe_load((ROOT / "apps/shortly/project.yaml").read_text())
     assert {d["namespace"] for d in project["spec"]["destinations"]} == want
-    docs = yaml.safe_load_all((ROOT / "deploy/kind/backups.yaml").read_text())
-    (bucket_policy,) = [d for d in docs if d and d["kind"] == "NetworkPolicy"]
-    # The CloudNativePG pods (their Barman Cloud sidecar) of every app, and the restore drill's.
-    peers = bucket_policy["spec"]["ingress"][0]["from"]
-    cnpg = {"matchExpressions": [{"key": "cnpg.io/cluster", "operator": "Exists"}]}
+    # The bucket's keys: every app's namespaces, and the restore drill's.
     drill = {"key": "kubernetes.io/metadata.name", "operator": "In", "values": ["restore-drill"]}
-    assert peers == [
-        {"namespaceSelector": APP_NAMESPACES, "podSelector": cnpg},
-        {"namespaceSelector": {"matchExpressions": [drill]}, "podSelector": cnpg},
-    ]
     bucket = yaml.safe_load_all((ROOT / "deploy/secrets/bucket-store.yaml").read_text())
     (store,) = [d for d in bucket if d["kind"] == "ClusterSecretStore"]
     assert store["spec"]["conditions"] == [

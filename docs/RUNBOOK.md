@@ -14,7 +14,7 @@ newer; `scripts/install-prereqs.sh` installs them).
 | Task | Command |
 | --- | --- |
 | Create or repair (idempotent) | `scripts/cluster.sh up` |
-| Tear down everything | `scripts/cluster.sh down` |
+| Tear down everything but the backups | `scripts/cluster.sh down` (the backups too: `--purge-backups`) |
 | Only the kind cluster and its front door, or only the platform and the apps on a cluster that's already there | `scripts/cluster.sh create`; `scripts/cluster.sh install` (the current kube context, or `CONTEXT=<name>`). `up` is the two in a row |
 | After the laptop slept (CronJobs late, gaps in Grafana) | `scripts/cluster.sh wake`. To stop it happening while plugged in: `caffeinate -s` in a spare terminal |
 | Try a platform change before merging it | Push the branch, then `PLATFORM_REVISION=$(git rev-parse HEAD) scripts/cluster.sh up`; `scripts/cluster.sh up` (back to `main`) when done |
@@ -277,7 +277,7 @@ A platform Application (`kubectl -n argocd get applications -l app.kubernetes.io
 | What you see | Cause | Fix |
 | --- | --- | --- |
 | `kyverno-policies` fails with a webhook error | Kyverno's admission webhook isn't serving yet | It retries for about 9 minutes; if it still fails, `kubectl -n kyverno get pods` |
-| `monitoring` or `backups` Degraded on an ExternalSecret | It can't read the store: the value isn't there yet (a generator runs within seconds; Slack's bot token comes from Keychain, copied by `cluster.sh up`, and `up` leaves Slack out, and fails, when there is none: Slack alerts), or the store isn't Ready (`secret-store`, below) | `kubectl -n monitoring get externalsecret -o wide`; `kubectl -n monitoring get externalsecret <name> -o jsonpath='{.status.conditions}'` (or `-n backups … seaweedfs-s3`) |
+| `monitoring` Degraded on an ExternalSecret | It can't read the store: the value isn't there yet (a generator runs within seconds; Slack's bot token comes from Keychain, copied by `cluster.sh up`, and `up` leaves Slack out, and fails, when there is none: Slack alerts), or the store isn't Ready (`secret-store`, below) | `kubectl -n monitoring get externalsecret -o wide`; `kubectl -n monitoring get externalsecret <name> -o jsonpath='{.status.conditions}'` |
 | `barman-cloud` stays Progressing or Degraded | Its Certificates aren't issued: cert-manager isn't running, or its webhook refused the Issuer before it was serving (the sync retry catches up) | `kubectl -n cnpg-system get certificates,issuers`; `kubectl -n cert-manager logs deploy/cert-manager --tail=30` |
 | An app's `<release>-db-backup` ExternalSecret isn't Ready | The `backup-bucket` store refuses it: the namespace lacks the app label its conditions select, or the store's reader can't get `seaweedfs-s3` | `kubectl get clustersecretstore backup-bucket -o jsonpath='{.status.conditions}'`; `kubectl -n <ns> describe externalsecret <release>-db-backup` |
 | `external-secrets` stays Progressing, its webhook pod in ContainerCreating | Its Secret `external-secrets-webhook` isn't issued: cert-manager isn't running, or its webhook refused the Issuer or Certificate before it was serving (the sync retry catches up) | `kubectl -n external-secrets get certificates,issuers`; `kubectl -n cert-manager logs deploy/cert-manager --tail=30` |
@@ -802,7 +802,7 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | Store Secret | Made by | Copied to |
 | --- | --- | --- |
 | `grafana-admin` | A generator, once | `monitoring` (Grafana's admin login) |
-| `seaweedfs-s3` | A generator, once | `backups` (the bucket's S3 identity), and each app database's `<release>-db-backup` through the `backup-bucket` store |
+| `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
 | `<app>` | By hand: `scripts/load-app-env.sh <app> <dotenv file>` | The app's namespaces, as `<release>-env`, through the app's own store |
 
@@ -816,11 +816,14 @@ kubectl -n secret-store delete secret grafana-admin
 kubectl -n monitoring annotate externalsecret grafana-admin force-sync=$(date +%s) --overwrite
 kubectl -n monitoring rollout restart deploy/grafana
 
-# The bucket's keys
+# The bucket's keys live with the bucket, not a generator: delete both copies, and
+# create makes new ones and restarts the bucket with them
 kubectl -n secret-store delete secret seaweedfs-s3
-kubectl -n backups annotate externalsecret seaweedfs-s3 force-sync=$(date +%s) --overwrite
-kubectl -n backups rollout restart statefulset/seaweedfs
+docker exec shortly-backups rm -rf /data/identity
+docker rm -f shortly-backups
+scripts/cluster.sh create
 kubectl -n <app ns> annotate externalsecret <release>-db-backup force-sync=$(date +%s) --overwrite   # each app database
+kubectl -n restore-drill annotate externalsecret drill-backup force-sync=$(date +%s) --overwrite
 ```
 
 **Replace an app's keys:** edit its dotenv file and run `scripts/load-app-env.sh` again
@@ -1211,9 +1214,13 @@ docker system df
 
 ## The backup bucket
 
-Where the apps' databases keep their backups: SeaweedFS serving S3, the StatefulSet
-`seaweedfs` in namespace `backups` (the platform's `backups` Application,
-`deploy/kind/backups.yaml`), on its own 1Gi volume. An app's database (the service chart's
+Where the apps' databases keep their backups: SeaweedFS serving S3 from the container
+`shortly-backups` beside the kind node, with its data and its S3 keys on the Docker volume
+`shortly-backups` (`scripts/lib/bucket.sh`; PT-45). `cluster.sh create` starts it and copies
+its keys into the store; pods reach it as `seaweedfs.backups.svc`, an ExternalName Service
+(the platform's `backups` Application, `deploy/kind/backups.yaml`). `cluster.sh down`
+removes the container and keeps the volume, so the next `up` serves every backup again;
+`cluster.sh down --purge-backups` deletes them. An app's database (the service chart's
 `database.cluster`, a CloudNativePG Cluster) archives WAL continuously and takes base
 backups there, to `s3://cnpg-backups/<ns>/<release>-db`, through the Barman Cloud plugin.
 Whether an app's backups run is in the app's runbook; restoring one is Restore an app
@@ -1224,26 +1231,30 @@ Cluster's own pods. A folder whose Cluster is gone is never expired: a removed a
 backups stay until someone deletes them (Remove an app's backups, below).
 
 ```sh
-kubectl -n backups get pods,pvc
-kubectl -n backups get externalsecret seaweedfs-s3            # Ready True: it has its S3 identity
-kubectl -n cnpg-system get pods                               # the operator and the plugin
+docker ps --filter name=shortly-backups                       # Up: the bucket runs
+docker volume inspect shortly-backups -f '{{.CreatedAt}}'      # when its backups began
+kubectl -n backups get service seaweedfs                       # ExternalName shortly-backups
+kubectl -n cnpg-system get pods                                # the operator and the plugin
 ```
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | A database's archiving fails with errors on access or credentials | Its `<release>-db-backup` ExternalSecret isn't Ready, or the bucket's keys were rotated and it still holds the old ones | `kubectl -n <ns> describe externalsecret <release>-db-backup`; after a rotation, the force-sync in Platform secrets |
-| Errors connecting to `seaweedfs.backups.svc` | The bucket is down, or its NetworkPolicy refuses the pod: it admits only a Cluster's pods (label `cnpg.io/cluster`) from an app namespace or `restore-drill` | `kubectl -n backups get pods`; the pod's and its namespace's labels |
+| Errors connecting to `seaweedfs.backups.svc` | The bucket's container is down, or wasn't started (a cluster brought up without `create`) | `docker ps -a --filter name=shortly-backups`, `docker logs shortly-backups`; `scripts/cluster.sh create` starts it |
+| `create` fails: "secret-store/seaweedfs-s3 holds other keys than the bucket's" | The store's keys aren't the bucket's (one was replaced by hand) | Keep the bucket's: `kubectl -n secret-store delete secret seaweedfs-s3`, `scripts/cluster.sh create`, then the force-syncs in Platform secrets |
 | No new backups at all, on the laptop | The Mac slept, or the operator isn't running | `kubectl -n cnpg-system get pods`; a ScheduledBackup catches up at its next run |
 | Archiving fails with "WAL archive not empty" after a Cluster was recreated | A new Cluster won't archive into a folder that holds another one's WAL: the database was lost (or deleted) and Argo CD recreated `<release>-db` empty | Restore what you need from the old folder first (Restore an app database), then move it aside: A lost database, below |
 
-Deleting the PVC (or the kind cluster) loses every backup; on a real cluster this is a
-bucket in another account, with versioning and object lock.
+Deleting the volume (`down --purge-backups`, or Docker's own prune) loses every backup;
+on a real cluster this is a bucket in another account, with versioning and object lock.
+Before PT-45 the bucket ran in the cluster: what it held stays on the old cluster's PVC
+`backups/data-seaweedfs-0` until that cluster is deleted, and isn't served.
 
 The bucket's folders, from its own shell (read only):
 
 ```sh
-kubectl -n backups exec seaweedfs-0 -- sh -c 'echo "fs.ls -l /buckets/cnpg-backups" | weed shell'
-kubectl -n backups exec seaweedfs-0 -- sh -c 'echo "fs.du /buckets/cnpg-backups/<ns>" | weed shell'
+docker exec shortly-backups sh -c 'echo "fs.ls -l /buckets/cnpg-backups" | weed shell'
+docker exec shortly-backups sh -c 'echo "fs.du /buckets/cnpg-backups/<ns>" | weed shell'
 ```
 
 **A lost database.** The recreated, empty Cluster can't archive until its folder is free:
@@ -1255,9 +1266,9 @@ the move, with `--from`), propose moving them aside, under a name that says when
 folder that doesn't exist yet renames the folder itself instead of moving it into one.
 
 ```sh
-kubectl -n backups exec seaweedfs-0 -- sh -c \
+docker exec shortly-backups sh -c \
   'echo "fs.mv /buckets/cnpg-backups/<ns>/<release>-db /buckets/cnpg-backups/<ns>-lost-<yyyymmdd>/<release>-db" | weed shell'
-kubectl -n backups exec seaweedfs-0 -- sh -c 'echo "fs.ls /buckets/cnpg-backups/<ns>-lost-<yyyymmdd>/<release>-db" | weed shell'   # base, wals
+docker exec shortly-backups sh -c 'echo "fs.ls /buckets/cnpg-backups/<ns>-lost-<yyyymmdd>/<release>-db" | weed shell'   # base, wals
 kubectl -n <ns> get cluster <release>-db -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")]}'
 ```
 
@@ -1275,7 +1286,7 @@ backups by hand, after its namespaces are gone and after an export if one is wan
 environment:
 
 ```sh
-kubectl -n backups exec seaweedfs-0 -- sh -c 'echo "fs.rm -r /buckets/cnpg-backups/<app>-<env>" | weed shell'
+docker exec shortly-backups sh -c 'echo "fs.rm -r /buckets/cnpg-backups/<app>-<env>" | weed shell'
 ```
 
 It can't be undone. Check with the `fs.ls` above that the folder is gone and the others are
@@ -1331,7 +1342,7 @@ runbook may add checks of its data (shortly's restore drill in links).
 | --- | --- | --- |
 | `no ObjectStore <app>-db` | The app's backups are off (`database.cluster.backup.enabled`) | Nothing to restore from |
 | The copy never becomes healthy; its logs say no backup was found | No base backup yet, or none before `--target-time` | `kubectl -n <app>-<env> get backups.postgresql.cnpg.io`; a target inside the retention window and after the first base backup |
-| Errors connecting to `seaweedfs.backups.svc` | The bucket's NetworkPolicy admits restores only from `restore-drill` | The backup bucket, above |
+| Errors connecting to `seaweedfs.backups.svc` | The bucket's container is down | The backup bucket, above |
 
 ## Restore drills
 
@@ -1361,7 +1372,7 @@ next run; its log's last line says which step failed:
 | --- | --- | --- |
 | `no Cluster ...` or `no ObjectStore ...` | The database or its backups went away and the CronJob is left over, or its name doesn't match the chart's `<release>-db` | `kubectl -n <ns> get cluster,objectstore,scheduledbackup`; the policy deletes the CronJob with its ScheduledBackup |
 | `the copy never became healthy`, the copy's logs "no target backup found" | No base backup yet, or none the copy can read | `kubectl -n <ns> get backups.postgresql.cnpg.io`; CloudNativePG alerts, below |
-| `the copy never became healthy`, errors connecting to `seaweedfs.backups.svc` or on credentials | The bucket, its NetworkPolicy, or Secret `drill-backup` | The backup bucket, above; `kubectl -n restore-drill get externalsecret drill-backup` (Ready True) |
+| `the copy never became healthy`, errors connecting to `seaweedfs.backups.svc` or on credentials | The bucket, or Secret `drill-backup` | The backup bucket, above; `kubectl -n restore-drill get externalsecret drill-backup` (Ready True) |
 | `forbidden` | The drill's RBAC (`deploy/restore-drill/restore-drill.yaml`) doesn't allow a step the script now takes | Change them together |
 | The Job never started a pod | Admission or the image volume (`kubectl -n restore-drill describe job <job>`) | The pod's events |
 

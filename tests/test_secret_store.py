@@ -7,7 +7,8 @@ Secrets copies them to where they are used. These checks keep it a store and not
   - each value is generated once and replaced only by deleting it, and the consumers read
     keys their generator makes (or, for the few made outside the cluster, keys the runbook
     says to load);
-  - cluster.sh makes none of them.
+  - cluster.sh makes none of them, but copies the backup bucket's keys from the bucket,
+    which lives outside the cluster (PT-45).
 """
 
 from pathlib import Path
@@ -96,9 +97,7 @@ def test_consumers_read_keys_the_store_has() -> None:
     store = _docs()["ClusterSecretStore"]
     allowed = set(store["spec"]["conditions"][0]["namespaces"])
     consumers = [
-        d
-        for f in ("monitoring", "alertmanager-slack", "backups")
-        for d in _all(f"deploy/secrets/{f}.yaml")
+        d for f in ("monitoring", "alertmanager-slack") for d in _all(f"deploy/secrets/{f}.yaml")
     ]
     assert {c["metadata"]["namespace"] for c in consumers} == allowed
     for es in consumers:
@@ -138,7 +137,10 @@ def test_the_bucket_store_hands_out_the_bucket_keys_only() -> None:
             "verbs": ["get"],
         }
     ]
-    assert "seaweedfs-s3" in _generated()
+    # Not generated in the store: the bucket outside the cluster keeps its own keys, and
+    # create copies them in (scripts/lib/bucket.sh), so a new cluster reads the old backups.
+    assert "seaweedfs-s3" not in _generated()
+    assert "BUCKET_STORE_SECRET=seaweedfs-s3 " in (ROOT / "scripts/lib/bucket.sh").read_text()
     account = docs["ServiceAccount"]["metadata"]["name"]
     assert docs["RoleBinding"]["subjects"] == [
         {"kind": "ServiceAccount", "name": account, "namespace": STORE_NS}
