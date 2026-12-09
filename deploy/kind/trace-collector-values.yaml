@@ -1,0 +1,55 @@
+# The OpenTelemetry collector: where the apps send their spans (OTLP), and what hands them to
+# Tempo (tempo-values.yaml; PT-174, DESIGN, Traces). With Tempo, on only with
+# components.traces. Every app namespace may reach it, on the two OTLP ports, and nothing
+# else may (traces-network-policies.yaml). Traces only: metrics and logs have their own paths.
+fullnameOverride: trace-collector # the Service apps' otel.endpoint names
+mode: deployment
+image:
+  # The Kubernetes distribution: the core receivers, processors and exporters, nothing more.
+  repository: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s
+command:
+  name: otelcol-k8s
+# The whole configuration (the chart's `config` would be merged with its defaults, which
+# receive Jaeger, Zipkin and metrics and print to stdout).
+alternateConfig:
+  extensions:
+    health_check: { endpoint: "${env:MY_POD_IP}:13133" } # the chart's probes read it
+  receivers:
+    otlp:
+      protocols:
+        grpc: { endpoint: "${env:MY_POD_IP}:4317" }
+        http: { endpoint: "${env:MY_POD_IP}:4318" }
+  processors:
+    memory_limiter: { check_interval: 5s, limit_percentage: 80, spike_limit_percentage: 25 }
+    batch: {}
+  exporters:
+    otlp_grpc/tempo:
+      endpoint: tempo.traces.svc:4317
+      tls: { insecure: true } # inside the cluster, to Tempo's own Service
+  service:
+    extensions: [health_check]
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlp_grpc/tempo]
+ports:
+  otlp: { enabled: true }
+  otlp-http: { enabled: true }
+  jaeger-compact: { enabled: false }
+  jaeger-thrift: { enabled: false }
+  jaeger-grpc: { enabled: false }
+  zipkin: { enabled: false }
+  metrics: { enabled: false }
+# A first guess, not a measurement, as Tempo's: measure it on a run before it shares a node.
+resources:
+  requests: { cpu: 20m, memory: 64Mi }
+  limits: { memory: 192Mi }
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities: { drop: [ALL] }
+  readOnlyRootFilesystem: true

@@ -179,6 +179,13 @@ spec:
 # Alertmanager's mount of its Secret: both would wait for good on a token nobody loaded.
 {{- $slackFiles := ternary "deploy/secrets/{monitoring.yaml,alertmanager-slack.yaml}" "deploy/secrets/monitoring.yaml" $v.components.slack }}
 {{- $noSlack := ternary (dict) (dict "alertmanager" (dict "alertmanagerSpec" (dict "secrets" (list)))) $v.components.slack }}
+{{- /* With components.traces, Grafana's Tempo data source, as a datasources file of its own
+beside monitoring-values.yaml's (a map key, so it adds to that file instead of replacing it).
+Without, the values are what they were: the render is unchanged. */}}
+{{- if $v.components.traces }}
+{{- $tempo := dict "name" "Tempo" "type" "tempo" "uid" "tempo" "access" "proxy" "url" "http://tempo.traces.svc:3200" }}
+{{- $_ := set $noSlack "grafana" (dict "datasources" (dict "tempo.yaml" (dict "apiVersion" 1 "datasources" (list $tempo)))) }}
+{{- end }}
 {{ include "platform.meta" (dict "name" "monitoring" "wave" 0) }}
 spec:
   project: platform
@@ -256,6 +263,28 @@ spec:
   project: platform
   {{- include "platform.chartSources" (dict "root" $ "chart" $v.charts.blackboxExporter "release" "blackbox-exporter" "values" "deploy/kind/blackbox-exporter-values.yaml") | nindent 2 }}
   destination: { server: {{ $dest }}, namespace: monitoring }
+  {{- include "platform.syncPolicy" (dict) | nindent 2 }}
+{{- end }}
+{{- if $v.components.traces }}
+---
+# Tempo: where the apps' traces are kept (DESIGN, Traces; deploy/kind/tempo-values.yaml), and
+# the NetworkPolicies of the traces path. Only with components.traces (cluster.sh's
+# TRACES=1: the kind e2e and the cloud run, not the laptop). It sets the namespace's labels;
+# the collector, beside it, doesn't (two Applications managing them would fight).
+{{ include "platform.meta" (dict "name" "traces" "wave" 0) }}
+spec:
+  project: platform
+  {{- include "platform.chartSources" (dict "root" $ "chart" $v.charts.tempo "release" "tempo" "values" "deploy/kind/tempo-values.yaml" "extra" "deploy/kind/traces-network-policies.yaml") | nindent 2 }}
+  destination: { server: {{ $dest }}, namespace: traces }
+  {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "restricted")) | nindent 2 }}
+---
+# The OpenTelemetry collector: the apps send their spans to it, it hands them to Tempo
+# (deploy/kind/trace-collector-values.yaml).
+{{ include "platform.meta" (dict "name" "trace-collector" "wave" 0) }}
+spec:
+  project: platform
+  {{- include "platform.chartSources" (dict "root" $ "chart" $v.charts.otelCollector "release" "trace-collector" "values" "deploy/kind/trace-collector-values.yaml") | nindent 2 }}
+  destination: { server: {{ $dest }}, namespace: traces }
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
 {{- end }}
 {{- if $v.components.policies }}
