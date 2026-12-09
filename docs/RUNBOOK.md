@@ -280,6 +280,7 @@ A platform Application (`kubectl -n argocd get applications -l app.kubernetes.io
 | `monitoring` or `backups` Degraded on an ExternalSecret | It can't read the store: the value isn't there yet (a generator runs within seconds; Slack's bot token comes from Keychain, copied by `cluster.sh up`, and `up` leaves Slack out, and fails, when there is none: Slack alerts), or the store isn't Ready (`secret-store`, below) | `kubectl -n monitoring get externalsecret -o wide`; `kubectl -n monitoring get externalsecret <name> -o jsonpath='{.status.conditions}'` (or `-n backups … seaweedfs-s3`) |
 | `barman-cloud` stays Progressing or Degraded | Its Certificates aren't issued: cert-manager isn't running, or its webhook refused the Issuer before it was serving (the sync retry catches up) | `kubectl -n cnpg-system get certificates,issuers`; `kubectl -n cert-manager logs deploy/cert-manager --tail=30` |
 | An app's `<release>-db-backup` ExternalSecret isn't Ready | The `backup-bucket` store refuses it: the namespace lacks the app label its conditions select, or the store's reader can't get `seaweedfs-s3` | `kubectl get clustersecretstore backup-bucket -o jsonpath='{.status.conditions}'`; `kubectl -n <ns> describe externalsecret <release>-db-backup` |
+| `external-secrets` stays Progressing, its webhook pod in ContainerCreating | Its Secret `external-secrets-webhook` isn't issued: cert-manager isn't running, or its webhook refused the Issuer or Certificate before it was serving (the sync retry catches up) | `kubectl -n external-secrets get certificates,issuers`; `kubectl -n cert-manager logs deploy/cert-manager --tail=30` |
 | `secret-store` stays Degraded | A ClusterSecretStore can't read its namespace: External Secrets isn't running, or its token request for the store's reader was refused | `kubectl get clustersecretstore`; `kubectl get clustersecretstore platform -o jsonpath='{.status.conditions}'`; `kubectl -n external-secrets logs deploy/external-secrets --tail=30` |
 | `kyverno-policies` (wave 1) never appears | A wave-0 Application isn't Healthy, so the root waits | Fix that one first: `kubectl -n argocd get application platform -o jsonpath='{.status.operationState.message}'` |
 | OutOfSync on a webhook's `caBundle` or an aggregated ClusterRole | A field another controller writes, missing from the child's `ignoreDifferences` | Add it in `deploy/argocd/platform/templates/applications.yaml` (a PR) |
@@ -940,10 +941,12 @@ kubectl -n monitoring create job chaos-drill-fail-$(date +%s) --from=cronjob/cha
 
 ## cert-manager alerts
 
-Warnings, to the platform's channel. The only certificates are the two the Barman Cloud
+Warnings, to the platform's channel. The certificates are the two the Barman Cloud
 plugin and the CloudNativePG operator talk over (`barman-cloud-client` and
 `barman-cloud-server` in `cnpg-system`): 90 days, renewed 15 days before the end, so a
-healthy one never has less than 15 days left. A renewal that fails breaks nothing until the
+healthy one never has less than 15 days left; and External Secrets' webhook certificate
+(`external-secrets-webhook` in `external-secrets`, one year, renewed after eight months):
+without it the webhook can't start, and every ExternalSecret is refused. A renewal that fails breaks nothing until the
 certificate expires; then backups stop. Label `exported_namespace` is the Certificate's
 namespace (`namespace` is the controller's). Rules:
 `deploy/argocd/platform/files/cert-manager-rules.yaml`.

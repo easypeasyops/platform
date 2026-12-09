@@ -31,7 +31,8 @@ spec:
   {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "restricted")) | nindent 2 }}
 ---
 # cert-manager: the certificates the Barman Cloud plugin (wave 0) and CloudNativePG talk
-# over. Before wave 0, whose plugin chart creates an Issuer and Certificates.
+# over, and External Secrets' webhook certificate. Before wave 0, whose plugin chart creates
+# an Issuer and Certificates; beside External Secrets, whose sync retries until it's serving.
 {{ include "platform.meta" (dict "name" "cert-manager" "wave" -1) }}
 spec:
   project: platform
