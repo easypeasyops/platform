@@ -21,8 +21,10 @@ recommended option first. A wrong or uncheckable "Done when" is a reason to stop
    gh api repos/easypeasyops/platform/git/refs -f ref=refs/heads/claim/pt-<n> -f sha="$sha"
    ```
    The ref is create-only, so only one session can win. A 422 ("Reference already
-   exists") means another session holds the ticket: stop and say so. Any other error:
-   stop; don't work unclaimed.
+   exists") means another session holds the ticket: stop and say so, unless the session
+   holding it handed the ticket to you (it delegated the work and says the claim is yours).
+   Then the claim, its open PR and its worktree are yours: work under them and release the
+   claim at the end. Any other error: stop; don't work unclaimed.
 2. `/platform-ticket` section 2: read it and its comments, check it isn't parked, waiting
    or held by another session, then In Progress, Emrah, the sprint.
    A ticket's state can go stale within minutes. Read it yourself, never from a brief. An open
