@@ -38,13 +38,17 @@ PRs, and say so if there are none.
 
 1. An open lock PR:
    `gh pr list -R easypeasyops/<app> --head renovate/easypeasyops-platform-digest --json number,title,url`.
-2. Tick the dashboard's "run again" box:
+2. Tick the lock update's own box: outside its schedule the dashboard lists it under
+   "awaiting their schedule", and only that box opens the PR now. The "run again" box
+   alone just refreshes the dashboard (seen 2026-12-09: no PR until the update's box).
    ```bash
    n=$(gh issue list -R easypeasyops/<app> --state open --search "Dependency Dashboard in:title" --json number -q '.[0].number')
    body=$(gh issue view $n -R easypeasyops/<app> --json body -q .body)
-   gh issue edit $n -R easypeasyops/<app> --body "$(printf '%s' "$body" | sed 's/- \[ \] <!-- manual job -->/- [x] <!-- manual job -->/')"
+   gh issue edit $n -R easypeasyops/<app> --body "$(printf '%s' "$body" | sed \
+     -e 's/- \[ \] <!-- unschedule-branch=renovate\/easypeasyops-platform-digest -->/- [x] <!-- unschedule-branch=renovate\/easypeasyops-platform-digest -->/' \
+     -e 's/- \[ \] <!-- manual job -->/- [x] <!-- manual job -->/')"
    ```
-   Then wait in the background for the PR's title to name the new SHA.
+   Then wait in the background for the PR's title to name the new SHA (minutes).
 3. Its CI is the proof; a red check is `/platform-ci-failure`. In hotel_social_posts,
    "aipostit's SLO rules match their spec" fails when `gen_slo_rules.py`'s output changed:
    on Renovate's branch, from `apps/aipostit`, with the platform checked out at the new
@@ -68,7 +72,8 @@ PRs, and say so if there are none.
    cd $L/.claude/worktrees/lock-<new7> && sed -i '' "s/<old40>/<new40>/g" platform.lock .github/workflows/ci.yml
    git grep -n <old7>   # nothing left
    ```
-   Then `uv run pytest -n 0 tests/test_platform_lock.py` from `apps/shortly`.
+   Then `uv run pytest -q tests/test_platform_lock.py` from `apps/shortly` (links has no
+   xdist: `-n 0` is refused).
 3. Title `platform.lock: easypeasyops/platform@<new7> (platform main, with <the change that matters>)`.
    The description: from and to, what changes for shortly's CI, the platform commits
    between, the nightly's result, "On the cluster: nothing". No auto-merge.
