@@ -1,5 +1,17 @@
 {% extends "base.html" %}
 
+{% block lead %}
+{% set v = verdict %}
+<section class="verdict {{ v.tone }}" aria-labelledby="verdict">
+<h2 id="verdict">{{ v.headline }}</h2>
+{% if v.needs %}<ul class="needs">
+{% for n in v.needs %}<li class="{{ n.tone }}"><span class="pill {{ n.tone }}">{{ n.word }}</span><a{% if n.kind == "namespace" %} class="mono"{% endif %} href="{{ n.href }}">{{ n.name }}</a><span class="kind">{{ n.kind }}</span><span class="why">{{ n.why | join(", ") or "see its line below" }}</span></li>
+{% endfor %}</ul>{% endif %}
+{% if v.unknown %}<p class="rest">Unknown, a source isn't answering: {% for u in v.unknown %}<a{% if u.kind == "namespace" %} class="mono"{% endif %} href="{{ u.href }}">{{ u.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+{% if v.healthy %}<p class="rest">Healthy: {% for h in v.healthy %}<a class="mono" href="{{ h.href }}">{{ h.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+</section>
+{% endblock %}
+
 {% block live %}
 <section class="panel" aria-labelledby="namespaces">
 <h2 id="namespaces" class="title">Namespaces</h2>
@@ -31,58 +43,7 @@
 </div>
 </section>
 
-{% include "environments.html" %}
-
-<div class="panels">
-<section class="panel" aria-labelledby="components">
-<h2 id="components" class="title">Platform components</h2>
-{% for c in components %}
-<div class="component">
-<span class="cname">{{ c.name }}</span>
-<span class="pill {{ c.tone }}">{{ c.word }}</span>
-<span class="ctargets">{{ c.targets }}</span>
-<span class="cdash">{% if c.dashboard %}<a href="{{ c.dashboard }}">Dashboard</a>{% endif %}</span>
-<span class="alerts csignal">
-{% for monitor in c.missing %}<span class="error"><span class="mono">{{ monitor }}</span>: monitor not found</span>
-{% endfor %}
-{% if c.error %}<span class="error">signal unknown: <span class="mono">{{ c.error }}</span></span>
-{% else %}<span>{{ c.signal }}</span>{% endif %}
-{% if c.alerts is none %}<span class="note">alerts unknown</span>
-{% else %}{% for alert in c.alerts %}<a class="alert" href="{{ alert.href }}">{{ alert.name }}</a>
-{% endfor %}{% endif %}
-</span>
-</div>
-{% endfor %}
-</section>
-</div>
-
-{% if radar.radar is none %}
-<p class="radar-off">Platform Radar hidden: <span class="mono">docs/radar/scores.json</span> on main could not be read ({{ radar.error }}).</p>
-{% else %}{% set r = radar.radar %}
-<section class="panel" aria-labelledby="radar">
-<h2 id="radar" class="title radar-head"><span>Platform Radar · scored {{ r.week }} · commit {{ r.commit }}</span><a href="{{ r.link }}">Full radar ↗</a></h2>
-<div class="radar">
-{# The same numbers as the list beside it, which is what a screen reader gets. #}
-<svg viewBox="0 0 400 260" width="400" height="260" aria-hidden="true" focusable="false">
-<polygon class="ring outer" points="{{ r.rings[4] }}"></polygon>
-{% for ring in r.rings[:3] %}<polygon class="ring" points="{{ ring }}"></polygon>
-{% endfor %}<path class="spokes" d="{{ r.spokes }}"></path>
-{% if r.last %}<polygon class="last" points="{{ r.last }}"></polygon>
-{% endif %}<polygon class="now" points="{{ r.now }}"></polygon>
-<polygon class="ring target" points="{{ r.rings[3] }}"></polygon>
-{% for label in r.labels %}<text x="{{ label.x }}" text-anchor="{{ label.anchor }}">{% for line in label.lines %}<tspan x="{{ label.x }}" y="{{ line.y }}">{{ line.text }}{% if loop.last %} <tspan class="v">{{ label.score }}</tspan>{% endif %}</tspan>{% endfor %}</text>
-{% endfor %}</svg>
-<div class="rscores">
-<p><b>{{ r.average }}</b> average of {{ r.count }} · target: every axis at 4 (dashed ring) · {% if r.before %}scored {{ r.before.week }}: {{ r.before.average }}{% if r.last %} (grey dashed shape){% endif %}{% else %}first scoring, nothing to compare yet{% endif %}</p>
-<ul class="raxes" aria-label="Scores out of 5, weakest first">
-{% for a in r.axes %}<li><span>{{ a.name }}</span><b>{{ a.score }}</b><span class="bar" aria-hidden="true"><span{% if a.below %} class="low"{% endif %} style="width: {{ a.width }}%"></span></span><span class="pill {{ 'warn' if a.below else 'ok' }}">{{ "below 4" if a.below else "at target" }}</span>{% if a.last %}<span class="sr">, the scoring before: {{ a.last }}</span>{% endif %}</li>
-{% endfor %}</ul>
-<span class="note">Re-scored from the repo on each day it changes, out of 5.</span>
-</div>
-</div>
-</section>
-{% endif %}
-
+<div class="board">
 <section class="panel" aria-labelledby="history">
 <h2 id="history" class="title">Last 24 hours, per hour</h2>
 <div class="history">
@@ -110,4 +71,58 @@
 </div>
 </div>
 </section>
+
+<section class="panel" aria-labelledby="components">
+<h2 id="components" class="title">Platform components</h2>
+{% for c in components %}
+<div class="component">
+<span class="cname">{{ c.name }}</span>
+<span class="pill {{ c.tone }}">{{ c.word }}</span>
+<span class="ctargets">{{ c.targets }}</span>
+<span class="cdash">{% if c.dashboard %}<a href="{{ c.dashboard }}">Dashboard</a>{% endif %}</span>
+<span class="alerts csignal">
+{% for monitor in c.missing %}<span class="error"><span class="mono">{{ monitor }}</span>: monitor not found</span>
+{% endfor %}
+{% if c.error %}<span class="error">signal unknown: <span class="mono">{{ c.error }}</span></span>
+{% else %}<span>{{ c.signal }}</span>{% endif %}
+{% if c.alerts is none %}<span class="note">alerts unknown</span>
+{% else %}{% for alert in c.alerts %}<a class="alert" href="{{ alert.href }}">{{ alert.name }}</a>
+{% endfor %}{% endif %}
+</span>
+</div>
+{% endfor %}
+</section>
+
+{% include "environments.html" %}
+
+{% if radar.radar is none %}
+<p class="radar-off">Platform Radar hidden: <span class="mono">docs/radar/scores.json</span> on main could not be read ({{ radar.error }}).</p>
+{% else %}{% set r = radar.radar %}
+<section class="panel" aria-labelledby="radar">
+<h2 id="radar" class="title radar-head"><span>Platform Radar · scored {{ r.week }} · commit {{ r.commit }}</span><a href="{{ r.link }}">Full radar ↗</a></h2>
+<div class="radar">
+<div class="rscores">
+<p><b>{{ r.average }}</b> average of {{ r.count }} · target: every axis at 4 (dashed ring) · {% if r.before %}scored {{ r.before.week }}: {{ r.before.average }}{% if r.last %} (grey dashed shape){% endif %}{% else %}first scoring, nothing to compare yet{% endif %}</p>
+<ul class="raxes" aria-label="Scores out of 5, weakest first">
+{% for a in r.axes %}<li><span>{{ a.name }}</span><b>{{ a.score }}</b><span class="bar" aria-hidden="true"><span{% if a.below %} class="low"{% endif %} style="width: {{ a.width }}%"></span></span><span class="pill {{ 'warn' if a.below else 'ok' }}">{{ "below 4" if a.below else "at target" }}</span>{% if a.last %}<span class="sr">, the scoring before: {{ a.last }}</span>{% endif %}</li>
+{% endfor %}</ul>
+<span class="note">Re-scored from the repo on each day it changes, out of 5.</span>
+</div>
+{# The same numbers as the list above it, which is what a screen reader gets. #}
+<details class="drawing" id="radar-drawing">
+<summary>Show the radar drawing</summary>
+<svg viewBox="0 0 400 260" width="400" height="260" aria-hidden="true" focusable="false">
+<polygon class="ring outer" points="{{ r.rings[4] }}"></polygon>
+{% for ring in r.rings[:3] %}<polygon class="ring" points="{{ ring }}"></polygon>
+{% endfor %}<path class="spokes" d="{{ r.spokes }}"></path>
+{% if r.last %}<polygon class="last" points="{{ r.last }}"></polygon>
+{% endif %}<polygon class="now" points="{{ r.now }}"></polygon>
+<polygon class="ring target" points="{{ r.rings[3] }}"></polygon>
+{% for label in r.labels %}<text x="{{ label.x }}" text-anchor="{{ label.anchor }}">{% for line in label.lines %}<tspan x="{{ label.x }}" y="{{ line.y }}">{{ line.text }}{% if loop.last %} <tspan class="v">{{ label.score }}</tspan>{% endif %}</tspan>{% endfor %}</text>
+{% endfor %}</svg>
+</details>
+</div>
+</section>
+{% endif %}
+</div>
 {% endblock %}
