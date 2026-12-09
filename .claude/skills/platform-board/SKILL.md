@@ -83,5 +83,9 @@ Lead with the answer:
 4. **Waiting on Emrah:** what only he can do (merge a prod PR, push a tag, sign in,
    decide), each with the exact command or click.
 
+Fewer than 10 open tickets (`project = PT AND statusCategory != Done AND issuetype != Epic`,
+sprint and backlog) means the board is running low: run `/platform-ideas` without being
+asked. Filing what it proposes still waits for Emrah's pick.
+
 Quote what you saw and name what you couldn't check. End with `wrap_up`: the recommended
 ticket first ("Start PT-93"), then closing one that is ready.

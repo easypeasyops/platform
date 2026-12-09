@@ -83,6 +83,9 @@ Quote the real result; what you couldn't run goes in the PR description.
    auto-merged; quote the job's link and error line, then close it with `--delete-branch`.
 2. All hold: the evidence goes on the PR as a comment, then close the ticket with it
    (`/platform-ticket` section 4). Some hold: leave it In Progress and say what is left.
+   Then count the open tickets, sprint and backlog
+   (`project = PT AND statusCategory != Done AND issuetype != Epic`). Fewer than 10: run
+   `/platform-ideas` without being asked. Filing what it proposes still waits for Emrah's pick.
 3. Remove the worktree you created (not the session's own: leave it on `origin/main`) and
    your local branch, and release the claim:
    `gh api -X DELETE repos/easypeasyops/platform/git/refs/heads/claim/pt-<n>`. Release it
