@@ -101,3 +101,23 @@ def test_the_cloud_profiles_suspend_deploybot(profile: str) -> None:
     connection would take the laptop bot's commands."""
     values = yaml.safe_load((ROOT / f"deploy/profiles/{profile}/platform.yaml").read_text())
     assert values["suspendedApps"] == ["deploybot-ops"]
+
+
+def test_where_traces_run_every_app_sends_to_the_collector() -> None:
+    """PT-174: with components.traces, every app's otel.endpoint is the collector's OTLP/HTTP
+    Service, as its values and the traces path's NetworkPolicy name it; without, none."""
+    (appset,) = _appsets("--set", "components.apps=true", "--set", "components.traces=true")
+    (line,) = [
+        line for line in appset["spec"]["templatePatch"].splitlines() if "valuesObject:" in line
+    ]
+    endpoint = json.loads(line.split("valuesObject: ", 1)[1])["otel"]["endpoint"]
+    collector = yaml.safe_load((ROOT / "deploy/kind/trace-collector-values.yaml").read_text())
+    policies = list(
+        yaml.safe_load_all((ROOT / "deploy/kind/traces-network-policies.yaml").read_text())
+    )
+    (policy,) = [p for p in policies if p["metadata"]["name"] == collector["fullnameOverride"]]
+    namespace = policy["metadata"]["namespace"]
+    assert endpoint == f"http://{collector['fullnameOverride']}.{namespace}.svc:4318"
+    assert 4318 in {p["port"] for p in policy["spec"]["ingress"][0]["ports"]}
+    (off,) = _appsets("--set", "components.apps=true")
+    assert "valuesObject: " not in off["spec"]["templatePatch"]
