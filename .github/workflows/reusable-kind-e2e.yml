@@ -134,6 +134,7 @@ jobs:
           ARGOCD_APPS: "0" # the app is deployed by the next step, as Argo CD would
           BACKUPS: "0" # no database here; CI's node has little CPU to spare (PT-71)
           SLACK: "0" # no bot token in CI; alerts stay in Alertmanager (PT-97)
+          TRACES: "1" # the traces path, off on the laptop; the checks send it a span (PT-174)
 
       - name: Platform through Argo CD (retry, the first try failed)
         if: inputs.run && steps.up.outcome == 'failure'
@@ -146,6 +147,7 @@ jobs:
           ARGOCD_APPS: "0"
           BACKUPS: "0"
           SLACK: "0"
+          TRACES: "1"
 
       # Argo CD manages its own install (PT-109): its Application is Synced and Healthy (up
       # waited for it with the other platform children), Helm's release is handed over, and

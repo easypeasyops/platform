@@ -1025,6 +1025,43 @@ means a real one: alerts, the SLO ones included, are evaluated late.
   that time is a hole in the scrapes; `pmset -g log | grep -E "Sleep|Wake"` on the Mac shows
   the sleeps.
 
+## Traces
+
+Where the traces path runs (`components.traces`, `cluster.sh`'s `TRACES=1`: the kind e2e and
+the cloud run, never the laptop; DESIGN, Traces), an app's spans go over OTLP to the
+collector (`trace-collector` in `traces`) and on to Tempo (`tempo-0`, the same namespace),
+which keeps them a day. The checks prove the path once per cluster: they send a span and
+find it in Tempo by its trace ID (`traces_check`, `scripts/lib/e2e-checks.sh`), and the log
+says
+
+```
+ok   traces: trace <32 hex digits>, sent to the collector over OTLP, found in Tempo by its ID
+```
+
+**Find a request's trace on a run.** The cluster exists only while its job runs (a kind
+e2e's runner, a cloud run until its teardown), so look then, from where `kubectl` reaches
+it. The trace ID is in the app's own log line or response, for an app that sends spans
+(links' shortly does; python-template doesn't yet, PT-181).
+
+```
+kubectl -n traces port-forward service/tempo 3200:3200 &
+curl -s http://127.0.0.1:3200/api/v2/traces/<trace id> | jq '.trace.resourceSpans[].scopeSpans[].spans[] | {name, startTimeUnixNano, endTimeUnixNano}'
+curl -s -G http://127.0.0.1:3200/api/search --data-urlencode 'q={resource.service.name="<app>"}' | jq '.traces[] | {traceID, rootTraceName, durationMs}'
+```
+
+Or in Grafana (Explore, data source **Tempo**, TraceQL as above), through the run's tools
+listener. Grafana's pod is the only one Tempo's NetworkPolicy admits; a port-forward goes
+through the kubelet, which no policy sees.
+
+**A failed trace check.**
+- *The collector answered nothing, or not 200:* its pod (`kubectl -n traces get pods`,
+  `logs deploy/trace-collector`). A refused span says why.
+- *Not in Tempo after 60 s:* the collector's log shows an export error when Tempo refuses or
+  can't be reached (its NetworkPolicy, `deploy/kind/traces-network-policies.yaml`); Tempo's
+  own log (`kubectl -n traces logs tempo-0`) shows what it took in.
+- *An app's spans don't arrive* while the check passes: the app's `otel.endpoint` and its
+  egress (the app's NetworkPolicy must let it reach `traces` on 4317 or 4318).
+
 ## Logs
 
 Every pod's log lines are kept in VictoriaLogs (single node, `victoria-logs-0` in

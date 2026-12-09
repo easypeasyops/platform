@@ -152,6 +152,7 @@ jobs:
           ARGOCD_APPS: ${{ inputs.apps && '1' || '0' }}
           SLACK: "0"
           BACKUPS: "1"
+          TRACES: "1" # the traces path; the checks send it a span (PT-174)
 
       # Right after the install, not once the cloud has resized the control plane: its API
       # server refuses connections for moments while it does (run 46761863944), and the

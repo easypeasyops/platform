@@ -237,7 +237,8 @@ def _gke_run(
 
 def _fake_kubectl(tmp_path: Path, namespaces: str, sources: str) -> None:
     """A kubectl for `check`: the Gateway's address, every app off, `get ns -l` answered by
-    the labels in `namespaces`, and the front door Service's source ranges."""
+    the labels in `namespaces`, the front door Service's source ranges, and no trace
+    collector (traces_check skips)."""
     kubectl = tmp_path / "kubectl"
     kubectl.write_text(
         "#!/usr/bin/env bash\n"
@@ -247,6 +248,7 @@ def _fake_kubectl(tmp_path: Path, namespaces: str, sources: str) -> None:
         '  *"get gateway"*) echo 203.0.113.1 ;;\n'
         f"  *\"get service front-door\"*) echo '{sources}' ;;\n"
         '  *"get application"*) echo true ;;\n'
+        '  *"get deployment trace-collector"*) exit 1 ;;\n'
         '  "get ns -l "*) sel=$4\n'
         f"{namespaces}"
         "  ;;\n"
@@ -272,6 +274,7 @@ def test_check_takes_the_apps_namespaces_not_the_provenance_canarys(tmp_path: Pa
     assert "front door admits only" in run.stdout
     assert "== shortly-staging: off" in run.stdout
     assert "provenance-canary" not in run.stdout
+    assert "skip traces: no collector in traces (TRACES off)" in run.stdout
 
 
 def test_check_fails_when_the_front_door_admits_every_address(tmp_path: Path) -> None:

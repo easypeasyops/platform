@@ -1147,6 +1147,23 @@ def test_the_traces_path_names_agree() -> None:
     assert {k for k, v in collector["ports"].items() if v["enabled"]} == {"otlp", "otlp-http"}
 
 
+def test_the_kind_e2e_and_the_cloud_run_check_the_traces_path() -> None:
+    """Both turn the traces path on (cluster.sh's TRACES=1, on every try) and check it once
+    their apps are checked: the laptop doesn't run it, so they are where it is proven
+    (PT-174)."""
+    e2e = (ROOT / ".github/workflows/reusable-kind-e2e.yml").read_text()
+    assert e2e.count(".platform/scripts/cluster.sh up") == e2e.count('TRACES: "1"') == 2
+    run = yaml.safe_load((ROOT / ".github/workflows/cloud-run.yml").read_text())
+    (install,) = [
+        s for s in run["jobs"]["run"]["steps"] if s.get("run") == "scripts/cluster.sh install"
+    ]
+    assert install["env"]["TRACES"] == "1"
+    kind_e2e = (ROOT / "scripts/kind-e2e.sh").read_text()
+    assert 'e2e_checks "$ns" "$FRONT_DOOR"\ntraces_check\n' in kind_e2e
+    cloud = (ROOT / "scripts/cloud-run.sh").read_text()
+    assert '  pass "every app namespace: $(echo "$namespaces" | xargs)"\n  traces_check\n' in cloud
+
+
 def test_logs_are_kept_for_a_time_and_a_size_that_fit_the_volume() -> None:
     """The size cap is what keeps the volume from filling: it must stay under the claim."""
     server = yaml.safe_load((ROOT / "deploy/kind/victoria-logs-values.yaml").read_text())["server"]

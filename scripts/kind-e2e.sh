@@ -27,7 +27,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # The front door's users port on the runner (scripts/cluster.sh, FRONT_DOOR_PORTS).
 FRONT_DOOR=http://127.0.0.1:8080
-# e2e_checks, e2e_diagnostics, pass, die
+# e2e_checks, e2e_diagnostics, traces_check, pass, die
 # shellcheck source=scripts/lib/e2e-checks.sh
 source "$ROOT/scripts/lib/e2e-checks.sh"
 
@@ -98,5 +98,6 @@ pass "$app installed in $ns: $CHART with ${values[*]//--values /}"
 
 # ---------------------------------------------------------------- checks
 e2e_checks "$ns" "$FRONT_DOOR"
+traces_check
 
 pass "$app in $env on the platform at this commit"

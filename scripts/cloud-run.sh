@@ -63,7 +63,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# e2e_checks, e2e_diagnostics, pass, die
+# e2e_checks, e2e_diagnostics, traces_check, pass, die
 # shellcheck source=scripts/lib/e2e-checks.sh
 source "$ROOT/scripts/lib/e2e-checks.sh"
 
@@ -143,6 +143,7 @@ check() {
   done
   CHECKING=""
   pass "every app namespace: $(echo "$namespaces" | xargs)"
+  traces_check
 }
 
 drain() {
