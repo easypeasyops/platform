@@ -7,6 +7,7 @@
 #                                             # the users port; the tools listener's for a
 #                                             # route on it (servicemonitor), else skipped
 #   e2e_diagnostics <namespace> <app>         # the namespace's state, for a failed run
+#   traces_check                              # once per cluster: a span reaches Tempo
 #
 # The checks: every Deployment, StatefulSet and Rollout Ready; the front door routes each
 # HTTPRoute hostname to the app; Prometheus scrapes every target of each ServiceMonitor and
@@ -89,6 +90,53 @@ netpol_probe() {
   grep -q "^$metrics closed" <<<"$out" \
     || die "netpol: $svc's metrics port $metrics answered from $NETPOL_PROBE_NS: NetworkPolicy $policies isn't enforced"
   pass "netpol: $svc answers on $http and refuses $metrics from $NETPOL_PROBE_NS (NetworkPolicy $policies)"
+}
+
+# traces_check: where the traces path runs (components.traces, cluster.sh's TRACES=1; PT-174),
+# a span sent to the collector over OTLP is found in Tempo by its trace ID, so the collector
+# takes OTLP, hands it on, and Tempo keeps it and answers for it. Through port-forwards to
+# both Services, which no NetworkPolicy sees: the policies are tests/test_platform.py's.
+# Without the collector (the laptop, TRACES off) there is nothing to check.
+TRACES_NS=traces
+traces_check() {
+  local trace span now body code found pf pids=()
+  if ! kube -n "$TRACES_NS" get deployment trace-collector >/dev/null 2>&1; then
+    echo "skip traces: no collector in $TRACES_NS (TRACES off)"
+    return 0
+  fi
+  kube -n "$TRACES_NS" rollout status deployment/trace-collector --timeout=180s >/dev/null
+  kube -n "$TRACES_NS" rollout status statefulset/tempo --timeout=180s >/dev/null
+  pf=$(mktemp) # the port-forwards' own errors, for a failure's message
+  kubectl -n "$TRACES_NS" port-forward service/trace-collector 14318:4318 >"$pf" 2>&1 &
+  pids+=($!)
+  kubectl -n "$TRACES_NS" port-forward service/tempo 13200:3200 >>"$pf" 2>&1 &
+  pids+=($!)
+  trace=$(openssl rand -hex 16) span=$(openssl rand -hex 8) now=$(date +%s)
+  # One span, as an app's SDK would send it (OTLP/HTTP, JSON).
+  body=$(jq -nc --arg trace "$trace" --arg span "$span" --arg start "${now}000000000" \
+    --arg end "${now}500000000" '{resourceSpans: [{
+      resource: {attributes: [{key: "service.name", value: {stringValue: "e2e-traces-check"}}]},
+      scopeSpans: [{spans: [{traceId: $trace, spanId: $span, name: "e2e-traces-check", kind: 2,
+        startTimeUnixNano: $start, endTimeUnixNano: $end}]}]}]}')
+  code=""
+  for _ in $(seq 1 30); do # the port-forward takes a moment to listen
+    code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 -X POST -H 'Content-Type: application/json' \
+      -d "$body" http://127.0.0.1:14318/v1/traces || true)
+    [[ "$code" == 200 ]] && break
+    sleep 2
+  done
+  [[ "$code" == 200 ]] || { kill "${pids[@]}" 2>/dev/null; die "traces: the collector answered ${code:-nothing} to an OTLP span; port-forward: $(grep -v '^Forwarding\|^Handling' "$pf" | head -c 400 | tr "\n" " ")"; }
+  found=""
+  for _ in $(seq 1 30); do # the collector batches, then Tempo's live store has it
+    if curl -sf -m 5 "http://127.0.0.1:13200/api/v2/traces/$trace" | grep -q e2e-traces-check; then
+      found=1
+      break
+    fi
+    sleep 2
+  done
+  kill "${pids[@]}" 2>/dev/null || true
+  [[ -n "$found" ]] || die "traces: trace $trace, sent to the collector, isn't in Tempo after 60 s"
+  pass "traces: trace $trace, sent to the collector over OTLP, found in Tempo by its ID"
 }
 
 # admission_refuses <namespace> <policy> <image>: a server-side dry-run create of a Pod running

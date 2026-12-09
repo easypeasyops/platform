@@ -18,8 +18,8 @@ The platform's share, from what the e2e measured (links run 44029453438's node d
   -  500m  left free at that step: room for one more app pod (PT-71)
   =  905m  what everything the platform installs may request, summed (BUDGET)
 
-The test renders what the e2e installs (POLICIES=1, BACKUPS=1, monitoring on): Argo CD, and
-every child Application of the platform chart, Helm charts with our values and the git
+The test renders what the e2e installs (POLICIES=1, BACKUPS=1, TRACES=1, monitoring on): Argo
+CD, and every child Application of the platform chart, Helm charts with our values and the git
 directories as Argo CD reads them. It sums the CPU requests of the pods that keep running:
 Deployments and StatefulSets times their replicas, DaemonSets once (one node), and the pods
 operators make from our resources (Prometheus, Alertmanager, the Envoy proxy). Jobs and
@@ -125,7 +125,8 @@ def _application(app: dict[str, Any], tmp: Path) -> list[dict[str, Any]]:
 
 @pytest.mark.integration
 def test_the_platform_leaves_room_for_an_apps_canary_on_the_ci_node(tmp_path: Path) -> None:
-    apps = _render("components.slack=false")  # skips without helm; the e2e has no Slack
+    # Skips without helm. The e2e has no Slack, and has the traces path (PT-174).
+    apps = _render("components.slack=false", "components.traces=true")
     requested = _requests(_argocd())
     for app in apps:
         for owner, cpu in _requests(_application(app, tmp_path)).items():

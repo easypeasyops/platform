@@ -15,10 +15,12 @@ alternateConfig:
   extensions:
     health_check: { endpoint: "${env:MY_POD_IP}:13133" } # the chart's probes read it
   receivers:
+    # On every address, not the chart's pod IP only: a port-forward (the e2e's trace check,
+    # RUNBOOK) reaches the pod on localhost. Who may send is the NetworkPolicy's to say.
     otlp:
       protocols:
-        grpc: { endpoint: "${env:MY_POD_IP}:4317" }
-        http: { endpoint: "${env:MY_POD_IP}:4318" }
+        grpc: { endpoint: "0.0.0.0:4317" }
+        http: { endpoint: "0.0.0.0:4318" }
   processors:
     memory_limiter: { check_interval: 5s, limit_percentage: 80, spike_limit_percentage: 25 }
     batch: {}
