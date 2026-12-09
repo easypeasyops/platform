@@ -352,6 +352,65 @@ def test_no_backup_in_the_bucket_fails_before_the_drill(tmp_path: Path) -> None:
     assert "no base backup under gs://p-backups-gh-1-1/dbcanary-ops/dbcanary-db/base/" in run.stderr
 
 
+def _fake_drain_kubectl(tmp_path: Path, installed: bool) -> Path:
+    """A kubectl for `drain` on a cluster with nothing left to drain. `installed`: Argo CD's
+    controllers and the Gateway API are there; without them, getting them finds nothing
+    and acting on them fails, as on a cluster whose install died before Argo CD. Returns
+    the file each call is written to."""
+    calls = tmp_path / "kubectl-calls"
+    missing = (
+        ""
+        if installed
+        else '  *"scale "*) echo "argocd-application-controller not found" >&2; exit 1 ;;\n'
+        '  *"delete gateways"*) echo "no resource type gateways" >&2; exit 1 ;;\n'
+    )
+    found = (
+        '  *"get statefulset/argocd-application-controller"*)'
+        " echo statefulset.apps/argocd-application-controller"
+        " deployment.apps/argocd-applicationset-controller ;;\n"
+        '  *"get crd gateways"*)'
+        " echo customresourcedefinition/gateways.gateway.networking.k8s.io ;;\n"
+        if installed
+        else ""
+    )
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text(
+        "#!/usr/bin/env bash\n"
+        f'echo "$*" >>{calls}\n'
+        'case "$*" in\n'
+        f"{missing}{found}"
+        '  *"get svc -A -o json"*) echo \'{"items": []}\' ;;\n'
+        "esac\n"
+    )
+    kubectl.chmod(0o755)
+    return calls
+
+
+def test_the_drain_passes_on_a_cluster_argo_cd_never_reached(tmp_path: Path) -> None:
+    """PT-184: GKE run 48242299362's install died 40 s in, before Argo CD, and the drain
+    failed scaling controllers that weren't there, so a teardown that left nothing read
+    red. It stops only what is installed, then drains as always."""
+    calls = _fake_drain_kubectl(tmp_path, installed=False)
+    run, _ = _gke_run(tmp_path, "drain")
+    assert run.returncode == 0, run.stderr
+    assert "drained: no LoadBalancer Service, no PersistentVolume" in run.stdout
+    made = calls.read_text()
+    assert " scale " not in made
+    assert "delete gateways" not in made
+
+
+def test_the_drain_stops_argo_cd_and_deletes_the_gateways_when_installed(tmp_path: Path) -> None:
+    calls = _fake_drain_kubectl(tmp_path, installed=True)
+    run, _ = _gke_run(tmp_path, "drain")
+    assert run.returncode == 0, run.stderr
+    made = calls.read_text()
+    assert (
+        "-n argocd scale statefulset.apps/argocd-application-controller"
+        " deployment.apps/argocd-applicationset-controller --replicas=0"
+    ) in made
+    assert "delete gateways.gateway.networking.k8s.io -A --all --wait=false" in made
+
+
 LEFTOVERS = ("leftovers", "gh-1-1", "2026-11-21T00:00:00Z")
 
 
