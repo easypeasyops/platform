@@ -22,6 +22,7 @@ from typing import Any
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from prometheus_client import Counter, Histogram, start_http_server
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -49,6 +50,9 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 # No OpenAPI document or docs pages: the routes are pages for people, not an API.
 api = FastAPI(title="servicemonitor", openapi_url=None)
+# The pages' fonts (IBM Plex, under its OFL: static/fonts/OFL.txt), served from here: no
+# request leaves for a font CDN.
+api.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 
 @api.get("/", response_class=HTMLResponse)

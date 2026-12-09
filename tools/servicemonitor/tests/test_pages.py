@@ -116,6 +116,9 @@ def test_a_target_down_puts_its_row_first_with_prometheus_s_error_in_it(cluster:
     assert "<eof>" not in raw  # Prometheus's text is escaped
     assert '<b class="down">1</b> down: argocd/kyverno' in text
     assert rows(page("/monitors?show=problems")) == ["ServiceMonitor/argocd/kyverno"]
+    # The side bar's count on the Monitors tab, on every tab: the rows "Problems only" shows.
+    badge = '<span class="badge" id="problems">1<span class="sr"> with a problem</span></span>'
+    assert badge in text and badge in page("/graph")
 
 
 def test_apps_aipostit_shows_only_that_app_s_prod_and_staging(cluster: Cluster) -> None:
@@ -230,7 +233,7 @@ def test_a_monitor_with_no_targets_is_a_problem(cluster: Cluster) -> None:
 def test_prometheus_never_answering_shows_no_monitor_as_healthy(cluster: Cluster) -> None:
     cluster.down = {"prometheus"}
     text = page("/monitors")
-    assert "Stale: see below" in text
+    assert "Stale: see the notice" in text
     assert "Prometheus has not answered yet: the targets are unknown." in text
     assert "connection refused" in text
     assert "targets up" not in text

@@ -171,7 +171,7 @@ def test_queries_that_never_answered_show_unknown_not_no_alerts_or_a_full_budget
 ) -> None:
     cluster.down = {"alerts", "slo_budget"}
     text = page()
-    assert "Stale: see below" in text
+    assert "Stale: see the notice" in text
     assert "Prometheus's alerts API has not answered yet: the alerts are unknown." in text
     assert "Prometheus's query API has not answered yet: the error budgets are unknown." in text
     assert "<b>?</b> alerts unknown" in text
