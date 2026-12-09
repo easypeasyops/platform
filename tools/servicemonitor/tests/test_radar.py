@@ -95,7 +95,7 @@ def test_the_newest_week_is_drawn_over_last_week_s_dashed_shape(github: GitHub) 
     assert view["axes"][1]["last"] == "2.5"
     text = panel()
     assert '<polygon class="last" points="' in text
-    assert "Platform Radar · scored 2026-11-23 · commit abc1234" in text
+    assert 'Platform Radar <span class="sub">scored 2026-11-23, commit abc1234</span>' in text
     assert "scored 2026-11-16: 3.67 (grey dashed shape)" in text
 
 

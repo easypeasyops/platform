@@ -24,7 +24,7 @@
 <p class="banner" role="alert">The skills catalog is unknown: <span class="mono">{{ catalog.error }}</span></p>
 {% else %}{% set s = catalog.skills %}{% set d = s.drawing %}
 <section class="panel skills" aria-labelledby="org">
-<h2 id="org" class="title">Who hands off to whom · {{ s.counts.agents }} agent{{ "s" if s.counts.agents != 1 }}, {{ s.counts.skills }} skills</h2>
+<h2 id="org" class="title">Who hands off to whom <span class="sub">{{ s.counts.agents }} agent{{ "s" if s.counts.agents != 1 }}, {{ s.counts.skills }} skills</span></h2>
 <ul class="sr">{% for e in d.edges %}<li>{{ e.from }} names {{ e.to }}</li>{% endfor %}</ul>
 <div class="gpanel scroll" aria-hidden="true">
 <svg viewBox="0 0 {{ d.width }} {{ d.height }}" role="img">
