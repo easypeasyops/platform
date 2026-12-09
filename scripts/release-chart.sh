@@ -19,6 +19,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CHART="$ROOT/charts/service"
 REGISTRY="${REGISTRY:-ghcr.io/easypeasyops/charts}"
+# Expanded as ${helm_oci[@]+...}: an empty array is "unbound" under set -u in bash 3.2, the Mac's (PT-183).
 helm_oci=()
 if [[ "${PLAIN_HTTP:-0}" == 1 ]]; then helm_oci+=(--plain-http); fi
 
@@ -36,7 +37,7 @@ check() {
   "$ROOT/scripts/chart-golden.sh" >/dev/null || die "the service chart's goldens don't match"
 
   local out
-  if out=$(helm show chart "oci://$REGISTRY/service" --version "$v" "${helm_oci[@]}" 2>&1); then
+  if out=$(helm show chart "oci://$REGISTRY/service" --version "$v" ${helm_oci[@]+"${helm_oci[@]}"} 2>&1); then
     die "service $v is already in $REGISTRY: releases are immutable, bump the version"
   elif ! grep -qE ': (not found|manifest unknown|name unknown)' <<<"$out"; then
     die "couldn't confirm service $v is new in $REGISTRY: $out"
@@ -52,14 +53,14 @@ publish() {
   helm package "$CHART" --destination "$dist" >/dev/null
   local pkg="$dist/service-$v.tgz"
 
-  out=$(helm push "$pkg" "oci://$REGISTRY" "${helm_oci[@]}" 2>&1) || die "helm push failed: $out"
+  out=$(helm push "$pkg" "oci://$REGISTRY" ${helm_oci[@]+"${helm_oci[@]}"} 2>&1) || die "helm push failed: $out"
   echo "$out"
   digest=$(sed -nE 's/^Digest: (sha256:[0-9a-f]{64})$/\1/p' <<<"$out")
   [[ -n "$digest" ]] || die "no digest in helm push's output"
 
   # Prove the push: pulled back BY DIGEST, the chart is byte for byte what was packaged.
   mkdir "$dist/pulled"
-  helm pull "oci://$REGISTRY/service@$digest" --destination "$dist/pulled" "${helm_oci[@]}" >/dev/null
+  helm pull "oci://$REGISTRY/service@$digest" --destination "$dist/pulled" ${helm_oci[@]+"${helm_oci[@]}"} >/dev/null
   local pulled=("$dist"/pulled/*.tgz) # named service@sha256-<digest>.tgz
   [[ ${#pulled[@]} == 1 && -f "${pulled[0]}" ]] || die "pulling $digest gave no single chart"
   cmp "$pkg" "${pulled[0]}" || die "the chart pulled by digest differs from the one pushed"
