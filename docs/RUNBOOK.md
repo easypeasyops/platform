@@ -120,11 +120,8 @@ Argo CD installs the platform from `deploy/argocd/platform/` in sync waves:
 - **Wave 1:** the Kyverno policies, and the alerts on Argo CD, on the log pipeline, on
   External Secrets and on cert-manager.
 
-Each wave waits for the one before: a child that has never synced reads Progressing to
-the root, and after its first sync its own health counts. Inside a wave, what orders the
-children is each one's sync retry (every 5 s, doubling to 30 s). A wave stuck on a child
-that never syncs shows in `up`'s progress line as that child `OutOfSync` with its sync
-message.
+On a fresh cluster the waves overlap: a child that has never synced doesn't hold its wave,
+and what orders them is each child's sync retry (every 5 s, doubling to 30 s).
 
 ## An agent's access to the cluster
 
