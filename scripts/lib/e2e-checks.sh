@@ -99,16 +99,17 @@ netpol_probe() {
 # Without the collector (the laptop, TRACES off) there is nothing to check.
 TRACES_NS=traces
 traces_check() {
-  local trace span now body code found pids=()
+  local trace span now body code found pf pids=()
   if ! kube -n "$TRACES_NS" get deployment trace-collector >/dev/null 2>&1; then
     echo "skip traces: no collector in $TRACES_NS (TRACES off)"
     return 0
   fi
   kube -n "$TRACES_NS" rollout status deployment/trace-collector --timeout=180s >/dev/null
   kube -n "$TRACES_NS" rollout status statefulset/tempo --timeout=180s >/dev/null
-  kubectl -n "$TRACES_NS" port-forward service/trace-collector 14318:4318 >/dev/null 2>&1 &
+  pf=$(mktemp) # the port-forwards' own errors, for a failure's message
+  kubectl -n "$TRACES_NS" port-forward service/trace-collector 14318:4318 >"$pf" 2>&1 &
   pids+=($!)
-  kubectl -n "$TRACES_NS" port-forward service/tempo 13200:3200 >/dev/null 2>&1 &
+  kubectl -n "$TRACES_NS" port-forward service/tempo 13200:3200 >>"$pf" 2>&1 &
   pids+=($!)
   trace=$(openssl rand -hex 16) span=$(openssl rand -hex 8) now=$(date +%s)
   # One span, as an app's SDK would send it (OTLP/HTTP, JSON).
@@ -124,7 +125,7 @@ traces_check() {
     [[ "$code" == 200 ]] && break
     sleep 2
   done
-  [[ "$code" == 200 ]] || { kill "${pids[@]}" 2>/dev/null; die "traces: the collector answered ${code:-nothing} to an OTLP span"; }
+  [[ "$code" == 200 ]] || { kill "${pids[@]}" 2>/dev/null; die "traces: the collector answered ${code:-nothing} to an OTLP span; port-forward: $(grep -v '^Forwarding\|^Handling' "$pf" | head -c 400 | tr "\n" " ")"; }
   found=""
   for _ in $(seq 1 30); do # the collector batches, then Tempo's live store has it
     if curl -sf -m 5 "http://127.0.0.1:13200/api/v2/traces/$trace" | grep -q e2e-traces-check; then
