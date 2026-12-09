@@ -1011,6 +1011,10 @@ def test_the_operator_starts_after_its_crds_and_before_what_it_runs() -> None:
     run = {"Prometheus", "Alertmanager", "ThanosRuler", "PrometheusAgent"}
     assert {k for k, _ in wave if k in run} == {"Prometheus", "Alertmanager"}
     assert all(w >= operator for (kind, _), w in wave.items() if kind in run)
+    # Its webhook's certificate comes from cert-manager, Ready before the operator mounts it,
+    # not from PreSync Jobs that held back the whole Application (PT-169).
+    assert wave[("Certificate", "kps-admission")] < operator
+    assert not [name for kind, name in wave if kind == "Job"]
 
 
 @pytest.mark.integration

@@ -13,6 +13,15 @@ fullnameOverride: kps # predictable Service names: kps-prometheus, kps-alertmana
 # the chart's crds/ directory, which takes no annotation: they stay in wave 0.)
 prometheusOperator:
   annotations: { argocd.argoproj.io/sync-wave: "1" }
+  # Its admission webhook's certificate from cert-manager (wave -1 of the platform), not from
+  # the chart's kube-webhook-certgen Jobs. Those ran as a PreSync hook, so on a fresh cluster
+  # nothing else in this Application was applied until they had run and been deleted (+93 to
+  # +150 s, PT-169, CI run 48418780344), Grafana's ExternalSecret included. The Certificate is
+  # in wave 0, Ready before the operator (wave 1) mounts its Secret `kps-admission`. Every
+  # webhook here is failurePolicy Ignore: while the operator isn't serving, objects go through
+  # unchecked, as before.
+  admissionWebhooks:
+    certManager: { enabled: true }
   resources:
     requests: { memory: 64Mi } # memory: median +10% (PT-121)
 

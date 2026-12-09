@@ -109,7 +109,7 @@ charts:
     repo: oci://ghcr.io/external-secrets/charts/external-secrets
     version: 2.15.0
     digest: sha256:839666a0c7dd395b4c6bdc616e31b3a839407afbedf33620696578ab6f2268cb
-  certManager: # cert-manager v1.21.3: the certificates CloudNativePG and its plugin talk over, and External Secrets' webhook's
+  certManager: # cert-manager v1.21.3: the certificates CloudNativePG and its plugin talk over, and External Secrets' and the Prometheus operator's webhooks'
     repo: oci://quay.io/jetstack/charts/cert-manager
     version: v1.21.3
     digest: sha256:e482675aec32862d323a9218293ff7de81192337998615e4378c56498473f240
