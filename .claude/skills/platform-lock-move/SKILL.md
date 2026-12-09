@@ -1,7 +1,7 @@
 ---
 name: platform-lock-move
 description: >-
-  Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template and hotel_social_posts, and open links' lock PR by hand. Use when Emrah says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
+  Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template, hotel_social_posts and links, and open links' lock PR by hand when Renovate can't. Use when Emrah says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
 ---
 
 # Move the apps' platform lock
@@ -14,10 +14,12 @@ doesn't touch the cluster.
 |---|---|---|
 | app-template | Renovate, weekly | Renovate, once green |
 | hotel_social_posts | Renovate, early Monday | GitHub squash auto-merge, once green |
-| links | Claude, by hand | Emrah (links' CI PRs are never auto-merged) |
+| links | Renovate, weekly (Claude by hand when links has no Dependency Dashboard) | GitHub squash auto-merge, once `ci` is green |
+| rust-hello | Renovate, weekly | Renovate, once green |
 
-rust-hello has Renovate but no lock auto-merge and no Dependency Dashboard: check its open
-PRs, and say so if there are none.
+Every app's lock PR auto-merges once green (Emrah, 2026-12-09); a new app gets it from
+app-template. rust-hello has no Dependency Dashboard and Renovate has never opened its
+lock PR: check its open PRs, and say so if there are none.
 
 ## 1. The target
 
@@ -55,12 +57,13 @@ PRs, and say so if there are none.
    ```
    That changes aipostit prod's alert rules: ask Emrah before it merges.
 
-## 3. links: by hand
+## 3. links: Renovate, or by hand
 
 1. Links' nightly runs its kind e2e against platform `main`:
    `gh run list -R easypeasyops/links --workflow ci.yml --event schedule -L 3`. Red: read
    why first; the lock PR would fail the same way.
-2. In a worktree, never on links' `main`:
+2. links has a Dependency Dashboard issue: section 2, then step 4 here. None (Renovate
+   isn't running there): by hand, in a worktree, never on links' `main`:
    ```bash
    L=~/Documents/Claude/Projects/teach_me_python/links
    git -C $L fetch -q origin
@@ -71,10 +74,11 @@ PRs, and say so if there are none.
    Then `uv run pytest -n 0 tests/test_platform_lock.py` from `apps/shortly`.
 3. Title `platform.lock: easypeasyops/platform@<new7> (platform main, with <the change that matters>)`.
    The description: from and to, what changes for shortly's CI, the platform commits
-   between, the nightly's result, "On the cluster: nothing". No auto-merge.
+   between, the nightly's result, "On the cluster: nothing". Squash auto-merge, as
+   Renovate's would.
 4. When the kind e2e (13 to 23 minutes) fails because links' own scripts trip on the
-   change (links #185: `admission-check.sh`, `e2e-appset.py`), fix them in this PR and say
-   so: the lock can't move without them.
+   change (links #185: `admission-check.sh`, `e2e-appset.py`), fix them on the lock PR's
+   branch, Renovate's or yours, and say so: the lock can't move without them.
 5. A PR stacked on the lock PR: retarget it to `main` before the lock PR merges, or the
    merge closes it.
 
@@ -83,6 +87,5 @@ PRs, and say so if there are none.
 One row per app: lock from and to, the PR, its CI, who merges. After a merge, check the
 app's `main` names the new SHA, then remove your worktree and branch.
 
-End with `wrap_up` when something is his: links' lock PR is green ("I'll merge it" first),
-or Renovate's PR changes prod's rules. Offer Auto-fix (`mcp__ccd_pr__set_monitor`; without the `ccd_pr` tools, `/steward`) only
+End with `wrap_up` when something is his: Renovate's PR changes prod's rules. Offer Auto-fix (`mcp__ccd_pr__set_monitor`; without the `ccd_pr` tools, `/steward`) only
 for a PR in a repo matching this session's folders, one PR per session.
