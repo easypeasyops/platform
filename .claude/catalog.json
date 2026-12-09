@@ -22,6 +22,7 @@
       "path": ".claude/skills/platform-board/SKILL.md",
       "summary": "Brief Emrah on the PT board or plan it. By default a read-only brief of the active sprint that checks each open ticket against its PR and \"Done when\" and recommends the next ticket; asked to plan, it also sets each open ticket's priority and puts what can start now in the sprint.",
       "uses": [
+        "platform-ideas",
         "platform-ticket-work"
       ]
     },
@@ -133,6 +134,7 @@
       "uses": [
         "platform-board",
         "platform-ci-failure",
+        "platform-ideas",
         "platform-lock-move",
         "platform-ticket"
       ]
