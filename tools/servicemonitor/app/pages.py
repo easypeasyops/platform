@@ -372,39 +372,40 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         pods["counts"],
     )
 
+    # The Overview's table: a cell per column, None where there is nothing to say.
     targets = [t for row in rows for t in row["targets"]]
-    facts = ["targets unknown"]
-    if targets_known:
-        facts = [f"{sum(t['health'] == 'up' for t in targets)}/{len(targets)} up"]
-        if empty := sum(row["tone"] == "warn" for row in rows):
-            facts.append(f"{empty} {'monitor' if empty == 1 else 'monitors'} without targets")
-    if pods["text"]:
-        facts.append(pods["text"])
-    if mine["text"]:
-        facts.append(mine["text"])
-    if cron["text"]:
-        facts.append(cron["text"])
+    empty = sum(row["tone"] == "warn" for row in rows)
     # An alert is on the row of every monitor that scrapes its namespace: counted once.
     alerts = {
         tuple(sorted(alert["labels"].items())) for row in rows for alert in row["alerts"] or []
     }
-    facts.append(
-        f"{len(alerts)} {'alert' if len(alerts) == 1 else 'alerts'}"
-        if alerts_known
-        else "alerts unknown"
-    )
     budgets = [row["slo"] for row in rows if row["slo"] and row["slo"]["left"]]
-    if not budgets_known:
-        facts.append("SLO unknown")
-    elif budgets:
-        facts.append(f"SLO {min(budgets, key=lambda slo: slo['remaining'])['left']}")
+    counts = pods["counts"]
+    cells = {
+        "targets": f"{sum(t['health'] == 'up' for t in targets)}/{len(targets)} up"
+        if targets_known
+        else "unknown",
+        "empty": targets_known
+        and empty
+        and f"{empty} {'monitor' if empty == 1 else 'monitors'} without targets",
+        "pods": "unknown"
+        if counts is None
+        else counts != NO_PODS and f"{counts['ready']}/{counts['desired']}",
+        "restarts": mine["restarts"],
+        "memory": mine["memory"],
+        "cron": cron["text"] and cron["text"].removeprefix("cron "),
+        "alerts": str(len(alerts)) if alerts_known else "unknown",
+        "slo": "unknown"
+        if not budgets_known
+        else budgets and min(budgets, key=lambda slo: slo["remaining"])["left"],
+    }
     monitors = f"/monitors?q={quote(ns['name'])}"
     return {
         "name": ns["name"],
         "owner": ns["owner"],
         "word": word,
         "tone": tone,
-        "facts": " · ".join(facts),
+        "cells": cells,
         "href": monitors,
         # None: unknown, Prometheus never said which targets there are.
         "squares": [

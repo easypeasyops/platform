@@ -135,21 +135,26 @@ a.alert.dim, a.alert.dim:hover { font-weight: 400; color: var(--muted); backgrou
 /* The Overview tab. */
 h2.title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink) }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-top: 6px }
-a.tile, a.tile:hover { display: grid; gap: 2px; padding: 6px 10px; border-radius: 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); text-decoration: none }
-a.tile.warn { background: var(--warn-row); border-color: var(--warn-border) }
-a.tile.down { background: var(--down-row); border-color: var(--down-border) }
-a.tile:hover { border-color: var(--ink-2) }
-.tile .top { display: flex; justify-content: space-between; align-items: center; gap: 6px }
-.tile .mono { font-weight: 600; overflow-wrap: anywhere }
-.tile .pill { font-size: 11px; white-space: nowrap }
-.tile .facts { font-size: 11px; color: var(--muted) }
 .panels { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start }
 .panel { flex: 1 1 420px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px }
 .panel h2 { padding: 5px 12px; background: var(--head); border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0 }
-.squares { padding: 8px 12px; display: grid; gap: 6px }
-.squares .ns { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 11px; color: var(--ink-2) }
-.squares .mono { font-size: 11px; overflow-wrap: anywhere }
-.squares .ns > :last-child, .legend, .legend span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px }
+/* The Overview's namespaces: a row each, a column per signal; only a problem row is coloured. */
+.nsscroll { overflow-x: auto }
+.nstable { width: 100%; min-width: 980px; border-collapse: collapse; font-size: 13px; color: var(--ink-2) }
+.nstable th, .nstable td { padding: 4px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border-soft) }
+.nstable thead th { font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap }
+.nstable tbody th { font-weight: 400; white-space: nowrap }
+.nstable tbody th a { font-weight: 600; color: var(--ink) }
+.nstable .num { text-align: right }
+.nstable .pill { font-size: 12px; white-space: nowrap }
+.nstable .tag { margin-left: 4px }
+.nstable .error { color: var(--down-ink) }
+.nstable tr.down { background: var(--down-row) } .nstable tr.down th { box-shadow: inset 3px 0 var(--down-dot) }
+.nstable tr.warn { background: var(--warn-row) } .nstable tr.warn th { box-shadow: inset 3px 0 var(--warn-dot) }
+.nstable tr.unknown th { box-shadow: inset 3px 0 var(--border-strong) }
+.sq { display: inline-flex; flex-wrap: wrap; gap: 2px; vertical-align: middle; max-width: 300px }
+.sq .square { width: 12px; height: 12px; font-size: 10px }
+.nslegend { padding: 6px 12px }
 .square, a.square:hover { width: 14px; height: 14px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; font-weight: 700; text-decoration: none; color: var(--ink); background: var(--border-strong) }
 .square.up { background: var(--square-up) }
 .square.down, a.square.down:hover { color: var(--square-mark); background: var(--down-dot) }
@@ -164,6 +169,7 @@ a.tile:hover { border-color: var(--ink-2) }
 @media (max-width: 600px) {
   .component { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name pill" "targets dash" "signal signal" }
 }
+.legend, .legend span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px }
 .legend { gap: 4px 14px; padding-top: 2px; font-size: 11px; color: var(--muted) }
 .legend .square { width: 10px; height: 10px; border-radius: 2px; margin-right: 1px }
 .history { padding: 8px 12px; display: grid; gap: 4px }

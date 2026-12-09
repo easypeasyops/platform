@@ -20,7 +20,7 @@ cluster = test_status.cluster  # the recordings, behind both APIs, for every tes
 NOW = 1794980147.9  # when Prometheus answered the recording
 SYNC = ("aipostit-prod", "aipostit-sync-buffer")  # hourly, last success 7 min before
 CANARY = ("monitoring", "provenance-canary")  # every 15 min, last success 5 min before
-MONITORING = "monitoring {} Platform · 5/5 up · pods 7/7 ready · {} · 0 alerts"
+MONITORING = "monitoring Platform · {} · 5/5 up · pods 7/7 · {} · alerts 0"
 
 
 @pytest.fixture(autouse=True)
@@ -72,8 +72,7 @@ def test_the_recording_two_on_time_and_two_late() -> None:
     overview = tiles(page())
     assert overview["aipostit-prod"][::2] == (
         "warn",
-        "aipostit-prod Alert App · 2/2 up · pods 4/4 ready · cron 2/4 on time · 1 alert"
-        " · SLO -1501%",
+        "aipostit-prod App · Alert · 2/2 up · pods 4/4 · cron 2/4 on time · alerts 1 · SLO -1501%",
     )
     assert "cron" not in overview["aipostit-staging"][2]
     assert "cron 1/1 on time" in overview["monitoring"][2]
@@ -157,7 +156,7 @@ def test_the_query_failing_leaves_the_cronjobs_unknown(cluster: Cluster) -> None
     assert "Prometheus's query API has not answered yet: the CronJobs are unknown." in text
     assert tiles(text)["argocd"][::2] == (
         "unknown",
-        "argocd Unknown Platform · 6/6 up · pods 5/5 ready · cron unknown · 0 alerts",
+        "argocd Platform · Unknown · 6/6 up · pods 5/5 · cron unknown · alerts 0",
     )
     assert "CronJobs unknown" in page("/monitors?q=aipostit-prod")
 

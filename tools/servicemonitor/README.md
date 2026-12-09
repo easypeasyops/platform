@@ -46,18 +46,19 @@ each namespace's replicas and containers. It reads Prometheus only (`/api/v1/ale
 monitor's row: an alert on a job the monitor scrapes, and one that is only in a namespace
 it scrapes, dimmed; the lowest budget as a bar, below zero as its real number.
 
-The Overview tab is the same data at a glance: a tile per namespace, marked by its worst
-monitor (Down: a target that isn't up, or a monitor with no targets; else Alert: an alert on
-a job a monitor scrapes, or an SLO with no budget left; else Healthy), that links to the
-Monitors tab filtered to it; and a square per scrape target, down marked with a ×, that
-links to its monitor's row. Below them, the last 24 hours (`app/history.py`): per hour, the
+The Overview tab is the same data at a glance: a table with a row per namespace, marked by
+its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
+an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy), whose
+name links to the Monitors tab filtered to it, and a column per signal: its scrape targets,
+a square each (down marked with a ×) that links to its monitor's row, pods ready, restarts,
+memory, CronJobs, alerts and the lowest SLO budget. Below them, the last 24 hours (`app/history.py`): per hour, the
 Applications Argo CD synced (`argocd_app_sync_total`; focus or hover an hour for which, a
 failed sync in red) and the most targets down and alerts firing at any moment in it (three
 range queries, cached a minute), an hour Prometheus has no data for marked as such, not as
 0. What the page doesn't
 know is Unknown, never Healthy.
 
-Each tile, and each namespace's group on the Monitors tab, also says "pods R/D ready": its
+Each row, and each namespace's group on the Monitors tab, also says its pods ready: its
 Deployments' and StatefulSets' ready replicas against desired, from kube-state-metrics in
 Prometheus (four queries, `REPLICAS` in `app/status.py`; Jobs, CronJobs and Argo Rollouts
 are left out). A workload with none ready makes it Down at once; one short for the whole
@@ -77,7 +78,7 @@ lists each one: its state, last success, next run and schedule (`app/cronjobs.py
 kube-state-metrics queries; no Kubernetes API call). One is late when its last success is
 older than two schedule intervals (worked out from its schedule), and failed when its
 latest Job has failed pods and no succeeded one and was created within two intervals; either
-makes the tile Alert. One that has never succeeded is Unknown, never on time; a suspended
+makes its row Alert. One that has never succeeded is Unknown, never on time; a suspended
 one is named, not counted. A next run in the past means the run before it was missed.
 
 The Overview's platform components panel has a line per component (Argo CD, the front
@@ -85,7 +86,7 @@ door, Kyverno, ...): its monitors' targets up, its alerts firing, a dashboard li
 key signal, a PromQL query's number (`app/components.py`). Which monitors, alerts, dashboard
 and queries are a component's is `app/components.toml`, not code: a new component is a new
 `[[component]]` there. The app checks the file when it starts and stops on a mistake,
-saying what it is. A line is marked by the tiles' rules (Down also for a monitor the file
+saying what it is. A line is marked by the rows' rules (Down also for a monitor the file
 names that doesn't exist); a query that fails leaves its line Unknown, with the error.
 
 The Overview's environments panel (`app/environments.py`, `templates/environments.html`)
