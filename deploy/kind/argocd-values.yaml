@@ -109,6 +109,34 @@ configs:
       hs.status = "Healthy"
       hs.message = "CRD is healthy"
       return hs
+    # Argo CD's own Prometheus and Alertmanager checks (resource_customizations, v3.6.3), with
+    # one change: before the operator has made the StatefulSet (StatefulSetNotFound) and
+    # while its pods start (NoPodReady), Progressing, not Degraded, as Argo CD reads a
+    # StatefulSet whose pods aren't ready yet. As Degraded, every fresh start failed the
+    # monitoring Application's sync, whose retry ran kube-prometheus-stack's admission hooks
+    # again, and could fail the platform root's sync, whose retry starts again from wave -2
+    # (PT-169, CI run 48416063662). Any other reason is still Degraded.
+    resource.customizations.health.monitoring.coreos.com_Prometheus: &operator-health |
+      local hs = { status = "Progressing", message = "Waiting for initialization" }
+      local starting = { SomePodsNotReady = true, StatefulSetNotFound = true, NoPodReady = true }
+      if obj.status ~= nil and obj.status.conditions ~= nil then
+        for _, condition in ipairs(obj.status.conditions) do
+          if condition.type == "Available" and condition.status ~= "True" then
+            if starting[condition.reason] then
+              hs.status = "Progressing"
+            else
+              hs.status = "Degraded"
+            end
+            hs.message = condition.message or condition.reason
+          end
+          if condition.type == "Available" and condition.status == "True" then
+            hs.status = "Healthy"
+            hs.message = "All instances are available"
+          end
+        end
+      end
+      return hs
+    resource.customizations.health.monitoring.coreos.com_Alertmanager: *operator-health
     # Report an Application's own health, so the platform root's sync waves wait for each
     # wave's children to be Healthy before the next (Argo CD dropped this default in 1.8).
     resource.customizations.health.argoproj.io_Application: |
