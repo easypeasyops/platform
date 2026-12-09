@@ -701,6 +701,60 @@
       "evidence": "Unchanged score, last scoring's gap mostly fixed: a hand-loaded secret that goes missing warns within about 75 minutes, and RUNBOOK says where to see it when it is Slack's own token (PT-172). deploybot's store and keys came back as links' bot (PT-177). Terraform drift plan weekly, as before.",
       "gaps": "A missing Slack token can't reach Slack, so it is seen only if someone looks. cluster.sh wake is still manual. Tools use the admin login with no SSO. The root Application is applied by cluster.sh, not synced from git. No EKS run has happened yet.",
       "next": "Sync the platform root Application from git, so a change to platform-root.yaml lands without a cluster.sh run."
+    },
+    {
+      "week": "2026-12-09",
+      "commit": "c76f6ea",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "Unchanged score. Nothing since the last scoring changes what is admitted. The new trace charts (Tempo, the OpenTelemetry collector) are pinned by version and digest like the rest.",
+      "gaps": "Unchanged: in kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. The refusal check is proven on kind only. A policy change doesn't evict pods already running. Dependabot's minor and patch PRs merge on a green ci with no review.",
+      "next": "Re-check running pods after a policy change, so an image the new policy refuses is reported, not left running."
+    },
+    {
+      "week": "2026-12-09",
+      "commit": "c76f6ea",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "Up from 4.0: last scoring's gap is fixed. The nightly now runs dbcanary's restore drill on its own kind cluster against SeaweedFS, and a failed drill makes the night red (PT-170); the scheduled night of 2026-12-08 ran it green. External Secrets' webhook certificate now comes from cert-manager, so a fresh cluster's webhook is Ready in about 30 s (PT-169).",
+      "gaps": "The bucket still runs in the cluster it backs up, on the same node: running it outside kind is built but dormant (PT-45, BUCKET_OUTSIDE=1, used by nothing yet). Only dbcanary's restore is drilled. One kind node is one failure domain, and each Argo CD component runs one replica.",
+      "next": "Switch the laptop cluster's backups to the bucket outside kind, so a lost node or a cluster.sh down keeps the backups."
+    },
+    {
+      "week": "2026-12-09",
+      "commit": "c76f6ea",
+      "axis": "Observability",
+      "score": 4.0,
+      "evidence": "Unchanged score, part of last scoring's gap built: the platform chart can run an OpenTelemetry collector and Tempo with Grafana's data source, and with it on, the ApplicationSet sets every app's otel.endpoint and the service chart opens egress to the collector (PT-174, with render tests).",
+      "gaps": "The traces path is off by default and no workflow sets TRACES=1, so it runs nowhere yet, though DESIGN says the kind e2e and the cloud run use it. No span has been seen reaching Tempo. The 30-day error budget looks back at most 10 days. Alerting still can't report its own outage (PT-14).",
+      "next": "Set TRACES=1 in the kind e2e and the cloud run, and fail the run unless a span from shortly reaches Tempo."
+    },
+    {
+      "week": "2026-12-09",
+      "commit": "c76f6ea",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "Unchanged score. Service chart 1.11.0 went to staging and ops first, prod not yet, as the staging-before-prod check requires. Nothing new in the gates.",
+      "gaps": "Unchanged: staging having a chart on main doesn't mean it ran healthy there: nothing checks staging's deploy before prod moves. The PR e2e runs only the template app. A PR can't run the GKE run.",
+      "next": "Refuse a prod pin unless staging's Application was Synced and Healthy on that chart, not only pinned to it."
+    },
+    {
+      "week": "2026-12-09",
+      "commit": "c76f6ea",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: cluster.sh up prints each platform Application's time to Healthy, and RUNBOOK says how to read a slow e2e from it (PT-169). The release check runs on the Mac's bash 3.2 (PT-183), /platform-release waits for an in-flight PR, and ticket claims name the session holding them.",
+      "gaps": "Unchanged: adding a new app's repo to Renovate and loading its keys are still by hand. A new app's first deploy is proven only by the end-to-end runs done when it was built.",
+      "next": "Have new-app.py add the new repo to Renovate and load its keys, so onboarding has no step by hand."
+    },
+    {
+      "week": "2026-12-09",
+      "commit": "c76f6ea",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: a green nightly closes its issue, as the GKE run and reaper do (PT-180). cert-manager's alerts now cover External Secrets' webhook certificate. The GKE teardown no longer waits on a lock a cancelled run left, and RUNBOOK says how to clean up after one.",
+      "gaps": "Unchanged: the root Application is applied by cluster.sh, not synced from git. A missing Slack token can't reach Slack. cluster.sh wake is still manual. Tools use the admin login with no SSO. No EKS run has happened yet.",
+      "next": "Sync the platform root Application from git, so a change to platform-root.yaml lands without a cluster.sh run."
     }
   ],
   "meta": [
