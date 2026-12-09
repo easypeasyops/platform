@@ -343,5 +343,14 @@ networkPolicy:
     - ipBlock: { cidr: 172.16.0.0/12 }
     - ipBlock: { cidr: 192.168.0.0/16 }
   apiServerPort: 6443
-  # More egress rules, e.g. to an OpenTelemetry collector when otel.endpoint is set.
+  # Where the app may send its spans, when otel.endpoint is set: the platform's OpenTelemetry
+  # collector (PT-174), on its OTLP ports (gRPC, HTTP). Not rendered without an endpoint. The
+  # platform's to change, as apiServerTo; an app doesn't set it.
+  otelTo:
+    - namespaceSelector:
+        matchLabels: { kubernetes.io/metadata.name: traces }
+      podSelector:
+        matchLabels: { app.kubernetes.io/instance: trace-collector }
+  otelPorts: [4317, 4318]
+  # More egress rules: anything else the app talks to.
   extraEgress: []
