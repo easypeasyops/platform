@@ -23,6 +23,11 @@ both, ask.
    and what changed since (`git log --oneline <last>..origin/main -- <path>`). Nothing:
    stop and say so. No version given: propose one. A fix is patch, new behaviour or a new
    value minor, a removed or renamed chart value major (and expand, migrate, contract).
+   Then the open PRs that touch `<path>`: `gh pr list --state open --json number,title,files
+   -q '.[] | select(any(.files[]; .path | startswith("<path>/"))) | "#\(.number) \(.title)"'`.
+   One the release is meant to ship (the request names it, or it is the same work's last
+   piece): commit the bump locally, wait in the background for that PR to merge, then merge
+   `origin/main` in and open the version PR, so the tag holds it. Any other: name it and go on.
 2. On the branch from `origin/main`, change only the version: `git diff --stat` shows one
    line in each version file. Chart: if goldens carry the version, `UPDATE=1 scripts/chart-golden.sh`;
    then `scripts/chart-golden.sh`.
