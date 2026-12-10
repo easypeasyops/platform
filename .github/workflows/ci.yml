@@ -24,6 +24,14 @@ env:
   # by commit.
   CRDS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/501527ab9c40c827144c8f45945b25a023e344ce
   KUBECONFORM: ghcr.io/yannh/kubeconform:v0.8.0
+  PLUTO: us-docker.pkg.dev/fairwinds-ops/oss/pluto:v5.24.6@sha256:4c23d1a638b8d2e8a107a89994e557798225a866c025fb1f1083648b2bd1b90d
+  # scripts/validate-manifests.sh checks every manifest and rendered chart against the floor
+  # DESIGN's cluster contract names and the next minor, and fails on an API the next minor
+  # removes (PT-194). Until 1.38.0's kubeconform schemas publish, `master` (Kubernetes'
+  # development head) stands in for them: then drop K8S_NEXT_SCHEMAS.
+  K8S_VERSION: 1.37.0
+  K8S_NEXT: 1.38.0
+  K8S_NEXT_SCHEMAS: master
 
 jobs:
   manifests:
@@ -41,13 +49,10 @@ jobs:
 
       - name: Schema-validate the policies, Argo CD objects, chart and dev routes
         run: |
-          kc() { docker run --rm -i -v "$PWD:/repo:ro" -w /repo "$KUBECONFORM" -strict -summary \
-            -kubernetes-version 1.37.0 -schema-location default \
-            -schema-location "$CRDS/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" "$@"; }
+          kc() { scripts/validate-manifests.sh "$@"; }
           # The Kyverno admission policies, the secret store External Secrets reads, and the
           # restore drills' namespace.
-          # (deploy/secrets/kustomization.yaml is kustomize's, not the API server's.)
-          kc -ignore-filename-pattern 'kustomization\.yaml$' deploy/policies deploy/secrets deploy/restore-drill
+          kc deploy/policies deploy/secrets deploy/restore-drill
           # The platform's root Application and its AppProject, as one document stream.
           awk 'FNR == 1 { print "---" } 1' deploy/argocd/*.yaml | kc -
           # The root Application, as platform-bootstrap renders it, plain and with a profile.
@@ -115,11 +120,7 @@ jobs:
         run: scripts/test-slo-generator.sh
 
       - name: Schema-validate the golden renders
-        run: |
-          docker run --rm -v "$PWD:/repo:ro" -w /repo "$KUBECONFORM" -strict -summary \
-            -kubernetes-version 1.37.0 -schema-location default \
-            -schema-location "$CRDS/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-            charts/service/tests/*/*.golden.yaml
+        run: scripts/validate-manifests.sh charts/service/tests/*/*.golden.yaml
 
   # apps/: what Argo CD will do with every env file (scripts/check-apps.py): its project
   # allows it, its chart digest is a released, verified service chart of the version it
@@ -153,10 +154,8 @@ jobs:
 
       - name: Schema-validate the renders and the apps objects
         run: |
-          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/renders:/renders:ro" -w /repo \
-            "$KUBECONFORM" -strict -summary -kubernetes-version 1.37.0 -schema-location default \
-            -schema-location "$CRDS/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-            /renders apps/applicationset.yaml apps/*/project.yaml
+          scripts/validate-manifests.sh "$RUNNER_TEMP/renders" apps/applicationset.yaml \
+            apps/*/project.yaml
 
   # The chart release (release-chart.yml runs scripts/release-chart.sh on a service/v* tag),
   # rehearsed against a throwaway registry on every PR, so a broken release path shows up
@@ -298,16 +297,13 @@ jobs:
             helm template "$app" "$CHART" --namespace "$app-$env" \
               --values "$app/deploy/service/values.yaml" "${slo[@]}" --values "$env_file" \
               --set "image.digest=${digest:-$placeholder}" \
-              --kube-version 1.37.0 \
+              --kube-version "$K8S_VERSION" \
               --api-versions monitoring.coreos.com/v1/ServiceMonitor \
               --api-versions monitoring.coreos.com/v1/PodMonitor \
               --api-versions monitoring.coreos.com/v1/PrometheusRule >"$RUNNER_TEMP/rendered/$app-$env.yaml"
             echo "$app $env: $(grep -c '^kind:' "$RUNNER_TEMP/rendered/$app-$env.yaml") objects"
           done
-          docker run --rm -v "$RUNNER_TEMP/rendered:/r:ro" -w /r "$KUBECONFORM" -strict -summary \
-            -kubernetes-version 1.37.0 -schema-location default \
-            -schema-location "$CRDS/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-            .
+          ../scripts/validate-manifests.sh "$RUNNER_TEMP/rendered"
 
   # app-template's kind e2e on this PR's head commit (PT-82): a platform change that breaks
   # an app fails here, before it merges and Argo CD syncs it, not on the app's next lock PR.
