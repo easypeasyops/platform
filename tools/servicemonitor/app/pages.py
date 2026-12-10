@@ -569,6 +569,6 @@ def graph(model: dict[str, Any], status: dict[str, Any], now: datetime) -> dict[
 
 
 def skills(model: dict[str, Any], status: dict[str, Any], now: datetime) -> dict[str, Any]:
-    """The Skills tab's shell (its cards and drawing are app/skills.py's)."""
+    """The Skills tab's shell (its lanes and cards are app/skills.py's)."""
     every = [row for _, rows in _namespaces(model, status, now) for row in rows]
     return {**_shell(model, status, every), "tab": "skills"}

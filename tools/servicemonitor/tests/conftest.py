@@ -1,7 +1,7 @@
 """For every test: the Platform Radar's scores file (app/radar.py) answered from
 tests/fixtures/scores.json, as raw.githubusercontent.com served it from main on
 2026-11-16, and the Skills tab's catalog (app/skills.py) from tests/fixtures/catalog.json,
-scripts/gen_skill_catalog.py's output on 2026-12-02, never fetched from GitHub. And the
+scripts/gen_skill_catalog.py's output on 2026-12-10, never fetched from GitHub. And the
 environments' and the Graph tab's queries, from recordings, and its network policies
 (app/netpol.py), none unless a test adds some."""
 
