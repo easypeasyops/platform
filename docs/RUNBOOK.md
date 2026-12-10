@@ -14,7 +14,7 @@ newer; `scripts/install-prereqs.sh` installs them).
 | Task | Command |
 | --- | --- |
 | Create or repair (idempotent) | `scripts/cluster.sh up` |
-| Tear down everything but the backups | `scripts/cluster.sh down` (the backups too: `--purge-backups`) |
+| Tear down everything but the backups | `scripts/cluster.sh down` (the backups too: `--purge-backups`); the next `up` brings each app database back from them |
 | Only the kind cluster and its front door, or only the platform and the apps on a cluster that's already there | `scripts/cluster.sh create`; `scripts/cluster.sh install` (the current kube context, or `CONTEXT=<name>`). `up` is the two in a row |
 | After the laptop slept (CronJobs late, gaps in Grafana) | `scripts/cluster.sh wake`. To stop it happening while plugged in: `caffeinate -s` in a spare terminal |
 | Try a platform change before merging it | Push the branch, then `PLATFORM_REVISION=$(git rev-parse HEAD) scripts/cluster.sh up`; `scripts/cluster.sh up` (back to `main`) when done |
@@ -52,7 +52,11 @@ with no analysis, below). Then it applies the apps root, whose ApplicationSet ma
 one Application per `apps/<app>/envs/<env>.yaml`, and checks that every canary that should
 run analysis does (`scripts/check-canary-analysis.py`). It makes no secret and no app namespace:
 the secrets come from the store (Platform secrets, below), and each app's Application
-creates its namespace. From then on git decides what runs: a merged change reaches the
+creates its namespace. The one exception is a database the bucket holds backups of that the
+cluster doesn't have yet, as after `down`. Before the apps root, `up` moves its folder
+aside, then creates its namespace and its Cluster, bootstrapped from those backups (The
+backup bucket, A rebuilt cluster's databases, below). The app's Application then adopts it.
+From then on git decides what runs: a merged change reaches the
 cluster within a minute.
 
 **Node memory.** Docker Desktop's 12 GB setting gives the node 11902Mi (10 GB until PT-121,
@@ -1268,7 +1272,8 @@ Where the apps' databases keep their backups: SeaweedFS serving S3 from the cont
 `shortly-backups` (`scripts/lib/bucket.sh`; PT-45). `cluster.sh create` starts it and copies
 its keys into the store; pods reach it as `seaweedfs.backups.svc`, an ExternalName Service
 (the platform's `backups` Application, `deploy/kind/backups.yaml`). `cluster.sh down`
-removes the container and keeps the volume, so the next `up` serves every backup again;
+removes the container and keeps the volume, so the next `up` serves every backup again and
+brings each database back from its own (A rebuilt cluster's databases, below);
 `cluster.sh down --purge-backups` deletes them. An app's database (the service chart's
 `database.cluster`, a CloudNativePG Cluster) archives WAL continuously and takes base
 backups there, to `s3://cnpg-backups/<ns>/<release>-db`, through the Barman Cloud plugin.
@@ -1306,7 +1311,37 @@ docker exec shortly-backups sh -c 'echo "fs.ls -l /buckets/cnpg-backups" | weed 
 docker exec shortly-backups sh -c 'echo "fs.du /buckets/cnpg-backups/<ns>" | weed shell'
 ```
 
-**A lost database.** The recreated, empty Cluster can't archive until its folder is free:
+**A rebuilt cluster's databases.** `cluster.sh up` does this by itself
+(`bucket_restore_databases` in `scripts/lib/bucket.sh`, PT-186). It runs for each app
+database that the cluster doesn't have yet and whose folder `cnpg-backups/<ns>/<release>-db`
+holds a base backup:
+1. It moves that folder aside to `cnpg-backups/<ns>-rebuilt-<yyyymmddHHMM>/<release>-db`.
+2. It creates the namespace, the keys and the ObjectStore as the app's render has them
+   (`scripts/check-apps.py`).
+3. It creates the Cluster, bootstrapped by `recovery` from the moved folder: every row, up to
+   the last archived WAL.
+
+The app's Application adopts them; the apps' ApplicationSet ignores a Cluster's bootstrap.
+The new Cluster archives into its own, now empty, folder and takes a base backup at once.
+`up` prints `databases: <ns>/<release>-db restores from ...` for each.
+
+A database with no backup (a fresh bucket, a new app) starts empty with initdb, as before.
+A Cluster that already exists is never touched, so an `up` on a running cluster changes no
+database. The moved folder stays until you delete it, like a lost database's below, once the
+restored database has a base backup of its own (`kubectl -n <ns> get backups.postgresql.cnpg.io`).
+
+```sh
+kubectl -n <ns> get cluster <release>-db -o jsonpath='{.spec.bootstrap}{"\n"}{.status.phase}{"\n"}'
+kubectl -n <ns> get cluster <release>-db -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")].status}'
+```
+
+If the recovery fails (the Cluster never becomes healthy; its `<release>-db-1-full-recovery`
+Job's log says why), the backups are untouched in the moved folder. Delete the Cluster and
+restore from that folder with `scripts/restore-db.sh <app> <env> --from
+s3://cnpg-backups/<ns>-rebuilt-<yyyymmddHHMM>` (Restore an app database).
+
+**A lost database.** This is a Cluster lost or deleted on a running cluster, which Argo CD
+recreates empty. `up` doesn't do this one for you. The recreated, empty Cluster can't archive until its folder is free:
 it is Ready, but its condition `ContinuousArchiving` is False ("unexpected failure invoking
 barman-cloud-wal-archive"; the sidecar's log says `barman-cloud-check-wal-archive` failed).
 Once anything worth keeping is restored from the old backups (it can also be done after
