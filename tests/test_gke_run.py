@@ -89,7 +89,7 @@ def test_the_run_tears_down_in_order_whatever_happened() -> None:
     assert at == sorted(at)
     for i in at:
         assert steps[i]["if"].startswith("always() && ")
-    assert 'scripts/cloud-run.sh "$PROVIDER" drain' in steps[at[0]]["run"]
+    assert 'scripts/cloud-run.sh "$PROVIDER" drain "$RUN_ID"' in steps[at[0]]["run"]
     assert 'terraform -chdir="$TF_ROOT" destroy' in steps[at[1]]["run"]
     assert 'scripts/cloud-run.sh "$PROVIDER" leftovers' in steps[at[2]]["run"]
 
@@ -391,7 +391,7 @@ def test_the_drain_passes_on_a_cluster_argo_cd_never_reached(tmp_path: Path) -> 
     failed scaling controllers that weren't there, so a teardown that left nothing read
     red. It stops only what is installed, then drains as always."""
     calls = _fake_drain_kubectl(tmp_path, installed=False)
-    run, _ = _gke_run(tmp_path, "drain")
+    run, _ = _gke_run(tmp_path, "drain", "gh-1-1")
     assert run.returncode == 0, run.stderr
     assert "drained: no LoadBalancer Service, no PersistentVolume" in run.stdout
     made = calls.read_text()
@@ -401,7 +401,7 @@ def test_the_drain_passes_on_a_cluster_argo_cd_never_reached(tmp_path: Path) -> 
 
 def test_the_drain_stops_argo_cd_and_deletes_the_gateways_when_installed(tmp_path: Path) -> None:
     calls = _fake_drain_kubectl(tmp_path, installed=True)
-    run, _ = _gke_run(tmp_path, "drain")
+    run, _ = _gke_run(tmp_path, "drain", "gh-1-1")
     assert run.returncode == 0, run.stderr
     made = calls.read_text()
     assert (

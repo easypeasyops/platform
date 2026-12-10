@@ -1988,7 +1988,7 @@ It is dormant until the foundation is bootstrapped: it skips without
 
   ```sh
   gcloud container clusters list --filter=resourceLabels.run-id=$RUN
-  gcloud container clusters get-credentials platform-$RUN --zone <zone> --dns-endpoint && scripts/cloud-run.sh gke drain
+  gcloud container clusters get-credentials platform-$RUN --zone <zone> --dns-endpoint && scripts/cloud-run.sh gke drain $RUN
   cd infra/gcp/gke
   terraform init -reconfigure -backend-config=bucket=<project_id>-tfstate -backend-config=prefix=gke/$RUN
   terraform destroy -var state_bucket=<project_id>-tfstate -var run_id=$RUN
