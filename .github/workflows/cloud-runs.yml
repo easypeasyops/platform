@@ -1,0 +1,51 @@
+name: Cloud runs
+
+# After each cloud run or reaper (PT-158): the GKE and EKS runs on that commit side by side
+# in this run's summary (scripts/cloud-pair.sh; the weekly schedule starts both on the same
+# commit), and an alert in the platform's Slack channel when a run went red or a reaper
+# deleted what a run left (scripts/ci-slack.sh). The issues each workflow opens stay the
+# record; Slack is the nudge. A skipped (dormant) or cancelled run says nothing.
+#
+# workflow_run runs this file from main, with main's scripts, whatever the run tested.
+on:
+  workflow_run:
+    workflows: [GKE e2e, EKS e2e, GKE reaper, EKS reaper]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read # the runs on the commit
+
+jobs:
+  report:
+    name: Report
+    if: contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WORKFLOW: ${{ github.event.workflow_run.name }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Both clouds on this commit
+        if: endsWith(github.event.workflow_run.name, ' e2e')
+        run: scripts/cloud-pair.sh "$SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # A reaper is red when it deleted anything (or failed): either way a teardown didn't
+      # happen or it can't tell.
+      - name: Alert the platform's Slack channel
+        if: github.event.workflow_run.conclusion == 'failure'
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+        run: |
+          case "$WORKFLOW" in
+            *reaper) what="deleted what a run left, or failed: which run's teardown didn't happen" ;;
+            *) what="is red on ${SHA:0:12}" ;;
+          esac
+          scripts/ci-slack.sh ":red_circle: $WORKFLOW $what: $URL"
