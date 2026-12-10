@@ -127,13 +127,16 @@ groups:
       # app-secret-store-identity turn it off), but a failing result is one whatever the
       # policy. 15 minutes: a report is rewritten when its pod or the policy changes, and a
       # pod that is being replaced is gone by then. max(): two kube-state-metrics pods during
-      # its rollout are one report.
+      # its rollout are one report, and are merged before `pod` is renamed: the two
+      # differ only in the scrape's `pod`, which the rename overwrites.
       - alert: RunningPodFailsPolicy
         expr: |
           max by (namespace, pod, policy) (
             label_replace(
               label_replace(
-                kyverno_policyreport_result_info{resource_kind="Pod",result="fail"},
+                max by (exported_namespace, resource, policy) (
+                  kyverno_policyreport_result_info{resource_kind="Pod",result="fail"}
+                ),
                 "namespace", "$1", "exported_namespace", "(.+)"
               ),
               "pod", "$1", "resource", "(.+)"
