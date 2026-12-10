@@ -831,7 +831,7 @@ GKE's; `infra/aws/eks/` is the root a run applies, reading the
 | --- | --- |
 | Two callers, one per cloud, not a matrix | GCP's provider admits a token by its workflow file, so `gke-e2e.yml` stays as it is; each cloud keeps its own concurrency group, issue and reaper. The weekly schedule starts both on the same commit, and `cloud-runs.yml` (on `workflow_run`) puts both clouds' runs on a commit side by side (`scripts/cloud-pair.sh`) |
 | A red run or reaping in Slack, once there is a token | `cloud-runs.yml` posts to `#platform-alerts` as the Alertmanager bot when a cloud run or a reaper is red (`scripts/ci-slack.sh`), from the repository secret `SLACK_BOT_TOKEN`. Without it, the issues are the record, as before |
-| Dispatch only until the manual install is done | The laptop's EKS install (PT-157) is in the same account, tagged `run-id`, and lives longer than 3 hours: a scheduled run beside it would collide on the secrets' names, and the reaper would delete it |
+| Weekly on the GKE run's cron, and on a merge that changes it | The same cron starts both clouds on the same commit. Until the manual install (PT-157) was done, both the run and the reaper were dispatch only: its laptop cluster shared the account, tagged `run-id`, and lived longer than 3 hours |
 
 **What the two runs prove, and what they don't.** Green on both on one commit: the same
 install, apps, checks and restore drill pass unchanged on two clouds, and the only
