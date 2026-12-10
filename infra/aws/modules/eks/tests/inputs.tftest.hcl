@@ -18,6 +18,7 @@ variables {
     ebs-csi      = "arn:aws:iam::123456789012:role/platform-eks-ebs-csi"
     secret-store = "arn:aws:iam::123456789012:role/platform-eks-secret-store"
     backups      = "arn:aws:iam::123456789012:role/platform-eks-backups"
+    lbc          = "arn:aws:iam::123456789012:role/platform-eks-lbc"
   }
 }
 

@@ -22,6 +22,7 @@ variables {
     ebs-csi      = "arn:aws:iam::123456789012:role/platform-eks-ebs-csi"
     secret-store = "arn:aws:iam::123456789012:role/platform-eks-secret-store"
     backups      = "arn:aws:iam::123456789012:role/platform-eks-backups"
+    lbc          = "arn:aws:iam::123456789012:role/platform-eks-lbc"
   }
   backup_principals = [
     { namespace = "shortly-staging", service_account = "shortly-db" },
@@ -64,6 +65,18 @@ run "outputs" {
   assert {
     condition     = output.gateway_service.type == "LoadBalancer" && output.gateway_service.annotations["service.beta.kubernetes.io/aws-load-balancer-scheme"] == "internet-facing"
     error_message = "gateway_service: a LoadBalancer the controller serves with an internet-facing NLB."
+  }
+  assert {
+    condition     = output.gateway_service.annotations["service.beta.kubernetes.io/aws-load-balancer-additional-resource-tags"] == "run-id=weekly-1"
+    error_message = "gateway_service: what the controller makes for the front door carries the run's run-id, for the teardown and the reaper."
+  }
+  assert {
+    condition     = output.load_balancer_controller.clusterName == "platform-weekly-1" && output.load_balancer_controller.region == "us-east-2" && output.load_balancer_controller.vpcId == aws_vpc.this.id
+    error_message = "load_balancer_controller: the chart's clusterName, region and vpcId for this run."
+  }
+  assert {
+    condition     = aws_eks_pod_identity_association.lbc.namespace == "kube-system" && aws_eks_pod_identity_association.lbc.service_account == "aws-load-balancer-controller" && aws_eks_pod_identity_association.lbc.role_arn == "arn:aws:iam::123456789012:role/platform-eks-lbc"
+    error_message = "The controller's ServiceAccount acts as the foundation's lbc role."
   }
   assert {
     condition     = length(output.cluster_components) == 0

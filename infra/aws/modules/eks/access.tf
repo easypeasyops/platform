@@ -50,3 +50,13 @@ resource "aws_eks_pod_identity_association" "backups" {
   service_account = each.value.service_account
   role_arn        = var.pod_role_arns["backups"]
 }
+
+# The front door's load balancer (cluster contract, LoadBalancer): the platform's AWS Load
+# Balancer Controller, in kube-system as its chart names it, makes the NLB as the
+# foundation's lbc role.
+resource "aws_eks_pod_identity_association" "lbc" {
+  cluster_name    = aws_eks_cluster.this.name
+  namespace       = "kube-system"
+  service_account = "aws-load-balancer-controller"
+  role_arn        = var.pod_role_arns["lbc"]
+}

@@ -8,6 +8,7 @@ locals {
     ebs-csi      = "The EKS run's EBS CSI controller: volumes for PersistentVolumeClaims"
     secret-store = "The EKS run's ClusterSecretStores: each store reads only its own secrets"
     backups      = "The EKS run's databases and restore drills: the run's backup bucket"
+    lbc          = "The EKS run's AWS Load Balancer Controller: the front door's NLB"
   }
 
   # The backup bucket a session may use: the one named after its own cluster, which the
@@ -88,6 +89,18 @@ resource "aws_iam_role" "pods" {
 resource "aws_iam_role_policy_attachment" "ebs_csi" {
   role       = aws_iam_role.pods["ebs-csi"].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
+}
+
+# The AWS Load Balancer Controller's documented policy, upstream's file as released
+# (policies/aws-load-balancer-controller.json, from
+# github.com/kubernetes-sigs/aws-load-balancer-controller/blob/v3.7.1/docs/install/iam_policy.json,
+# sha256 0d028fc8a4e35db73618098b3f6b9bdd2941425fde8c0e054c4f89fc6d667bb8): replaced whole on
+# a bump, never edited. It changes and deletes only load balancers, target groups and
+# security groups that carry its own elbv2.k8s.aws/cluster tag.
+resource "aws_iam_role_policy" "lbc" {
+  name   = "aws-load-balancer-controller"
+  role   = aws_iam_role.pods["lbc"].id
+  policy = file("${path.module}/policies/aws-load-balancer-controller.json")
 }
 
 resource "aws_iam_role_policy" "pods" {

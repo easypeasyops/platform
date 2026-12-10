@@ -60,7 +60,19 @@ output "gateway_service" {
       "service.beta.kubernetes.io/aws-load-balancer-type"            = "external"
       "service.beta.kubernetes.io/aws-load-balancer-nlb-target-type" = "ip"
       "service.beta.kubernetes.io/aws-load-balancer-scheme"          = "internet-facing"
+      # On the NLB, its target groups and the security groups the controller makes, which
+      # Terraform doesn't know: the teardown and the reaper find them by it (PT-158).
+      "service.beta.kubernetes.io/aws-load-balancer-additional-resource-tags" = "run-id=${var.run_id}"
     }
+  }
+}
+
+output "load_balancer_controller" {
+  description = "The values the platform's AWS Load Balancer Controller takes on this cluster, which has no LoadBalancer implementation of its own: its name, region and VPC (the node's metadata is out of the pods' reach)."
+  value = {
+    clusterName = aws_eks_cluster.this.name
+    region      = var.region
+    vpcId       = aws_vpc.this.id
   }
 }
 

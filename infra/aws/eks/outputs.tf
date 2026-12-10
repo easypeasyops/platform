@@ -34,6 +34,11 @@ output "gateway_service" {
   value       = module.eks.gateway_service
 }
 
+output "load_balancer_controller" {
+  description = "The platform's load balancer controller's values for this cluster."
+  value       = module.eks.load_balancer_controller
+}
+
 output "cluster_components" {
   description = "Components the cluster already has."
   value       = module.eks.cluster_components
