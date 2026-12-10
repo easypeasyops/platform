@@ -48,9 +48,16 @@ THE_RUNS_NLB = {
 
 
 def test_nothing_left_passes(tmp_path: Path) -> None:
-    run, _ = _eks(tmp_path, "leftovers", "gh-1-1", "2026-12-14T13:41:00Z")
+    run, calls = _eks(tmp_path, "leftovers", "gh-1-1", "2026-12-14T13:41:00Z")
     assert run.returncode == 0, run.stderr
     assert "run gh-1-1 left nothing: no cluster, instance, NAT gateway" in run.stdout
+    # The CLI refuses --filters there (run 48449717835); every other EC2 describe takes it.
+    nat = [c for c in calls if c.startswith("ec2 describe-nat-gateways")]
+    assert nat
+    assert all(" --filter Name=" in c for c in nat)
+    ec2 = [c for c in calls if c.startswith("ec2 describe-") and c not in nat]
+    assert ec2
+    assert all(" --filters " in c for c in ec2)
 
 
 def test_what_the_controllers_and_terraform_left_is_named(tmp_path: Path) -> None:
