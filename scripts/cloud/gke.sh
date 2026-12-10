@@ -115,6 +115,9 @@ cloud_reap() {
   reap_each subnet gcloud compute networks subnets delete <<<"$ids"
   ids=$(gcloud compute networks list --filter="$old AND name~^platform-" --uri)
   reap_each network gcloud compute networks delete <<<"$ids"
-  ids=$(gcloud storage objects list "gs://$STATE_BUCKET" --filter="name~^gke/ AND update_time<'$cutoff'" --format='value(name)' | sed "s|^|gs://$STATE_BUCKET/|")
-  reap_each state gcloud storage rm <<<"$ids"
+  # The bucket keeps old versions, which the list includes: only the live ones (no
+  # noncurrent_time) are there to delete.
+  ids=$(gcloud storage objects list "gs://$STATE_BUCKET/gke/**" --filter="update_time<'$cutoff'" \
+    --format='value[separator="|"](name,noncurrent_time)' | awk -F'|' -v b="gs://$STATE_BUCKET/" '$2 == "" { print b $1 }')
+  drop_state gcloud storage rm --quiet <<<"$ids"
 }

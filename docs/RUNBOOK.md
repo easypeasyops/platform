@@ -2084,8 +2084,10 @@ It is dormant until the foundation is bootstrapped: it skips without
   older than 3 hours, by gcloud alone (`scripts/cloud-run.sh gke reap`): clusters, load
   balancers, addresses, disks, secrets and buckets with a `run-id` label or made by
   Kubernetes, the `platform-<run>` VPC, and the runs' state under `gke/` in the state
-  bucket. Each deletion is a `reap <kind> <id>` line in the log and the run's summary.
-  **A red reaper means it deleted something** (the issue "GKE reaper is red"): a run's
+  bucket. Each deletion is a `reap <kind> <id>` line in the log and the run's summary,
+  except the state: every run leaves it, a clean one too, so it is a `drop state <id>` line
+  and doesn't make the reap red (PT-202).
+  **A red reaper means it deleted something else** (the issue "GKE reaper is red"): a run's
   teardown didn't happen. The run ID
   is in the names; find that run (`gh run list --workflow gke-e2e.yml`) and why it
   stopped. `gh workflow run gke-reaper.yml -f dry-run=true` lists without deleting; by
@@ -2161,7 +2163,8 @@ reaper deletes it after 3 hours: destroy it within that.
   bucket or state: the controller's NLBs, node groups and cluster, target groups,
   instances, NAT gateways and addresses, volumes, launch templates, secrets, the backup
   bucket, the VPC and what is in it, then the run's state. Each is a `reap <kind> <id>`
-  line; red means it deleted something (the issue "EKS reaper is red", and Slack):
+  line, except the state, which every run leaves (a `drop state <id>` line, not counted:
+  PT-202); red means it deleted something else (the issue "EKS reaper is red", and Slack):
   find the run (`gh run list --workflow eks-e2e.yml`) and why its teardown didn't happen.
   A dispatch is a dry run unless `-f dry-run=false`. If it fails on a delete, AWS's error
   names what still refers to it; clean up by hand as above, then run it again.
