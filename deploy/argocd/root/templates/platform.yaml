@@ -7,6 +7,9 @@ kind: Application
 metadata:
   name: platform
   namespace: argocd
+  annotations:
+    # Who applies this object, for whoever finds it with kubectl: not cluster.sh.
+    easypeasyops.github.io/synced-by: platform-bootstrap
 spec:
   project: platform
   source:
