@@ -240,6 +240,18 @@ reap_each() {
   done
 }
 
+# drop_state <delete command...>: as reap_each, for the runs' Terraform state, but not
+# counted in REAPED. Every run leaves its state, even after a clean destroy (PT-202), so on
+# its own it is cleanup, not a teardown that didn't happen, and doesn't make a reap red.
+drop_state() {
+  local id
+  while read -r id; do
+    [[ -n "$id" ]] || continue
+    echo "drop state $id"
+    if ((DRY == 0)); then "$@" "$id" </dev/null >/dev/null; fi
+  done
+}
+
 reap() {
   [[ "${1:-}" != --dry-run ]] || DRY=1
   : "${STATE_BUCKET:?set STATE_BUCKET, the state bucket: <project_id>-tfstate}"

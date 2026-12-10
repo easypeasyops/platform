@@ -266,7 +266,7 @@ cloud_reap() {
       reap_one vpc "$vpc" aws ec2 delete-vpc --vpc-id
     done
     for id in $(aws s3api list-objects-v2 --bucket "$STATE_BUCKET" --prefix "eks/$run/" --query 'Contents[].Key' --output text); do
-      if [[ $id != None ]]; then reap_one state "s3://$STATE_BUCKET/$id" aws s3 rm; fi
+      if [[ $id != None ]]; then drop_state aws s3 rm <<<"s3://$STATE_BUCKET/$id"; fi
     done
   done
 }

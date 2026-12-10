@@ -442,16 +442,26 @@ def test_the_reaper_deletes_what_a_run_left_and_goes_red(tmp_path: Path) -> None
     listed = {
         "container clusters list": "platform-gh-1-1 us-west1-b",
         "compute disks list": DISK,
-        "storage objects list": "gke/gh-1-1/default.tfstate",
+        "storage objects list": "gke/gh-1-1/default.tfstate|",
     }
     run, deletes = _gke_run(tmp_path, "reap", listed=listed)
     assert run.returncode == 1
-    assert "reaped 3 resources" in run.stderr
+    assert "reaped 2 resources" in run.stderr  # the state is dropped, not counted
     assert deletes == [
         "container clusters delete platform-gh-1-1 --location us-west1-b --quiet",
         f"compute disks delete {DISK} --quiet",
-        "storage rm gs://p-tfstate/gke/gh-1-1/default.tfstate --quiet",
+        "storage rm --quiet gs://p-tfstate/gke/gh-1-1/default.tfstate",
     ]
+
+
+def test_a_run_that_left_only_its_state_is_green(tmp_path: Path) -> None:
+    """Every run leaves its state, a clean teardown too (PT-202): its live version is
+    deleted, an old version (one with a noncurrent_time) isn't, and the reap is green."""
+    state = "gke/gh-4-1/default.tfstate|\ngke/gh-3-1/default.tfstate|2026-12-01T00:00:00+0000"
+    run, deletes = _gke_run(tmp_path, "reap", listed={"storage objects list": state})
+    assert run.returncode == 0, run.stderr
+    assert "nothing older than" in run.stdout
+    assert deletes == ["storage rm --quiet gs://p-tfstate/gke/gh-4-1/default.tfstate"]
 
 
 def test_a_dry_run_deletes_nothing(tmp_path: Path) -> None:

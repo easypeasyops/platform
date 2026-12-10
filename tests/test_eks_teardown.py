@@ -27,7 +27,8 @@ def _eks(
         'case "$*" in\n'
         "  'sts get-caller-identity'*) echo 111122223333 ;;\n"
         "  's3api head-bucket'*) exit 1 ;;\n"
-        f"{cases}  *) ;;\nesac\n"
+        f"{cases}  'eks describe-cluster'*) exit 254 ;;\n"  # as AWS, for a cluster not named above
+        "  *) ;;\nesac\n"
     )
     aws.chmod(0o755)
     run = subprocess.run(
@@ -127,7 +128,7 @@ OLD_RUN = {
 def test_the_reaper_deletes_an_old_run_in_order_and_goes_red(tmp_path: Path) -> None:
     run, calls = _eks(tmp_path, "reap", answers=OLD_RUN)
     assert run.returncode == 1
-    assert "reaped 6 resources a run left" in run.stderr
+    assert "reaped 5 resources a run left" in run.stderr  # the state is dropped, not counted
     deletes = [c for c in calls if " delete-" in c or c.startswith("s3 rm")]
     assert deletes == [
         "eks delete-nodegroup --cluster-name platform-gh-1-1 --nodegroup-name main",
@@ -145,7 +146,8 @@ def test_a_dry_run_deletes_nothing(tmp_path: Path) -> None:
     run, calls = _eks(tmp_path, "reap", "--dry-run", answers=OLD_RUN)
     assert run.returncode == 0, run.stderr
     assert "reap cluster platform-gh-1-1" in run.stdout
-    assert "dry run: would reap 6" in run.stdout
+    assert "dry run: would reap 5" in run.stdout
+    assert "drop state s3://s-tfstate/eks/gh-1-1/terraform.tfstate" in run.stdout
     assert not [c for c in calls if " delete-" in c or " wait " in c or c.startswith("s3 rm")]
 
 
@@ -160,6 +162,20 @@ def test_a_run_found_only_by_its_state_is_reaped(tmp_path: Path) -> None:
     run, calls = _eks(tmp_path, "reap", answers=answers)
     assert run.returncode == 1
     assert "ec2 delete-vpc --vpc-id vpc-3" in calls
+
+
+def test_a_run_that_left_only_its_state_is_green(tmp_path: Path) -> None:
+    """Every run leaves its state, a clean teardown too (PT-202): it is deleted, not red."""
+    answers = {
+        "*'--prefix eks/ --query Contents[].[Key,LastModified]'*": (
+            f"eks/gh-4-1/terraform.tfstate\\t{OLD}"
+        ),
+        "*'--prefix eks/gh-4-1/'*": "eks/gh-4-1/terraform.tfstate",
+    }
+    run, calls = _eks(tmp_path, "reap", answers=answers)
+    assert run.returncode == 0, run.stderr
+    assert "nothing older than" in run.stdout
+    assert "s3 rm s3://s-tfstate/eks/gh-4-1/terraform.tfstate" in calls
 
 
 def test_nothing_old_is_green(tmp_path: Path) -> None:
