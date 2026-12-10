@@ -14,6 +14,10 @@
 // A major update, upstream or an app's pin, opens no PR until a person ticks it on the
 // Dependency Dashboard: it can break things, so someone decides when to take it on.
 //
+// An upstream release is a week old before its PR opens (minimumReleaseAge, PT-190), as in
+// dependabot.yaml: a compromised release is usually found and pulled within days. Not the
+// apps' pins: the service chart is ours, released and signed here.
+//
 // The apps' service chart pins (apps/<app>/envs/<env>.yaml) move on their own, one PR per
 // env file, never grouped, so staging and prod stay apart. A new service/vX.Y.Z release
 // opens a PR for every non-prod env (staging, ops) that auto-merges once CI, check-apps.py
@@ -127,6 +131,15 @@
     {
       matchUpdateTypes: ["major"],
       dependencyDashboardApproval: true,
+    },
+    {
+      // Upstream only (every file but the apps' pins). A release with no timestamp (some
+      // OCI charts give none) isn't held: the wait can't be measured, and holding it would
+      // hold that chart for good. "strict": no PR until the release is old enough.
+      matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", "infra/**"],
+      minimumReleaseAge: "7 days",
+      minimumReleaseAgeBehaviour: "timestamp-optional",
+      internalChecksFilter: "strict",
     },
     {
       // Envoy Gateway pushes every release under two tags (v1.9.2 and 1.9.2): stay on the v one.
