@@ -1,8 +1,8 @@
 """The EKS run's CI side (PT-158): .github/workflows/eks-e2e.yml calls cloud-run.yml with
 the EKS hooks, as gke-e2e.yml does with GKE's. Nothing here calls AWS.
 
-Dormant while the manual EKS install (PT-157) has a cluster in the account: dispatch only,
-no schedule and no push paths, so CI never starts a second cluster beside it.
+Weekly beside the GKE run once the manual EKS install (PT-157) was done: before, a scheduled
+run or reaper would have collided with its cluster in the same account.
 """
 
 import json
@@ -32,8 +32,16 @@ def test_the_eks_run_calls_the_cloud_run_with_the_eks_hooks() -> None:
     assert workflow["concurrency"] == {"group": "eks-e2e", "cancel-in-progress": False}
 
 
-def test_the_eks_run_is_dispatch_only_until_the_manual_install_is_done() -> None:
-    assert set(_load(WORKFLOWS / "eks-e2e.yml")[True]) == {"workflow_dispatch"}  # type: ignore[index]
+def test_the_eks_run_starts_beside_the_gke_run_and_on_a_merge_that_changes_it() -> None:
+    """Weekly on gke-e2e.yml's cron, so cloud-runs.yml pairs both clouds on one commit, and
+    on main for what the EKS run tests, as gke-e2e.yml (PT-139)."""
+    on = _load(WORKFLOWS / "eks-e2e.yml")[True]  # type: ignore[index]
+    assert on["schedule"] == _load(WORKFLOWS / "gke-e2e.yml")[True]["schedule"]  # type: ignore[index]
+    assert on["push"]["branches"] == ["main"]
+    assert {"infra/aws/**", "deploy/profiles/eks/**", "scripts/cloud/eks.sh"} <= set(
+        on["push"]["paths"]
+    )
+    assert "workflow_dispatch" in on
 
 
 def test_both_cloud_run_jobs_set_up_eks_with_credentials_that_outlast_a_run() -> None:
@@ -52,11 +60,11 @@ def test_both_cloud_run_jobs_set_up_eks_with_credentials_that_outlast_a_run() ->
     assert creds["with"]["role-duration-seconds"] == 7200
 
 
-def test_the_eks_reaper_is_dispatch_only_and_dry_until_the_manual_install_is_done() -> None:
-    """The laptop's EKS cluster (PT-157) carries a run-id tag and outlives 3 hours."""
+def test_the_eks_reaper_runs_every_3_hours_and_a_dispatch_is_dry() -> None:
     workflow = _load(WORKFLOWS / "eks-reaper.yml")
-    assert set(workflow[True]) == {"workflow_dispatch"}  # type: ignore[index]
-    assert workflow[True]["workflow_dispatch"]["inputs"]["dry-run"]["default"] is True  # type: ignore[index]
+    on = workflow[True]  # type: ignore[index]
+    assert on["schedule"] == [{"cron": "53 */3 * * *"}]
+    assert on["workflow_dispatch"]["inputs"]["dry-run"]["default"] is True
     assert workflow["jobs"]["reap"]["if"] == "vars.AWS_CI_ROLE_ARN != ''"
 
 
