@@ -5,15 +5,25 @@
 # ServiceAccount. A run's pods reach only that run's bucket and secrets.
 locals {
   pod_roles = {
-    ebs-csi      = "The EKS run's EBS CSI controller: volumes for PersistentVolumeClaims"
-    secret-store = "The EKS run's ClusterSecretStores: each store reads only its own secrets"
-    backups      = "The EKS run's databases and restore drills: the run's backup bucket"
-    lbc          = "The EKS run's AWS Load Balancer Controller: the front door's NLB"
+    ebs-csi       = "The EKS run's EBS CSI controller: volumes for PersistentVolumeClaims"
+    secret-store  = "The EKS run's ClusterSecretStores: each store reads only its own secrets"
+    secret-broker = "The EKS run's External Secrets controller: only becomes secret-store, for one store at a time"
+    backups       = "The EKS run's databases and restore drills: the run's backup bucket"
+    lbc           = "The EKS run's AWS Load Balancer Controller: the front door's NLB"
   }
 
   # The backup bucket a session may use: the one named after its own cluster, which the
   # module names <account_id>-<cluster>-backups (platform-<run_id> is the cluster).
   backup_bucket = "arn:aws:s3:::${var.account_id}-$${aws:PrincipalTag/eks-cluster-name}-backups"
+
+  # External Secrets can't act as a store's own ServiceAccount under Pod Identity (its
+  # serviceAccountRef is IRSA's; run pt157-1, PT-157). So its controller acts as
+  # secret-broker, and each ClusterSecretStore has it become secret-store with a session tag
+  # naming the store's reader (`role` and `sessionTags` in the store). Pod Identity's own tags
+  # are transitive: the chained session still carries the controller's cluster, namespace
+  # and ServiceAccount, which no store can change.
+  secret_store_arn = "arn:aws:iam::${var.account_id}:role/platform-eks-secret-store"
+  broker_arn       = "arn:aws:iam::${var.account_id}:role/platform-eks-secret-broker"
 
   pod_policies = {
     secret-store = {
@@ -26,11 +36,27 @@ locals {
         Condition = {
           StringEquals = {
             # The module tags each secret with the store that reads it (one store per secret)
-            # and the run's cluster; the session's tags are the store's ServiceAccount's.
-            "aws:ResourceTag/secret-store"          = "$${aws:PrincipalTag/kubernetes-service-account}"
-            "aws:ResourceTag/eks-cluster-name"      = "$${aws:PrincipalTag/eks-cluster-name}"
-            "aws:PrincipalTag/kubernetes-namespace" = "secret-store"
+            # and the run's cluster: the store's session tag, and the cluster Pod Identity
+            # tagged the controller's session with. Only External Secrets' controller chains.
+            "aws:ResourceTag/secret-store"                = "$${aws:PrincipalTag/secret-store}"
+            "aws:ResourceTag/eks-cluster-name"            = "$${aws:PrincipalTag/eks-cluster-name}"
+            "aws:PrincipalTag/kubernetes-namespace"       = "external-secrets"
+            "aws:PrincipalTag/kubernetes-service-account" = "external-secrets"
           }
+        }
+      }]
+    }
+    secret-broker = {
+      Version = "2012-10-17"
+      Statement = [{
+        # Become secret-store, naming one store and nothing else; nothing else at all.
+        Sid      = "BecomeSecretStoreForOneStore"
+        Effect   = "Allow"
+        Action   = ["sts:AssumeRole", "sts:TagSession"]
+        Resource = local.secret_store_arn
+        Condition = {
+          Null                        = { "aws:RequestTag/secret-store" = "false" }
+          "ForAllValues:StringEquals" = { "aws:TagKeys" = ["secret-store"] }
         }
       }]
     }
@@ -76,12 +102,31 @@ data "aws_iam_policy_document" "pods" {
   }
 }
 
+# secret-store is only ever the broker's next role (above), never a pod's own. By the
+# broker's ARN as a condition: a role principal must exist when the trust is written.
+data "aws_iam_policy_document" "secret_store" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:TagSession"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${var.account_id}:root"]
+    }
+
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:PrincipalArn"
+      values   = [local.broker_arn]
+    }
+  }
+}
+
 resource "aws_iam_role" "pods" {
   for_each = local.pod_roles
 
   name               = "platform-eks-${each.key}"
   description        = each.value
-  assume_role_policy = data.aws_iam_policy_document.pods.json
+  assume_role_policy = each.key == "secret-store" ? data.aws_iam_policy_document.secret_store.json : data.aws_iam_policy_document.pods.json
 }
 
 # The EBS CSI driver's documented policy: it makes, tags and deletes volumes only where

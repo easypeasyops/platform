@@ -15,10 +15,11 @@ variables {
   node_role_arn        = "arn:aws:iam::123456789012:role/platform-eks-nodes"
   admin_principal_arns = ["arn:aws:iam::123456789012:role/platform-ci"]
   pod_role_arns = {
-    ebs-csi      = "arn:aws:iam::123456789012:role/platform-eks-ebs-csi"
-    secret-store = "arn:aws:iam::123456789012:role/platform-eks-secret-store"
-    backups      = "arn:aws:iam::123456789012:role/platform-eks-backups"
-    lbc          = "arn:aws:iam::123456789012:role/platform-eks-lbc"
+    ebs-csi       = "arn:aws:iam::123456789012:role/platform-eks-ebs-csi"
+    secret-store  = "arn:aws:iam::123456789012:role/platform-eks-secret-store"
+    secret-broker = "arn:aws:iam::123456789012:role/platform-eks-secret-broker"
+    backups       = "arn:aws:iam::123456789012:role/platform-eks-backups"
+    lbc           = "arn:aws:iam::123456789012:role/platform-eks-lbc"
   }
 }
 

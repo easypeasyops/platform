@@ -34,20 +34,21 @@ output "bucket" {
 }
 
 output "identities" {
-  description = "What each ClusterSecretStore's ServiceAccount and the backups act as: the foundation's role each is associated with here, nothing to annotate. EKS Pod Identity has no pool."
+  description = "What each ClusterSecretStore's reader and the backups act as: the foundation's secret-store role, which External Secrets' controller becomes for a store (its session tag naming the reader), and the backups' ServiceAccounts associated here; nothing to annotate. EKS Pod Identity has no pool."
   value = {
     pool          = null
-    secret_stores = { for sa, a in aws_eks_pod_identity_association.store : sa => a.role_arn }
+    secret_stores = { for sa in keys(var.secret_stores) : sa => var.pod_role_arns["secret-store"] }
     backups       = keys(aws_eks_pod_identity_association.backups)
   }
 }
 
 output "secret_store" {
-  description = "The secret backend External Secrets' stores use, as External Secrets' provider block keyed by its name: Secrets Manager in this region, through Pod Identity on this cluster."
+  description = "The secret backend External Secrets' stores use, as External Secrets' provider block keyed by its name: Secrets Manager in this region, as the secret-store role its controller becomes (Pod Identity, then role chaining)."
   value = {
     aws = {
       service = "SecretsManager"
       region  = var.region
+      role    = var.pod_role_arns["secret-store"]
     }
   }
 }

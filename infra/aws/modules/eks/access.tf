@@ -33,13 +33,16 @@ resource "aws_secretsmanager_secret" "this" {
   }
 }
 
-resource "aws_eks_pod_identity_association" "store" {
-  for_each = var.secret_stores
-
+# External Secrets' controller acts as the foundation's secret-broker, which only becomes
+# secret-store for a store that names its reader in a session tag (the secret_store
+# output's role; deploy/argocd/platform's secret-store patch adds the tag). External
+# Secrets can't act as a store's own ServiceAccount under Pod Identity (PT-157), so the
+# stores' ServiceAccounts have no association.
+resource "aws_eks_pod_identity_association" "secret_broker" {
   cluster_name    = aws_eks_cluster.this.name
-  namespace       = "secret-store"
-  service_account = each.key
-  role_arn        = var.pod_role_arns["secret-store"]
+  namespace       = "external-secrets"
+  service_account = "external-secrets"
+  role_arn        = var.pod_role_arns["secret-broker"]
 }
 
 resource "aws_eks_pod_identity_association" "backups" {
