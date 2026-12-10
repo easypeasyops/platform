@@ -144,7 +144,11 @@ def test_the_nightly_reports_red_and_green() -> None:
 
 @pytest.mark.parametrize(
     ("workflow", "job", "title"),
-    [("gke-e2e.yml", "gke", "GKE e2e is red"), ("gke-reaper.yml", "reap", "GKE reaper is red")],
+    [
+        ("gke-e2e.yml", "gke", "GKE e2e is red"),
+        ("gke-reaper.yml", "reap", "GKE reaper is red"),
+        ("eks-e2e.yml", "eks", "EKS e2e is red"),
+    ],
 )
 def test_the_gke_run_and_reaper_report_red_and_green(workflow: str, job: str, title: str) -> None:
     """After the job, red or green; a cancelled or skipped (dormant) job reports nothing."""

@@ -1,0 +1,64 @@
+name: EKS e2e
+
+# The platform on a second cloud (PT-158): cloud-run.yml with the EKS hooks, as gke-e2e.yml
+# runs it with GKE's: a fresh EKS cluster (infra/aws/eks, PT-155), the platform from this
+# commit installed with the eks profile, the same checks and restore drill, then everything
+# deleted again, in order, and a check that nothing tagged with the run's run-id is left. A
+# run that dies before its teardown is cleaned up by the reaper (eks-reaper.yml).
+#
+# Dispatch only for now: no schedule and no push paths until the manual EKS install
+# (PT-157) is done, so CI never starts a second cluster beside the laptop's in the same
+# account. Skipped without the repository variable AWS_CI_ROLE_ARN (RUNBOOK.md, The AWS
+# foundation). The role admits a token from main only. Not part of ci.yml's gate.
+on:
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: "Let Argo CD deploy the apps and check them (false: the platform alone)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write # the OIDC token the CI role is assumed with (cloud-run.yml)
+
+# One run at a time: the reaper takes anything older than a run, and the leftovers check
+# reads the account, which holds nothing but runs.
+concurrency:
+  group: eks-e2e
+  cancel-in-progress: false
+
+jobs:
+  eks:
+    name: EKS e2e
+    if: vars.AWS_CI_ROLE_ARN != ''
+    uses: ./.github/workflows/cloud-run.yml
+    with:
+      provider: eks
+      apps: ${{ github.event_name != 'workflow_dispatch' || inputs.apps }}
+      state-bucket: ${{ vars.AWS_ACCOUNT_ID }}-tfstate
+      auth-provider: us-east-2 # the project's one region (infra/aws/foundation)
+      auth-identity: ${{ vars.AWS_CI_ROLE_ARN }}
+
+  # As gke-e2e.yml's: a red run opens or comments on the issue "EKS e2e is red", a green run
+  # that checked the apps closes it (scripts/run-issue.sh). Cancelled or skipped: nothing.
+  report:
+    needs: eks
+    if: always() && (needs.eks.result == 'failure' || needs.eks.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read # scripts/run-issue.sh
+      actions: read # the run's jobs, for its first red step
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the run's issue
+        if: needs.eks.result == 'failure' || github.event_name != 'workflow_dispatch' || inputs.apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COLOUR: ${{ needs.eks.result == 'success' && 'green' || 'red' }}
+        run: scripts/run-issue.sh "$COLOUR" "EKS e2e is red"

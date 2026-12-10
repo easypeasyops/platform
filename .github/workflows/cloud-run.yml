@@ -9,9 +9,9 @@ name: Cloud run
 # scripts/cloud/<provider>.sh, through scripts/cloud-run.sh <provider>, and the provider's
 # setup action, .github/actions/setup-<provider> (credentials and tools).
 #
-# Called by one workflow per provider (gke-e2e.yml), which holds the schedule, the push
-# paths, the concurrency group and the report job. A cloud's identity provider admits the
-# caller's file (its workflow_ref), not this one.
+# Called by one workflow per provider (gke-e2e.yml, eks-e2e.yml), which holds the schedule,
+# the push paths, the concurrency group and the report job. A cloud's identity provider
+# admits the caller's file (its workflow_ref), not this one; AWS's admits any file on main.
 on:
   workflow_call:
     inputs:
@@ -32,7 +32,7 @@ on:
         type: string
         required: true
       auth-provider:
-        description: "What the provider's setup authenticates through (GKE: the WIF provider)"
+        description: "What the provider's setup authenticates through (GKE: the WIF provider; EKS: the region)"
         type: string
         required: true
       auth-identity:
@@ -84,6 +84,13 @@ jobs:
         with:
           workload-identity-provider: ${{ inputs.auth-provider }}
           service-account: ${{ inputs.auth-identity }}
+
+      - name: Credentials and tools (eks)
+        if: inputs.provider == 'eks'
+        uses: ./.github/actions/setup-eks
+        with:
+          aws-region: ${{ inputs.auth-provider }}
+          role-to-assume: ${{ inputs.auth-identity }}
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -217,6 +224,13 @@ jobs:
         with:
           workload-identity-provider: ${{ inputs.auth-provider }}
           service-account: ${{ inputs.auth-identity }}
+
+      - name: Credentials and tools (eks)
+        if: inputs.provider == 'eks'
+        uses: ./.github/actions/setup-eks
+        with:
+          aws-region: ${{ inputs.auth-provider }}
+          role-to-assume: ${{ inputs.auth-identity }}
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
