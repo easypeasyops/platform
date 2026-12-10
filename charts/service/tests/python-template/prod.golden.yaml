@@ -942,8 +942,8 @@ spec:
         runbook_url: https://github.com/easypeasyops/app-template/blob/main/README.md#slo-burn-rate-alerts
     - alert: PythonTemplateAvailabilityBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1d{slo="python-template-availability"} > 0.015 and slo:sli_error:ratio_rate2h{slo="python-template-availability"} > 0.015 and slo:sli_error:ratio_rate1d{slo="python-template-availability"} * slo:sli_events:increase1d{slo="python-template-availability"} >= 5)
-        or (slo:sli_error:ratio_rate3d{slo="python-template-availability"} > 0.005 and slo:sli_error:ratio_rate6h{slo="python-template-availability"} > 0.005 and slo:sli_error:ratio_rate3d{slo="python-template-availability"} * slo:sli_events:increase3d{slo="python-template-availability"} >= 5)
+        (slo:sli_error:ratio_rate1d{slo="python-template-availability"} > 0.015 and slo:sli_error:ratio_rate2h{slo="python-template-availability"} > 0.015 and slo:sli_error:ratio_rate1d{slo="python-template-availability"} * slo:sli_events:increase1d{slo="python-template-availability"} >= 5 and slo:sli_events:increase1d{slo="python-template-availability"} >= 1000)
+        or (slo:sli_error:ratio_rate3d{slo="python-template-availability"} > 0.005 and slo:sli_error:ratio_rate6h{slo="python-template-availability"} > 0.005 and slo:sli_error:ratio_rate3d{slo="python-template-availability"} * slo:sli_events:increase3d{slo="python-template-availability"} >= 5 and slo:sli_events:increase3d{slo="python-template-availability"} >= 1000)
       for: 15m
       labels:
         severity: ticket
@@ -1036,8 +1036,8 @@ spec:
         runbook_url: https://github.com/easypeasyops/app-template/blob/main/README.md#slo-burn-rate-alerts
     - alert: PythonTemplateLatencyBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1d{slo="python-template-latency"} > 0.03 and slo:sli_error:ratio_rate2h{slo="python-template-latency"} > 0.03 and slo:sli_error:ratio_rate1d{slo="python-template-latency"} * slo:sli_events:increase1d{slo="python-template-latency"} >= 5)
-        or (slo:sli_error:ratio_rate3d{slo="python-template-latency"} > 0.01 and slo:sli_error:ratio_rate6h{slo="python-template-latency"} > 0.01 and slo:sli_error:ratio_rate3d{slo="python-template-latency"} * slo:sli_events:increase3d{slo="python-template-latency"} >= 5)
+        (slo:sli_error:ratio_rate1d{slo="python-template-latency"} > 0.03 and slo:sli_error:ratio_rate2h{slo="python-template-latency"} > 0.03 and slo:sli_error:ratio_rate1d{slo="python-template-latency"} * slo:sli_events:increase1d{slo="python-template-latency"} >= 5 and slo:sli_events:increase1d{slo="python-template-latency"} >= 1000)
+        or (slo:sli_error:ratio_rate3d{slo="python-template-latency"} > 0.01 and slo:sli_error:ratio_rate6h{slo="python-template-latency"} > 0.01 and slo:sli_error:ratio_rate3d{slo="python-template-latency"} * slo:sli_events:increase3d{slo="python-template-latency"} >= 5 and slo:sli_events:increase3d{slo="python-template-latency"} >= 1000)
       for: 15m
       labels:
         severity: ticket
