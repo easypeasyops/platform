@@ -92,7 +92,8 @@ if [[ -n "$secret" ]]; then
   [[ -n "$keys" ]] || die "$app has secretEnv but its pods read no key of $secret: nothing to load"
   dotenv=$(mktemp)
   for k in $keys; do echo "$k=e2e-placeholder"; done >"$dotenv"
-  "$ROOT/scripts/load-app-env.sh" "$app" "$dotenv"
+  # Not into Keychain: placeholders must never replace the app's real keys there.
+  KEYCHAIN=0 "$ROOT/scripts/load-app-env.sh" "$app" "$dotenv"
   pass "placeholders for $app's keys in its store: $(echo "$keys" | wc -l | tr -d ' ') keys"
 else
   echo "skip keys: $app sets no secretEnv"

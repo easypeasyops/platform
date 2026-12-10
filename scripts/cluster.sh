@@ -72,6 +72,9 @@ source "$ROOT/scripts/lib/namespaces.sh"
 # Slack's bot token, copied from Keychain into the store by platform()
 # shellcheck source=scripts/lib/slack.sh
 source "$ROOT/scripts/lib/slack.sh"
+# The apps' keys, copied from Keychain into the store by platform() (PT-196)
+# shellcheck source=scripts/lib/app-env.sh
+source "$ROOT/scripts/lib/app-env.sh"
 # The backup bucket outside the cluster: create starts it, down keeps its volume (PT-45)
 # shellcheck source=scripts/lib/bucket.sh
 source "$ROOT/scripts/lib/bucket.sh"
@@ -582,6 +585,9 @@ platform() {
     found=$(slack_token_in_store "$CONTEXT")
     if [[ -n "$found" ]]; then slack=true; else SLACK_MISSING=1; fi
   fi
+  # The apps' keys loaded with scripts/load-app-env.sh, back from Keychain before Argo CD
+  # deploys the apps, so a rebuilt cluster's apps start with no step by hand.
+  app_envs_to_store "$CONTEXT"
   params=$(root_params "$slack")
   # A profile: the root's parameter `profile` (each child adds its overlay) and the
   # profile's own values for the root, which must exist.

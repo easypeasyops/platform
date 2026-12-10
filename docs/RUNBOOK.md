@@ -814,7 +814,7 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | `grafana-admin` | A generator, once | `monitoring` (Grafana's admin login) |
 | `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
-| `<app>` | By hand: `scripts/load-app-env.sh <app> <dotenv file>` | The app's namespaces, as `<release>-env`, through the app's own store |
+| `<app>` | By hand, once: `scripts/load-app-env.sh <app> <dotenv file>`, which also saves the keys in Keychain; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run it again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
 
 **Rotate a generated secret** (it leaked). Its source is immutable, so deleting it is the
 only way to replace it: the generator makes a new one. Then pull the new value out at once

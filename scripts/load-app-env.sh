@@ -10,10 +10,17 @@
 # a key removed from the file is removed from the store. Prints key names, never values.
 # The app's pods read their env at start: restart them to pick up a changed key
 # (kubectl -n <app>-<env> rollout restart deployment).
+#
+# It also saves the keys in macOS Keychain (scripts/lib/app-env.sh), so every
+# `scripts/cluster.sh up` copies them into a new cluster's store (PT-196). Not with
+# KEYCHAIN=0 (scripts/kind-e2e.sh's placeholders), nor without Keychain (Linux, CI).
 set -euo pipefail
 
 STORE_NS=secret-store
-STORES="$(cd "$(dirname "$0")/.." && pwd)/deploy/secrets/app-stores.yaml"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+STORES="$ROOT/deploy/secrets/app-stores.yaml"
+# shellcheck source=scripts/lib/app-env.sh
+source "$ROOT/scripts/lib/app-env.sh"
 
 die() { echo "load-app-env: $*" >&2; exit 1; }
 
@@ -31,3 +38,8 @@ kubectl -n "$STORE_NS" create secret generic "$app" --from-env-file="$file" \
 # shellcheck disable=SC2016 # a go-template, not shell
 keys=$(kubectl -n "$STORE_NS" get secret "$app" -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}')
 echo "$STORE_NS/$app holds: $keys"
+
+if [[ ${KEYCHAIN:-1} != 0 ]] && command -v security >/dev/null; then
+  app_env_to_keychain "$app" "$file"
+  echo "saved in Keychain ($APP_ENV_KEYCHAIN_SERVICE.$app.*): every scripts/cluster.sh up copies them into the store"
+fi
