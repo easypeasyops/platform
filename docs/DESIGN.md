@@ -863,7 +863,9 @@ is in the app's repo, against the platform commit it pins.
 
 - Local kind only, so far the one implementation of the [Cluster contract](#cluster-contract). The values under `deploy/kind/` and the cluster's name (`shortly`) still
   carry the first app's name.
-- Both policies decide at admission: a policy change doesn't evict running pods. In kind
+- Both policies decide at admission: a policy change doesn't evict running pods. A pod the
+  allowlist now refuses raises `RunningPodFailsPolicy` (a ticket), from its background
+  report; the provenance policy has none. In kind
   the allowlist admits the app's own `:dev`/`:e2e` build, which nothing verifies
   ([egress](#c-egress)).
 - The bucket runs beside the kind node, on the same laptop: it survives `cluster.sh down`

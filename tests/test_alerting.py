@@ -149,6 +149,43 @@ def test_the_canary_alert_reads_the_owner_kube_state_metrics_exports() -> None:
     assert "on (exported_namespace, analysisrun) group_left (rollout)" in rule["expr"]
 
 
+def test_the_policy_alert_reads_the_reports_kube_state_metrics_exports() -> None:
+    """RunningPodFailsPolicy reads Kyverno's PolicyReports through a series only
+    kube-state-metrics' config makes: its name and labels are what the rule selects on."""
+    ksm = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())[
+        "kube-state-metrics"
+    ]
+    assert {
+        "apiGroups": ["wgpolicyk8s.io"],
+        "resources": ["policyreports"],
+        "verbs": ["list", "watch"],
+    } in ksm["rbac"]["extraRules"]
+    (resource,) = [
+        r
+        for r in ksm["customResourceState"]["config"]["spec"]["resources"]
+        if r["groupVersionKind"]["kind"] == "PolicyReport"
+    ]
+    assert resource["labelsFromPath"] == {
+        "exported_namespace": ["metadata", "namespace"],
+        "resource_kind": ["scope", "kind"],
+        "resource": ["scope", "name"],
+    }
+    (metric,) = resource["metrics"]
+    assert metric["each"]["info"] == {
+        "path": ["results"],
+        "labelsFromPath": {"policy": ["policy"], "rule": ["rule"], "result": ["result"]},
+    }
+    series = f"{resource['metricNamePrefix']}_{metric['name']}"
+    rules = yaml.safe_load((ROOT / "deploy/argocd/platform/files/kyverno-rules.yaml").read_text())
+    (rule,) = [
+        rule
+        for group in rules["groups"]
+        for rule in group["rules"]
+        if rule["alert"] == "RunningPodFailsPolicy"
+    ]
+    assert f'{series}{{resource_kind="Pod",result="fail"}}' in rule["expr"]
+
+
 @pytest.mark.integration
 def test_promtool_scenarios_pass() -> None:
     _docker()
@@ -238,6 +275,11 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         (
             ["alertname=ProvenanceCanaryFailing", "namespace=kyverno", "severity=warning"],
             "platform",
+        ),
+        # A running pod a policy now refuses: a ticket in the pod's namespace, the app's.
+        (
+            ["alertname=RunningPodFailsPolicy", "namespace=shortly-prod", "severity=ticket"],
+            "apps",
         ),
         (["namespace=monitoring", "severity=info"], "null"),
         (["alertname=InfoInhibitor", "severity=none"], "null"),

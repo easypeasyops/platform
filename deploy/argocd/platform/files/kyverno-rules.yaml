@@ -8,7 +8,8 @@
 # kube-state-metrics' record of the provenance canary's runs.
 # Severity warning, namespace kyverno: what Alertmanager sends to the platform's channel
 # (deploy/kind/monitoring-values.yaml). absent() has no labels to give, so each alert names
-# the namespace itself.
+# the namespace itself. RunningPodFailsPolicy, at the end, is the exception: a ticket in the
+# pod's own namespace, so it goes where that app's alerts go.
 groups:
   - name: kyverno
     rules:
@@ -115,4 +116,36 @@ groups:
         annotations:
           summary: A released image hasn't been admitted for 50 minutes (the provenance canary)
           description: "For 50 minutes no run of CronJob monitoring/provenance-canary has succeeded: it asks the API server every 15 minutes, as a dry-run, to admit a Pod with a released image. Either the provenance policy refuses releases (Kyverno can't reach Sigstore or the registry, or doesn't answer), and then every new Pod in the apps' namespaces is refused too; or the canary itself is broken. Its last run's log has the API server's answer."
+          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
+      # A running pod a policy now refuses: the policies decide at admission (Deny), so after
+      # a change that narrows the allowlist what was admitted before keeps running. The
+      # reports controller re-checks it in the background and writes a PolicyReport per
+      # resource; kube-state-metrics turns each result into a series that names the pod
+      # (deploy/kind/monitoring-values.yaml). Pods only: their Deployment, ReplicaSet and Job
+      # have reports of their own, which would say the same thing again. Only the allowlist
+      # reports in the background today (require-release-provenance and
+      # app-secret-store-identity turn it off), but a failing result is one whatever the
+      # policy. 15 minutes: a report is rewritten when its pod or the policy changes, and a
+      # pod that is being replaced is gone by then. max(): two kube-state-metrics pods during
+      # its rollout are one report, and are merged before `pod` is renamed: the two
+      # differ only in the scrape's `pod`, which the rename overwrites.
+      - alert: RunningPodFailsPolicy
+        expr: |
+          max by (namespace, pod, policy) (
+            label_replace(
+              label_replace(
+                max by (exported_namespace, resource, policy) (
+                  kyverno_policyreport_result_info{resource_kind="Pod",result="fail"}
+                ),
+                "namespace", "$1", "exported_namespace", "(.+)"
+              ),
+              "pod", "$1", "resource", "(.+)"
+            )
+          )
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} runs though {{ $labels.policy }} now refuses it"
+          description: "Kyverno's background check says pod {{ $labels.pod }} in {{ $labels.namespace }} fails policy {{ $labels.policy }}: it was admitted before the policy changed and keeps running, but a replacement would be refused. Its PolicyReport has the reason."
           runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts

@@ -396,7 +396,8 @@ namespaces that runs an image outside the allowlist or another app's image: `kub
 or Argo CD's sync says `image not allowed in the namespaces of app <app>: <image>`. The
 namespace's own app's local build (`<app>:dev`, `<app>:e2e`) is admitted. A refused image
 the app really needs is a PR to `deploy/policies/allowed-images.yaml`, never a hand edit.
-What ran before the switch keeps running; the reports show it:
+What ran before the switch keeps running; the reports show it, and a failing pod raises
+`RunningPodFailsPolicy` ([Kyverno alerts](#kyverno-alerts)):
 
 ```sh
 kubectl get policyreport -A -o wide                  # FAIL > 0: an image outside the allowlist ran
@@ -404,7 +405,8 @@ kubectl get policyreport -A -o wide                  # FAIL > 0: an image outsid
 
 ## Kyverno alerts
 
-Warnings, to the platform's channel. Kyverno runs two admission pods and the provenance
+Warnings, to the platform's channel; `RunningPodFailsPolicy` is a ticket in the pod's
+namespace, so it goes where that app's alerts go. Kyverno runs two admission pods and the provenance
 policy fails closed, so Kyverno down (both pods) blocks every new Pod in the apps'
 namespaces: a deploy, a scale-up, the replacement for a pod that crashed. What already runs
 keeps running. Rules: `deploy/argocd/platform/files/kyverno-rules.yaml`.
@@ -416,6 +418,7 @@ keeps running. Rules: `deploy/argocd/platform/files/kyverno-rules.yaml`.
 | `KyvernoProvenanceCheckErrors` | Kyverno is up but the provenance policy couldn't run for a request in `resource_namespace` (it errored, it didn't refuse): that Pod or rollout was refused. Usually `ghcr.io` unreachable from Kyverno; in one namespace only, maybe a digest that doesn't exist | `kubectl -n <resource_namespace> get events --sort-by=.lastTimestamp \| grep -i -E 'denied\|webhook' \| tail`; `kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=50 \| grep -i -E 'imagedata\|error'`; `scripts/verify-image.sh <ref>` from the laptop |
 | `KyvernoWebhookCallsFailing` | The API server got no answer from the provenance webhook (a 30 s timeout, or Kyverno unreachable) and refused the request: no Pod can be created in an app's namespace. Fires beside `KyvernoAdmissionControllerDown` when the pod is down, and before it | As `KyvernoAdmissionControllerDown`; with the pod Ready, it is slow: `kubectl -n kyverno top pod`, and its log for registry or Rekor timeouts |
 | `ProvenanceCanaryFailing` | The provenance canary (below) hasn't had a released image admitted for 50 minutes, three runs in a row: the provenance policy is refusing releases, so every new Pod in the apps' namespaces is refused, or the canary itself is broken. The one alert that sees Sigstore (Rekor, TUF) unreachable | The last run's answer: `{kubernetes.pod_namespace="monitoring", kubernetes.container_name="kubectl"}` in Explore. `our images must be a release digest…`: Kyverno can't verify, `kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=50`, and `scripts/verify-image.sh <ref>` from the laptop (it passing means the laptop reaches Sigstore and Kyverno doesn't: propose a restart, below). `failed calling webhook`: as `KyvernoWebhookCallsFailing`. `forbidden` or anything else: the canary's own Role or policy, `kubectl -n argocd get application provenance-canary` |
+| `RunningPodFailsPolicy` | Pod `pod` in `namespace` runs, but `policy` (the allowlist) now refuses it: it was admitted before a policy change narrowed what is admitted. Nothing breaks until it is replaced, and then its replacement is refused: a rollout, a crash, a node drain. Don't roll it yet | Its report: `kubectl -n <namespace> get policyreport -o wide \| grep <pod>`, then `kubectl -n <namespace> get policyreport <name> -o yaml` (the result's `message` names the image). The image should be allowed: a PR to `deploy/policies/allowed-images.yaml`, and the alert clears at the next background scan. It shouldn't: the app ships an allowed image (its release), whose rollout replaces the pod; only then is a restart safe |
 
 A pod that is there and not Ready, or in a crash loop: propose
 `kubectl -n kyverno rollout restart deploy/kyverno-admission-controller` (or

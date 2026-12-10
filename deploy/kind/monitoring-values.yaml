@@ -131,6 +131,9 @@ kube-state-metrics:
       - apiGroups: [postgresql.cnpg.io]
         resources: [scheduledbackups]
         verbs: [list, watch]
+      - apiGroups: [wgpolicyk8s.io]
+        resources: [policyreports]
+        verbs: [list, watch]
   customResourceState:
     enabled: true
     config:
@@ -254,6 +257,27 @@ kube-state-metrics:
                   info:
                     path: [spec, cluster]
                     labelsFromPath: { cluster: [name] }
+          # Kyverno's background results, one series per result of each PolicyReport (one
+          # report per resource the policies match): what a running pod fails since a policy
+          # change narrowed what is admitted (RunningPodFailsPolicy,
+          # deploy/argocd/platform/files/kyverno-rules.yaml). kyverno_policyreport_result_info{
+          # exported_namespace, resource_kind, resource, policy, rule, result}. Kyverno's own
+          # kyverno_validating_policy_results_total counts the same results but names no
+          # resource, only its namespace and kind.
+          - groupVersionKind: { group: wgpolicyk8s.io, version: v1alpha2, kind: PolicyReport }
+            metricNamePrefix: kyverno_policyreport
+            labelsFromPath:
+              exported_namespace: [metadata, namespace]
+              resource_kind: [scope, kind]
+              resource: [scope, name]
+            metrics:
+              - name: result_info
+                help: A policy's result for the resource the PolicyReport is about
+                each:
+                  type: Info
+                  info:
+                    path: [results]
+                    labelsFromPath: { policy: [policy], rule: [rule], result: [result] }
           - groupVersionKind: { group: gateway.networking.k8s.io, version: v1, kind: Gateway }
             metricNamePrefix: gateway
             labelsFromPath:

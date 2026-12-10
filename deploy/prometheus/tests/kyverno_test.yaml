@@ -271,3 +271,33 @@ tests:
               summary: A released image hasn't been admitted for 50 minutes (the provenance canary)
               description: "For 50 minutes no run of CronJob monitoring/provenance-canary has succeeded: it asks the API server every 15 minutes, as a dry-run, to admit a Pod with a released image. Either the provenance policy refuses releases (Kyverno can't reach Sigstore or the registry, or doesn't answer), and then every new Pod in the apps' namespaces is refused too; or the canary itself is broken. Its last run's log has the API server's answer."
               runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
+
+  # The allowlist narrowed under a running pod: its PolicyReport turns to fail, and stays.
+  # Two kube-state-metrics pods (a rollout) export the same report; the alert is one. The
+  # Deployment's own report fails too, and adds nothing. A pod that passes, and a pod that
+  # failed for 10 minutes before it was replaced, stay quiet.
+  - name: a running pod that fails a policy for 15 minutes opens a ticket in its namespace
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policyreport_result_info{job="kube-state-metrics",namespace="monitoring",pod="kube-state-metrics-a",exported_namespace="shortly-prod",resource_kind="Pod",resource="shortly-79b8dd4c79-phktd",policy="app-allowed-images",rule="validation",result="fail"}'
+        values: '1x30'
+      - series: 'kyverno_policyreport_result_info{job="kube-state-metrics",namespace="monitoring",pod="kube-state-metrics-b",exported_namespace="shortly-prod",resource_kind="Pod",resource="shortly-79b8dd4c79-phktd",policy="app-allowed-images",rule="validation",result="fail"}'
+        values: '_x10 1x20'
+      - series: 'kyverno_policyreport_result_info{job="kube-state-metrics",namespace="monitoring",pod="kube-state-metrics-a",exported_namespace="shortly-prod",resource_kind="Deployment",resource="shortly",policy="app-allowed-images",rule="validation",result="fail"}'
+        values: '1x30'
+      - series: 'kyverno_policyreport_result_info{job="kube-state-metrics",namespace="monitoring",pod="kube-state-metrics-a",exported_namespace="shortly-staging",resource_kind="Pod",resource="shortly-5f6d7c8b9-x2x7q",policy="app-allowed-images",rule="validation",result="pass"}'
+        values: '1x30'
+      - series: 'kyverno_policyreport_result_info{job="kube-state-metrics",namespace="monitoring",pod="kube-state-metrics-a",exported_namespace="links-prod",resource_kind="Pod",resource="links-6c9f8d7b5-abcde",policy="app-allowed-images",rule="validation",result="fail"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: RunningPodFailsPolicy
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: RunningPodFailsPolicy
+        exp_alerts:
+          - exp_labels: {namespace: shortly-prod, pod: shortly-79b8dd4c79-phktd, policy: app-allowed-images, severity: ticket}
+            exp_annotations:
+              summary: Pod shortly-prod/shortly-79b8dd4c79-phktd runs though app-allowed-images now refuses it
+              description: "Kyverno's background check says pod shortly-79b8dd4c79-phktd in shortly-prod fails policy app-allowed-images: it was admitted before the policy changed and keeps running, but a replacement would be refused. Its PolicyReport has the reason."
+              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
