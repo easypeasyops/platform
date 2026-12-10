@@ -89,7 +89,7 @@ its signer: the app repo's own `release.yml`. So each app repo keeps its release
 
 Actions are pinned by commit SHA, tokens are least-privilege (`permissions`,
 `persist-credentials: false`), and Dependabot keeps the pins fresh. A release is at least a
-week old (three days for a patch) before Dependabot or Renovate opens its PR, so a
+week old before Dependabot or Renovate opens its PR, so a
 compromised release is likely pulled before it can merge on a green `ci` (PT-190); security
 updates and the apps' own service chart pins don't wait.
 
