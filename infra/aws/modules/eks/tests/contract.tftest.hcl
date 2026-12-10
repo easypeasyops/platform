@@ -19,10 +19,11 @@ variables {
   node_role_arn        = "arn:aws:iam::123456789012:role/platform-eks-nodes"
   admin_principal_arns = ["arn:aws:iam::123456789012:role/platform-ci"]
   pod_role_arns = {
-    ebs-csi      = "arn:aws:iam::123456789012:role/platform-eks-ebs-csi"
-    secret-store = "arn:aws:iam::123456789012:role/platform-eks-secret-store"
-    backups      = "arn:aws:iam::123456789012:role/platform-eks-backups"
-    lbc          = "arn:aws:iam::123456789012:role/platform-eks-lbc"
+    ebs-csi       = "arn:aws:iam::123456789012:role/platform-eks-ebs-csi"
+    secret-store  = "arn:aws:iam::123456789012:role/platform-eks-secret-store"
+    secret-broker = "arn:aws:iam::123456789012:role/platform-eks-secret-broker"
+    backups       = "arn:aws:iam::123456789012:role/platform-eks-backups"
+    lbc           = "arn:aws:iam::123456789012:role/platform-eks-lbc"
   }
   backup_principals = [
     { namespace = "shortly-staging", service_account = "shortly-db" },
@@ -59,7 +60,7 @@ run "outputs" {
     error_message = "bucket: named <account>-<cluster>-backups, as the foundation's backups role matches."
   }
   assert {
-    condition     = output.secret_store == { aws = { service = "SecretsManager", region = "us-east-2" } }
+    condition     = output.secret_store == { aws = { service = "SecretsManager", region = "us-east-2", role = "arn:aws:iam::123456789012:role/platform-eks-secret-store" } }
     error_message = "secret_store: the aws provider block, whole: Secrets Manager in the run's region."
   }
   assert {
@@ -137,11 +138,12 @@ run "secrets_reach_their_own_store_only" {
     error_message = "A destroyed secret goes at once, so the next run can make the same name."
   }
   assert {
-    condition = alltrue([
-      for sa, a in aws_eks_pod_identity_association.store :
-      a.namespace == "secret-store" && a.service_account == sa && a.role_arn == var.pod_role_arns["secret-store"]
-    ]) && toset(keys(aws_eks_pod_identity_association.store)) == toset(keys(var.secret_stores))
-    error_message = "Each store's ServiceAccount, and only those, act as the secret-store role."
+    condition = (
+      aws_eks_pod_identity_association.secret_broker.namespace == "external-secrets"
+      && aws_eks_pod_identity_association.secret_broker.service_account == "external-secrets"
+      && aws_eks_pod_identity_association.secret_broker.role_arn == var.pod_role_arns["secret-broker"]
+    )
+    error_message = "External Secrets' controller acts as the broker, which becomes secret-store for one store at a time."
   }
 }
 

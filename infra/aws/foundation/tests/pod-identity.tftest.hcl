@@ -22,16 +22,42 @@ run "secret_store_reads_its_own_secrets_only" {
   assert {
     condition = local.pod_policies["secret-store"].Statement[0].Condition == {
       StringEquals = {
-        "aws:ResourceTag/secret-store"          = "$${aws:PrincipalTag/kubernetes-service-account}"
-        "aws:ResourceTag/eks-cluster-name"      = "$${aws:PrincipalTag/eks-cluster-name}"
-        "aws:PrincipalTag/kubernetes-namespace" = "secret-store"
+        "aws:ResourceTag/secret-store"                = "$${aws:PrincipalTag/secret-store}"
+        "aws:ResourceTag/eks-cluster-name"            = "$${aws:PrincipalTag/eks-cluster-name}"
+        "aws:PrincipalTag/kubernetes-namespace"       = "external-secrets"
+        "aws:PrincipalTag/kubernetes-service-account" = "external-secrets"
       }
     }
-    error_message = "A store reads a secret only if it is tagged with that store and the store's own cluster, from the secret-store namespace."
+    error_message = "A store reads a secret only if it is tagged with the store its session names and with the cluster Pod Identity tagged External Secrets' controller with."
   }
   assert {
     condition     = local.pod_policies["secret-store"].Statement[0].Action == ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
     error_message = "A store only reads."
+  }
+}
+
+run "only_the_broker_becomes_the_secret_store_for_one_store" {
+  command = plan
+
+  assert {
+    condition = local.pod_policies["secret-broker"].Statement == [{
+      Sid      = "BecomeSecretStoreForOneStore"
+      Effect   = "Allow"
+      Action   = ["sts:AssumeRole", "sts:TagSession"]
+      Resource = "arn:aws:iam::123456789012:role/platform-eks-secret-store"
+      Condition = {
+        Null                        = { "aws:RequestTag/secret-store" = "false" }
+        "ForAllValues:StringEquals" = { "aws:TagKeys" = ["secret-store"] }
+      }
+    }]
+    error_message = "The broker can only become secret-store, and only naming a store and no other tag."
+  }
+  assert {
+    condition = (
+      one(data.aws_iam_policy_document.secret_store.statement[0].principals).identifiers == toset(["arn:aws:iam::123456789012:root"])
+      && toset(one(data.aws_iam_policy_document.secret_store.statement[0].condition).values) == toset(["arn:aws:iam::123456789012:role/platform-eks-secret-broker"])
+    )
+    error_message = "secret-store trusts only the broker, not Pod Identity: no pod is the store directly."
   }
 }
 
@@ -59,7 +85,7 @@ run "roles" {
   command = plan
 
   assert {
-    condition     = toset([for r in aws_iam_role.pods : r.name]) == toset(["platform-eks-ebs-csi", "platform-eks-secret-store", "platform-eks-backups", "platform-eks-lbc"])
+    condition     = toset([for r in aws_iam_role.pods : r.name]) == toset(["platform-eks-ebs-csi", "platform-eks-secret-store", "platform-eks-backups", "platform-eks-lbc", "platform-eks-secret-broker"])
     error_message = "One role per use, named as the EKS module expects."
   }
 }
