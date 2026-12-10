@@ -20,7 +20,6 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
-      semver-patch-days: 3
     groups:
       # Minor and patch updates together, one PR a week; a major update arrives in a PR of
       # its own, because its inputs or behaviour can change.
@@ -36,7 +35,6 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
-      semver-patch-days: 3
     groups:
       # Minor and patch updates together, one PR a week; a major update arrives in a PR of
       # its own, because it can break the code.
@@ -50,4 +48,3 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
-      semver-patch-days: 3
