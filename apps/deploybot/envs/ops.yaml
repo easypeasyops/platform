@@ -4,8 +4,8 @@ app: deploybot
 env: ops
 # The platform's service chart, pinned by digest (the version is for people), as shortly's.
 chart:
-  version: 1.11.0
-  digest: sha256:738a097fd9abcde478319de750680d5211004785a8b41eb735137d3008672109
+  version: 1.12.0
+  digest: sha256:4465563cadebd281edb697712a306ef73e562ffa71db8ddde1a6d1a3074cb49e
 # deploybot's values, from hotel_social_posts at this revision, layered in this order.
 values:
   repoURL: https://github.com/easypeasyops/hotel_social_posts.git
