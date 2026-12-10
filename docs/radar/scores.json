@@ -755,6 +755,60 @@
       "evidence": "Unchanged score. New: a green nightly closes its issue, as the GKE run and reaper do (PT-180). cert-manager's alerts now cover External Secrets' webhook certificate. The GKE teardown no longer waits on a lock a cancelled run left, and RUNBOOK says how to clean up after one.",
       "gaps": "Unchanged: the root Application is applied by cluster.sh, not synced from git. A missing Slack token can't reach Slack. cluster.sh wake is still manual. Tools use the admin login with no SSO. No EKS run has happened yet.",
       "next": "Sync the platform root Application from git, so a change to platform-root.yaml lands without a cluster.sh run."
+    },
+    {
+      "week": "2026-12-10",
+      "commit": "a10007f",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "Unchanged score, last scoring's gap fixed for the allowlist: a running pod that a policy now refuses opens a ticket (PT-191). A Sigstore outage no longer fails the ci check (PT-193). A dependency release now waits 7 days before its Dependabot or Renovate PR opens (PT-190).",
+      "gaps": "The provenance policy has no background report, so a running pod it now refuses goes unreported. In kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. The refusal check is proven on kind only. Dependabot's minor and patch PRs still merge on a green ci with no review.",
+      "next": "Give the provenance policy a background report too, so a running pod it now refuses opens a ticket like the allowlist's."
+    },
+    {
+      "week": "2026-12-10",
+      "commit": "a10007f",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "Unchanged score, last scoring's gap fixed: the backup bucket now runs outside kind, so a cluster.sh down keeps the backups (PT-45). cluster.sh up brings a rebuilt cluster's databases back from their backups and stops when the bucket can't say whether one has any; a database whose WAL archiving keeps failing warns within 15 minutes (PT-186).",
+      "gaps": "The bucket is on the same laptop disk, and every app's database shares one bucket identity. Bringing a rebuilt cluster's databases back is covered by unit tests, not by a drill. Only dbcanary's restore is drilled. One kind node is one failure domain, and each Argo CD component runs one replica.",
+      "next": "Drill the rebuild: have the nightly bring a database back through cluster.sh up from the bucket, and fail the night if it doesn't."
+    },
+    {
+      "week": "2026-12-10",
+      "commit": "a10007f",
+      "axis": "Observability",
+      "score": 4.5,
+      "evidence": "Up from 4.0: last scoring's gap is fixed. The kind e2e and the cloud run set TRACES=1 and fail unless a span reaches Tempo (PT-174), and the checks find an app's own span from a request through the front door (PT-181). The service monitor gives no SLO budget from fewer than 1000 requests.",
+      "gaps": "The 30-day error budget still looks back at most 10 days. Alerting still can't report its own outage (PT-14). Traces are off on the laptop cluster.",
+      "next": "Report alerting's own outage: a heartbeat alert to a receiver outside the cluster that pages when it stops (PT-14)."
+    },
+    {
+      "week": "2026-12-10",
+      "commit": "a10007f",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: CI validates the manifests and charts against the next Kubernetes minor too and fails on APIs it removes (PT-194). Service chart 1.12.0 and 1.12.1 went to staging and ops before prod.",
+      "gaps": "Unchanged: staging having a chart on main doesn't mean it ran healthy there: nothing checks staging's deploy before prod moves. The PR e2e runs only the template app. A PR can't run the GKE or EKS run.",
+      "next": "Refuse a prod pin unless staging's Application was Synced and Healthy on that chart, not only pinned to it."
+    },
+    {
+      "week": "2026-12-10",
+      "commit": "a10007f",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "Unchanged score, half of last scoring's gap fixed: new-app.py no longer asks for a Renovate step, since Renovate's app is on every repo in the org and the template configures it (PT-195). The root's wait prints each Application's health change and what holds it (PT-169).",
+      "gaps": "Loading a new app's keys is still by hand. A new app's first deploy is proven only by the end-to-end runs done when it was built.",
+      "next": "Have new-app.py load the new app's keys, so onboarding has no step by hand."
+    },
+    {
+      "week": "2026-12-10",
+      "commit": "a10007f",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "Unchanged score, last scoring's gap fixed: the platform root Application syncs from git through platform-bootstrap, so a change to it lands on merge (PT-188). The first EKS run went green on 2026-12-10; it now runs weekly beside GKE's, and the EKS reaper runs every 3 hours (PT-157, PT-158).",
+      "gaps": "platform-bootstrap itself still lands only at the next cluster.sh up. A missing Slack token can't reach Slack. cluster.sh wake is still manual. Tools use the admin login with no SSO.",
+      "next": "Make a missing or broken Slack token visible outside Slack, so a silent alert path is noticed."
     }
   ],
   "meta": [
