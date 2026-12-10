@@ -2,11 +2,10 @@
 `main` (scripts/gen_skill_catalog.py writes it, and CI fails on a stale one), so a skill
 merged there shows here within a day, without a release.
 
-Each entry's `uses` are the other skills and agents its text names: a skill handing off to
-another, an agent using a skill. The skills that name each other (in either direction) form
-a group; the drawing puts the agents on top and a column per group under them, skills that
-name no other skill in a column of their own. Nothing here is hand-kept: a new skill lands
-in its group by what it names.
+The tab is a board: a lane per stage of platform work (an entry's `stage`, from its
+SKILL.md), a card per skill saying what it does, the phrases that start it (`triggers`) and
+the skills it hands off to (`uses`); the agents in a strip above. Nothing here is hand-kept:
+a new skill lands in its lane, or in "Other" without a stage this tab knows.
 
 A file that can't be fetched or read leaves the tab with one line saying why, never half a
 catalog. Cached for a day; a failure for a minute.
@@ -28,8 +27,15 @@ URL = os.environ.get(
 SOURCE = "https://github.com/easypeasyops/platform/blob/main/"
 TTL = 86400.0
 RETRY = 60.0
-# The drawing, in its viewBox's units: boxes, the gaps between them, the agents' row.
-BOX_W, BOX_H, COL_GAP, ROW_GAP, TOP, SKILLS_Y = 200, 34, 72, 14, 10, 110
+# The lanes, in the order of platform work: (stage, title, what it is for).
+LANES = (
+    ("plan", "Plan", "what to work on next"),
+    ("build", "Build", "make the change, get it green"),
+    ("ship", "Ship", "release and promote"),
+    ("run", "Run & fix", "operate the apps, diagnose, roll back"),
+    ("document", "Document", "write it down"),
+)
+SHOWN = 3  # triggers on a card before "more"
 
 transport: httpx.AsyncBaseTransport | None = None  # the tests' stand-in for the network
 _cache: tuple[float, dict[str, Any]] | None = None  # (until when, the answer)
@@ -51,36 +57,8 @@ def _entries(body: Any) -> list[dict[str, Any]]:
     return entries
 
 
-def _groups(skills: list[dict[str, Any]]) -> tuple[list[list[str]], list[str]]:
-    """The skills that name each other, a list per group (largest first), and those that
-    name no other skill and that none names."""
-    names = {s["name"] for s in skills}
-    near: dict[str, set[str]] = {n: set() for n in names}
-    for s in skills:
-        for other in s["uses"]:
-            if other in names:
-                near[s["name"]].add(other)
-                near[other].add(s["name"])
-    seen: set[str] = set()
-    groups = []
-    for name in sorted(names):
-        if name in seen or not near[name]:
-            continue
-        group, todo = set(), [name]
-        while todo:
-            n = todo.pop()
-            if n not in group:
-                group.add(n)
-                todo.extend(near[n] - group)
-        seen |= group
-        # The most connected first, so the column starts from its hub.
-        groups.append(sorted(group, key=lambda n: (-len(near[n]), n)))
-    groups.sort(key=lambda g: (-len(g), g[0]))
-    return groups, sorted(n for n in names if not near[n])
-
-
 def _short(names: list[str]) -> dict[str, str]:
-    """Each name without the prefix every name shares (platform-), for the drawing."""
+    """Each name without the prefix every name shares (platform-), for the chips."""
     first, last = min(names), max(names)  # the shared prefix of these two is everyone's
     pairs = enumerate(zip(first, last, strict=False))
     shared = next((i for i, (a, b) in pairs if a != b), len(first))
@@ -88,94 +66,38 @@ def _short(names: list[str]) -> dict[str, str]:
     return {n: n[len(prefix) :] or n for n in names}
 
 
-def _drawing(
-    agents: list[dict[str, Any]], columns: list[list[str]], uses: dict[str, list[str]]
-) -> dict[str, Any]:
-    width = COL_GAP + max(len(columns), len(agents), 1) * (BOX_W + COL_GAP)
-    rows = max((len(c) for c in columns), default=0)
-    height = SKILLS_Y + rows * (BOX_H + ROW_GAP) + TOP
-    at: dict[str, tuple[float, float]] = {}  # each box's top-left corner
-    row_w = len(agents) * (BOX_W + COL_GAP) - COL_GAP
-    for i, a in enumerate(agents):
-        at[a["name"]] = ((width - row_w) / 2 + i * (BOX_W + COL_GAP), TOP)
-    for c, column in enumerate(columns):
-        for r, name in enumerate(column):
-            at[name] = (COL_GAP + c * (BOX_W + COL_GAP), SKILLS_Y + r * (BOX_H + ROW_GAP))
-    names = list(at)
-    short = _short(names)
-    kinds = {a["name"] for a in agents}
-    edges = []
-    for name in names:
-        x, y = at[name]
-        for other in uses.get(name, []):
-            if other not in at:
-                continue
-            ox, oy = at[other]
-            if name in kinds:  # an agent: from its bottom into the skill's left side
-                sx, sy, ex, ey = x + BOX_W / 2, y + BOX_H, ox, oy + BOX_H / 2
-                path = (
-                    f"M{sx:.0f} {sy:.0f}C{sx:.0f} {sy + 50:.0f} "
-                    f"{ex - 40:.0f} {ey:.0f} {ex:.0f} {ey:.0f}"
-                )
-            else:  # skill to skill, in one column: an arc on its right, wider when going up
-                sx, sy, ey = x + BOX_W, y + BOX_H / 2, oy + BOX_H / 2
-                bulge = 18 + abs(ey - sy) / 4 + (10 if ey < sy else 0)
-                path = (
-                    f"M{sx:.0f} {sy:.0f}C{sx + bulge:.0f} {sy:.0f} "
-                    f"{sx + bulge:.0f} {ey:.0f} {sx:.0f} {ey:.0f}"
-                )
-            edges.append({"from": name, "to": other, "path": path})
-    return {
-        "width": width,
-        "height": height,
-        "box": {"w": BOX_W, "h": BOX_H},
-        "boxes": [
-            {
-                "name": n,
-                "label": short[n],
-                "agent": n in kinds,
-                "x": round(at[n][0]),
-                "y": round(at[n][1]),
-            }
-            for n in names
-        ],
-        "edges": edges,
-    }
-
-
 def _view(entries: list[dict[str, Any]]) -> dict[str, Any]:
-    agents = [e for e in entries if e["kind"] == "agent"]
-    skills = [e for e in entries if e["kind"] == "skill"]
-    groups, alone = _groups(skills)
-    uses = {e["name"]: sorted(set(e["uses"]) & {x["name"] for x in entries}) for e in entries}
-    named_by = {
-        e["name"]: sorted(n for n, used in uses.items() if e["name"] in used) for e in entries
-    }
-    by_name = {e["name"]: e for e in entries}
+    names = [e["name"] for e in entries]
+    short = _short(names)
 
-    def card(name: str) -> dict[str, Any]:
-        e = by_name[name]
+    def card(e: dict[str, Any]) -> dict[str, Any]:
+        uses = sorted(set(e["uses"]) & set(names))
+        triggers = [t for t in e.get("triggers") or [] if isinstance(t, str)]
         return {
-            "name": name,
+            "name": e["name"],
+            "label": short[e["name"]],
             "kind": e["kind"],
             "summary": e["summary"],
             "source": SOURCE + e["path"],
-            "uses": uses[name],
-            "named_by": named_by[name],
+            "triggers": triggers[:SHOWN],
+            "more": triggers[SHOWN:],
+            "then": [{"name": n, "label": short[n]} for n in uses],
         }
 
-    sections = []
-    if agents:
-        sections.append({"title": "Agents", "cards": [card(a["name"]) for a in agents]})
-    for group in groups:
-        sections.append({"title": f"Around {group[0]}", "cards": [card(n) for n in group]})
-    if alone:
-        sections.append({"title": "On their own", "cards": [card(n) for n in alone]})
+    skills = sorted((e for e in entries if e["kind"] == "skill"), key=lambda e: e["name"])
+    known = {key for key, _, _ in LANES}
+    lanes = [
+        {"key": key, "title": title, "hint": hint, "cards": cards}
+        for key, title, hint in LANES
+        if (cards := [card(e) for e in skills if e.get("stage") == key])
+    ]
+    other = [card(e) for e in skills if e.get("stage") not in known]
+    if other:
+        lanes.append({"key": "other", "title": "Other", "hint": "no stage", "cards": other})
     return {
-        "counts": {"skills": len(skills), "agents": len(agents)},
-        "agents": [a["name"] for a in agents],
-        "drawing": _drawing(agents, [*groups, *([alone] if alone else [])], uses),
-        "sections": sections,
+        "counts": {"skills": len(skills), "agents": len(entries) - len(skills)},
+        "agents": [card(e) for e in entries if e["kind"] == "agent"],
+        "lanes": lanes,
     }
 
 

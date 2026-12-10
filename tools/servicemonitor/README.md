@@ -171,12 +171,14 @@ from `kube_pod_labels`, every pod label being allowed in `deploy/kind/monitoring
 The Skills tab (`/skills`, `app/skills.py`, `templates/skills.html`) shows the platform's
 Claude skills and agents, read from `.claude/catalog.json` on `main` (`SKILLS_URL`, by
 default its raw.githubusercontent.com address), which `scripts/gen_skill_catalog.py` writes
-and CI keeps fresh. A card per skill and agent says what it does (its description up to "Use
-when"), which others it hands off to and which name it, with a link to its file. The
-drawing puts the agents on top and a column per group of skills that name each other, so a
-new skill lands in its group by what it names; nothing is hand-kept. The catalog is cached
-for a day (a minute after a failure), so a skill merged to `main` shows within a day,
-without a release. It isn't from the cluster, so it shows while the cluster doesn't answer,
+and CI keeps fresh. It is a board that answers "which skill, when": a lane per stage of
+platform work, in its order (Plan, Build, Ship, Run & fix, Document), from each skill's
+`stage:` frontmatter. A card per skill says what it does (its description up to "Use
+when"), the phrases that start it (the first three, the rest folded), the skills it hands
+off to as "Then →" chips, and links its file; the agents sit in a strip above, with the
+skills they can run. A skill without a stage the tab knows lands in "Other", so nothing is
+hand-kept. The catalog is cached for a day (a minute after a failure), so a skill merged
+to `main` shows within a day, without a release. It isn't from the cluster, so it shows while the cluster doesn't answer,
 and isn't replaced on the 15 s refresh. A catalog that can't be fetched or read leaves one
 line saying why. Same egress as the radar.
 

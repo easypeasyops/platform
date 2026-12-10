@@ -5,19 +5,41 @@
       "kind": "agent",
       "path": ".claude/agents/platform/platform-devops-engineer.md",
       "summary": "The platform's DevOps engineer, for work delegated out of the main session.",
+      "triggers": [],
+      "stage": null,
       "uses": [
-        "platform-board-plan",
+        "platform-board",
+        "platform-chart-pin",
         "platform-ci-failure",
-        "platform-ticket"
+        "platform-gke-run",
+        "platform-lock-move",
+        "platform-release",
+        "platform-ticket",
+        "platform-ticket-work"
       ]
     },
     {
-      "name": "platform-board-plan",
+      "name": "platform-board",
       "kind": "skill",
-      "path": ".claude/skills/platform-board-plan/SKILL.md",
-      "summary": "Plan the PT board in Jira. Set each open ticket's priority from what the ticket and the repo say today, put what can be worked on now in the sprint, and report it as a table.",
+      "path": ".claude/skills/platform-board/SKILL.md",
+      "summary": "Brief Emrah on the PT board or plan it. By default a read-only brief of the active sprint that checks each open ticket against its PR and \"Done when\" and recommends the next ticket; asked to plan, it also sets each open ticket's priority and puts what can start now in the sprint.",
+      "triggers": [
+        "what is next",
+        "anything left",
+        "go over in progress tasks",
+        "what is the state of PT-<n>",
+        "why is PT-<n> still open",
+        "plan the board",
+        "prioritise the PT board",
+        "groom the board",
+        "what goes in the next sprint",
+        "who is working on what",
+        "which session is on which ticket"
+      ],
+      "stage": "plan",
       "uses": [
-        "platform-ticket"
+        "platform-ideas",
+        "platform-ticket-work"
       ]
     },
     {
@@ -25,17 +47,17 @@
       "kind": "skill",
       "path": ".claude/skills/platform-chart-pin/SKILL.md",
       "summary": "Move an app's service chart pin (apps/<app>/envs/<env>.yaml) to a released chart version, staging first and then prod, and verify each environment on the cluster.",
+      "triggers": [
+        "pin staging to 1.5.0",
+        "move aipostit staging to 1.7.1",
+        "move the chart pin to prod",
+        "open prod's PR",
+        "is staging live yet",
+        "merged it, verify prod"
+      ],
+      "stage": "ship",
       "uses": [
-        "platform-chart-release"
-      ]
-    },
-    {
-      "name": "platform-chart-release",
-      "kind": "skill",
-      "path": ".claude/skills/platform-chart-release/SKILL.md",
-      "summary": "Release a new version of the service chart. Open the version-bump PR, give Emrah the exact tag command, then confirm the release published and hand its digest to /platform-chart-pin.",
-      "uses": [
-        "platform-chart-pin"
+        "platform-release"
       ]
     },
     {
@@ -43,6 +65,16 @@
       "kind": "skill",
       "path": ".claude/skills/platform-ci-failure/SKILL.md",
       "summary": "Find out why a PR's CI failed in one of easypeasyops' repos (platform, links, hotel_social_posts, app-template, rust-hello), classify it (a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report.",
+      "triggers": [
+        "274 ci failed",
+        "430 failed",
+        "ci 181 failed",
+        "$164 failed",
+        "kind e2e failed on 157",
+        "merged 174, 175 fails ci",
+        "check 185 and 186 CI"
+      ],
+      "stage": "build",
       "uses": [
         "platform-lock-move"
       ]
@@ -52,13 +84,54 @@
       "kind": "skill",
       "path": ".claude/skills/platform-gke-run/SKILL.md",
       "summary": "Start, watch and read the GKE run (gke-e2e.yml), confirm its teardown and the reaper left nothing in GCP, and read what a run cost (gke-run-cost.yml).",
+      "triggers": [
+        "yes, start the GKE run now",
+        "start the second GKE run",
+        "why did it fail",
+        "meanwhile, start PT-143's cost run",
+        "is my cluster running in gce now?",
+        "how can I see a webpage running inside my gke cluster"
+      ],
+      "stage": "ship",
       "uses": []
+    },
+    {
+      "name": "platform-howto",
+      "kind": "skill",
+      "path": ".claude/skills/platform-howto/SKILL.md",
+      "summary": "Follow any PLAT how-to guide (Add a secret, Add a database, Add an SLO and its alerts, Add a CronJob, Send an app's alerts to Slack, Ship a release as a canary, Remove an app, ...) on a real app, reading the guide live from Confluence instead of a copy. Adds the session's rules on top, defers to a dedicated skill where one exists, and reports a wrong or missing step.",
+      "triggers": [
+        "add a secret to shortly",
+        "give links a database",
+        "add an SLO for aipostit",
+        "did aipostit's purge cronjob run",
+        "send links' alerts to Slack",
+        "ship this release as a canary",
+        "remove rust-hello",
+        "follow the how-to for ..."
+      ],
+      "stage": "run",
+      "uses": [
+        "platform-lock-move",
+        "platform-pod-refused",
+        "platform-request-trace",
+        "platform-rollback",
+        "platform-wiki"
+      ]
     },
     {
       "name": "platform-ideas",
       "kind": "skill",
       "path": ".claude/skills/platform-ideas/SKILL.md",
       "summary": "Come up with new, high-value ideas for the platform and, once Emrah picks them, file them in Jira as PT epics and tickets.",
+      "triggers": [
+        "new ideas",
+        "what should we build next",
+        "what's missing",
+        "how do we raise the radar",
+        "add epics and tickets for ..."
+      ],
+      "stage": "plan",
       "uses": [
         "platform-ticket"
       ]
@@ -67,36 +140,133 @@
       "name": "platform-lock-move",
       "kind": "skill",
       "path": ".claude/skills/platform-lock-move/SKILL.md",
-      "summary": "Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template and hotel_social_posts, and open links' lock PR by hand.",
+      "summary": "Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template, hotel_social_posts and links, and open links' lock PR by hand when Renovate can't.",
+      "triggers": [
+        "183 merged, start the lock move",
+        "move the app locks past #163",
+        "yes, move the links lock",
+        "Yes, move the lock",
+        "move hotel_social_posts platform.lock to main"
+      ],
+      "stage": "build",
       "uses": [
         "platform-ci-failure"
       ]
     },
     {
-      "name": "platform-servicemonitor-release",
+      "name": "platform-pod-refused",
       "kind": "skill",
-      "path": ".claude/skills/platform-servicemonitor-release/SKILL.md",
-      "summary": "Release servicemonitor, the tool in this repo (tools/servicemonitor), and deploy it to its one environment, ops. Open the version PR, push the servicemonitor/vX.Y.Z tag on Emrah's go-ahead, confirm release.yml published the image, then move servicemonitor-ops to its digest and verify it on the cluster.",
+      "path": ".claude/skills/platform-pod-refused/SKILL.md",
+      "summary": "Diagnose a pod an admission policy refused in an app's namespace, read only. Find the denial, name the policy and rule under deploy/policies/ with its message quoted, and say who fixes it, the app (its values, in its repo) or the platform (a PR here, naming the images it newly admits).",
+      "triggers": [
+        "a webhook denied the request",
+        "my pod was refused",
+        "no new pods in aipostit-staging",
+        "the sync failed, denied",
+        "why won't links-prod roll out",
+        "kind e2e failed with admission webhook"
+      ],
+      "stage": "run",
+      "uses": []
+    },
+    {
+      "name": "platform-release",
+      "kind": "skill",
+      "path": ".claude/skills/platform-release/SKILL.md",
+      "summary": "Release the service chart (service/vX.Y.Z) or servicemonitor (servicemonitor/vX.Y.Z). Open the version PR, push the tag on Emrah's go-ahead, confirm the release published and verifies, then hand the chart's digest to /platform-chart-pin or deploy servicemonitor to ops.",
+      "triggers": [
+        "release the chart",
+        "cut a chart release",
+        "release 0.3.0",
+        "Yes, release 0.8.0",
+        "show me the command to tag",
+        "push the tag",
+        "tag the release",
+        "tag is pushed, continue"
+      ],
+      "stage": "ship",
+      "uses": [
+        "platform-chart-pin",
+        "platform-ticket"
+      ]
+    },
+    {
+      "name": "platform-request-trace",
+      "kind": "skill",
+      "path": ".claude/skills/platform-request-trace/SKILL.md",
+      "summary": "Gather everything one request logged, read only, from its request_id (the X-Request-ID the front door gives it), or find that ID first from an app, a time and a status. Queries VictoriaLogs for the front door's access line and every app line, and returns them in time order with where each came from.",
+      "triggers": [
+        "trace this request",
+        "what happened to request 6fccddce-...",
+        "a user got a 500 on shortly staging at 14:05, find it",
+        "why was this call slow",
+        "find the request_id for that error"
+      ],
+      "stage": "run",
+      "uses": []
+    },
+    {
+      "name": "platform-rollback",
+      "kind": "skill",
+      "path": ".claude/skills/platform-rollback/SKILL.md",
+      "summary": "Roll an app environment back to the release before the one it runs: find that release and its digest, open the rollback PR in the app's repo (its own rollback workflow or promote script where it has one), then check read-only that the environment runs that digest, Synced, Healthy and Ready.",
+      "triggers": [
+        "roll back shortly staging",
+        "aipostit prod is broken, roll it back",
+        "go back to v0.7.2",
+        "rollback rust-hello",
+        "dry run a rollback of shortly staging"
+      ],
+      "stage": "run",
       "uses": [
         "platform-chart-pin"
       ]
     },
     {
-      "name": "platform-sprint-brief",
-      "kind": "skill",
-      "path": ".claude/skills/platform-sprint-brief/SKILL.md",
-      "summary": "Brief Emrah on the active PT sprint and recommend the next ticket.",
-      "uses": []
-    },
-    {
       "name": "platform-ticket",
       "kind": "skill",
       "path": ".claude/skills/platform-ticket/SKILL.md",
-      "summary": "File, start, track and close single PT tickets in Jira outside the ideas flow. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done.",
+      "summary": "File, start, track and close single PT tickets in Jira outside the ideas flow: the Jira side. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done.",
+      "triggers": [
+        "file a ticket for the Kyverno policy migration",
+        "make a ticket for the CI node CPU headroom",
+        "create a task in jira and move to sprint and then fix it",
+        "yes, file it",
+        "create an epic related to this",
+        "add PT-78 to the sprint",
+        "add it to PT-36",
+        "close PT-39 if #167 finished it",
+        "close it with comment",
+        "close pt-116 and pt-121",
+        "delete pt-89"
+      ],
+      "stage": "plan",
       "uses": [
-        "platform-board-plan",
+        "platform-board",
         "platform-ideas",
-        "platform-sprint-brief"
+        "platform-ticket-work"
+      ]
+    },
+    {
+      "name": "platform-ticket-work",
+      "kind": "skill",
+      "path": ".claude/skills/platform-ticket-work/SKILL.md",
+      "summary": "Work a PT ticket end to end, without asking between steps. Start it in Jira, make the change in a worktree, run the checks for what it touched, open the PR with auto-merge, see CI through, then check its \"Done when\" after the merge, close it with the evidence and clean up.",
+      "triggers": [
+        "start PT-134",
+        "work on PT-93",
+        "pick up PT-150",
+        "do PT-n",
+        "yes, start it",
+        "file and start"
+      ],
+      "stage": "build",
+      "uses": [
+        "platform-board",
+        "platform-ci-failure",
+        "platform-ideas",
+        "platform-lock-move",
+        "platform-ticket"
       ]
     },
     {
@@ -104,6 +274,14 @@
       "kind": "skill",
       "path": ".claude/skills/platform-wiki/SKILL.md",
       "summary": "Add what was just built or explained to the platform's Confluence space PLAT. Pick the right Diátaxis page (tutorial, how-to, reference or explanation) or a new one, write in that page's style, keep it short, and link the repo files and PRs it describes.",
+      "triggers": [
+        "add these to PLAT doc",
+        "add this info on the platform doc tutorial",
+        "i want this in the conflunce doc",
+        "can you add this to the confluence wiki space PLAT",
+        "to the platform doc, add ..."
+      ],
+      "stage": "document",
       "uses": []
     }
   ]
