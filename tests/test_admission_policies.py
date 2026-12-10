@@ -229,7 +229,11 @@ def test_provenance_skips_argocd_diff_dry_runs_only() -> None:
 
 def test_policies_cover_the_app_namespaces_only() -> None:
     """Every app's namespaces, by the label the apps ApplicationSet gives them (5.7)."""
-    for name in ("require-release-provenance.yaml", "allowed-images.yaml"):
+    for name in (
+        "require-release-provenance.yaml",
+        "allowed-images.yaml",
+        "secret-store-identity.yaml",
+    ):
         selector = _load(name)["spec"]["matchConstraints"]["namespaceSelector"]
         assert selector == {"matchExpressions": [{"key": APP_LABEL, "operator": "Exists"}]}, name
 
@@ -334,6 +338,41 @@ def test_allowlist_verdicts(tmp_path: Path) -> None:
     mixed = verdicts["local-and-foreign"]
     assert mixed[1].endswith(": busybox:1.36"), mixed
     assert "elsewhere" not in verdicts  # not an app namespace: not evaluated
+
+
+def _store(name: str, provider: dict[str, Any], ns: str = "shortly-prod") -> dict[str, Any]:
+    return {
+        "apiVersion": "external-secrets.io/v1",
+        "kind": "SecretStore",
+        "metadata": {"name": name, "namespace": ns},
+        "spec": {"provider": provider},
+    }
+
+
+@pytest.mark.integration
+def test_app_secret_stores_may_not_act_as_external_secrets(tmp_path: Path) -> None:
+    """PT-157: on EKS an AWS store with no auth acts as the controller's broker role, which
+    becomes the secret-store role for whichever store a session tag names."""
+    _docker()
+    aws = {"service": "SecretsManager", "region": "us-east-2"}
+    keys = {"secretRef": {"accessKeyIDSecretRef": {"name": "k", "key": "id"},
+                          "secretAccessKeySecretRef": {"name": "k", "key": "secret"}}}  # fmt: skip
+    role = "arn:aws:iam::123456789012:role/platform-eks-secret-store"
+    tags = [{"key": "secret-store", "value": "app-store"}]  # another store's reader
+    stores = [
+        _store("chained", {"aws": {**aws, "role": role, "sessionTags": tags}}),
+        _store("ambient", {"aws": aws}),
+        _store("own-keys", {"aws": {**aws, "auth": keys}}),
+        _store("not-aws", {"fake": {"data": [{"key": "a", "value": "b"}]}}),
+        _store("platform-ns", {"aws": aws}, ns="secret-store"),
+    ]  # fmt: skip
+    verdicts = _apply(tmp_path, (POLICIES / "secret-store-identity.yaml").read_text(), stores)
+    for name in ("chained", "ambient"):
+        assert verdicts[name][0] == "fail", (name, verdicts.get(name))
+        assert "own auth" in verdicts[name][1], verdicts[name]
+    for name in ("own-keys", "not-aws"):
+        assert verdicts[name][0] == "pass", (name, verdicts.get(name))
+    assert "platform-ns" not in verdicts  # not an app namespace: not evaluated
 
 
 @pytest.mark.integration
