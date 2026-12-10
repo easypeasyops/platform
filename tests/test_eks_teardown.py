@@ -1,5 +1,5 @@
-"""The EKS run's teardown hooks (PT-158): scripts/cloud/eks.sh's drain wait and leftovers,
-through scripts/cloud-run.sh eks, with a fake aws CLI. Nothing here calls AWS.
+"""The EKS run's teardown hooks (PT-158): scripts/cloud/eks.sh's drain wait, leftovers and
+reaper, through scripts/cloud-run.sh eks, with a fake aws CLI. Nothing here calls AWS.
 """
 
 import os
@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+OLD = "2026-01-01T00:00:00+00:00"
 LB = "arn:aws:elasticloadbalancing:us-east-2:1:loadbalancer/net/k8s-front/1"
 TG = "arn:aws:elasticloadbalancing:us-east-2:1:targetgroup/k8s-front/2"
 
@@ -102,3 +103,59 @@ def test_the_drain_also_waits_on_what_the_controllers_made_in_aws(tmp_path: Path
     assert any(
         "describe-security-groups --filters Name=tag:elbv2.k8s.aws/cluster," in c for c in calls
     )
+
+
+OLD_RUN = {
+    "'eks list-clusters --query clusters'*": "platform-gh-1-1\\tplatform-gh-2-1",
+    "'eks describe-cluster --name platform-gh-1-1 --query'*": OLD,
+    "'eks describe-cluster --name platform-gh-2-1 --query'*": "2999-01-01T00:00:00+00:00",
+    "'eks list-nodegroups --cluster-name platform-gh-1-1'*": "main",
+    "'eks describe-cluster --name platform-gh-1-1'": "{}",
+    "'ec2 describe-vpcs --filters Name=tag:run-id,Values=gh-1-1'*": "vpc-1",
+    "'ec2 describe-subnets --filters Name=vpc-id,Values=vpc-1'*": "subnet-a\\tsubnet-b",
+    "*'--prefix eks/gh-1-1/'*": "eks/gh-1-1/terraform.tfstate",
+}
+
+
+def test_the_reaper_deletes_an_old_run_in_order_and_goes_red(tmp_path: Path) -> None:
+    run, calls = _eks(tmp_path, "reap", answers=OLD_RUN)
+    assert run.returncode == 1
+    assert "reaped 6 resources a run left" in run.stderr
+    deletes = [c for c in calls if " delete-" in c or c.startswith("s3 rm")]
+    assert deletes == [
+        "eks delete-nodegroup --cluster-name platform-gh-1-1 --nodegroup-name main",
+        "eks delete-cluster --name platform-gh-1-1",
+        "ec2 delete-subnet --subnet-id subnet-a",
+        "ec2 delete-subnet --subnet-id subnet-b",
+        "ec2 delete-vpc --vpc-id vpc-1",
+        "s3 rm s3://s-tfstate/eks/gh-1-1/terraform.tfstate",
+    ]
+    assert "eks wait cluster-deleted --name platform-gh-1-1" in calls
+    assert not [c for c in calls if "platform-gh-2-1" in c and "delete" in c]  # a live run
+
+
+def test_a_dry_run_deletes_nothing(tmp_path: Path) -> None:
+    run, calls = _eks(tmp_path, "reap", "--dry-run", answers=OLD_RUN)
+    assert run.returncode == 0, run.stderr
+    assert "reap cluster platform-gh-1-1" in run.stdout
+    assert "dry run: would reap 6" in run.stdout
+    assert not [c for c in calls if " delete-" in c or " wait " in c or c.startswith("s3 rm")]
+
+
+def test_a_run_found_only_by_its_state_is_reaped(tmp_path: Path) -> None:
+    """A VPC has no creation time: a run left with only one is aged by its state."""
+    answers = {
+        "*'--prefix eks/ --query Contents[].[Key,LastModified]'*": (
+            f"eks/gh-3-1/terraform.tfstate\\t{OLD}"
+        ),
+        "'ec2 describe-vpcs --filters Name=tag:run-id,Values=gh-3-1'*": "vpc-3",
+    }
+    run, calls = _eks(tmp_path, "reap", answers=answers)
+    assert run.returncode == 1
+    assert "ec2 delete-vpc --vpc-id vpc-3" in calls
+
+
+def test_nothing_old_is_green(tmp_path: Path) -> None:
+    run, _ = _eks(tmp_path, "reap")
+    assert run.returncode == 0, run.stderr
+    assert "nothing older than" in run.stdout
