@@ -6,3 +6,11 @@ cluster:
   api_server: { cidrs: [10.0.0.0/16], port: 443 }
   bucket: { url: s3://platform-run-backups, credentials: inheritFromIAMRole }
   front_door_sources: [203.0.113.7/32]
+  gateway_service:
+    type: LoadBalancer
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-type: external
+      service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+      service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+      service.beta.kubernetes.io/aws-load-balancer-additional-resource-tags: run-id=run
+  load_balancer_controller: { clusterName: platform-run, region: us-east-2, vpcId: vpc-0123456789abcdef0 }

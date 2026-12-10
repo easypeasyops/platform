@@ -59,6 +59,8 @@ ALL_OFF = (
     "components.backups=false",
     "components.metricsServer=false",
 )
+# A create step that hands the load balancer controller's values (EKS, PT-157).
+WITH_LBC = (*ALL_ON, "cluster.load_balancer_controller.clusterName=platform-run")
 
 
 def _sources(app: dict[str, Any]) -> list[dict[str, Any]]:
@@ -66,7 +68,9 @@ def _sources(app: dict[str, Any]) -> list[dict[str, Any]]:
     return spec.get("sources") or [spec["source"]]
 
 
-@pytest.mark.parametrize("sets", [ALL_ON, ALL_OFF], ids=["all", "minimal"])
+@pytest.mark.parametrize(
+    "sets", [ALL_ON, ALL_OFF, WITH_LBC], ids=["all", "minimal", "load-balancer-controller"]
+)
 def test_children_are_pinned_and_stay_in_the_platform_project(sets: tuple[str, ...]) -> None:
     allowed_repos = set(PROJECT["sourceRepos"])
     allowed_ns = {d["namespace"] for d in PROJECT["destinations"]}
@@ -85,6 +89,12 @@ def test_children_are_pinned_and_stay_in_the_platform_project(sets: tuple[str, .
             assert source["repoURL"] in allowed_repos, (name, source["repoURL"])
             if source["repoURL"] == REPO:
                 assert source["targetRevision"] == "0123abc", name  # the root's revision
+            elif source["repoURL"].startswith("https://"):
+                # A chart only in an HTTP repository: by the version values.yaml pins with
+                # the .tgz's digest from the repository's index (checked below).
+                (pin,) = [c for c in VALUES["charts"].values() if c["repo"] == source["repoURL"]]
+                assert (source["chart"], source["targetRevision"]) == (pin["chart"], pin["version"])
+                assert re.fullmatch(r"sha256:[0-9a-f]{64}", pin["digest"]), name
             else:  # an OCI chart: by digest, never a tag
                 assert re.fullmatch(r"sha256:[0-9a-f]{64}", source["targetRevision"]), name
             for values_file in source.get("helm", {}).get("valueFiles", []):
@@ -195,6 +205,51 @@ def test_kind_s_gateway_and_the_kustomization_are_the_same_file() -> None:
     kustomization = yaml.safe_load((ROOT / "deploy/kind/gateway/kustomization.yaml").read_text())
     assert [include] == kustomization["resources"]
     assert "kustomize" not in _gateway()
+
+
+def _front_door_service(tmp_path: Path, *sets: str) -> dict[str, Any]:
+    """The EnvoyProxy's Service, as Argo CD builds deploy/kind/gateway with the patch."""
+    if shutil.which("kubectl") is None:
+        pytest.skip("kubectl not installed")
+    source = _gateway(*sets)
+    (patch,) = source["kustomize"]["patches"]
+    (tmp_path / "patch.yaml").write_text(patch["patch"])
+    (tmp_path / "kustomization.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "resources": [os.path.relpath(ROOT / "deploy/kind/gateway", tmp_path)],
+                "patches": [{"target": patch["target"], "path": "patch.yaml"}],
+            }
+        )
+    )
+    built = subprocess.run(
+        ["kubectl", "kustomize", "--load-restrictor", "LoadRestrictionsNone", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    (proxy,) = [d for d in yaml.safe_load_all(built) if d and d["kind"] == "EnvoyProxy"]
+    service: dict[str, Any] = proxy["spec"]["provider"]["kubernetes"]["envoyService"]
+    return service
+
+
+def test_gateway_service_s_annotations_reach_the_front_door(tmp_path: Path) -> None:
+    """cluster.gateway_service (PT-157): the front door's Service takes the type and
+    annotations create handed (EKS: the controller's NLB, tagged with the run)."""
+    service = _front_door_service(
+        tmp_path,
+        "cluster.gateway_service.type=LoadBalancer",
+        "cluster.gateway_service.annotations.service\\.beta\\.kubernetes\\.io/aws-load-balancer-type=external",
+    )
+    assert service["type"] == "LoadBalancer"
+    assert service["annotations"] == {
+        "service.beta.kubernetes.io/aws-load-balancer-type": "external"
+    }
+    assert "loadBalancerSourceRanges" not in service
+    # GKE's hands no annotations: the Service keeps none.
+    assert "annotations" not in _front_door_service(
+        tmp_path, "cluster.gateway_service.type=LoadBalancer"
+    )
 
 
 def test_with_front_door_sources_only_they_reach_the_load_balancer(tmp_path: Path) -> None:
@@ -1359,6 +1414,14 @@ def test_vendored_metrics_server_is_the_pinned_release() -> None:
 
 
 # ------------------------------------------------------------------- real registries
+def _index_digest(repo: str, chart: str, version: str) -> str:
+    """The digest an HTTP Helm repository's index lists for chart's version (its .tgz)."""
+    with urllib.request.urlopen(f"{repo}/index.yaml", timeout=20) as resp:  # noqa: S310
+        index = yaml.safe_load(resp)
+    (entry,) = [e for e in index["entries"][chart] if e["version"] == version]
+    return "sha256:" + str(entry["digest"])
+
+
 def _registry_digest(repo: str, tag: str) -> str:
     """The digest a registry serves for repo:tag (anonymous pull token, HEAD manifest)."""
     host, path = repo.removeprefix("oci://").split("/", 1)
@@ -1386,7 +1449,12 @@ def _registry_digest(repo: str, tag: str) -> str:
 @pytest.mark.parametrize("name", sorted(VALUES["charts"]))
 def test_chart_versions_still_resolve_to_their_pinned_digests(name: str) -> None:
     chart = VALUES["charts"][name]
-    assert _registry_digest(chart["repo"], chart["version"]) == chart["digest"], (
+    served = (
+        _index_digest(chart["repo"], chart["chart"], chart["version"])
+        if chart["repo"].startswith("https://")
+        else _registry_digest(chart["repo"], chart["version"])
+    )
+    assert served == chart["digest"], (
         f"{name} {chart['version']} no longer resolves to the pinned digest: re-pushed tag?"
     )
 

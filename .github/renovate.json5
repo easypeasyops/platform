@@ -36,6 +36,18 @@
       datasourceTemplate: "docker",
     },
     {
+      // An upstream chart only in an HTTP Helm repository (the AWS Load Balancer
+      // Controller): Renovate moves the version; the digest is the .tgz's in the
+      // repository's index, which the bump PR copies from there (tests/test_platform.py's
+      // integration check fails until it does).
+      customType: "regex",
+      managerFilePatterns: ["/^deploy/argocd/platform/values\\.yaml$/"],
+      matchStrings: [
+        "repo: (?<registryUrl>https://\\S+)\\n\\s+chart: (?<depName>\\S+)\\n\\s+version: (?<currentValue>\\S+)",
+      ],
+      datasourceTemplate: "helm",
+    },
+    {
       // The tool images ci.yml runs with `docker run`.
       customType: "regex",
       managerFilePatterns: ["/^\\.github/workflows/ci\\.yml$/"],

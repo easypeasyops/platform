@@ -20,6 +20,28 @@ spec:
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
 
 # ------------------------------------------- wave -1: what the other waves' Secrets need
+{{- with $v.cluster.load_balancer_controller }}
+{{- $chart := $v.charts.awsLoadBalancerController }}
+---
+# The AWS Load Balancer Controller (cluster contract, LoadBalancer), where the create step
+# hands its values: a cluster with no LoadBalancer implementation of its own (EKS). It
+# makes the front door's NLB from the Service's annotations (gateway_service). Before wave
+# 0, which makes that Service. Its Service webhook is off: the annotations alone select
+# it, and a webhook not yet serving would refuse every Service the other charts make.
+{{ include "platform.meta" (dict "name" "aws-load-balancer-controller" "wave" -1) }}
+spec:
+  project: platform
+  source:
+    repoURL: {{ $chart.repo }}
+    chart: {{ $chart.chart }}
+    targetRevision: {{ $chart.version }} # {{ $chart.digest }}, the index's
+    helm:
+      releaseName: aws-load-balancer-controller
+      valuesObject:
+        {{- toYaml (merge (dict "replicaCount" 1 "enableServiceMutatorWebhook" false "serviceAccount" (dict "name" "aws-load-balancer-controller")) .) | nindent 8 }}
+  destination: { server: {{ $dest }}, namespace: kube-system }
+  {{- include "platform.syncPolicy" (dict) | nindent 2 }}
+{{- end }}
 ---
 # External Secrets Operator: Secrets from the platform's store (deploy/secrets/). Before
 # wave 0, whose charts read those Secrets (Grafana's admin password, the bucket's keys).
@@ -346,17 +368,34 @@ spec:
     repoURL: {{ $v.repoURL }}
     targetRevision: {{ $v.revision }}
     path: deploy/kind/gateway
-    {{- with $v.cluster.front_door_sources }}
-    # Only these addresses reach the front door's load balancer, both listeners (PT-149): on
-    # a GKE run, its runner, so the tools listener isn't open to the internet. The file is
+    {{- $sources := $v.cluster.front_door_sources }}
+    {{- $service := $v.cluster.gateway_service }}
+    {{- if or $sources $service }}
+    # The front door's Service as the cluster's create step hands it (cluster contract,
+    # LoadBalancer): its type and annotations (gateway_service; EKS: the AWS Load Balancer
+    # Controller's NLB, tagged with the run), and the only addresses that reach its load
+    # balancer, both listeners (front_door_sources, PT-149: a cloud run's runner, so the
+    # tools listener isn't open to the internet). The file is
     # deploy/kind/gateway/kustomization.yaml's: the one kind's `directory.include` names.
     kustomize:
       patches:
         - target: { group: gateway.envoyproxy.io, kind: EnvoyProxy, name: front-door }
           patch: |-
+            {{- with $sources }}
             - op: add
               path: /spec/provider/kubernetes/envoyService/loadBalancerSourceRanges
               value: {{ toJson . }}
+            {{- end }}
+            {{- with $service }}
+            - op: replace
+              path: /spec/provider/kubernetes/envoyService/type
+              value: {{ .type | quote }}
+            {{- with .annotations }}
+            - op: add
+              path: /spec/provider/kubernetes/envoyService/annotations
+              value: {{ toJson . }}
+            {{- end }}
+            {{- end }}
     {{- else }}
     directory: { include: gateway.yaml }
     {{- end }}
