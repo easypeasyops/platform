@@ -92,6 +92,15 @@ def test_with_monitoring_prometheus_scrapes_the_database() -> None:
     assert exporter["from"] == values["networkPolicy"]["metricsFrom"]
 
 
+def test_an_app_at_no_pods_gets_no_service_monitor_but_its_database_is_scraped() -> None:
+    """dbcanary's shape: a ServiceMonitor would have no targets, which servicemonitor shows
+    as Down; the database's PodMonitor stays."""
+    kinds = [d["kind"] for d in _golden("no-pods", "ops")]
+    assert "ServiceMonitor" not in kinds
+    assert "PodMonitor" in kinds
+    assert "ServiceMonitor" in [d["kind"] for d in _golden("notes", "staging")]
+
+
 def test_with_workload_identity_the_backups_carry_no_keys() -> None:
     """credentials: workloadIdentity (the GKE run, PT-119): the ObjectStore uses GKE's
     credentials for a gs:// path, and nothing copies keys in; keys stays the default."""
