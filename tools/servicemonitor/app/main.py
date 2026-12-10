@@ -105,7 +105,7 @@ async def graph_tab(request: Request) -> HTMLResponse:
 
 @api.get("/skills", response_class=HTMLResponse)
 async def skills_tab(request: Request) -> HTMLResponse:
-    """The platform's Claude skills and agents: what each does, and which it hands off to."""
+    """The platform's skills, each in its stage of the work, with what starts it."""
     model = await monitors.read()  # first: the status joins it
     found, catalog = await asyncio.gather(status.read(), skills.read())
     view = pages.skills(model, found, datetime.now(UTC))
