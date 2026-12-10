@@ -85,6 +85,30 @@ groups:
           summary: The Barman Cloud plugin isn't running
           description: The Barman Cloud plugin (cnpg-system/plugin-barman-cloud) has had no available replica for 10 minutes. No database archives WAL or takes a base backup while it is down, so a restore can't reach anything after it stopped.
           runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+      - alert: DatabaseArchivingFailing
+        # Postgres's own archiver stats (pg_stat_archiver, from each instance's exporter):
+        # its last failed WAL archive is newer than its last successful one, so every WAL
+        # file since waits in pg_wal and no restore reaches past the last one archived. A
+        # recreated Cluster whose folder holds the old one's WAL fails this way at once and
+        # for good (PT-186: 2026-12-09, ~410 failures each before the folder was moved), and
+        # no base backup is taken either, which DatabaseBackupTooOld says only a day later.
+        # Postgres retries a failed file every minute: one that fails once and then goes
+        # through clears long before 15 minutes. A replica archives nothing (0 - 0).
+        expr: |-
+          max by (exported_namespace, cluster) (
+            label_replace(
+              label_replace(cnpg_pg_stat_archiver_last_failed_time - cnpg_pg_stat_archiver_last_archived_time, "exported_namespace", "$1", "namespace", "(.+)"),
+              "cluster", "$1", "pod", "(.+)-[0-9]+"
+            )
+          ) > 0
+        for: 15m
+        labels:
+          severity: warning
+          namespace: cnpg-system
+        annotations:
+          summary: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} can't archive its WAL"
+          description: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has failed to archive WAL for 15 minutes: nothing it wrote since its last archived file can be restored, and it takes no base backup. After a rebuild or a recreated Cluster, its folder in the bucket likely holds another Cluster's WAL."
+          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
       # The restore drills (PT-44): a CronJob restore-drill/drill-<namespace> per database
       # with backups (deploy/policies/restore-drill.yaml), each a daily restore of its latest
       # backup into a scratch Cluster. These two read kube-state-metrics' CronJob and Job
