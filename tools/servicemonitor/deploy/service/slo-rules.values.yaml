@@ -91,8 +91,8 @@ monitoring:
             runbook_url: https://github.com/easypeasyops/platform/blob/main/tools/servicemonitor/README.md#slo-burn-rate-alerts
         - alert: ServicemonitorAvailabilityBudgetBurn
           expr: |-
-            (slo:sli_error:ratio_rate1d{slo="servicemonitor-availability"} > 0.015 and slo:sli_error:ratio_rate2h{slo="servicemonitor-availability"} > 0.015 and slo:sli_error:ratio_rate1d{slo="servicemonitor-availability"} * slo:sli_events:increase1d{slo="servicemonitor-availability"} >= 5)
-            or (slo:sli_error:ratio_rate3d{slo="servicemonitor-availability"} > 0.005 and slo:sli_error:ratio_rate6h{slo="servicemonitor-availability"} > 0.005 and slo:sli_error:ratio_rate3d{slo="servicemonitor-availability"} * slo:sli_events:increase3d{slo="servicemonitor-availability"} >= 5)
+            (slo:sli_error:ratio_rate1d{slo="servicemonitor-availability"} > 0.015 and slo:sli_error:ratio_rate2h{slo="servicemonitor-availability"} > 0.015 and slo:sli_error:ratio_rate1d{slo="servicemonitor-availability"} * slo:sli_events:increase1d{slo="servicemonitor-availability"} >= 5 and slo:sli_events:increase1d{slo="servicemonitor-availability"} >= 1000)
+            or (slo:sli_error:ratio_rate3d{slo="servicemonitor-availability"} > 0.005 and slo:sli_error:ratio_rate6h{slo="servicemonitor-availability"} > 0.005 and slo:sli_error:ratio_rate3d{slo="servicemonitor-availability"} * slo:sli_events:increase3d{slo="servicemonitor-availability"} >= 5 and slo:sli_events:increase3d{slo="servicemonitor-availability"} >= 1000)
           for: 15m
           labels:
             severity: ticket
@@ -185,8 +185,8 @@ monitoring:
             runbook_url: https://github.com/easypeasyops/platform/blob/main/tools/servicemonitor/README.md#slo-burn-rate-alerts
         - alert: ServicemonitorLatencyBudgetBurn
           expr: |-
-            (slo:sli_error:ratio_rate1d{slo="servicemonitor-latency"} > 0.03 and slo:sli_error:ratio_rate2h{slo="servicemonitor-latency"} > 0.03 and slo:sli_error:ratio_rate1d{slo="servicemonitor-latency"} * slo:sli_events:increase1d{slo="servicemonitor-latency"} >= 5)
-            or (slo:sli_error:ratio_rate3d{slo="servicemonitor-latency"} > 0.01 and slo:sli_error:ratio_rate6h{slo="servicemonitor-latency"} > 0.01 and slo:sli_error:ratio_rate3d{slo="servicemonitor-latency"} * slo:sli_events:increase3d{slo="servicemonitor-latency"} >= 5)
+            (slo:sli_error:ratio_rate1d{slo="servicemonitor-latency"} > 0.03 and slo:sli_error:ratio_rate2h{slo="servicemonitor-latency"} > 0.03 and slo:sli_error:ratio_rate1d{slo="servicemonitor-latency"} * slo:sli_events:increase1d{slo="servicemonitor-latency"} >= 5 and slo:sli_events:increase1d{slo="servicemonitor-latency"} >= 1000)
+            or (slo:sli_error:ratio_rate3d{slo="servicemonitor-latency"} > 0.01 and slo:sli_error:ratio_rate6h{slo="servicemonitor-latency"} > 0.01 and slo:sli_error:ratio_rate3d{slo="servicemonitor-latency"} * slo:sli_events:increase3d{slo="servicemonitor-latency"} >= 5 and slo:sli_events:increase3d{slo="servicemonitor-latency"} >= 1000)
           for: 15m
           labels:
             severity: ticket

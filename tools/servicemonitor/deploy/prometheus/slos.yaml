@@ -15,6 +15,9 @@
 window: 30d # the generator's burn-rate factors assume a 30-day window
 # Where every SLO alert's runbook_url points.
 runbook_url: https://github.com/easypeasyops/platform/blob/main/tools/servicemonitor/README.md#slo-burn-rate-alerts
+# A ticket needs this many requests in its 1d or 3d window: a rebuilt cluster's first day
+# (16 slow out of 346) is no trend. Pages need only their 5 bad events.
+min_ticket_events: 1000
 
 slos:
   - name: servicemonitor-availability
