@@ -59,7 +59,7 @@ run "roles" {
   command = plan
 
   assert {
-    condition     = toset([for r in aws_iam_role.pods : r.name]) == toset(["platform-eks-ebs-csi", "platform-eks-secret-store", "platform-eks-backups"])
+    condition     = toset([for r in aws_iam_role.pods : r.name]) == toset(["platform-eks-ebs-csi", "platform-eks-secret-store", "platform-eks-backups", "platform-eks-lbc"])
     error_message = "One role per use, named as the EKS module expects."
   }
 }

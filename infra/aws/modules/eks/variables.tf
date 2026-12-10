@@ -31,7 +31,7 @@ variable "node_role_arn" {
 }
 
 variable "pod_role_arns" {
-  description = "The pods' roles by use (the foundation's eks_pod_role_arns): ebs-csi, secret-store, backups."
+  description = "The pods' roles by use (the foundation's eks_pod_role_arns): ebs-csi, secret-store, backups, lbc."
   type        = map(string)
 }
 
