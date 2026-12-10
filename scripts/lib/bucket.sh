@@ -101,3 +101,60 @@ bucket_down() {
     echo "  To delete them: scripts/cluster.sh down --purge-backups"
   fi
 }
+
+# A command in the bucket's own shell (weed shell), its output on stdout.
+bucket_weed() { docker exec "$BUCKET_CONTAINER" sh -c "echo '$1' | weed shell" 2>/dev/null; }
+
+# Bring a rebuilt cluster's databases back from the bucket (PT-186), before the apps'
+# Applications exist. For each app database the env files $@ render with backups on
+# (scripts/rebuilt-databases.py) that has no Cluster here yet, and whose folder
+# cnpg-backups/<ns>/<release>-db holds a base backup: move the folder aside to
+# <ns>-rebuilt-<stamp>/<release>-db (RUNBOOK, A lost database), so the new Cluster's own
+# folder is empty and it archives; then create the namespace, the keys and the ObjectStore,
+# and the Cluster bootstrapped by `recovery` from the moved folder. Argo CD adopts them
+# (the apps' ApplicationSet ignores a Cluster's bootstrap). A database with no backup (a
+# fresh bucket, a new app) is left to Argo CD: initdb, as before. One that has a Cluster
+# already is never touched, so `up` on a running cluster changes nothing.
+bucket_restore_databases() {
+  local renders stamp line ns db folder moved secret n=0
+  docker inspect "$BUCKET_CONTAINER" >/dev/null 2>&1 || return 0 # not kind's bucket
+  # A fresh bucket (CI's kind e2e, a first `up`) holds nothing to restore: no renders.
+  bucket_weed "fs.ls /buckets/cnpg-backups" | grep -q . || return 0
+  renders=$(mktemp -d)
+  # What Argo CD will render, with the apps' values from their repos. A failure elsewhere
+  # in its checks still leaves the renders of every app that rendered.
+  uv run --script "$ROOT/scripts/check-apps.py" --out "$renders" >/dev/null 2>&1 \
+    || echo "databases: check-apps.py reported errors; only the apps that rendered are restored" >&2
+  stamp=$(date -u +%Y%m%d%H%M)
+  while read -r line; do
+    IFS=$'\t' read -r ns db folder moved secret \
+      < <(jq -r '[.namespace, .cluster, .folder, .moved, .secret] | @tsv' <<<"$line")
+    if kubectl -n "$ns" get cluster "$db" >/dev/null 2>&1; then continue; fi
+    if ! bucket_weed "fs.ls /buckets/cnpg-backups/$folder/base" | grep -qE '^[0-9]{8}T[0-9]{6}$'; then
+      echo "databases: $ns/$db has no backup in cnpg-backups/$folder: a new database"
+      continue
+    fi
+    bucket_weed "fs.mv /buckets/cnpg-backups/$folder /buckets/cnpg-backups/$moved" >/dev/null
+    echo "databases: $ns/$db's backups moved aside to cnpg-backups/$moved"
+    if bucket_weed "fs.ls /buckets/cnpg-backups/$folder/base" | grep -qE '^[0-9]{8}T[0-9]{6}$'; then
+      echo "FAIL: couldn't move cnpg-backups/$folder aside to $moved" >&2
+      return 1
+    fi
+    jq '{apiVersion: "v1", kind: "List", items: .before}' <<<"$line" \
+      | kubectl apply --server-side --field-manager=cluster-sh -f - >/dev/null
+    # The keys before the Cluster: its recovery reads the moved folder with them. Created
+    # even without them: once it exists, a later `up` leaves it to the RUNBOOK instead of
+    # letting Argo CD start it empty.
+    for _ in $(seq 1 60); do
+      kubectl -n "$ns" get secret "$secret" >/dev/null 2>&1 && break
+      sleep 2
+    done
+    kubectl -n "$ns" get secret "$secret" >/dev/null 2>&1 \
+      || echo "databases: WARN: no Secret $ns/$secret after 2 minutes; its recovery may fail" >&2
+    jq '.manifest' <<<"$line" | kubectl create -f - >/dev/null
+    echo "databases: $ns/$db restores from them; Argo CD waits for it to be healthy"
+    n=$((n + 1))
+  done < <(uv run --script "$ROOT/scripts/rebuilt-databases.py" "$renders" "$stamp" "$@")
+  rm -rf "$renders"
+  if ((n > 0)); then echo "databases: $n restoring from their backups"; fi
+}

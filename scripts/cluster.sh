@@ -59,7 +59,9 @@
 #     the service chart with values from the app's repo (shortly: easypeasyops/links).
 #     Each Application creates its namespace (restricted Pod Security) and applies its
 #     baseline (deploy/app-namespace/: default-deny); the app's database comes with it (the
-#     service chart's database.cluster, CloudNativePG). Nothing here makes either.
+#     service chart's database.cluster, CloudNativePG). Nothing here makes either, except
+#     on kind a database whose backups are in the bucket: `up` creates it from them first
+#     (bucket_restore_databases, PT-186), and Argo CD adopts it.
 set -euo pipefail
 
 CLUSTER=shortly
@@ -172,6 +174,13 @@ install() {
   # (apps/applicationset.yaml). With ARGOCD_APPS=0 nothing does: whatever deploys the app
   # makes it (links' e2e does, as the ApplicationSet would).
   if on ARGOCD_APPS; then
+    # A rebuilt cluster's databases come back from the bucket before their Applications
+    # create them empty (PT-186). Only where cluster.sh runs the bucket (kind): elsewhere
+    # it returns at once.
+    if on BACKUPS; then
+      # shellcheck disable=SC2046 # one env file per word, as app_env_files lists them
+      bucket_restore_databases $(app_env_files)
+    fi
     take_over_apps
     if [[ -n "${APPS:-}" ]]; then
       apps_only
