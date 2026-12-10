@@ -58,7 +58,7 @@ QUERIES = {
     "latency": "histogram_quantile(0.95, sum by (route, le) (label_replace("
     'rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/.+"}[5m]), '
     '"route", "$1", "envoy_cluster_name", "httproute/([^/]+/[^/]+)/.*")))',
-    "budgets": status.BUDGET,
+    "budgets": status.BUDGET_QUERY,
     "mem_allocatable": 'max by (node) (kube_node_status_allocatable{resource="memory"})',
     "mem_requested": 'sum by (node) (kube_pod_container_resource_requests{resource="memory"} '
     "* on (namespace, pod) group_left () "
@@ -191,7 +191,7 @@ def _ms(ms: float) -> str:
 
 
 def _lowest_budgets(budgets: Series) -> dict[str, float]:
-    """Each namespace's lowest budget left; NaN (no request in the window) is none."""
+    """Each namespace's lowest budget left; NaN (too few requests in the window) is none."""
     lowest: dict[str, float] = {}
     for s in budgets:
         left, namespace = float(s["value"][1]), s["metric"].get("namespace")

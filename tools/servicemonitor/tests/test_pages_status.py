@@ -111,10 +111,10 @@ def test_without_a_budget_the_cell_says_why(cluster: Cluster) -> None:
     ]
     text = page()
     assert '<span class="note">no SLO</span>' in row(text, "ServiceMonitor/argocd/kyverno")
-    assert '<span class="note">no requests in the SLO\'s window</span>' in row(
+    assert f'<span class="note">{status.TOO_FEW}</span>' in row(
         text, "ServiceMonitor/aipostit-staging/aipostit"
     )
-    assert '<span class="note">no requests in the SLO\'s window</span>' in row(
+    assert f'<span class="note">{status.TOO_FEW}</span>' in row(
         text, "ServiceMonitor/aipostit-prod/aipostit"
     )
     assert "<b>—</b> no SLO has an error budget" in text

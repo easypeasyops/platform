@@ -15,7 +15,9 @@ fires all the time by design (the dead man's switch), so it says nothing about t
 The budget is the series the platform's SLO dashboard shows, recorded by the rules that
 its `scripts/gen_slo_rules.py` generates (a test reads the name from the generator's
 output). It carries `namespace` and `slo`, no job: every monitor that scrapes the
-namespace gets its SLOs.
+namespace gets its SLOs. A budget counted over fewer than MIN_REQUESTS requests reads as NaN,
+like one over none: the window is 30 days, but a rebuilt cluster's Prometheus starts empty,
+and at a 99% objective four slow requests out of 200 read as -100%.
 
 The replicas are each namespace's Deployments and StatefulSets, as kube-state-metrics sees
 them (Jobs and CronJobs left out; no Argo Rollout exports its numbers): ready against
@@ -44,6 +46,11 @@ import httpx
 from app import containers, cronjobs, monitors, refresh, upstream
 
 BUDGET = "slo:error_budget_remaining:ratio"  # 1 = untouched, below 0 = overspent
+EVENTS = "slo:sli_events:increase30d"  # the requests the budget is counted over
+MIN_REQUESTS = 1000
+TOO_FEW = f"fewer than {MIN_REQUESTS} requests in the SLO's window"
+# The budget, NaN where its window holds too few requests (and where it holds none).
+BUDGET_QUERY = f"{BUDGET} and on (namespace, slo) {EVENTS} >= {MIN_REQUESTS} or {BUDGET} * NaN"
 # The platform's ApplicationSet puts it on every app namespace, next to monitors.APP_LABEL.
 ENV_LABEL = "easypeasyops.github.io/env"
 # Fires all the time by design, so Alertmanager's receiver can tell alerting is alive: never
@@ -92,13 +99,13 @@ async def _alerts() -> list[dict[str, Any]]:
 
 async def _budgets() -> list[dict[str, Any]]:
     budgets = []
-    for series in (await _get("/api/v1/query", query=BUDGET))["result"]:
+    for series in (await _get("/api/v1/query", query=BUDGET_QUERY))["result"]:
         remaining = float(series["value"][1])
         budgets.append(
             {
                 "namespace": series["metric"].get("namespace"),
                 "slo": series["metric"]["slo"],
-                # NaN: no request in the whole window, so nothing to divide. Not a budget.
+                # NaN: too few requests in the window (or none) to count it over. Not a budget.
                 "remaining": remaining if math.isfinite(remaining) else None,
             }
         )
@@ -190,7 +197,7 @@ def _slo(
             # this one just has no requests to count.
             other = labels.get(budget["namespace"], {})
             if other.get(monitors.APP_LABEL) in apps and ENV_LABEL in other:
-                reason = "no requests in the SLO's window"
+                reason = TOO_FEW
                 break
     return {"budgets": mine, "lowest": _lowest(mine), "reason": reason}
 
