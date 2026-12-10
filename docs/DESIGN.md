@@ -490,7 +490,8 @@ What the children are for:
   cluster finds its backups. `cluster.sh up` creates a rebuilt cluster's databases from
   them, before Argo CD would create them empty, and moves each old folder aside so the new
   Cluster can archive (PT-186). Helm can't see the bucket, so this choice can't live in the
-  service chart; Argo CD ignores a Cluster's bootstrap and adopts it.
+  service chart. Once healthy, the Cluster gets the chart's bootstrap back (read only at
+  creation), so Argo CD adopts it as rendered.
 - **Argo Rollouts**, with its Gateway API traffic-router plugin from the project's own
   image (`ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi`, signed with
   cosign upstream), pinned by digest per architecture. An init container copies the binary

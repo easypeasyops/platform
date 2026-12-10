@@ -105,15 +105,6 @@ spec:
           jqPathExpressions:
             - .spec.selector["rollouts-pod-template-hash"]
             - .metadata.annotations["argo-rollouts.argoproj.io/managed-by-rollouts"]
-        # How a database started, which counts only when its Cluster is created: `cluster.sh
-        # up` creates a rebuilt cluster's databases before their Applications, bootstrapped
-        # from their backups instead of the chart's initdb (PT-186), and Argo CD adopts them
-        # as they are. A Cluster Argo CD creates still gets the chart's bootstrap.
-        - group: postgresql.cnpg.io
-          kind: Cluster
-          jsonPointers:
-            - /spec/bootstrap
-            - /spec/externalClusters
   # The sources need a loop over the values files, which only a template patch can hold.
   templatePatch: |
     spec:

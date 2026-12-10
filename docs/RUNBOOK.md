@@ -1321,9 +1321,13 @@ holds a base backup:
 3. It creates the Cluster, bootstrapped by `recovery` from the moved folder: every row, up to
    the last archived WAL.
 
-The app's Application adopts them; the apps' ApplicationSet ignores a Cluster's bootstrap.
-The new Cluster archives into its own, now empty, folder and takes a base backup at once.
-`up` prints `databases: <ns>/<release>-db restores from ...` for each.
+`up` waits for each Cluster to be healthy, then sets its bootstrap back to the chart's
+(`initdb`) and deletes the `<release>-db-rebuilt` ObjectStore. The operator reads a
+bootstrap only when it creates a Cluster, so this changes nothing in the database. Argo CD
+needs it: its server-side diff would send both bootstraps to the operator's webhook, which
+refuses them, and the app would never sync (2026-12-10). The app's Application then adopts
+the Cluster as the chart renders it. The Cluster archives into its own, now empty, folder.
+`up` prints `databases: <ns>/<release>-db restored; Argo CD adopts it` for each.
 
 A database with no backup (a fresh bucket, a new app) starts empty with initdb, as before.
 A Cluster that already exists is never touched, so an `up` on a running cluster changes no
@@ -1339,6 +1343,16 @@ If the recovery fails (the Cluster never becomes healthy; its `<release>-db-1-fu
 Job's log says why), the backups are untouched in the moved folder. Delete the Cluster and
 restore from that folder with `scripts/restore-db.sh <app> <env> --from
 s3://cnpg-backups/<ns>-rebuilt-<yyyymmddHHMM>` (Restore an app database).
+
+If `up` stopped after a restore but before handing the Cluster back, its app's Application
+stays `Unknown`. Its condition says `ComparisonError ... spec.bootstrap: Forbidden: Only one
+bootstrap method can be specified at a time`, and none of the app's workloads deploy. Once
+the Cluster is healthy, propose the step `up` would have taken, with the app's database and
+owner from its `recovery`:
+
+```sh
+kubectl -n <ns> patch cluster <release>-db --type=json -p '[{"op":"replace","path":"/spec/bootstrap","value":{"initdb":{"database":"<db>","owner":"<db>"}}},{"op":"remove","path":"/spec/externalClusters"}]'
+```
 
 **A lost database.** This is a Cluster lost or deleted on a running cluster, which Argo CD
 recreates empty. `up` doesn't do this one for you. The recreated, empty Cluster can't archive until its folder is free:
