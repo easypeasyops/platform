@@ -53,9 +53,9 @@ in every subagent's brief: subagents don't read memory.
 what you saw. A hand-run incident command: propose it, wait for Emrah's yes. Secrets never
 go into git, logs, chat or tickets: refer to them by name.
 
-The `platform` root Application is applied by `cluster.sh`, not synced: a change to
-`deploy/argocd/platform-root.yaml` lands only at the next `up` (or a patch), so re-apply it
-before merging anything that depends on it.
+The `platform` root Application syncs from git (`deploy/argocd/root/`, rendered by the
+`platform-bootstrap` Application that `cluster.sh` applies): a change to it lands on merge.
+Only a change to `deploy/argocd/platform-bootstrap.yaml` itself waits for the next `up`.
 
 ## Releases and pins
 

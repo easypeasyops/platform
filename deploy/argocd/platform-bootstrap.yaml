@@ -1,0 +1,28 @@
+# What scripts/cluster.sh applies to start the platform: an Application that renders the
+# root Application "platform" from git (deploy/argocd/root/, PT-188). cluster.sh sets the
+# values git can't know (the node's architecture, the git revision, the components to
+# install, a profile, the create step's outputs), and this file never needs to change, so
+# applying it at `up` is the only step by hand. A change to the root merges and lands.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-bootstrap
+  namespace: argocd
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/easypeasyops/platform.git
+    targetRevision: main # cluster.sh: PLATFORM_REVISION
+    path: deploy/argocd/root
+    helm:
+      valuesObject: {} # cluster.sh: revision, parameters, profile, cluster
+  destination: { server: https://kubernetes.default.svc, namespace: argocd }
+  syncPolicy:
+    # Never prune: the root has no finalizer, but a pruned root would still take every child
+    # Application with it. Self-heal, so the root is what git says.
+    automated: { prune: false, selfHeal: true }
+    # Server-side, as cluster.sh applied the root before PT-188: Argo CD takes its fields over.
+    syncOptions: [ServerSideApply=true]
+    retry:
+      limit: 20
+      backoff: { duration: 5s, factor: 2, maxDuration: 30s }

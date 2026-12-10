@@ -50,10 +50,13 @@ jobs:
           kc -ignore-filename-pattern 'kustomization\.yaml$' deploy/policies deploy/secrets deploy/restore-drill
           # The platform's root Application and its AppProject, as one document stream.
           awk 'FNR == 1 { print "---" } 1' deploy/argocd/*.yaml | kc -
+          # The root Application, as platform-bootstrap renders it, plain and with a profile.
+          helm template platform-root deploy/argocd/root | kc -
+          helm template platform-root deploy/argocd/root --set profile=gke --set-json 'cluster={"name":"x"}' | kc -
           # The child Applications the platform chart renders, for both CPU architectures and
           # with every optional component switched off once, and with the gke profile as
           # cluster.sh's PROFILE=gke sets it, with the values file the root adds
-          # (deploy/argocd/platform-root.yaml).
+          # (deploy/argocd/root/).
           helm lint deploy/argocd/platform --set arch=amd64
           for args in "--set arch=amd64 --set components.argocd=true --set components.apps=true" "--set arch=arm64" \
             "--set arch=amd64 --set components.monitoring=false --set components.policies=false --set components.backups=false --set components.metricsServer=false" \

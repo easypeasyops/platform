@@ -1,8 +1,7 @@
 # The root of the platform (app-of-apps): renders deploy/argocd/platform/, one child
-# Application per component. scripts/cluster.sh applies this file with its Helm
-# parameters set (the node's architecture, the git revision, the components to install).
-# Argo CD itself is bootstrapped by cluster.sh with Helm, then synced from git by its
-# `argocd` child.
+# Application per component. Synced from git by platform-bootstrap (PT-188), so a change
+# here reaches the cluster when it merges. Argo CD itself is bootstrapped by cluster.sh with
+# Helm, then synced from git by its `argocd` child.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -12,13 +11,21 @@ spec:
   project: platform
   source:
     repoURL: https://github.com/easypeasyops/platform.git
-    targetRevision: main # cluster.sh: PLATFORM_REVISION
+    targetRevision: {{ .Values.revision }}
     path: deploy/argocd/platform
     helm:
-      parameters: [] # cluster.sh: arch, revision, components.*
+      parameters: {{- toYaml .Values.parameters | nindent 8 }}
       # The apps' front-door probes, outside the chart's directory: registering an app
       # touches only apps/, so its PR doesn't run the app e2e (PT-93). Relative to `path`.
-      valueFiles: [../../../apps/front-door-probes.yaml]
+      valueFiles:
+        - ../../../apps/front-door-probes.yaml
+        {{- with .Values.profile }}
+        - ../../profiles/{{ . }}/platform.yaml
+        {{- end }}
+      {{- with .Values.cluster }}
+      valuesObject:
+        cluster: {{- toYaml . | nindent 10 }}
+      {{- end }}
   destination: { server: https://kubernetes.default.svc, namespace: argocd }
   syncPolicy:
     automated: { prune: true, selfHeal: true }

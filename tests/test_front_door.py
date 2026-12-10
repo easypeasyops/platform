@@ -18,6 +18,8 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.test_platform import _root
+
 ROOT = Path(__file__).resolve().parent.parent
 # The app's listener admits every app's namespaces, by the label the apps ApplicationSet
 # gives them (platform plan 5.7); the tools' listener, namespaces by name: the tools' two
@@ -159,7 +161,7 @@ def test_the_front_door_is_scraped_where_envoy_gateway_runs() -> None:
     Prometheus Operator CRDs) they aren't rendered."""
     apps = {d["metadata"]["name"]: d for d in _platform() if d["kind"] == "Application"}
     runs_in = apps["envoy-gateway"]["spec"]["destination"]["namespace"]
-    root = yaml.safe_load((ROOT / "deploy/argocd/platform-root.yaml").read_text())
+    root = _root()
     monitors = _monitors()
     assert set(monitors) == {"PodMonitor", "ServiceMonitor"}
     for monitor in monitors.values():
