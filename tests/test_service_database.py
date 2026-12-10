@@ -106,3 +106,16 @@ def test_with_workload_identity_the_backups_carry_no_keys() -> None:
     assert not [d for d in docs if d["kind"] == "ExternalSecret"]
     (keys,) = [d for d in _golden("notes", "staging") if d["kind"] == "ObjectStore"]
     assert "s3Credentials" in keys["spec"]["configuration"]
+
+
+def test_with_an_iam_role_the_backups_carry_no_keys() -> None:
+    """credentials: inheritFromIAMRole (the EKS run, PT-157): the ObjectStore inherits the
+    role the pods' service account is given (Pod Identity) for an s3:// path, no keys."""
+    docs = _golden("backup-iam-role", "staging")
+    (store,) = [d for d in docs if d["kind"] == "ObjectStore"]
+    config = store["spec"]["configuration"]
+    assert config["destinationPath"].startswith("s3://")
+    assert config["s3Credentials"] == {"inheritFromIAMRole": True}
+    assert "googleCredentials" not in config
+    assert "endpointURL" not in config
+    assert not [d for d in docs if d["kind"] == "ExternalSecret"]

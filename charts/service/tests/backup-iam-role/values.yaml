@@ -1,0 +1,16 @@
+# notes' database on a cluster whose bucket is reached through an IAM role the instance
+# pods' service account is given outside the cluster (EKS Pod Identity; the platform's
+# cluster contract, bucket): the ObjectStore names an s3:// path and inherits the role, and
+# no ExternalSecret copies keys in. Compare with notes' and backup-workload-identity's.
+app:
+  name: notes
+image:
+  repository: ghcr.io/easypeasyops/example/notes
+database:
+  existingSecret: notes-db-app
+  secretKey: uri
+  cluster:
+    enabled: true
+    backup:
+      credentials: inheritFromIAMRole
+      destinationPath: s3://example-platform-run1-backups/notes-staging
