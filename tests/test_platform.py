@@ -168,7 +168,13 @@ GCPSM: dict[str, Any] = {
         },
     }
 }
-AWS: dict[str, Any] = {"aws": {"service": "SecretsManager", "region": "us-east-2"}}
+AWS: dict[str, Any] = {
+    "aws": {
+        "service": "SecretsManager",
+        "region": "us-east-2",
+        "role": "arn:aws:iam::123456789012:role/platform-eks-secret-store",
+    }
+}
 
 
 def _secret_store(*sets: str) -> dict[str, Any]:
@@ -291,15 +297,27 @@ def test_on_secret_manager_every_store_keeps_its_reader(tmp_path: Path) -> None:
         assert store["spec"]["conditions"] == KIND_STORES[name]["spec"]["conditions"], name
 
 
-def test_on_secrets_manager_every_store_takes_the_block_whole(tmp_path: Path) -> None:
-    """A provider block the template doesn't know (PT-167): put in each store unread, its
-    conditions kept. Whether External Secrets acts as the store's reader under Pod Identity
-    is the first EKS install's to show."""
+def test_on_secrets_manager_every_store_names_its_reader_in_a_session_tag(
+    tmp_path: Path,
+) -> None:
+    """cluster.secret_store on EKS (PT-157): External Secrets' broker role becomes the store
+    role tagged with the store's reader, and reads only the secrets tagged with it; each
+    store keeps its conditions."""
     stores = _stores(tmp_path, AWS)
     assert stores.keys() == KIND_STORES.keys()
     for name, store in stores.items():
-        assert store["spec"]["provider"] == AWS, name
+        reader = KIND_STORES[name]["spec"]["provider"]["kubernetes"]["auth"]["serviceAccount"]
+        assert store["spec"]["provider"] == {
+            "aws": {**AWS["aws"], "sessionTags": [{"key": "secret-store", "value": reader["name"]}]}
+        }, name
         assert store["spec"]["conditions"] == KIND_STORES[name]["spec"]["conditions"], name
+
+
+def test_a_provider_the_template_doesn_t_know_goes_in_whole(tmp_path: Path) -> None:
+    """A provider block the template doesn't know (PT-167): put in each store unread."""
+    vault = {"vault": {"server": "https://vault.example", "path": "secret"}}
+    for name, store in _stores(tmp_path, vault).items():
+        assert store["spec"]["provider"] == vault, name
 
 
 def test_components_can_be_switched_off() -> None:
