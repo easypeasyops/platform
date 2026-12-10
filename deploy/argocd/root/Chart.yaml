@@ -1,0 +1,8 @@
+apiVersion: v2
+name: platform-root
+description: >-
+  The platform's root Application "platform" (app-of-apps), as a chart so that Argo CD
+  syncs it from git: the Application platform-bootstrap (deploy/argocd/platform-bootstrap.yaml)
+  renders it with what git can't know, which scripts/cluster.sh sets (PT-188).
+type: application
+version: 0.1.0

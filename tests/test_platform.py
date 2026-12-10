@@ -1309,8 +1309,61 @@ def test_the_project_is_kept_from_git() -> None:
     assert "deploy/argocd/platform-project.yaml" in (ROOT / "scripts/cluster.sh").read_text()
 
 
+def _root(*args: str) -> dict[str, Any]:
+    """The root Application as platform-bootstrap renders it (deploy/argocd/root/)."""
+    if shutil.which("helm") is None:
+        if os.environ.get("CI"):
+            pytest.fail("helm is required in CI")
+        pytest.skip("helm not installed")
+    out = subprocess.run(
+        ["helm", "template", "platform-root", str(ROOT / "deploy/argocd/root"), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    root: dict[str, Any]
+    (root,) = [d for d in yaml.safe_load_all(out) if d]
+    return root
+
+
+def test_the_bootstrap_syncs_the_root_from_git_and_never_prunes_it() -> None:
+    """cluster.sh applies only the bootstrap (PT-188): it renders the root chart from this
+    repo, and a root it no longer rendered would take every child with it, so no prune."""
+    boot = yaml.safe_load((ROOT / "deploy/argocd/platform-bootstrap.yaml").read_text())
+    source = boot["spec"]["source"]
+    assert (source["repoURL"], source["path"]) == (REPO, "deploy/argocd/root")
+    assert boot["spec"]["project"] == "platform"
+    assert boot["spec"]["syncPolicy"]["automated"] == {"prune": False, "selfHeal": True}
+    assert "deploy/argocd/platform-bootstrap.yaml" in (ROOT / "scripts/cluster.sh").read_text()
+
+
+def test_the_root_takes_what_cluster_sh_sets() -> None:
+    """The values cluster.sh puts in the bootstrap reach the root as they did when it
+    applied the root itself: parameters, revision, a profile's values file, the outputs."""
+    params = [{"name": "arch", "value": "arm64"}, {"name": "components.argocd", "value": "true"}]
+    root = _root(
+        "--set-json",
+        f"parameters={json.dumps(params)}",
+        "--set",
+        "revision=0123abc",
+        "--set",
+        "profile=gke",
+        "--set-json",
+        'cluster={"name":"run-1"}',
+    )
+    helm = root["spec"]["source"]["helm"]
+    assert root["spec"]["source"]["targetRevision"] == "0123abc"
+    assert helm["parameters"] == params
+    assert helm["valueFiles"][-1] == "../../profiles/gke/platform.yaml"
+    assert helm["valuesObject"] == {"cluster": {"name": "run-1"}}
+    plain = _root()["spec"]["source"]["helm"]
+    assert "valuesObject" not in plain
+    assert plain["valueFiles"] == ["../../../apps/front-door-probes.yaml"]
+
+
 def test_root_application_points_at_the_chart() -> None:
-    root = yaml.safe_load((ROOT / "deploy/argocd/platform-root.yaml").read_text())
+    root = _root()
+    assert root["metadata"]["name"] == "platform"
     assert root["spec"]["project"] == "platform"
     assert root["spec"]["source"]["repoURL"] == REPO
     assert root["spec"]["source"]["path"] == "deploy/argocd/platform"

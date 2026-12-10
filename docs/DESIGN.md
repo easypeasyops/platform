@@ -300,9 +300,13 @@ in every app namespace.
 
 `deploy/argocd/platform/` is a Helm chart whose templates are Argo CD Applications
 (app-of-apps), one per platform component. `scripts/cluster.sh up` bootstraps Argo CD with
-Helm on a fresh cluster, applies the platform root and the apps root, and waits; nothing
-else is put in the cluster by hand. From then on Argo CD manages its own install too (the
-`argocd` child).
+Helm on a fresh cluster, applies the platform's bootstrap and the apps root, and waits;
+nothing else is put in the cluster by hand. From then on Argo CD manages its own install too
+(the `argocd` child), and the root itself: `platform-bootstrap` renders the root Application
+`platform` from `deploy/argocd/root/`, with the values git can't know (the node's
+architecture, the revision, the components, a profile, the create step's outputs) set by
+`cluster.sh` (PT-188). A change to the root lands on merge; the bootstrap never needs to
+change, and never prunes the root, which would take every child with it.
 
 `up` is two steps, split where a cluster stops being kind's (PT-116). `cluster.sh create`
 makes what only kind needs: the cluster, a LoadBalancer implementation (cloud-provider-kind,

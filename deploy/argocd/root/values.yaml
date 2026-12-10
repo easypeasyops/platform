@@ -1,0 +1,5 @@
+# Set by scripts/cluster.sh in platform-bootstrap's valuesObject: what git can't know.
+revision: main # the commit the platform is deployed from (PLATFORM_REVISION)
+parameters: [] # the platform chart's Helm parameters: arch, revision, components.*, profile
+profile: "" # a profile under deploy/profiles/ (PROFILE): its platform.yaml is added
+cluster: {} # the create step's outputs (CLUSTER_OUTPUTS), as the platform chart's `cluster`

@@ -567,31 +567,36 @@ platform() {
   # The project, to bootstrap: the root's platform-project child keeps it in sync from git
   # after that (wave -2).
   kubectl apply -f "$ROOT/deploy/argocd/platform-project.yaml" >/dev/null
-  # One apply with the parameters already set: applying the file as it is, then patching,
+  # The bootstrap, with what git can't know already set: it renders the root Application
+  # from git (deploy/argocd/root/, PT-188), so a change to the root lands when it merges.
+  # One apply with the values already set: applying the file as it is, then patching,
   # would first sync main on the wrong architecture.
   # Rendered from the file alone (create, not apply: no live object merged in), and applied
   # server-side: a client-side apply diffs against the last-applied annotation, which an
   # earlier version of this function filled with server fields, so every re-run asked to
   # delete metadata.resourceVersion and was refused.
-  kubectl create -f "$ROOT/deploy/argocd/platform-root.yaml" --dry-run=client -o json \
+  kubectl create -f "$ROOT/deploy/argocd/platform-bootstrap.yaml" --dry-run=client -o json \
     | REVISION="$revision" PARAMS="$params" PROFILE="${PROFILE:-}" \
       CLUSTER_OUTPUTS="${CLUSTER_OUTPUTS:-}" python3 -c '
 import json, os, sys
 app = json.load(sys.stdin)
-helm = app["spec"]["source"]["helm"]
 app["spec"]["source"]["targetRevision"] = os.environ["REVISION"]
-helm["parameters"] = json.loads(os.environ["PARAMS"])
+values = {"revision": os.environ["REVISION"], "parameters": json.loads(os.environ["PARAMS"])}
 if os.environ["PROFILE"]:
-    helm["parameters"].append({"name": "profile", "value": os.environ["PROFILE"]})
-    helm["valueFiles"].append("../../profiles/%s/platform.yaml" % os.environ["PROFILE"])
+    values["parameters"].append({"name": "profile", "value": os.environ["PROFILE"]})
+    values["profile"] = os.environ["PROFILE"]
 # The create step outputs (terraform output -json: name -> {value, ...}) as the root values "cluster".
 if os.environ["CLUSTER_OUTPUTS"]:
     with open(os.environ["CLUSTER_OUTPUTS"]) as f:
         outputs = json.load(f)
-    helm["valuesObject"] = {"cluster": {k: o["value"] for k, o in outputs.items()}}
+    values["cluster"] = {k: o["value"] for k, o in outputs.items()}
+app["spec"]["source"]["helm"]["valuesObject"] = values
 json.dump(app, sys.stdout)' \
     | kubectl apply --server-side --field-manager=cluster-sh --force-conflicts -f - >/dev/null
   echo "platform: syncing deploy/argocd/platform at $revision ($(jq -r '.[] | select(.name == "arch") | .value' <<<"$params")) through Argo CD"
+  # The root as this run's values render it, before the root's own wait: on a re-run that
+  # changes them, the root's last comparison would otherwise pass for the new one.
+  wait_synced platform-bootstrap 300 || exit 1
   # The root is Healthy once every wave is: Argo CD reports each child's health
   # (argocd-cm, deploy/kind/argocd-values.yaml) and syncs wave 1 only after wave 0.
   # 15 minutes: on a fresh cluster Argo CD shows Envoy Gateway's CRDs OutOfSync, then not

@@ -42,8 +42,10 @@ From then on Argo CD's own `argocd` Application owns it, from the same pin and v
 and `cluster.sh` removes Helm's release records: a merged change to either reaches the
 cluster within a minute, and a later `up` leaves Argo CD to that Application (Argo CD broke
 itself, below, when it can't). It
-applies the platform's AppProject and its root Application (`deploy/argocd/platform-root.yaml`,
-with the node's architecture and `PLATFORM_REVISION`, default `main`) and waits until every
+applies the platform's AppProject and `platform-bootstrap` (`deploy/argocd/platform-bootstrap.yaml`,
+with the node's architecture and `PLATFORM_REVISION`, default `main`), which renders the root
+Application `platform` from git (`deploy/argocd/root/`, so a merged change to the root lands
+without an `up`), and waits until every
 platform Application is Synced and Healthy, the Gateway is programmed and the policies are
 ready. If a CRD is newer than Argo CD's application controller, it restarts the controller
 once and hard-refreshes the apps' Applications: the controller's list of API types, which
@@ -649,7 +651,7 @@ No series at all for a hostname: the exporter is down or Prometheus doesn't scra
 stack's `TargetDown` fires for job `front-door`; http://prometheus.localhost:8090/targets).
 A hostname an app adds or drops must be added to or dropped from `appFrontDoorProbes` in
 the same change: `scripts/check-apps.py` fails CI until they agree. That file is a values
-file of the platform chart that the root Application adds (`deploy/argocd/platform-root.yaml`),
+file of the platform chart that the root Application adds (`deploy/argocd/root/templates/platform.yaml`),
 kept in `apps/` so that registering an app doesn't run the app e2e.
 
 What it can't see: the two forwarder containers on the laptop (`shortly-front-door-8080`
