@@ -8,7 +8,8 @@ Run from the repository root:
 
 One entry per skill (.claude/skills/<name>/SKILL.md) and agent (.claude/agents/**/*.md):
 its name, kind, path, a summary (its description up to the phrases that say when to use
-it), and `uses`: the other skills and agents its text names. servicemonitor's Skills tab
+it), `triggers` (the quoted phrases after that), `stage` (its frontmatter's `stage:`, one of
+STAGES, or null) and `uses`: the other skills and agents its text names. servicemonitor's Skills tab
 reads this file from `main` once a day (tools/servicemonitor/app/skills.py), so a change
 under .claude/skills or .claude/agents regenerates it in the same PR
 (tests/test_skill_catalog.py fails on a stale one).
@@ -25,6 +26,8 @@ OUT = Path(".claude/catalog.json")
 # Where a description stops saying what the skill does and starts saying when to use it.
 TRIGGER = re.compile(r"\s+(?:Use (?:when|for|this|it)|Trigger with)\b")
 KEY = re.compile(r"^([\w-]+):\s*(.*)$")
+# Where a skill sits in platform work, in this order on servicemonitor's Skills tab.
+STAGES = ("plan", "build", "ship", "run", "document")
 
 
 def _split(text: str, path: Path) -> tuple[dict[str, str], str]:
@@ -57,16 +60,26 @@ def summary(description: str) -> str:
     return (flat[: match.start()] if match else flat).strip()
 
 
+def triggers(description: str) -> list[str]:
+    """The quoted phrases after the description's "Use when": what starts the skill."""
+    flat = " ".join(description.split())
+    match = TRIGGER.search(flat)
+    return re.findall(r'"([^"]+)"', flat[match.start() :]) if match else []
+
+
 def catalog(root: Path) -> list[dict[str, Any]]:
     files = [("skill", p) for p in sorted((root / ".claude/skills").glob("*/SKILL.md"))]
     files += [("agent", p) for p in sorted((root / ".claude/agents").rglob("*.md"))]
     found = []
     for kind, path in files:
         front, body = _split(path.read_text(), path)
-        found.append((kind, path, str(front["name"]), str(front["description"]), body))
-    names = {name for _, _, name, _, _ in found}
+        stage = front.get("stage") or None
+        if stage not in (None, *STAGES):
+            raise ValueError(f"{path}: stage {stage!r} is not one of {', '.join(STAGES)}")
+        found.append((kind, path, front["name"], front["description"], stage, body))
+    names = {name for _, _, name, _, _, _ in found}
     entries = []
-    for kind, path, name, description, body in found:
+    for kind, path, name, description, stage, body in found:
         # A name counts only whole (not as the start of a longer word like platform-gh-x).
         uses = sorted(
             other
@@ -79,6 +92,8 @@ def catalog(root: Path) -> list[dict[str, Any]]:
                 "kind": kind,
                 "path": path.relative_to(root).as_posix(),
                 "summary": summary(description),
+                "triggers": triggers(description),
+                "stage": stage,
                 "uses": uses,
             }
         )

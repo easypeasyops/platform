@@ -1,5 +1,6 @@
 ---
 name: platform-ideas
+stage: plan
 description: Come up with new, high-value ideas for the platform and, once Emrah picks them, file them in Jira as PT epics and tickets. Use when he asks for "new ideas", "what should we build next", "what's missing", "how do we raise the radar", or "add epics and tickets for ...".
 ---
 

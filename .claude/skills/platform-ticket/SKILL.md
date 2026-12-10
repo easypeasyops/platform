@@ -1,5 +1,6 @@
 ---
 name: platform-ticket
+stage: plan
 description: File, start, track and close single PT tickets in Jira outside the ideas flow: the Jira side. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done. Use when Emrah says "file a ticket for the Kyverno policy migration", "make a ticket for the CI node CPU headroom", "create a task in jira and move to sprint and then fix it", "yes, file it", "create an epic related to this", "add PT-78 to the sprint", "add it to PT-36", "close PT-39 if #167 finished it", "close it with comment", "close pt-116 and pt-121" or "delete pt-89".
 ---
 

@@ -1,5 +1,6 @@
 ---
 name: platform-request-trace
+stage: run
 description: Gather everything one request logged, read only, from its request_id (the X-Request-ID the front door gives it), or find that ID first from an app, a time and a status. Queries VictoriaLogs for the front door's access line and every app line, and returns them in time order with where each came from. Use when Emrah says "trace this request", "what happened to request 6fccddce-...", "a user got a 500 on shortly staging at 14:05, find it", "why was this call slow" or "find the request_id for that error".
 ---
 
