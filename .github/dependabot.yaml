@@ -1,6 +1,11 @@
 # Pinned versions only stay safe if something bumps them. Dependabot opens PRs; CI decides
 # whether they're safe to merge.
 #
+# A release waits before its PR opens (cooldown, PT-190): minor and patch PRs merge on a
+# green ci with no review (dependabot-auto-merge.yml), and a compromised release
+# (tj-actions/changed-files, March 2025) is usually found and pulled within days. Security
+# updates don't wait: cooldown doesn't apply to them.
+#
 # The reusable workflows are what app repos call (pinned by this repo's commit SHA), so a
 # bump here reaches an app only when that app moves its pin.
 #
@@ -13,6 +18,9 @@ updates:
     directories: [/, /.github/actions/*] # the workflows, and the local actions (setup-gke)
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+      semver-patch-days: 3
     groups:
       # Minor and patch updates together, one PR a week; a major update arrives in a PR of
       # its own, because its inputs or behaviour can change.
@@ -26,6 +34,9 @@ updates:
     directories: [/tools/*]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+      semver-patch-days: 3
     groups:
       # Minor and patch updates together, one PR a week; a major update arrives in a PR of
       # its own, because it can break the code.
@@ -37,3 +48,6 @@ updates:
     directories: [/tools/*]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+      semver-patch-days: 3
