@@ -2156,8 +2156,8 @@ reaper deletes it after 3 hours: destroy it within that.
   delete-volume`), then `destroy` again. Or let the reaper take the whole run:
   `STATE_BUCKET=<account_id>-tfstate REAP_AFTER_HOURS=0 scripts/cloud-run.sh eks reap
   --dry-run` lists every run's, drop `--dry-run` to delete (only with no other run up).
-- **The reaper** (`eks-reaper.yml`, every 3 hours at :53) deletes, by the aws CLI alone, every run that began more
-  than 3 hours ago, a run's age being its oldest cluster, NAT gateway, volume, secret,
+- **The reaper** (`eks-reaper.yml`, every 3 hours at :53) deletes, by the aws CLI alone,
+  every run that began more than 3 hours ago, a run's age being its oldest cluster, NAT gateway, volume, secret,
   bucket or state: the controller's NLBs, node groups and cluster, target groups,
   instances, NAT gateways and addresses, volumes, launch templates, secrets, the backup
   bucket, the VPC and what is in it, then the run's state. Each is a `reap <kind> <id>`
