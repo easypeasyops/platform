@@ -1,0 +1,17 @@
+# An app kept at no pods with its own Postgres, like dbcanary (tools/dbcanary/): with
+# monitoring on, its database gets a PodMonitor and the app no ServiceMonitor, which would
+# have no targets.
+app:
+  name: nopods
+image:
+  repository: ghcr.io/easypeasyops/example/nopods
+autoscaling:
+  enabled: false
+replicaCount: 0
+podDisruptionBudget:
+  enabled: false
+monitoring:
+  enabled: true
+database:
+  cluster:
+    enabled: true
