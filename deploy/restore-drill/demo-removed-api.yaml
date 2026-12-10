@@ -1,0 +1,11 @@
+# PT-194 demo, do not merge: policy/v1beta1 PodDisruptionBudget was removed in Kubernetes 1.25.
+apiVersion: policy/v1beta1
+kind: PodDisruptionBudget
+metadata:
+  name: demo-removed-api
+  namespace: restore-drill
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: demo
