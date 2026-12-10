@@ -80,6 +80,8 @@ def test_a_database_with_backups_restores_from_its_moved_folder(tmp_path: Path) 
         "barmanObjectName": "shop-db-rebuilt",
         "serverName": "shop-db",
     }
+    # What cluster.sh puts back once it is healthy: the chart's own.
+    assert got["bootstrap"] == {"initdb": {"database": "shop", "owner": "shop"}}
     # It still archives to its own ObjectStore, the folder the move emptied.
     assert cluster["spec"]["plugins"][0]["parameters"] == {"barmanObjectName": "shop-db"}
 

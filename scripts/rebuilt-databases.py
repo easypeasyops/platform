@@ -14,16 +14,17 @@ line: the database, its folder in the bucket (cnpg-backups/<folder>), where `up`
 aside (<prefix>-rebuilt-<stamp>/<cluster>), and the objects to create before the app's
 Application exists (PT-186):
 
-  before   the namespace, with the labels the apps' ApplicationSet gives it; the keys'
-           ExternalSecret and the ObjectStore, as rendered; and an ObjectStore
-           <cluster>-rebuilt reading the moved folder
-  cluster  the rendered Cluster, bootstrapped by `recovery` from the moved folder instead of
-           initdb: the same database and owner, the same server name. It archives to its
-           own folder, which the move left empty.
+  before     the namespace, with the labels the apps' ApplicationSet gives it; the keys'
+             ExternalSecret and the ObjectStore, as rendered; and an ObjectStore
+             <cluster>-rebuilt reading the moved folder
+  manifest   the rendered Cluster, bootstrapped by `recovery` from the moved folder instead
+             of initdb: the same database and owner, the same server name. It archives to
+             its own folder, which the move left empty.
+  bootstrap  the render's own bootstrap (initdb), which cluster.sh puts back once the
+             Cluster is healthy, so Argo CD then adopts it as the chart renders it.
 
-Argo CD then adopts them: the ApplicationSet ignores a Cluster's bootstrap and
-externalClusters. A database whose bootstrap isn't the chart's initdb (an app's own), or
-that reaches its bucket without keys, isn't listed: it starts as Argo CD creates it.
+A database whose bootstrap isn't the chart's initdb (an app's own), or that reaches its
+bucket without keys, isn't listed: it starts as Argo CD creates it.
 cluster.sh decides whether the folder holds a backup and whether the Cluster is new.
 """
 
@@ -92,6 +93,7 @@ def plan(env_file: Path, render: Path, stamp: str) -> dict[str, Any] | None:
         "secret": f"{name}-backup",
         "before": before,
         "manifest": restored,
+        "bootstrap": cluster["spec"]["bootstrap"],
     }
 
 

@@ -111,12 +111,15 @@ bucket_weed() { docker exec "$BUCKET_CONTAINER" sh -c "echo '$1' | weed shell" 2
 # cnpg-backups/<ns>/<release>-db holds a base backup: move the folder aside to
 # <ns>-rebuilt-<stamp>/<release>-db (RUNBOOK, A lost database), so the new Cluster's own
 # folder is empty and it archives; then create the namespace, the keys and the ObjectStore,
-# and the Cluster bootstrapped by `recovery` from the moved folder. Argo CD adopts them
-# (the apps' ApplicationSet ignores a Cluster's bootstrap). A database with no backup (a
+# and the Cluster bootstrapped by `recovery` from the moved folder. Once it is healthy, its
+# bootstrap goes back to the chart's (initdb), which the operator reads only when it creates
+# a Cluster: Argo CD's server-side diff would otherwise send both bootstraps to the
+# operator's webhook, which refuses them, and never sync the app (2026-12-10). Then Argo CD
+# adopts them as the chart renders them. A database with no backup (a
 # fresh bucket, a new app) is left to Argo CD: initdb, as before. One that has a Cluster
 # already is never touched, so `up` on a running cluster changes nothing.
 bucket_restore_databases() {
-  local renders stamp line ns db folder moved secret n=0
+  local renders stamp line ns db folder moved secret phase restored=() r
   docker inspect "$BUCKET_CONTAINER" >/dev/null 2>&1 || return 0 # not kind's bucket
   # A fresh bucket (CI's kind e2e, a first `up`) holds nothing to restore: no renders.
   bucket_weed "fs.ls /buckets/cnpg-backups" | grep -q . || return 0
@@ -152,9 +155,25 @@ bucket_restore_databases() {
     kubectl -n "$ns" get secret "$secret" >/dev/null 2>&1 \
       || echo "databases: WARN: no Secret $ns/$secret after 2 minutes; its recovery may fail" >&2
     jq '.manifest' <<<"$line" | kubectl create -f - >/dev/null
-    echo "databases: $ns/$db restores from them; Argo CD waits for it to be healthy"
-    n=$((n + 1))
+    echo "databases: $ns/$db restores from them"
+    restored+=("$ns $db $(jq -c '[{op: "replace", path: "/spec/bootstrap", value: .bootstrap},
+      {op: "remove", path: "/spec/externalClusters"}]' <<<"$line")")
   done < <(uv run --script "$ROOT/scripts/rebuilt-databases.py" "$renders" "$stamp" "$@")
   rm -rf "$renders"
-  if ((n > 0)); then echo "databases: $n restoring from their backups"; fi
+  # All restore at once; then each, once healthy, gets the chart's bootstrap back.
+  for r in ${restored[@]+"${restored[@]}"}; do
+    read -r ns db patch <<<"$r"
+    for _ in $(seq 1 150); do
+      phase=$(kubectl -n "$ns" get cluster "$db" -o jsonpath='{.status.phase}')
+      [[ $phase == "Cluster in healthy state" ]] && break
+      sleep 2
+    done
+    if [[ $phase != "Cluster in healthy state" ]]; then
+      echo "FAIL: $ns/$db not healthy after 5 minutes ('$phase'): RUNBOOK, A rebuilt cluster's databases" >&2
+      return 1
+    fi
+    kubectl -n "$ns" patch cluster "$db" --type=json -p "$patch" >/dev/null
+    kubectl -n "$ns" delete objectstore "$db-rebuilt" --ignore-not-found >/dev/null
+    echo "databases: $ns/$db restored; Argo CD adopts it"
+  done
 }
