@@ -121,6 +121,15 @@ jobs:
         if: inputs.run
         run: kind load docker-image "$IMAGE" --name shortly
 
+      # Grafana's images, pulled here and loaded into the node while the platform comes up
+      # (scripts/kind-preload-images.sh, PT-169): in the background, so the next step doesn't
+      # wait for it. A platform commit without the script just skips it.
+      - name: Grafana's images into kind, in the background
+        if: inputs.run
+        run: |
+          [[ -x .platform/scripts/kind-preload-images.sh ]] || exit 0
+          nohup .platform/scripts/kind-preload-images.sh shortly >"$RUNNER_TEMP/preload.log" 2>&1 &
+
       # Start-up flaked once in four runs (PT-81), so it gets a second try, once, in a step of
       # its own so the log shows it: cluster.sh up is idempotent. Nothing else is retried.
       - name: Platform through Argo CD
@@ -148,6 +157,16 @@ jobs:
           BACKUPS: "0"
           SLACK: "0"
           TRACES: "1"
+
+      # Whether Grafana's images were in the node in time: the preload's own line, and what
+      # the kubelet said for Grafana's pod ("already present on machine", or a pull).
+      - name: Grafana's images into kind (log)
+        if: inputs.run && !cancelled()
+        run: |
+          cat "$RUNNER_TEMP/preload.log" 2>/dev/null || echo "preload: no log"
+          kubectl -n monitoring get events --field-selector reason=Pulled \
+            -o jsonpath='{range .items[?(@.involvedObject.name)]}{.lastTimestamp} {.involvedObject.name}: {.message}{"\n"}{end}' 2>/dev/null \
+            | grep grafana || true
 
       # Argo CD manages its own install (PT-109): its Application is Synced and Healthy (up
       # waited for it with the other platform children), Helm's release is handed over, and
