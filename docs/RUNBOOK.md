@@ -2102,9 +2102,13 @@ It is dormant until the foundation is bootstrapped: it skips without
 `.github/actions/setup-eks`), its state under `eks/<run>/` in `<account_id>-tfstate`. It
 skips without the repository variable `AWS_CI_ROLE_ARN` (The AWS foundation, above); the
 CI role admits a token from main only. Target: under 45 minutes, teardown included. Not
-part of the `ci` gate. **For now dispatch only, and the reaper too:** no schedule, no push
-paths and no reaper cron until the manual EKS install (PT-157) is done, as its laptop
-cluster shares the account and carries a `run-id` tag.
+part of the `ci` gate. Mondays at the GKE run's time (13:41 UTC), so both run on the same
+commit, and on a merge that changes what it tests: `infra/aws/**`, `deploy/profiles/eks/**`,
+`scripts/cloud-run.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
+`.github/actions/setup-eks/**`, `.github/workflows/cloud-run.yml` or
+`.github/workflows/eks-e2e.yml`. One at a time (the `eks-e2e` concurrency group). A cluster
+made by hand in the account (a laptop run) collides with it on the secrets' names, and the
+reaper deletes it after 3 hours: destroy it within that.
 
 - **Run it on demand:** first check that no cluster is up in the account (a laptop run's
   `grafana-admin` secret would make the apply fail), then dispatch from main:
@@ -2152,8 +2156,8 @@ cluster shares the account and carries a `run-id` tag.
   delete-volume`), then `destroy` again. Or let the reaper take the whole run:
   `STATE_BUCKET=<account_id>-tfstate REAP_AFTER_HOURS=0 scripts/cloud-run.sh eks reap
   --dry-run` lists every run's, drop `--dry-run` to delete (only with no other run up).
-- **The reaper** (`eks-reaper.yml`) deletes, by the aws CLI alone, every run that began more
-  than 3 hours ago, a run's age being its oldest cluster, NAT gateway, volume, secret,
+- **The reaper** (`eks-reaper.yml`, every 3 hours at :53) deletes, by the aws CLI alone,
+  every run that began more than 3 hours ago, a run's age being its oldest cluster, NAT gateway, volume, secret,
   bucket or state: the controller's NLBs, node groups and cluster, target groups,
   instances, NAT gateways and addresses, volumes, launch templates, secrets, the backup
   bucket, the VPC and what is in it, then the run's state. Each is a `reap <kind> <id>`

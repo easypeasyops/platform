@@ -9,10 +9,11 @@ name: EKS reaper
 # when it deleted anything: a red run, through the issue "EKS reaper is red", says which
 # run's teardown didn't happen (RUNBOOK.md, The weekly EKS run).
 #
-# Dispatch only for now: no schedule until the manual EKS install (PT-157) is done, as its
-# laptop cluster carries a run-id tag too and lives longer than 3 hours. Skipped without the
-# repository variable AWS_CI_ROLE_ARN; the role admits a token from main only.
+# Skipped without the repository variable AWS_CI_ROLE_ARN; the role admits a token from
+# main only. A cluster made by hand in the account (RUNBOOK.md) is reaped after 3 hours too.
 on:
+  schedule:
+    - cron: "53 */3 * * *" # off the hour, and off gke-reaper.yml's :23
   workflow_dispatch:
     inputs:
       dry-run:

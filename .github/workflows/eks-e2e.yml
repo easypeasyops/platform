@@ -6,11 +6,25 @@ name: EKS e2e
 # deleted again, in order, and a check that nothing tagged with the run's run-id is left. A
 # run that dies before its teardown is cleaned up by the reaper (eks-reaper.yml).
 #
-# Dispatch only for now: no schedule and no push paths until the manual EKS install
-# (PT-157) is done, so CI never starts a second cluster beside the laptop's in the same
-# account. Skipped without the repository variable AWS_CI_ROLE_ARN (RUNBOOK.md, The AWS
-# foundation). The role admits a token from main only. Not part of ci.yml's gate.
+# Weekly beside the GKE run, on the same commit, and on a merge that changes what it tests.
+# Skipped without the repository variable AWS_CI_ROLE_ARN (RUNBOOK.md, The AWS foundation).
+# The role admits a token from main only. Not part of ci.yml's gate.
 on:
+  schedule:
+    # gke-e2e.yml's minute: both clouds start on the same commit (cloud-runs.yml pairs them).
+    - cron: "41 13 * * 1"
+  # As gke-e2e.yml's (PT-139): a merge that changes what the run tests proves itself now.
+  push:
+    branches: [main]
+    paths:
+      - infra/aws/**
+      - deploy/profiles/eks/**
+      - scripts/cloud-run.sh
+      - scripts/cloud/eks.sh
+      - scripts/lib/e2e-checks.sh
+      - .github/actions/setup-eks/**
+      - .github/workflows/cloud-run.yml
+      - .github/workflows/eks-e2e.yml
   workflow_dispatch:
     inputs:
       apps:
