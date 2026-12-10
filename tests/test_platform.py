@@ -1499,6 +1499,55 @@ def test_waits_say_what_holds_argo_cd() -> None:
     assert "argocd-repo-server-metrics:8084/proxy/metrics" in script
 
 
+@pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
+def test_the_root_wait_prints_each_health_change_with_what_holds_it(tmp_path: Path) -> None:
+    """PT-169: a child turning Progressing between two 30 s progress lines left no trace of
+    why. The root's wait polls every 3 s and prints each Application's health change once,
+    with its non-Healthy resources and its conditions' messages."""
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    start = script.index("wait_synced() {")
+    assert '[[ "$app" != platform ]] || health_changes $((SECONDS - t0))' in script[start:]
+    start = script.index('HEALTH_SEEN=""\n')
+    function = script[start : script.index("\n}\n", start) + 3]
+
+    def app(name: str, health: str, **status: Any) -> dict[str, Any]:
+        return {"metadata": {"name": name}, "status": {"health": {"status": health}, **status}}
+
+    grafana: dict[str, Any] = {"kind": "Deployment", "name": "grafana"}
+    grafana["health"] = {"status": "Progressing", "message": "Waiting for rollout"}
+    monitoring = app("monitoring", "Progressing", resources=[grafana])
+    crd: dict[str, Any] = {
+        "kind": "CustomResourceDefinition",
+        "name": "applicationsets.argoproj.io",
+    }
+    crd["health"] = {"status": "Progressing"}
+    error = {"type": "ComparisonError", "message": "error setting app health"}
+    polls = [
+        [app("argocd", "Healthy", resources=[{"kind": "ConfigMap", "name": "x"}]), monitoring],
+        [app("argocd", "Healthy"), monitoring],
+        [app("argocd", "Progressing", resources=[crd], conditions=[error]), monitoring],
+    ]
+    for i, items in enumerate(polls):
+        (tmp_path / f"{i}.json").write_text(json.dumps({"items": items}))
+    (tmp_path / "kubectl").write_text('#!/bin/bash\ncat "$POLL"\n')
+    (tmp_path / "kubectl").chmod(0o755)
+    calls = "".join(f"POLL={tmp_path}/{i}.json health_changes {i * 3}\n" for i in range(3))
+    out = subprocess.run(
+        ["bash", "-c", f"set -euo pipefail\n{function}{calls}"],
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert out.splitlines() == [
+        "  +0s argocd Healthy",
+        "  +0s monitoring Progressing [Progressing Deployment/grafana: Waiting for rollout]",
+        "  +6s argocd Progressing"
+        " [Progressing CustomResourceDefinition/applicationsets.argoproj.io] (ComparisonError)"
+        " -- ComparisonError: error setting app health",
+    ]
+
+
 def test_waits_for_the_children_run_side_by_side() -> None:
     """The platform's children are waited for at once, and any one failing fails `up`."""
     script = (ROOT / "scripts/cluster.sh").read_text()
