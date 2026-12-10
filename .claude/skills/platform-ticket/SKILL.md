@@ -36,7 +36,9 @@ Before touching a file:
 1. Read it and its comments (`listJiraIssueComments`: the issue gives only their count).
    `parked`, or an unmet "Waits on": ask Emrah. In Progress or assigned by someone else:
    another session may have it, ask.
-2. In Progress, assigned to Emrah, in the active sprint (or the upcoming one).
+2. In Progress, assigned to Emrah, in the active sprint (or the upcoming one): one
+   `transitionJiraIssue` with both `targetStatus` and `sprint`. Nothing In Progress stays in
+   the backlog (Emrah, 2026-12-09): check the result names the sprint.
 
 While it is worked, comments carry what a later reader needs (findings, decisions, links;
 no step log, no pasted output): the PR link with a line on what it does; when you stop
