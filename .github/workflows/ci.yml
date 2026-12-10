@@ -344,7 +344,7 @@ jobs:
       app: python-template
       env: staging
       app-repository: easypeasyops/app-template
-      app-ref: 7fc40fa0494f2b7c755b34132bc2cffd6fa5b5e3 # app-template's pin: move it in a PR of its own
+      app-ref: a3d038189440cc41a9116e3ec2d62c0e290fd02f # app-template's pin: move it in a PR of its own
       context: apps/python-template
       values-files: apps/python-template/deploy/service/values.yaml apps/python-template/deploy/envs/staging.yaml
       chart: .platform/charts/service # this commit's chart, not a release
