@@ -1193,9 +1193,20 @@ def test_the_kind_e2e_and_the_cloud_run_check_the_traces_path() -> None:
     ]
     assert install["env"]["TRACES"] == "1"
     kind_e2e = (ROOT / "scripts/kind-e2e.sh").read_text()
-    assert 'e2e_checks "$ns" "$FRONT_DOOR"\ntraces_check\n' in kind_e2e
+    assert 'e2e_checks "$ns" "$FRONT_DOOR"\nif ' in kind_e2e
+    assert 'traces_check "$ns" "$FRONT_DOOR" "$app"\nelse\n  traces_check\nfi\n' in kind_e2e
     cloud = (ROOT / "scripts/cloud-run.sh").read_text()
-    assert '  pass "every app namespace: $(echo "$namespaces" | xargs)"\n  traces_check\n' in cloud
+    assert 'traces_check shortly-staging "http://$ip" shortly\n' in cloud
+    assert (ROOT / "apps/shortly/envs/staging.yaml").exists()
+
+
+def test_the_kind_e2e_gives_the_app_the_collector_the_applicationset_does() -> None:
+    """kind's e2e installs the app with helm, not through the ApplicationSet, so it sets
+    otel.endpoint itself where traces run (PT-181): the same address."""
+    apps = (ROOT / "deploy/argocd/platform/templates/apps.yaml").read_text()
+    (endpoint,) = re.findall(r'"otel" \(dict "endpoint" "([^"]+)"\)', apps)
+    kind_e2e = (ROOT / "scripts/kind-e2e.sh").read_text()
+    assert f'--set "otel.endpoint={endpoint}"' in kind_e2e
 
 
 def test_logs_are_kept_for_a_time_and_a_size_that_fit_the_volume() -> None:

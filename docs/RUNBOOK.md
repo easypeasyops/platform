@@ -1032,17 +1032,24 @@ Where the traces path runs (`components.traces`, `cluster.sh`'s `TRACES=1`: the 
 the cloud run, never the laptop; DESIGN, Traces), an app's spans go over OTLP to the
 collector (`trace-collector` in `traces`) and on to Tempo (`tempo-0`, the same namespace),
 which keeps them a day. The checks prove the path once per cluster: they send a span and
-find it in Tempo by its trace ID (`traces_check`, `scripts/lib/e2e-checks.sh`), and the log
-says
+find it in Tempo by its trace ID (`traces_check`, `scripts/lib/e2e-checks.sh`). Then an
+app's own span (PT-181): a request to it through the front door carries a W3C `traceparent`
+with a trace ID of the check's, the app continues that trace, and Tempo has the app's span
+(`service.name` the app's name) under that ID. The kind e2e asks this of its app when the
+app's values pass `otel.endpoint` on as `OTEL_EXPORTER_OTLP_ENDPOINT` (python-template and
+shortly do; an app that sends no spans isn't asked), and sets `otel.endpoint` itself, as the
+ApplicationSet does; the cloud run asks it of `shortly-staging`. The log says
 
 ```
 ok   traces: trace <32 hex digits>, sent to the collector over OTLP, found in Tempo by its ID
+ok   traces: a request to http://<hostname>/ (HTTP <status>), trace <32 hex digits>, found in Tempo with <app>'s span
 ```
 
 **Find a request's trace on a run.** The cluster exists only while its job runs (a kind
 e2e's runner, a cloud run until its teardown), so look then, from where `kubectl` reaches
 it. The trace ID is in the app's own log line or response, for an app that sends spans
-(links' shortly does; python-template doesn't yet, PT-181).
+(links' shortly and app-template's python-template do), or send the request a
+`traceparent: 00-<32 hex>-<16 hex>-01` header and look that trace up.
 
 ```
 kubectl -n traces port-forward service/tempo 3200:3200 &
@@ -1060,8 +1067,12 @@ through the kubelet, which no policy sees.
 - *Not in Tempo after 60 s:* the collector's log shows an export error when Tempo refuses or
   can't be reached (its NetworkPolicy, `deploy/kind/traces-network-policies.yaml`); Tempo's
   own log (`kubectl -n traces logs tempo-0`) shows what it took in.
-- *An app's spans don't arrive* while the check passes: the app's `otel.endpoint` and its
-  egress (the app's NetworkPolicy must let it reach `traces` on 4317 or 4318).
+- *No span of `<app>` in Tempo* (or an app's spans don't arrive while the first check
+  passes): the services the message lists are the ones in the trace; none means nothing
+  arrived. Then the app's `OTEL_EXPORTER_OTLP_ENDPOINT` (`kubectl -n <ns> get deploy -o
+  yaml`), its egress (the app's NetworkPolicy must let it reach `traces` on 4317 or 4318),
+  its log's export errors (the message quotes them), and its `service.name`, which must be
+  the app's name.
 
 ## Logs
 
