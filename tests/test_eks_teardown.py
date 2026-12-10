@@ -155,7 +155,7 @@ def test_the_drain_also_waits_on_what_the_controllers_made_in_aws(tmp_path: Path
     kubectl.chmod(0o755)
     run, calls = _eks(tmp_path, "drain", "gh-1-1")
     assert run.returncode == 0, run.stderr
-    assert "no Load Balancer Controller security group or EBS CSI volume" in run.stdout
+    assert "no load balancer, target group, Load Balancer Controller security group" in run.stdout
     assert any(
         "describe-security-groups --filters Name=tag:elbv2.k8s.aws/cluster," in c for c in calls
     )
