@@ -386,6 +386,7 @@ wait_synced() {
         -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status} (op {.status.operationState.phase} #{.status.operationState.retryCount}){range .status.resources[?(@.status=="OutOfSync")]} [OutOfSync {.kind}/{.name}]{end}{range .status.resources[?(@.health.status=="Degraded")]} [Degraded {.kind}/{.name}: {.health.message}]{end}{range .status.resources[?(@.health.status=="Progressing")]} [Progressing {.kind}/{.name}]{end} {end}{range .items[?(@.status.operationState.phase=="Running")]} [{.metadata.name} sync: {.status.operationState.message}]{end}' 2>/dev/null)"
       # The API server's own view, to compare with Argo CD's (whose health can lag).
       echo "      API server: $(kubectl get crd -o jsonpath='{range .items[*]}{.status.conditions[?(@.type=="Established")].status}{"\n"}{end}' 2>/dev/null | grep -vc True || true) CRDs not yet Established"
+      argocd_load
     fi
     sleep 3
   done
@@ -399,6 +400,30 @@ wait_synced() {
       -o jsonpath='{range .status.conditions[*]}{.type}={.status} {end}' 2>&1)" >&2
   done < <(kubectl -n argocd get application "$app" -o jsonpath='{range .status.resources[?(@.health.status!="Healthy")]}{.kind}.{.group}|{.namespace}|{.name}{"\n"}{end}' 2>/dev/null)
   return 1
+}
+
+# What holds an Application Argo CD hasn't compared yet (PT-169: on kind, monitoring's first
+# sync started 40 to 70 s after it was created): each one's conditions (a comparison error),
+# then the repo server's work so far, from its metrics. Chart pulls (OCI) and git fetches:
+# count and seconds; waits on its lock; manifest requests started and done; CPU seconds of
+# the repo server and the application controller, against the wall clock (starved or busy).
+# Never fails the wait.
+argocd_load() {
+  local apps metrics
+  apps=$(kubectl -n argocd get applications -o json 2>/dev/null | jq -r '[.items[]
+    | select(.status.sync.status == null or (.status.conditions // [] | length) > 0)
+    | .metadata.name + (if .status.sync.status == null then " (not compared)" else "" end)
+      + ([.status.conditions[]? | " " + .type + ": " + (.message | .[0:160])] | join(";"))]
+    | join(", ")' 2>/dev/null || true)
+  metrics=$(kubectl get --raw "/api/v1/namespaces/argocd/services/argocd-repo-server-metrics:8084/proxy/metrics" 2>/dev/null || true)
+  echo "      Argo CD: ${apps:-every Application compared, no conditions}; repo server: $(awk '
+    /^argocd_oci_request_duration_seconds_count/ { oc += $NF } /^argocd_oci_request_duration_seconds_sum/ { os += $NF }
+    /^argocd_git_request_duration_seconds_count/ { gc += $NF } /^argocd_git_request_duration_seconds_sum/ { gs += $NF }
+    /^argocd_repo_parallelism_wait_duration_seconds_count/ { wc += $NF } /^argocd_repo_parallelism_wait_duration_seconds_sum/ { ws += $NF }
+    /^argocd_repo_pending_request_total/ { p += $NF }
+    /^grpc_server_started_total.*GenerateManifest/ { gm += $NF } /^grpc_server_handled_total.*GenerateManifest/ { gd += $NF }
+    /^process_cpu_seconds_total/ { cpu = $NF }
+    END { printf "%d pending, oci %d in %.0fs, git %d in %.0fs, lock waits %d in %.0fs, manifests %d started %d done, cpu %.0fs", p, oc, os, gc, gs, wc, ws, gm, gd, cpu }' <<<"$metrics"); controller cpu $(kubectl get --raw "/api/v1/namespaces/argocd/services/argocd-application-controller-metrics:8082/proxy/metrics" 2>/dev/null | awk '/^process_cpu_seconds_total/ { printf "%.0fs", $NF }' || true)"
 }
 
 # Where the platform's sync time went, per Application (PT-169): seconds from the root
