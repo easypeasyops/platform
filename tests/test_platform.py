@@ -1513,10 +1513,13 @@ def test_the_root_wait_prints_each_health_change_with_what_holds_it(tmp_path: Pa
     def app(name: str, health: str, **status: Any) -> dict[str, Any]:
         return {"metadata": {"name": name}, "status": {"health": {"status": health}, **status}}
 
-    grafana = {"kind": "Deployment", "name": "grafana"}
+    grafana: dict[str, Any] = {"kind": "Deployment", "name": "grafana"}
     grafana["health"] = {"status": "Progressing", "message": "Waiting for rollout"}
     monitoring = app("monitoring", "Progressing", resources=[grafana])
-    crd = {"kind": "CustomResourceDefinition", "name": "applicationsets.argoproj.io"}
+    crd: dict[str, Any] = {
+        "kind": "CustomResourceDefinition",
+        "name": "applicationsets.argoproj.io",
+    }
     crd["health"] = {"status": "Progressing"}
     error = {"type": "ComparisonError", "message": "error setting app health"}
     polls = [
