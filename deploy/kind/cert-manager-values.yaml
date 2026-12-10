@@ -1,7 +1,8 @@
 # cert-manager for the kind cluster (Argo CD, deploy/argocd/platform/), sized for one laptop
-# node. Only the Barman Cloud plugin uses it: the plugin and the CloudNativePG operator talk
+# node. The Barman Cloud plugin uses it: the plugin and the CloudNativePG operator talk
 # over mutual TLS, with certificates cert-manager issues and renews (the plugin's chart
-# makes the Issuer and the Certificates).
+# makes the Issuer and the Certificates). On EKS also the AWS Load Balancer Controller's
+# webhooks: its chart's Certificate, and cainjector fills their caBundle (PT-157).
 crds:
   enabled: true # Argo CD owns them like the chart's other objects (server-side apply)
 global:
