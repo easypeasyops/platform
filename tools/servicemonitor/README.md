@@ -44,7 +44,9 @@ and the error budget its SLOs have left (the series the platform's SLO dashboard
 and the summary line: monitors, targets up and down, alerts firing, lowest budget, and
 each namespace's replicas and containers. It reads Prometheus only (`/api/v1/alerts`, nine queries). The Monitors tab shows both on each
 monitor's row: an alert on a job the monitor scrapes, and one that is only in a namespace
-it scrapes, dimmed; the lowest budget as a bar, below zero as its real number.
+it scrapes, dimmed; the lowest budget as a bar, below zero as its real number. A budget
+counted over fewer than 1000 requests (a rebuilt cluster's first hours) isn't shown: the
+row says so instead, and neither it nor the Graph tab marks a problem for it.
 
 The Overview opens with a sentence on what needs you ("3 namespaces and 1 platform component
 need you.", or "Nothing needs you" when every namespace and component is Healthy), then a line

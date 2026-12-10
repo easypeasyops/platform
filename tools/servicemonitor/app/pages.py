@@ -21,7 +21,7 @@ from fnmatch import fnmatchcase
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from app import containers
+from app import containers, status
 
 # Where a browser reaches the tools: the front door's `tools` listener on the laptop.
 GRAFANA = os.environ.get("GRAFANA_LINK_URL", "http://grafana.localhost:8090")
@@ -96,8 +96,8 @@ def _budget(slo: dict[str, Any] | None) -> dict[str, Any] | None:
         return None
     lowest = slo["lowest"]
     if lowest is None:
-        # Budgets without a number: no request in the SLO's window to compute one from.
-        return {"left": None, "reason": slo["reason"] or "no requests in the SLO's window"}
+        # Budgets without a number: too few requests in the SLO's window to count one over.
+        return {"left": None, "reason": slo["reason"] or status.TOO_FEW}
     return {
         "left": _percent(lowest["remaining"]),
         "name": lowest["slo"],
