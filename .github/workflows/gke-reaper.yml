@@ -11,7 +11,14 @@ name: GKE reaper
 # Dormant until the foundation is bootstrapped, like gke-e2e.yml: skipped without the
 # repository variable GCP_WORKLOAD_IDENTITY_PROVIDER, and admitted by the provider only as
 # listed in ci_workflows (infra/gcp/foundation), from main.
+#
+# It starts after each GKE run too (PT-203), as GitHub drops most of the cron's slots; the
+# cron is the backstop. That reap keeps the 3 hours, so it takes older runs' leftovers, not
+# the run that just ended (it has its own teardown), and a cluster made by hand is safe.
 on:
+  workflow_run:
+    workflows: [GKE e2e]
+    types: [completed]
   schedule:
     - cron: "23 */3 * * *" # off the hour
   workflow_dispatch:
@@ -56,7 +63,7 @@ jobs:
           scripts/cloud-run.sh gke reap "$@" 2>&1 | tee "$RUNNER_TEMP/reaped.txt"
         env:
           STATE_BUCKET: ${{ vars.GCP_PROJECT_ID }}-tfstate
-          DRY_RUN: ${{ inputs.dry-run }} # empty on a schedule: a real reap
+          DRY_RUN: ${{ inputs.dry-run }} # empty on a schedule and after a run: a real reap
 
       - name: Report
         if: always()

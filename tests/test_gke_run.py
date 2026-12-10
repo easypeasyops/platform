@@ -625,3 +625,21 @@ def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
     assert workflow["concurrency"] == {"group": "gke-e2e", "cancel-in-progress": False}
     wif = (ROOT / "infra/gcp/foundation/wif.tf").read_text()
     assert "\"assertion.ref == 'refs/heads/main'\"" in wif
+
+
+def test_the_gke_reaper_runs_after_each_gke_run_and_every_3_hours() -> None:
+    """PT-203: GitHub drops most cron slots, so each GKE run's end starts a reap too; there
+    `inputs` is empty, as on a schedule, so it deletes and reports (a dry run doesn't). It
+    keeps the 3 hours: a cluster made by hand within them is not the run's."""
+    workflow = _workflow("gke-reaper.yml")
+    on = workflow[True]  # type: ignore[index]
+    assert on["workflow_run"] == {"workflows": ["GKE e2e"], "types": ["completed"]}
+    assert _workflow("gke-e2e.yml")["name"] == "GKE e2e"
+    assert on["schedule"] == [{"cron": "23 */3 * * *"}]
+    assert on["workflow_dispatch"]["inputs"]["dry-run"]["default"] is False
+    (reap,) = [
+        s for s in workflow["jobs"]["reap"]["steps"] if s.get("name") == "Reap what runs left"
+    ]
+    assert reap["env"]["DRY_RUN"] == "${{ inputs.dry-run }}"
+    assert "REAP_AFTER_HOURS" not in reap["env"]
+    assert workflow["jobs"]["report"]["if"].startswith("always() && !inputs.dry-run && ")

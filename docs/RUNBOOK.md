@@ -2080,7 +2080,8 @@ It is dormant until the foundation is bootstrapped: it skips without
   `terraform force-unlock <the lock's ID>`, and delete the cluster with `gcloud container
   clusters delete platform-$RUN --zone <zone>` before the destroy (since the teardown skips
   the lock, it only needs that second part).
-- **The reaper** (`gke-reaper.yml`, every 3 hours at :23) deletes what a run left that is
+- **The reaper** (`gke-reaper.yml`) runs when a GKE run ends, every 3 hours at :23 as a
+  backstop (GitHub drops most of those slots), and by hand (PT-203). It deletes what a run left that is
   older than 3 hours, by gcloud alone (`scripts/cloud-run.sh gke reap`): clusters, load
   balancers, addresses, disks, secrets and buckets with a `run-id` label or made by
   Kubernetes, the `platform-<run>` VPC, and the runs' state under `gke/` in the state
@@ -2092,6 +2093,11 @@ It is dormant until the foundation is bootstrapped: it skips without
   is in the names; find that run (`gh run list --workflow gke-e2e.yml`) and why it
   stopped. `gh workflow run gke-reaper.yml -f dry-run=true` lists without deleting; by
   hand, `STATE_BUCKET=<project_id>-tfstate scripts/cloud-run.sh gke reap --dry-run`.
+  The reap after a run keeps the 3 hours: it takes older runs' leftovers, not that run's,
+  which its own teardown handles, and so spares a cluster made by hand. A run that died
+  before its teardown is reaped by the first reap after its 3 hours: the next run's end
+  or a cron slot. `gh run list --workflow gke-reaper.yml --event workflow_run` lists the
+  reaps that runs started.
 - **If the reaper fails** (red with an error, not a list of deletions): a delete was
   refused, often because something still refers to it (a firewall rule to its network, a
   disk to a VM). Its log names the last `reap` line; clean that run up by hand as above,
@@ -2158,7 +2164,8 @@ reaper deletes it after 3 hours: destroy it within that.
   delete-volume`), then `destroy` again. Or let the reaper take the whole run:
   `STATE_BUCKET=<account_id>-tfstate REAP_AFTER_HOURS=0 scripts/cloud-run.sh eks reap
   --dry-run` lists every run's, drop `--dry-run` to delete (only with no other run up).
-- **The reaper** (`eks-reaper.yml`, every 3 hours at :53) deletes, by the aws CLI alone,
+- **The reaper** (`eks-reaper.yml`) runs when an EKS run ends, every 3 hours at :53 as a
+  backstop (GitHub drops most of those slots), and by hand (PT-203). It deletes, by the aws CLI alone,
   every run that began more than 3 hours ago, a run's age being its oldest cluster, NAT gateway, volume, secret,
   bucket or state: the controller's NLBs, node groups and cluster, target groups,
   instances, NAT gateways and addresses, volumes, launch templates, secrets, the backup
