@@ -66,6 +66,11 @@ output "gateway_service" {
   }
 }
 
+output "load_balancer_controller" {
+  description = "None: GKE's load balancers need no controller of the platform's."
+  value       = null
+}
+
 output "cluster_components" {
   description = "Components the cluster already has, which the platform must not install."
   value       = ["metrics-server"]

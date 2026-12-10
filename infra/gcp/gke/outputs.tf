@@ -34,6 +34,11 @@ output "gateway_service" {
   value       = module.gke.gateway_service
 }
 
+output "load_balancer_controller" {
+  description = "The platform's load balancer controller's values for this cluster."
+  value       = module.gke.load_balancer_controller
+}
+
 output "cluster_components" {
   description = "Components the cluster already has."
   value       = module.gke.cluster_components
