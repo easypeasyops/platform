@@ -50,13 +50,17 @@ locals {
       Version = "2012-10-17"
       Statement = [{
         # Become secret-store, naming one store and nothing else; nothing else at all.
+        # The keys a chained session carries: the store it names, and Pod Identity's
+        # own, which are transitive, so they count as the request's (EKS run
+        # 48452826781 was refused sts:TagSession with secret-store alone) and can't be
+        # given new values: the cluster, namespace and ServiceAccount stay the controller's.
         Sid      = "BecomeSecretStoreForOneStore"
         Effect   = "Allow"
         Action   = ["sts:AssumeRole", "sts:TagSession"]
         Resource = local.secret_store_arn
         Condition = {
           Null                        = { "aws:RequestTag/secret-store" = "false" }
-          "ForAllValues:StringEquals" = { "aws:TagKeys" = ["secret-store"] }
+          "ForAllValues:StringEquals" = { "aws:TagKeys" = ["secret-store", "eks-cluster-arn", "eks-cluster-name", "kubernetes-namespace", "kubernetes-service-account", "kubernetes-pod-name", "kubernetes-pod-uid"] }
         }
       }]
     }
