@@ -1,0 +1,50 @@
+"""The EKS run's CI side (PT-158): .github/workflows/eks-e2e.yml calls cloud-run.yml with
+the EKS hooks, as gke-e2e.yml does with GKE's. Nothing here calls AWS.
+
+Dormant while the manual EKS install (PT-157) has a cluster in the account: dispatch only,
+no schedule and no push paths, so CI never starts a second cluster beside it.
+"""
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOWS = ROOT / ".github/workflows"
+
+
+def _load(path: Path) -> dict[str, Any]:
+    loaded: dict[str, Any] = yaml.safe_load(path.read_text())
+    return loaded
+
+
+def test_the_eks_run_calls_the_cloud_run_with_the_eks_hooks() -> None:
+    workflow = _load(WORKFLOWS / "eks-e2e.yml")
+    job = workflow["jobs"]["eks"]
+    assert job["uses"] == "./.github/workflows/cloud-run.yml"
+    assert job["with"]["provider"] == "eks"
+    assert job["with"]["auth-identity"] == "${{ vars.AWS_CI_ROLE_ARN }}"
+    assert job["with"]["state-bucket"] == "${{ vars.AWS_ACCOUNT_ID }}-tfstate"
+    assert job["if"] == "vars.AWS_CI_ROLE_ARN != ''"
+    assert workflow["concurrency"] == {"group": "eks-e2e", "cancel-in-progress": False}
+
+
+def test_the_eks_run_is_dispatch_only_until_the_manual_install_is_done() -> None:
+    assert set(_load(WORKFLOWS / "eks-e2e.yml")[True]) == {"workflow_dispatch"}  # type: ignore[index]
+
+
+def test_both_cloud_run_jobs_set_up_eks_with_credentials_that_outlast_a_run() -> None:
+    """A run job lasts up to 2 hours; the action's default hour ran out mid-install."""
+    run = _load(WORKFLOWS / "cloud-run.yml")
+    for name in ("run", "teardown"):
+        steps = [
+            s for s in run["jobs"][name]["steps"] if s.get("uses") == "./.github/actions/setup-eks"
+        ]
+        assert len(steps) == 1, name
+        assert steps[0]["if"] == "inputs.provider == 'eks'"
+    action = _load(ROOT / ".github/actions/setup-eks/action.yml")
+    creds = next(
+        s for s in action["runs"]["steps"] if "configure-aws-credentials@" in s.get("uses", "")
+    )
+    assert creds["with"]["role-duration-seconds"] == 7200

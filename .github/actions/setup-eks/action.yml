@@ -1,0 +1,33 @@
+name: EKS run setup
+description: >-
+  The EKS run's credentials and tools (PT-158): the foundation's CI role through GitHub's
+  OIDC token, no stored key. The AWS CLI and kubectl are the runner's own; kubectl reaches
+  EKS through `aws eks get-token`, which update-kubeconfig writes into the context. The CI
+  half of the EKS hooks; scripts/cloud/eks.sh is the other.
+
+inputs:
+  role-to-assume:
+    description: CI's role (repository variable AWS_CI_ROLE_ARN)
+    required: true
+  aws-region:
+    description: The project's one region (infra/aws/foundation, region)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The role admits a token from main only (infra/aws/foundation/oidc.tf), from any
+    # workflow there. Two hours, the role's maximum: a run job lasts up to two, and the
+    # credentials aren't refreshed (the default hour ran out mid-install).
+    - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      with:
+        role-to-assume: ${{ inputs.role-to-assume }}
+        aws-region: ${{ inputs.aws-region }}
+        role-duration-seconds: 7200
+
+    - name: Who CI is, and its tools
+      shell: bash
+      run: |
+        aws sts get-caller-identity --query Arn --output text
+        aws --version
+        kubectl version --client
