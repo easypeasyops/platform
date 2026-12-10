@@ -121,9 +121,9 @@ jobs:
         if: inputs.run
         run: kind load docker-image "$IMAGE" --name shortly
 
-      # Grafana's images, pulled here and loaded into the node while the platform comes up
-      # (scripts/kind-preload-images.sh, PT-169): in the background, so the next step doesn't
-      # wait for it. A platform commit without the script just skips it.
+      # Grafana's images, pulled into the node while the platform comes up, before its pod
+      # needs them (scripts/kind-preload-images.sh, PT-169): in the background, so the next
+      # step doesn't wait for it. A platform commit without the script just skips it.
       - name: Grafana's images into kind, in the background
         if: inputs.run
         run: |
