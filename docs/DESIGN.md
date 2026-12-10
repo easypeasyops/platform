@@ -506,7 +506,9 @@ What the children are for:
 Two layers enforce one rule, that our images run only as releases:
 
 1. **`scripts/verify-image.sh`**, the deploy gate an app's deploy and promote scripts run:
-   a clear error before anything changes.
+   a clear error before anything changes. It exits 1 (REFUSED) on an image that fails the
+   rule, and 2 (UNAVAILABLE) when Sigstore's verifier can't start, after a few retries: the
+   image is unverified, so nothing deploys either way, but the message doesn't blame it.
 2. **Kyverno**, at the API server: the same rule for every other path (`kubectl`, a
    compromised laptop, a hand-edited digest).
 
