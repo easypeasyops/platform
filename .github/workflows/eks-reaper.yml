@@ -1,0 +1,86 @@
+name: EKS reaper
+
+# What an EKS run left (PT-158), as gke-reaper.yml for GKE: a run that died before its
+# teardown leaves a cluster, a NAT gateway, a load balancer or volumes running up the bill.
+# It deletes anything tagged run-id that is older than 3 hours (scripts/cloud-run.sh eks
+# reap), in dependency order: load balancers and target groups, network interfaces and
+# security groups, volumes, node group, cluster, NAT gateway and VPC, secrets, bucket, then
+# the runs' state. A run's job times out after 2, so a live run is never touched. It fails
+# when it deleted anything: a red run, through the issue "EKS reaper is red", says which
+# run's teardown didn't happen (RUNBOOK.md, The weekly EKS run).
+#
+# Dispatch only for now: no schedule until the manual EKS install (PT-157) is done, as its
+# laptop cluster carries a run-id tag too and lives longer than 3 hours. Skipped without the
+# repository variable AWS_CI_ROLE_ARN; the role admits a token from main only.
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "List what it would delete, delete nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write # the OIDC token the CI role is assumed with
+
+concurrency:
+  group: eks-reaper
+  cancel-in-progress: false
+
+jobs:
+  reap:
+    name: EKS reaper
+    if: vars.AWS_CI_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # a cluster's and a NAT gateway's deletions are waited on
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          aws-region: us-east-2 # the project's one region (infra/aws/foundation)
+
+      - name: Reap what runs left
+        run: |
+          set -o pipefail
+          if [[ "$DRY_RUN" == true ]]; then set -- --dry-run; fi
+          scripts/cloud-run.sh eks reap "$@" 2>&1 | tee "$RUNNER_TEMP/reaped.txt"
+        env:
+          STATE_BUCKET: ${{ vars.AWS_ACCOUNT_ID }}-tfstate
+          DRY_RUN: ${{ inputs.dry-run }} # empty on a schedule (the switch): a real reap there
+
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "## EKS reaper"
+            echo '```'
+            cat "$RUNNER_TEMP/reaped.txt" 2>/dev/null || echo "(no output)"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  # As gke-reaper.yml's: a red reap opens or comments on "EKS reaper is red", a green one
+  # closes it (scripts/run-issue.sh). A dry run reports nothing.
+  report:
+    needs: reap
+    if: always() && !inputs.dry-run && (needs.reap.result == 'failure' || needs.reap.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read # scripts/run-issue.sh
+      actions: read # the run's jobs, for its first red step
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the reaper's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COLOUR: ${{ needs.reap.result == 'success' && 'green' || 'red' }}
+        run: scripts/run-issue.sh "$COLOUR" "EKS reaper is red"

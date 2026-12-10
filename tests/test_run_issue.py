@@ -148,6 +148,7 @@ def test_the_nightly_reports_red_and_green() -> None:
         ("gke-e2e.yml", "gke", "GKE e2e is red"),
         ("gke-reaper.yml", "reap", "GKE reaper is red"),
         ("eks-e2e.yml", "eks", "EKS e2e is red"),
+        ("eks-reaper.yml", "reap", "EKS reaper is red"),
     ],
 )
 def test_the_gke_run_and_reaper_report_red_and_green(workflow: str, job: str, title: str) -> None:
