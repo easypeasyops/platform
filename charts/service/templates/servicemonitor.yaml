@@ -1,7 +1,9 @@
 {{- /* Rendered only where the Prometheus Operator CRDs exist, so the chart still installs on
        a cluster without them. `helm template` checks the kind offline:
-       --api-versions monitoring.coreos.com/v1/ServiceMonitor */}}
-{{- if and .Values.monitoring.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/ServiceMonitor") }}
+       --api-versions monitoring.coreos.com/v1/ServiceMonitor
+     Not for an app kept at no pods (replicaCount 0, such as dbcanary): a monitor with no
+     targets. monitoring.enabled still gives its database a PodMonitor. */}}
+{{- if and .Values.monitoring.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/ServiceMonitor") (gt (int (include "service.minReplicas" .)) 0) }}
 # Prometheus finds the pods through the Service's endpoints and scrapes each one. The job
 # label becomes the Service name (the release name), which the alert rules select on.
 apiVersion: monitoring.coreos.com/v1

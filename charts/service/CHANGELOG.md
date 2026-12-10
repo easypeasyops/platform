@@ -7,6 +7,12 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## 1.12.1
+
+No ServiceMonitor for an app kept at no pods (`replicaCount: 0` without autoscaling, as
+dbcanary): it had no targets, and servicemonitor showed the namespace Down for it. With
+`monitoring.enabled` the database's PodMonitor stays. A render with pods is unchanged.
+
 ## 1.12.0
 
 `database.cluster.backup.credentials: inheritFromIAMRole` (PT-157), beside `keys` and
