@@ -552,6 +552,24 @@ def test_slack_on_without_its_token_fails_up_after_the_rest() -> None:
     assert e2e.count(".platform/scripts/cluster.sh up") == e2e.count('SLACK: "0"') == 2
 
 
+def test_the_kind_e2e_preloads_grafanas_images_in_the_background() -> None:
+    """PT-169: Grafana's images go into the kind node while the platform comes up, in the
+    background (nohup, &), started before the platform's first try; the script reads them from
+    the pinned kube-prometheus-stack's Grafana Deployment."""
+    e2e = yaml.safe_load((ROOT / ".github/workflows/reusable-kind-e2e.yml").read_text())
+    steps = e2e["jobs"]["e2e"]["steps"]
+    names = [s.get("name") for s in steps]
+    preload = steps[names.index("Grafana's images into kind, in the background")]
+    assert names.index("Grafana's images into kind, in the background") < names.index(
+        "Platform through Argo CD"
+    )
+    assert "nohup .platform/scripts/kind-preload-images.sh shortly" in preload["run"]
+    assert preload["run"].rstrip().endswith("&")
+    script = (ROOT / "scripts/kind-preload-images.sh").read_text()
+    assert "--show-only charts/grafana/templates/deployment.yaml" in script
+    assert '"$ROOT/deploy/kind/monitoring-values.yaml"' in script
+
+
 def test_privileged_namespaces_hold_one_application_each() -> None:
     """Reading the node's files takes a hostPath volume, which Pod Security allows only at
     "privileged": the log collector and node-exporter each have a namespace at that level
