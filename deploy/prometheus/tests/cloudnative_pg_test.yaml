@@ -229,3 +229,40 @@ tests:
               summary: Database dbcanary-ops/dbcanary-db has had no passing restore drill for 2 days
               description: "No restore drill of database dbcanary-ops/dbcanary-db has passed in 2 days, or it has no drill at all (no CronJob restore-drill/drill-dbcanary-ops). Its backups are taken but not proven to restore."
               runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#restore-drills
+
+  # Prod's database was recreated into a folder holding the old one's WAL (PT-186): its
+  # primary has never archived and fails every minute, until the folder is moved aside at
+  # 30 minutes and archiving goes through. Its replica archives nothing. Staging's archives
+  # every minute and fails once, at 4m50s, which the next minute's file clears.
+  - name: archiving that keeps failing warns after 15 minutes, a single failure doesn't
+    interval: 1m
+    input_series:
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="shortly-prod",pod="shortly-db-1"}'
+        values: '60+60x29 1740x10'
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="shortly-prod",pod="shortly-db-1"}'
+        values: '0x29 1800+60x10'
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="shortly-prod",pod="shortly-db-2"}'
+        values: '0x40'
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="shortly-prod",pod="shortly-db-2"}'
+        values: '0x40'
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="shortly-staging",pod="shortly-db-1"}'
+        values: '0x3 290x37'
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="shortly-staging",pod="shortly-db-1"}'
+        values: '0+60x40'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: DatabaseArchivingFailing
+        exp_alerts: []
+      # One alert for prod's database, not one per instance; none for staging's.
+      - eval_time: 16m
+        alertname: DatabaseArchivingFailing
+        exp_alerts:
+          - exp_labels: {namespace: cnpg-system, severity: warning, exported_namespace: shortly-prod, cluster: shortly-db}
+            exp_annotations:
+              summary: Database shortly-prod/shortly-db can't archive its WAL
+              description: "Database shortly-prod/shortly-db has failed to archive WAL for 15 minutes: nothing it wrote since its last archived file can be restored, and it takes no base backup. After a rebuild or a recreated Cluster, its folder in the bucket likely holds another Cluster's WAL."
+              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+      # The folder moved aside: the next file goes through and the alert clears.
+      - eval_time: 32m
+        alertname: DatabaseArchivingFailing
+        exp_alerts: []
