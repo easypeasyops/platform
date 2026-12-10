@@ -20,7 +20,9 @@
 # Then checks (scripts/lib/e2e-checks.sh, which the weekly GKE run shares): every
 # Deployment, StatefulSet and Rollout Ready; the front door routes each HTTPRoute hostname
 # to the app; Prometheus scrapes every target of each ServiceMonitor and PodMonitor, all
-# up; Prometheus has loaded each PrometheusRule's groups. On failure it prints the
+# up; Prometheus has loaded each PrometheusRule's groups; a span reaches Tempo, and the
+# app's own span too when its values pass otel.endpoint on as OTEL_EXPORTER_OTLP_ENDPOINT
+# (it says it sends spans; an app that doesn't is not asked to). On failure it prints the
 # namespace's state.
 set -euo pipefail
 
@@ -52,6 +54,11 @@ else
   die "no apps/$app/envs/$env.yaml (the platform at this commit doesn't run $app in $env) and no VALUES_FILES"
 fi
 values+=(--values "$ROOT/deploy/kind/e2e-values.yaml")
+# Where the traces path runs (TRACES=1), the app's otel.endpoint is the collector's, as the
+# apps ApplicationSet sets it (deploy/argocd/platform/templates/apps.yaml; PT-181).
+if kubectl -n traces get deployment trace-collector >/dev/null 2>&1; then
+  values+=(--set "otel.endpoint=http://trace-collector.traces.svc:4318")
+fi
 # A tag, not the env file's release digest: a digest wins over a tag, so clear it.
 image=(--set "image.repository=${IMAGE%:*}" --set "image.tag=${IMAGE##*:}" --set "image.digest=")
 rendered=$(mktemp)
@@ -98,6 +105,11 @@ pass "$app installed in $ns: $CHART with ${values[*]//--values /}"
 
 # ---------------------------------------------------------------- checks
 e2e_checks "$ns" "$FRONT_DOOR"
-traces_check
+if yq -e 'select(.kind == "Deployment" or .kind == "Rollout") | .spec.template.spec.containers[].env[]?
+  | select(.name == "OTEL_EXPORTER_OTLP_ENDPOINT")' "$rendered" >/dev/null 2>&1; then
+  traces_check "$ns" "$FRONT_DOOR" "$app"
+else
+  traces_check
+fi
 
 pass "$app in $env on the platform at this commit"

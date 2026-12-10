@@ -143,7 +143,9 @@ check() {
   done
   CHECKING=""
   pass "every app namespace: $(echo "$namespaces" | xargs)"
-  traces_check
+  # shortly sends a span per request (links' apps/shortly): a request to it through the
+  # front door finds its span in Tempo (PT-181).
+  traces_check shortly-staging "http://$ip" shortly
 }
 
 drain() {

@@ -465,7 +465,10 @@ What the children are for:
   (the cloud run), the ApplicationSet sets every app's `otel.endpoint` to the collector, and
   the service chart then opens the app's egress to it (`networkPolicy.otelTo`): an app that
   sends nothing costs nothing. Instrumenting an app is its own repo's work: links'
-  shortly sends spans, and app-template's python-template doesn't yet (PT-181).
+  shortly and app-template's python-template send spans. The checks ask an app for its own
+  span only when its values pass `otel.endpoint` on as `OTEL_EXPORTER_OTLP_ENDPOINT`, so an
+  app that sends none isn't failed for it; kind's e2e, which installs the app with helm,
+  sets `otel.endpoint` itself, as the ApplicationSet does (PT-181).
 - **The chaos drill** shows an alert works by setting it off: a promtool test proves a rule's
   expression, not that the metric it reads still exists, that it reaches Alertmanager or
   that the component comes back. One component to start with, whose absence breaks

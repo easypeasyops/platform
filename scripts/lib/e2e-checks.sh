@@ -7,7 +7,8 @@
 #                                             # the users port; the tools listener's for a
 #                                             # route on it (servicemonitor), else skipped
 #   e2e_diagnostics <namespace> <app>         # the namespace's state, for a failed run
-#   traces_check                              # once per cluster: a span reaches Tempo
+#   traces_check [<namespace> <front door URL> <app>]   # once per cluster: a span reaches
+#                                             # Tempo; with an app, its own span too
 #
 # The checks: every Deployment, StatefulSet and Rollout Ready; the front door routes each
 # HTTPRoute hostname to the app; Prometheus scrapes every target of each ServiceMonitor and
@@ -97,9 +98,14 @@ netpol_probe() {
 # takes OTLP, hands it on, and Tempo keeps it and answers for it. Through port-forwards to
 # both Services, which no NetworkPolicy sees: the policies are tests/test_platform.py's.
 # Without the collector (the laptop, TRACES off) there is nothing to check.
+# With an app (PT-181): a request to it through the front door, on its HTTPRoute's first
+# hostname, carries a W3C traceparent with a trace ID of the check's own; the app continues
+# that trace, so its span, with service.name <app>, is in Tempo under that ID. The front door
+# makes no span, so the span is the app's, sent through the collector over its NetworkPolicy.
 TRACES_NS=traces
 traces_check() {
-  local trace span now body code found pf pids=()
+  local ns=${1:-} front_door=${2:-} app=${3:-}
+  local trace span now body code found pf host services pids=()
   if ! kube -n "$TRACES_NS" get deployment trace-collector >/dev/null 2>&1; then
     echo "skip traces: no collector in $TRACES_NS (TRACES off)"
     return 0
@@ -134,9 +140,28 @@ traces_check() {
     fi
     sleep 2
   done
-  kill "${pids[@]}" 2>/dev/null || true
-  [[ -n "$found" ]] || die "traces: trace $trace, sent to the collector, isn't in Tempo after 60 s"
+  [[ -n "$found" ]] || { kill "${pids[@]}" 2>/dev/null; die "traces: trace $trace, sent to the collector, isn't in Tempo after 60 s"; }
   pass "traces: trace $trace, sent to the collector over OTLP, found in Tempo by its ID"
+  if [[ -n "$app" ]]; then
+    host=$(kube -n "$ns" get httproute -o json \
+      | jq -r '[.items[] | select(.spec.parentRefs[0].sectionName // "" | contains("tools") | not) | .spec.hostnames[]?][0] // ""')
+    [[ -n "$host" ]] || { kill "${pids[@]}" 2>/dev/null; die "traces: no HTTPRoute hostname on the users' listener in $ns to send $app a request"; }
+    trace=$(openssl rand -hex 16) span=$(openssl rand -hex 8)
+    code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 -H "Host: $host" \
+      -H "traceparent: 00-$trace-$span-01" "$front_door/" || true)
+    services=""
+    for _ in $(seq 1 30); do # the SDK batches (5 s), then the collector, then Tempo
+      services=$(curl -sf -m 5 "http://127.0.0.1:13200/api/v2/traces/$trace" \
+        | jq -r '[.. | objects | select(.key? == "service.name") | .value.stringValue] | unique | join(",")' || true)
+      [[ ",$services," == *",$app,"* ]] && break
+      sleep 2
+    done
+    kill "${pids[@]}" 2>/dev/null || true
+    [[ ",$services," == *",$app,"* ]] \
+      || die "traces: a request to http://$host/ (HTTP ${code:-none}) with trace $trace: no span of $app in Tempo after 60 s (services in the trace: ${services:-none}); $app's log: $(kubectl -n "$ns" logs -l "app.kubernetes.io/instance=$app" --tail=5 2>&1 | grep -i -E 'otlp|export|trace' | head -c 300)"
+    pass "traces: a request to http://$host/ (HTTP $code), trace $trace, found in Tempo with $app's span"
+  fi
+  kill "${pids[@]}" 2>/dev/null || true
 }
 
 # admission_refuses <namespace> <policy> <image>: a server-side dry-run create of a Pod running
