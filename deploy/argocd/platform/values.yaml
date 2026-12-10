@@ -139,6 +139,15 @@ charts:
     repo: oci://ghcr.io/kyverno/charts/kyverno
     version: 3.10.0
     digest: sha256:290ff54d4b7d015ce2ffe5be84b60e2db5a59d8c5dcea772a8f6e32475c2eba2
+  # AWS Load Balancer Controller v3.7.1, only where the create step hands its values
+  # (cluster.load_balancer_controller: EKS). Published in eks-charts' HTTP repository only,
+  # so Argo CD pulls it by version; the digest is the .tgz's in the repository's index,
+  # which tests/test_platform.py (integration) checks the version still has (PT-157).
+  awsLoadBalancerController:
+    repo: https://aws.github.io/eks-charts
+    chart: aws-load-balancer-controller
+    version: 3.7.1
+    digest: sha256:83762613c929c5b736877fcfb31916360f38e69f4317f5d1f5f212061f2c82bf
 
 # Argo Rollouts' Gateway API traffic router (PT-168): the project's own image, v0.17.0 (its
 # index sha256:bc40d5edf13307e455f6c18cbf9cc79715165cbee8b05a674fd88119f119d4a2, signed

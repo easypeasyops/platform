@@ -9,3 +9,4 @@ cluster:
   api_server: { cidrs: [172.16.0.2/32], port: 443 }
   bucket: { url: gs://platform-run-backups, credentials: workloadIdentity }
   front_door_sources: [203.0.113.7/32]
+  gateway_service: { type: LoadBalancer, annotations: {} }

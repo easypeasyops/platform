@@ -28,3 +28,10 @@ items:
     eks: ["s3://", inheritFromIAMRole]
   - item: c-netpol
     paths: ["ApplicationSet/apps.spec.templatePatch"]
+  # EKS has no LoadBalancer implementation of its own: the platform's controller, from the
+  # values create hands, makes an NLB from the front door Service's annotations (PT-157).
+  - item: c-loadbalancer
+    paths:
+      - "Application/aws-load-balancer-controller.*"
+      - "Application/gateway.spec.source.kustomize.patches[[]0].patch"
+    eks: [aws-load-balancer-controller, aws-load-balancer-type]
