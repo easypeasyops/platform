@@ -18,10 +18,15 @@
 #     branch, and not another app's release
 #   - the attestation's subject is exactly this digest
 # Exit 0 only if all hold. Fails closed: no gh, no network, or no attestation = no deploy.
+# Exit 1: REFUSED, the image fails the rule. Exit 2: UNAVAILABLE, Sigstore's verifier
+# couldn't start (its trust root unreachable), after VERIFY_ATTEMPTS tries: the image is
+# unverified, not known to be bad.
 set -euo pipefail
 
 REF="${1:?usage: $0 <registry/image@sha256:digest>}"
 OWNER="${VERIFY_OWNER:-easypeasyops}"
+ATTEMPTS="${VERIFY_ATTEMPTS:-3}"
+BACKOFF="${VERIFY_BACKOFF:-5}"  # seconds before the first retry, doubled after each
 
 fail() { echo "REFUSED: $*" >&2; exit 1; }
 
@@ -36,12 +41,23 @@ SIGNER="${VERIFY_SIGNER:-$REPO/.github/workflows/release.yml}"
 command -v gh >/dev/null || fail "gh (GitHub CLI) is required to verify provenance: https://cli.github.com"
 
 # --bundle-from-oci reads the attestation from the registry (release.yml pushes it there),
-# so this works without GitHub API access too.
-if ! out=$(gh attestation verify "oci://$REF" --repo "$REPO" --signer-workflow "$SIGNER" \
-  --predicate-type https://slsa.dev/provenance/v1 --bundle-from-oci --format json 2>&1); then
-  fail "no valid provenance from $SIGNER for $REF
+# so this works without GitHub API access too. Only the verifier failing to start is
+# retried; any other failure is a refusal at once.
+for ((try = 1; ; try++)); do
+  if out=$(gh attestation verify "oci://$REF" --repo "$REPO" --signer-workflow "$SIGNER" \
+    --predicate-type https://slsa.dev/provenance/v1 --bundle-from-oci --format json 2>&1); then
+    break
+  fi
+  [[ "$out" == *"verifier is not available"* ]] || fail "no valid provenance from $SIGNER for $REF
 $out"
-fi
+  if ((try >= ATTEMPTS)); then
+    echo "UNAVAILABLE: Sigstore's verifier couldn't start in $ATTEMPTS tries; $REF is unverified, not refused
+$out" >&2
+    exit 2
+  fi
+  sleep "$BACKOFF"
+  BACKOFF=$((BACKOFF * 2))
+done
 
 python3 - "$out" "${REF#*@sha256:}" "$TAGS" <<'PY' || exit 1
 import json, re, sys

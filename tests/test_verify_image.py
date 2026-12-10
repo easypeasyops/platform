@@ -78,8 +78,69 @@ def test_an_app_image_needs_its_own_apps_tag(
 
 def test_no_valid_provenance_is_refused(tmp_path: Path) -> None:
     result = _verify(tmp_path, IMAGE, None)
-    assert result.returncode != 0
+    assert result.returncode == 1
     assert "REFUSED: no valid provenance" in result.stderr
+
+
+# What gh prints when Sigstore's trust root can't be fetched (main's CI, 2026-12-09).
+NO_VERIFIER = (
+    "Error: failed to choose verifier based on provided bundle issuer: "
+    "public good verifier is not available (initialization may have failed)"
+)
+
+
+def _counted(
+    tmp_path: Path, failures: int, error: str = NO_VERIFIER
+) -> subprocess.CompletedProcess[str]:
+    """verify-image.sh with a stub gh that fails with `error` its first `failures` calls,
+    then prints a good attestation. tmp_path/calls counts the calls."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env bash\n"
+        'n=$(($(cat "$CALLS" 2>/dev/null || echo 0) + 1)); echo "$n" > "$CALLS"\n'
+        'if ((n <= FAILURES)); then echo "$ERROR" >&2; exit 1; fi\n'
+        'printf "%s\\n" "$FAKE_GH"\n'
+    )
+    gh.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "CALLS": str(tmp_path / "calls"),
+        "FAILURES": str(failures),
+        "ERROR": error,
+        "FAKE_GH": _attestation("refs/tags/shortly/v0.7.2"),
+        "VERIFY_ATTEMPTS": "3",
+        "VERIFY_BACKOFF": "0",
+    }
+    return subprocess.run([str(VERIFY), IMAGE], capture_output=True, text=True, env=env)
+
+
+def _calls(tmp_path: Path) -> int:
+    return int((tmp_path / "calls").read_text())
+
+
+def test_a_verifier_that_starts_on_a_retry_verifies(tmp_path: Path) -> None:
+    result = _counted(tmp_path, failures=2)
+    assert result.returncode == 0, result.stderr
+    assert "verified: built by" in result.stdout
+    assert _calls(tmp_path) == 3
+
+
+def test_a_verifier_that_never_starts_is_unavailable_not_refused(tmp_path: Path) -> None:
+    result = _counted(tmp_path, failures=99)
+    assert result.returncode == 2
+    assert "UNAVAILABLE" in result.stderr
+    assert "REFUSED" not in result.stderr
+    assert _calls(tmp_path) == 3
+
+
+def test_a_refusal_is_not_retried(tmp_path: Path) -> None:
+    result = _counted(tmp_path, failures=99, error="no matching attestations found")
+    assert result.returncode == 1
+    assert "REFUSED: no valid provenance" in result.stderr
+    assert _calls(tmp_path) == 1
 
 
 def test_a_build_from_a_branch_is_refused(tmp_path: Path) -> None:
@@ -141,10 +202,15 @@ def _real_gh() -> None:
 
 
 def _real(**env: str) -> subprocess.CompletedProcess[str]:
+    """Skips when Sigstore's verifier can't start (exit 2, after the script's own retries):
+    an outage there says nothing about this repo, so it doesn't turn the ci check red."""
     _real_gh()
-    return subprocess.run(
+    result = subprocess.run(
         [str(VERIFY), RELEASE], capture_output=True, text=True, env={**os.environ, **env}
     )
+    if result.returncode == 2:
+        pytest.skip(f"Sigstore unavailable: {result.stderr.splitlines()[0]}")
+    return result
 
 
 @pytest.mark.integration
