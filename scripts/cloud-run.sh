@@ -214,11 +214,12 @@ private_control_plane() {
 }
 
 # The run's generated secrets reach the secret backend write-only (PT-141): the state, on
-# stdin, holds no value of them.
+# stdin, holds no value of them. A provider may keep the plain attribute as an empty string
+# rather than null (AWS's secret_string, run 48449717835): no value either.
 no_secret_in_state() {
   jq -e --arg type "$CLOUD_SECRET_VERSION" --arg value "$CLOUD_SECRET_VALUE" '[.resources[]
     | select(.type == "random_password" or (.type == $type
-        and any(.instances[]; .attributes[$value] != null)))] == []' >/dev/null \
+        and any(.instances[]; (.attributes[$value] // "") != "")))] == []' >/dev/null \
     || die "the run's state holds a generated secret's value"
   pass "no generated secret value in the state"
 }

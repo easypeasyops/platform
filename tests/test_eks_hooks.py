@@ -39,6 +39,8 @@ def test_the_run_applies_the_eks_root_with_its_state_under_eks_run_id() -> None:
     ("version", "fails"),
     [
         ({"attributes": {"secret_string": None, "secret_string_wo_version": 1}}, False),
+        # What the AWS provider keeps for a write-only version (run 48449717835).
+        ({"attributes": {"secret_string": "", "secret_string_wo_version": 1}}, False),
         ({"attributes": {"secret_string": "hunter2"}}, True),
     ],
 )
