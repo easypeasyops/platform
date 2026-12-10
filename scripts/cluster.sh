@@ -386,6 +386,7 @@ wait_synced() {
     state=$(kubectl -n argocd get application "$app" \
       -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
     [[ "$state" == Synced/Healthy || (-n "${3:-}" && "$state" == "$3") ]] && return 0
+    [[ "$app" != platform ]] || health_changes $((SECONDS - t0))
     if ((SECONDS - last >= 30)); then # progress, so a slow sync shows where it is
       last=$SECONDS
       # Each Application's state, its sync operation (phase, retries), and for one that
@@ -409,6 +410,30 @@ wait_synced() {
       -o jsonpath='{range .status.conditions[*]}{.type}={.status} {end}' 2>&1)" >&2
   done < <(kubectl -n argocd get application "$app" -o jsonpath='{range .status.resources[?(@.health.status!="Healthy")]}{.kind}.{.group}|{.namespace}|{.name}{"\n"}{end}' 2>/dev/null)
   return 1
+}
+
+# Each Application's health change since the last poll, for the root's wait (PT-169): the
+# root waits on every child, and a child that turned Progressing between two 30 s progress
+# lines (Argo CD's own Application, about 26 s late on kind) left no trace of why. A line per
+# Application whose health, non-Healthy resources or condition types changed: seconds into
+# the wait, its health, each non-Healthy resource with its message, then its conditions'
+# messages (a failed health check shows there). Keeps the last poll in HEALTH_SEEN; never
+# fails the wait.
+# health_changes <seconds into the wait>
+HEALTH_SEEN=""
+health_changes() {
+  local now
+  now=$(kubectl -n argocd get applications -o json 2>/dev/null | jq -r '.items[]
+    | .metadata.name + " " + (.status.health.status // "none")
+      + ([.status.resources[]? | select((.health.status // "Healthy") != "Healthy")
+        | " [" + .health.status + " " + .kind + "/" + .name
+          + (if .health.message then ": " + (.health.message | .[0:120]) else "" end) + "]"] | join(""))
+      + ([.status.conditions[]? | " (" + .type + ")"] | join(""))
+      + "\t" + ([.status.conditions[]? | .type + ": " + ((.message // "") | .[0:400])] | join("; "))' 2>/dev/null) || return 0
+  awk -F'\t' -v t="$1" 'NR == FNR { seen[$1] = 1; next }
+    $1 != "" && !($1 in seen) { print "  +" t "s " $1 ($2 == "" ? "" : " -- " $2) }' \
+    <(printf '%s\n' "$HEALTH_SEEN") <(printf '%s\n' "$now")
+  HEALTH_SEEN=$now
 }
 
 # What holds an Application Argo CD hasn't compared yet (PT-169: on kind, monitoring's first
