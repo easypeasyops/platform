@@ -2065,3 +2065,70 @@ It is dormant until the foundation is bootstrapped: it skips without
   refused, often because something still refers to it (a firewall rule to its network, a
   disk to a VM). Its log names the last `reap` line; clean that run up by hand as above,
   then run the reaper again until it is green.
+
+## The weekly EKS run
+
+`eks-e2e.yml` (PT-158) is the weekly GKE run on EKS: the same `cloud-run.yml` steps with
+`provider: eks` (`infra/aws/eks`, `PROFILE=eks`, the hooks `scripts/cloud/eks.sh` and
+`.github/actions/setup-eks`), its state under `eks/<run>/` in `<account_id>-tfstate`. It
+skips without the repository variable `AWS_CI_ROLE_ARN` (The AWS foundation, above); the
+CI role admits a token from main only. Target: under 45 minutes, teardown included. Not
+part of the `ci` gate. **For now dispatch only, and the reaper too:** no schedule, no push
+paths and no reaper cron until the manual EKS install (PT-157) is done, as its laptop
+cluster shares the account and carries a `run-id` tag.
+
+- **Run it on demand:** first check that no cluster is up in the account (a laptop run's
+  `grafana-admin` secret would make the apply fail), then dispatch from main:
+
+  ```sh
+  aws eks list-clusters --region us-east-2
+  gh workflow run eks-e2e.yml          # -f apps=false: the platform alone
+  ```
+
+- **Both clouds on one commit:** `cloud-runs.yml` runs after every GKE or EKS run and
+  writes a table of both clouds' runs on that commit (result, duration, link) into its
+  summary (`scripts/cloud-pair.sh <sha>`, also by hand). The weekly schedule starts both on
+  the same commit, so the second to finish shows the pair.
+- **A failure reaches you** as the issue "EKS e2e is red" (as GKE's, `scripts/run-issue.sh`)
+  and, once the repository secret `SLACK_BOT_TOKEN` holds the Alertmanager bot's token, in
+  `#platform-alerts` (`scripts/ci-slack.sh`), as does a red GKE run or a red reaper of
+  either. Set it from the laptop's Keychain, never pasted:
+
+  ```sh
+  security find-generic-password -s easypeasyops-slack-bot-token -w | gh secret set SLACK_BOT_TOKEN
+  ```
+
+- **Read a failure:** as the GKE run's, above. EKS's own: *Credentials and tools (eks)*:
+  the role refused the token (not from main, or `AWS_CI_ROLE_ARN` wrong). *Create the
+  cluster*: an `AlreadyExists` on a secret is another run's (or the laptop's) still there.
+  *Drain*: the line names what AWS still has after 15 minutes, `load-balancer`,
+  `target-group`, `security-group` (the Load Balancer Controller's, tag
+  `elbv2.k8s.aws/cluster=platform-<run>`) or `volume` (EBS CSI's, tag `run-id`).
+  *Nothing left in the cloud*: everything tagged `run-id=<run>`, the controllers' resources
+  and the backup bucket, by kind and ID. Anything left is costing money: clean up now.
+- **Clean up by hand**, with the run's ID from its log (`RUN_ID`), on the laptop's AWS
+  credentials (The AWS foundation, above):
+
+  ```sh
+  aws eks update-kubeconfig --name platform-$RUN --region us-east-2 && scripts/cloud-run.sh eks drain $RUN
+  cd infra/aws/eks
+  terraform init -reconfigure -backend-config=bucket=<account_id>-tfstate -backend-config=key=eks/$RUN/terraform.tfstate
+  terraform destroy -var state_bucket=<account_id>-tfstate -var run_id=$RUN
+  cd ../../.. && scripts/cloud-run.sh eks leftovers $RUN -
+  ```
+
+  If the cluster is already gone, skip the drain. A security group or network interface the
+  controller left blocks deleting the VPC: delete what `leftovers` names
+  (`aws elbv2 delete-load-balancer`, `aws ec2 delete-security-group`, `aws ec2
+  delete-volume`), then `destroy` again. Or let the reaper take the whole run:
+  `STATE_BUCKET=<account_id>-tfstate REAP_AFTER_HOURS=0 scripts/cloud-run.sh eks reap
+  --dry-run` lists every run's, drop `--dry-run` to delete (only with no other run up).
+- **The reaper** (`eks-reaper.yml`) deletes, by the aws CLI alone, every run that began more
+  than 3 hours ago, a run's age being its oldest cluster, NAT gateway, volume, secret,
+  bucket or state: the controller's NLBs, node groups and cluster, target groups,
+  instances, NAT gateways and addresses, volumes, launch templates, secrets, the backup
+  bucket, the VPC and what is in it, then the run's state. Each is a `reap <kind> <id>`
+  line; red means it deleted something (the issue "EKS reaper is red", and Slack):
+  find the run (`gh run list --workflow eks-e2e.yml`) and why its teardown didn't happen.
+  A dispatch is a dry run unless `-f dry-run=false`. If it fails on a delete, AWS's error
+  names what still refers to it; clean up by hand as above, then run it again.

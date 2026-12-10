@@ -603,7 +603,7 @@ branch on the provider: a new cloud is a new module and a new profile, not a new
 | `deploy/argocd/platform/templates/applications.yaml`, `secret-store` | The provider block comes whole from `cluster.secret_store` (PT-167). Where the reader goes, by provider name (`gcpsm`: `workloadIdentity.serviceAccountRef`) | [Secret backend](#c-secrets) | Nothing: a provider that names its reader says where |
 | `charts/service/templates/database.yaml` (backup) | `credentials: workloadIdentity` admits only a `gs://` path and writes `googleCredentials.gkeEnvironment` | [Bucket](#c-bucket) | PT-157: the credentials block comes whole from the bucket output (a chart release; apps move their pin) |
 | `deploy/profiles/gke/monitoring-values.yaml` | Names `standard-rwo` | [Default StorageClass](#c-storage) | Nothing: a profile is per provider. `deploy/profiles/eks` (PT-156) names `gp3` |
-| `scripts/cloud/gke.sh`, `.github/actions/setup-gke` | The run's GKE hooks: auth and `gcloud`, the Terraform root and state prefix, the control plane's endpoint and status, the secret version's type, the front door's `k8s*` firewall rules, the bucket's listing, the leftovers and the reaper | Kube context, [LoadBalancer](#c-loadbalancer), [bucket](#c-bucket), [secret backend](#c-secrets) | Nothing: hooks are per provider (PT-152). EKS's are `scripts/cloud/eks.sh`: the install side (PT-157), the teardown's with PT-158 |
+| `scripts/cloud/gke.sh`, `.github/actions/setup-gke` | The run's GKE hooks: auth and `gcloud`, the Terraform root and state prefix, the control plane's endpoint and status, the secret version's type, the front door's `k8s*` firewall rules, the bucket's listing, the leftovers and the reaper | Kube context, [LoadBalancer](#c-loadbalancer), [bucket](#c-bucket), [secret backend](#c-secrets) | Nothing: hooks are per provider (PT-152). EKS's are `scripts/cloud/eks.sh` and `.github/actions/setup-eks`: the install side (PT-157), the teardown's (PT-158) |
 | `scripts/lib/e2e-checks.sh`, `scripts/cluster.sh install` | Nothing found: no `gcloud` and no GKE names outside comments | | |
 
 **A gap EKS doesn't close.** GKE's control plane is reached through an IAM-checked DNS
@@ -769,7 +769,7 @@ second cloud is a second hooks file and setup action, never an `if` in the steps
 | A rerun is a new run | Its ID is `gh-<run id>-<attempt>`: a rerun gets its own names, labels and state, never a half-destroyed one's |
 | Dormant until the foundation exists, admitted only by name | Like `terraform-plan.yml`, it skips without the repository variables, and the provider admits it only from main and as listed in `ci_workflows` |
 | A run's cost by its label, from the billing export | The budget sees only the month. Cloud Billing's detailed usage cost export (a BigQuery dataset the foundation makes) has each resource's cost by hour with its labels, so `scripts/gke-run-cost.sh` sums a run's by `run-id` and service, and adds what carries no label (Cloud NAT, the load balancer Kubernetes made) in the run's hours: the project holds nothing but runs. `gke-run-cost.yml` writes it weekly into its summary, two days after the run, since the export lags a day. CI may read that dataset and no other |
-| Failures by GitHub's email, not Slack | CI has no Slack credential (the bot token is in the laptop's Keychain and the cluster's store), as the nightly e2e |
+| Failures as an issue, and in Slack once there is a token | A red run opens "GKE e2e is red" (`scripts/run-issue.sh`). The bot token is in the laptop's Keychain and the cluster's store; once copied to the repository secret `SLACK_BOT_TOKEN`, `cloud-runs.yml` posts a red run to `#platform-alerts` too (PT-158, below) |
 
 **What a run costs**, measured from the billing export (`scripts/gke-run-cost.sh`, before
 credits; the free trial's credits brought each to $0), for three green runs on 2026-12-03:
@@ -804,6 +804,35 @@ GKE's; `infra/aws/eks/` is the root a run applies, reading the
 | Every add-on managed and pinned, EKS's unmanaged defaults off | VPC CNI with its network-policy agent on ([NetworkPolicy is enforced](#c-netpol-enforced)), kube-proxy, CoreDNS, the Pod Identity agent, and EBS CSI with its gp3 `WaitForFirstConsumer` default class and `run-id` on every volume ([default StorageClass](#c-storage)), acting as the foundation's `ebs-csi` role. The AWS Load Balancer Controller is a chart, not an add-on: the profile installs it (PT-156) |
 | Pod Identity associations to the foundation's roles, tagged secrets, a bucket named after the cluster | Each store's ServiceAccount and each backup ServiceAccount is associated with the foundation's `secret-store` or `backups` role; each secret is tagged with its one store and the cluster, and the bucket is `<account_id>-platform-<run_id>-backups`, which is what those roles' conditions match ([secret backend](#c-secrets), [bucket](#c-bucket)). A restore drill's copies are named (`drill-<namespace>`): Pod Identity can't grant a whole namespace as GKE does. `tests/contract.tftest.hcl` fails if a secret is tagged for another store or an output goes |
 | Generated secrets write-only, deleted at once | As on GKE (PT-141): `secret_string_wo`, nothing of the value in state. `recovery_window_in_days = 0`, so the next run can make the same name |
+
+**The weekly pair** (PT-158). `eks-e2e.yml` calls `cloud-run.yml` with `provider: eks`, as
+`gke-e2e.yml` does with `gke`: the same steps, the same checks and drill. EKS's hooks:
+
+| Hook | EKS's |
+| --- | --- |
+| `.github/actions/setup-eks` | The foundation's CI role through GitHub's OIDC token, for two hours (a run job's limit). The runner's own `aws` and `kubectl` |
+| `cloud_drain_left <run_id>`, `CLOUD_DRAIN_KINDS` | What controllers made that AWS still has, which the drain also waits on: the Load Balancer Controller's NLBs, target groups and security groups (its tag `elbv2.k8s.aws/cluster=platform-<run>`), and EBS CSI's volumes (`run-id` and `CSIVolumeName`). A Service's finalizer can go before the controller's security groups do, and one left in the VPC makes `terraform destroy` hang. By ELB's and EC2's own APIs: the tagging API lists a deleted NLB for minutes |
+| `cloud_leftovers <run_id> <since>` | Everything tagged `run-id=<run>`, service by service, what `cloud_drain_left` lists, and the backup bucket. No "since": unlike GKE's load balancers, everything of a run carries a tag |
+| `cloud_reap <cutoff>` | Every run whose oldest timestamped resource (cluster, NAT gateway, volume, secret, bucket, state) is older than 3 hours, by the aws CLI: NLBs, node groups, cluster, target groups, instances, NAT gateway and address, volumes, launch template, secrets, bucket, then the VPC's network interfaces, security groups, gateway, subnets and route tables, and the state. A VPC has no creation time, so a run left with one is aged by its state |
+
+| Choice | Why |
+| --- | --- |
+| Two callers, one per cloud, not a matrix | GCP's provider admits a token by its workflow file, so `gke-e2e.yml` stays as it is; each cloud keeps its own concurrency group, issue and reaper. The weekly schedule starts both on the same commit, and `cloud-runs.yml` (on `workflow_run`) puts both clouds' runs on a commit side by side (`scripts/cloud-pair.sh`) |
+| A red run or reaping in Slack, once there is a token | `cloud-runs.yml` posts to `#platform-alerts` as the Alertmanager bot when a cloud run or a reaper is red (`scripts/ci-slack.sh`), from the repository secret `SLACK_BOT_TOKEN`. Without it, the issues are the record, as before |
+| Dispatch only until the manual install is done | The laptop's EKS install (PT-157) is in the same account, tagged `run-id`, and lives longer than 3 hours: a scheduled run beside it would collide on the secrets' names, and the reaper would delete it |
+
+**What the two runs prove, and what they don't.** Green on both on one commit: the same
+install, apps, checks and restore drill pass unchanged on two clouds, and the only
+differences are the create step, a profile and the hooks. They don't prove:
+
+- **The control plane's endpoint.** GKE's is reached only through its IAM-checked DNS
+  endpoint (PT-142); EKS's public endpoint answers anyone and checks access entries only
+  once reached ([cluster contract](#cluster-contract), "A gap EKS doesn't close"). The EKS
+  run has no such check to fail.
+- **Another region or zone.** Each run is one region (AWS: us-east-2, the project's only
+  one) and its node one zone; nothing is tested across them.
+- **Another architecture.** One amd64 node on each (`e2-standard-4`, `m6a.xlarge`): the
+  platform's and the apps' arm64 images are never pulled.
 
 ## Checks
 
