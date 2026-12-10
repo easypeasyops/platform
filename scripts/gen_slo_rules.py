@@ -26,9 +26,10 @@ Each alert also needs MIN_BAD_EVENTS bad events in its long window. A ratio alon
 1 slow request out of 3 (a quiet hour, 33%) from 300 out of 900: on low traffic it pages on
 a single event. (Workbook, "Low-traffic services and error budget alerting".)
 
-A ticket also needs MIN_TICKET_EVENTS requests in its long window. A slow burn read from a
-few hundred requests (a rebuilt cluster's first day: 16 slow out of 346) is noise, not a
-trend; a page needs no such count, so a real incident on a quiet service still pages.
+A spec may also set `min_ticket_events`: then a ticket needs that many requests in its long
+window. A slow burn read from a few hundred requests (a rebuilt cluster's first day: 16 slow
+out of 346) is noise, not a trend; a page needs no such count, so a real incident on a quiet
+service still pages. Without it the rules are as before.
 """
 
 import argparse
@@ -54,8 +55,6 @@ PACE = {"page": "burning fast", "ticket": "burning steadily"}
 # Small enough that a real incident on a quiet service still alerts (5 failed requests in an
 # hour); large enough that one or two unlucky requests don't wake anyone.
 MIN_BAD_EVENTS = 5
-# Below this many requests in its long window (1d or 3d), no ticket alert fires.
-MIN_TICKET_EVENTS = 1000
 LONG_WINDOWS = sorted(
     {long for _, pairs, _ in BURN_ALERTS for long, _, _ in pairs}, key=WINDOWS.index
 )
@@ -112,6 +111,8 @@ def build(spec: dict[str, Any]) -> dict[str, Any]:
     if spec["window"] != "30d":
         raise ValueError("burn-rate factors assume a 30d window")
     groups = []
+    # Optional: below this many requests in its long window (1d or 3d), no ticket fires.
+    min_ticket = spec.get("min_ticket_events")
     for slo in spec["slos"]:
         name, objective = slo["name"], float(slo["objective"])
         budget = 1 - objective
@@ -153,8 +154,8 @@ def build(spec: dict[str, Any]) -> dict[str, Any]:
                 f" and slo:sli_error:ratio_rate{long}{sel} * slo:sli_events:increase{long}{sel}"
                 f" >= {MIN_BAD_EVENTS}"
                 + (
-                    f" and slo:sli_events:increase{long}{sel} >= {MIN_TICKET_EVENTS}"
-                    if severity == "ticket"
+                    f" and slo:sli_events:increase{long}{sel} >= {min_ticket}"
+                    if severity == "ticket" and min_ticket
                     else ""
                 )
                 + ")"
