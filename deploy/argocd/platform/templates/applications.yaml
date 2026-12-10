@@ -80,8 +80,11 @@ spec:
     {{- if ne (len .) 1 }}{{ fail "cluster.secret_store: one External Secrets provider block, keyed by its name" }}{{ end }}
     {{- $provider := keys . | first }}
     {{- /* Where a provider names the identity it acts as (cluster contract, secret backend):
-    the one place a provider's name appears. Not aws: under Pod Identity, no reference. */}}
+    the one place a provider's name appears. gcpsm: the reader's ServiceAccount. aws: its
+    name, as the session tag the controller's broker role becomes the store role with, and
+    which the secrets carry (PT-157: Pod Identity has no per-store reference). */}}
     {{- $readerPath := get (dict "gcpsm" "auth/workloadIdentity/serviceAccountRef") $provider }}
+    {{- $readerTag := eq $provider "aws" }}
     # The same stores, on the cloud's secret manager (cluster contract, secret backend): each
     # store's provider becomes the block create handed, whole, acting as the same reader
     # where the provider takes one, so a store still reaches only what its account is
@@ -99,6 +102,14 @@ spec:
             - op: copy
               from: /spec/provider/kubernetes/auth/serviceAccount
               path: /spec/provider/{{ $provider }}/{{ . }}
+            {{- end }}
+            {{- if $readerTag }}
+            - op: add
+              path: /spec/provider/aws/sessionTags
+              value: [{ key: secret-store, value: "" }]
+            - op: copy
+              from: /spec/provider/kubernetes/auth/serviceAccount/name
+              path: /spec/provider/aws/sessionTags/0/value
             {{- end }}
             - op: remove
               path: /spec/provider/kubernetes
