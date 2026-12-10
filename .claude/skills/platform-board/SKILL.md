@@ -9,8 +9,8 @@ Project `PT` on consultingcem.atlassian.net (cloudId `f13d0ce1-a12f-45b4-823d-4a
 through the Atlassian connector; without it, say so and stop. The board shows only tickets
 in a started sprint: a status alone doesn't put one there.
 
-- **Brief** (the default): read only. No transitions, comments, sprint moves or new
-  tickets; offer them at the end.
+- **Brief** (the default): read only, but for moving In Progress tickets into the sprint
+  (section 1). No transitions, comments, other sprint moves or new tickets; offer them at the end.
 - **Plan** ("plan the board", "prioritise", "groom"): also changes priorities and what is
   in the sprint. Starting, closing or renaming a sprint, and any new ticket, are Emrah's
   call: propose them.
@@ -24,6 +24,9 @@ in a started sprint: a status alone doesn't put one there.
   For these, check only Blocked, Session and Claim below: they have no PR or Done when
   to check yet.
 - Plan: `project = PT AND statusCategory != Done ORDER BY priority DESC`.
+- Both: `project = PT AND statusCategory = "In Progress" AND (sprint is EMPTY OR sprint not in openSprints())`.
+  Anything In Progress belongs in the sprint (Emrah, 2026-12-09): move each one in
+  (`transitionJiraIssue` with `sprint`), even in a Brief, and name them in the report.
 
 Ask only for summary, status, priority, labels and assignee: the whole sprint doesn't fit
 one result.
