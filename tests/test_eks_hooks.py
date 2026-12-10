@@ -1,0 +1,55 @@
+"""The EKS run's hooks (PT-157): scripts/cloud/eks.sh, through scripts/cloud-run.sh eks.
+
+Nothing here calls AWS: the steps a run takes before it has a cluster, and that the
+provider-neutral steps name nothing of AWS.
+"""
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _eks(*args: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [ROOT / "scripts/cloud-run.sh", "eks", *args],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_the_run_applies_the_eks_root_with_its_state_under_eks_run_id() -> None:
+    """The key is infra/aws/eks's own (main.tf's header): eks/<run_id>/terraform.tfstate."""
+    env = dict(ln.split("=", 1) for ln in _eks("env").stdout.splitlines())
+    assert (ROOT / env["TF_ROOT"] / "main.tf").exists()
+    assert "key=eks/<run_id>/terraform.tfstate" in (ROOT / env["TF_ROOT"] / "main.tf").read_text()
+    assert _eks("backend", "b-tfstate", "run-1").stdout.splitlines() == [
+        "-backend-config=bucket=b-tfstate",
+        "-backend-config=key=eks/run-1/terraform.tfstate",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("version", "fails"),
+    [
+        ({"attributes": {"secret_string": None, "secret_string_wo_version": 1}}, False),
+        ({"attributes": {"secret_string": "hunter2"}}, True),
+    ],
+)
+def test_a_secret_value_in_the_state_fails_the_run(version: dict[str, object], fails: bool) -> None:
+    """PT-141 on EKS: the generated secrets reach Secrets Manager write-only."""
+    state = {"resources": [{"type": "aws_secretsmanager_secret_version", "instances": [version]}]}
+    run = _eks("no-secret-in-state", stdin=json.dumps(state))
+    assert (run.returncode == 1) == fails, run.stderr
+
+
+def test_nothing_of_aws_is_left_outside_the_eks_hooks() -> None:
+    """An `if eks` outside the hooks, the module or the profile is a contract leak (PT-136)."""
+    for path in ("scripts/cloud-run.sh", "scripts/lib/e2e-checks.sh", "scripts/cluster.sh"):
+        assert not re.search(r"\baws\b|s3://|amazonaws|\beks\b", (ROOT / path).read_text()), path
