@@ -2022,7 +2022,7 @@
   }
  },
  "queries": {
-  "slo:error_budget_remaining:ratio": {
+  "slo:error_budget_remaining:ratio and on (namespace, slo) slo:sli_events:increase30d >= 1000 or slo:error_budget_remaining:ratio * NaN": {
    "status": "success",
    "data": {
     "resultType": "vector",

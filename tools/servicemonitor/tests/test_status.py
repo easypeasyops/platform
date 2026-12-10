@@ -294,7 +294,7 @@ def test_without_an_slo_the_reason(cluster: Cluster) -> None:
         "budgets": [],
         "lowest": None,
         # Prod's rules cover staging too: without a series it has had no requests.
-        "reason": "no requests in the SLO's window",
+        "reason": status.TOO_FEW,
     }
 
 
@@ -383,7 +383,7 @@ def test_the_queries_are_cached(cluster: Cluster) -> None:
     queries = [r.url.params["query"] for r in cluster.requests if r.url.path == "/api/v1/query"]
     assert sorted(queries) == sorted(  # each once; read at once, so in no set order
         [
-            status.BUDGET,
+            status.BUDGET_QUERY,
             *status.REPLICAS.values(),
             containers.UPTIME,
             containers.RESTARTS.format(containers.HOUR),
@@ -436,6 +436,10 @@ def test_the_budget_series_is_one_the_platforms_generator_records(tmp_path: Path
     recorded = rule.findall(rules)
     budgets = [(expr, slo) for record, expr, slo in recorded if record == status.BUDGET]
     assert [slo for _, slo in budgets] == re.findall(r"- name: (\S+)", spec)
+    # BUDGET_QUERY counts each budget's requests from this series, by namespace and slo.
+    events = [(expr, slo) for record, expr, slo in recorded if record == status.EVENTS]
+    assert [slo for _, slo in events] == [slo for _, slo in budgets]
+    assert all("sum by (namespace)" in expr for expr, _ in events)
     for expr, slo in budgets:
         # The budget's `namespace` label comes from the series it is computed from.
         (source,) = re.findall(r"^1 - (\S+)\{slo=\"" + slo + r"\"\} / ", expr)
