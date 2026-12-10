@@ -5,7 +5,7 @@
 #
 #   scripts/cloud-run.sh <provider> check                # kind e2e's checks on every app namespace
 #   scripts/cloud-run.sh <provider> drill <bucket_url>   # dbcanary's backups in the bucket, restored
-#   scripts/cloud-run.sh <provider> drain                # what Kubernetes made in the cloud, deleted and gone
+#   scripts/cloud-run.sh <provider> drain <run_id>       # what Kubernetes made in the cloud, deleted and gone
 #   scripts/cloud-run.sh <provider> leftovers <run_id> <since>   # what the run left; non-zero if any
 #   STATE_BUCKET=<b> scripts/cloud-run.sh <provider> reap [--dry-run]   # every run's, older than 3 hours
 #
@@ -32,8 +32,11 @@
 #   cloud_control_plane_status <outputs.json> <run_id>      # prints one line
 #   cloud_front_door_rules             # prints the firewall the front door's source ranges became
 #   cloud_bucket_has <url>             # whether anything is stored under <url>
+#   cloud_drain_left <run_id>          # optional: prints what controllers made for the run that the
+#                                      # cloud still has, "<kind> <id>" a line; drain waits for none
 #   cloud_leftovers <run_id> <since>   # prints "<kind> <name>" for each thing the run left
 #   CLOUD_LEFTOVER_KINDS               # the kinds it looks at, for the message when none is left
+#   CLOUD_DRAIN_KINDS                  # optional: the kinds cloud_drain_left looks at, likewise
 #   cloud_reap <cutoff>                # each thing a run made before <cutoff>, through reap_each
 #
 # check: each namespace the apps ApplicationSet labelled, through the front door's load
@@ -52,7 +55,10 @@
 # what is deleted), the Gateways and every LoadBalancer Service go, then each namespace
 # with a PVC and each app namespace, and it waits until no LoadBalancer Service and no
 # PersistentVolume is left. Both carry a finalizer that the cloud's controller removes only
-# once the load balancer or the disk is deleted, so their absence is the cloud's.
+# once the load balancer or the disk is deleted, so their absence is the cloud's. Where a
+# controller's finalizer goes before all it made in the cloud has (AWS's Load Balancer
+# Controller's security groups, an EBS volume still deleting), the provider's
+# cloud_drain_left lists what is still there, and drain waits for that too (PT-158).
 #
 # leftovers: after `terraform destroy`, what still exists in the cloud (cloud_leftovers).
 #
@@ -147,7 +153,7 @@ check() {
 }
 
 drain() {
-  local controllers lbs namespaces left
+  local run=${1:?drain needs the run ID} controllers lbs namespaces left
   # Only what the install got to: a run that died before Argo CD has neither (PT-184).
   controllers=$(kube -n argocd get statefulset/argocd-application-controller \
     deployment/argocd-applicationset-controller --ignore-not-found -o name | xargs)
@@ -170,9 +176,10 @@ drain() {
     left=$({
       kube get svc -A -o json | jq -r '.items[] | select(.spec.type == "LoadBalancer") | "service/\(.metadata.namespace)/\(.metadata.name)"'
       kube get pv -o name
+      if declare -F cloud_drain_left >/dev/null; then cloud_drain_left "$run"; fi
     } | xargs)
     if [[ -z "$left" ]]; then
-      pass "drained: no LoadBalancer Service, no PersistentVolume (namespaces deleted: ${namespaces:-none})"
+      pass "drained: no LoadBalancer Service, no PersistentVolume${CLOUD_DRAIN_KINDS:+, no $CLOUD_DRAIN_KINDS} (namespaces deleted: ${namespaces:-none})"
       return 0
     fi
     sleep 10
@@ -312,7 +319,7 @@ drill() {
 case "${1:-}" in
   check) check ;;
   drill) shift; drill "$@" ;;
-  drain) drain ;;
+  drain) shift; drain "$@" ;;
   leftovers) shift; leftovers "$@" ;;
   reap) shift; reap "$@" ;;
   env) printf 'TF_ROOT=%s\nWAIT_SCALE=%s\n' "$CLOUD_TF_ROOT" "$CLOUD_WAIT_SCALE" ;;
@@ -321,5 +328,5 @@ case "${1:-}" in
   private-control-plane) shift; private_control_plane "$@" ;;
   control-plane) shift; echo "control plane: $(cloud_control_plane_status "$@")" ;;
   no-secret-in-state) no_secret_in_state ;;
-  *) die "usage: $0 $PROVIDER check | drill <bucket_url> | drain | leftovers <run_id> <since> | reap [--dry-run] | env | backend | forget | private-control-plane | control-plane | no-secret-in-state" ;;
+  *) die "usage: $0 $PROVIDER check | drill <bucket_url> | drain <run_id> | leftovers <run_id> <since> | reap [--dry-run] | env | backend | forget | private-control-plane | control-plane | no-secret-in-state" ;;
 esac

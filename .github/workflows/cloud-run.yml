@@ -258,7 +258,7 @@ jobs:
       - name: Drain what Kubernetes made in the cloud
         if: always() && steps.context.outputs.cluster == 'yes'
         timeout-minutes: 20
-        run: scripts/cloud-run.sh "$PROVIDER" drain
+        run: scripts/cloud-run.sh "$PROVIDER" drain "$RUN_ID"
 
       - name: Destroy the cluster
         if: always() && steps.init.outcome == 'success'
