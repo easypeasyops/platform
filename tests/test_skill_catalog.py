@@ -41,8 +41,9 @@ def test_entries_summaries_and_relations(tmp_path: Path) -> None:
     # A folded description with ": " unquoted, which YAML would refuse.
     write(
         tmp_path / ".claude/skills/release/SKILL.md",
-        "---\nname: release\ndescription: >-\n  Cut a release: open the PR, then hand off.\n"
-        '  Use when he says "release".\n---\n\nThen /pin, never pin-old or release.\n',
+        "---\nname: release\nstage: ship\ndescription: >-\n"
+        "  Cut a release: open the PR, then hand off.\n"
+        '  Use when he says "release" or "cut 1.0".\n---\n\nThen /pin, never pin-old or release.\n',
     )
     write(
         tmp_path / ".claude/skills/pin/SKILL.md",
@@ -58,6 +59,8 @@ def test_entries_summaries_and_relations(tmp_path: Path) -> None:
             "kind": "agent",
             "path": ".claude/agents/team/engineer.md",
             "summary": "Does the work.",
+            "triggers": [],
+            "stage": None,
             "uses": ["pin"],
         },
         {
@@ -65,6 +68,8 @@ def test_entries_summaries_and_relations(tmp_path: Path) -> None:
             "kind": "skill",
             "path": ".claude/skills/pin/SKILL.md",
             "summary": "Move a pin.",
+            "triggers": ["pin it"],
+            "stage": None,
             "uses": [],
         },
         {
@@ -72,6 +77,8 @@ def test_entries_summaries_and_relations(tmp_path: Path) -> None:
             "kind": "skill",
             "path": ".claude/skills/release/SKILL.md",
             "summary": "Cut a release: open the PR, then hand off.",
+            "triggers": ["release", "cut 1.0"],
+            "stage": "ship",
             # Not itself, and not "pin-old": a name counts only whole.
             "uses": ["pin"],
         },
@@ -81,4 +88,13 @@ def test_entries_summaries_and_relations(tmp_path: Path) -> None:
 def test_a_file_without_a_description_is_refused(tmp_path: Path) -> None:
     write(tmp_path / ".claude/skills/x/SKILL.md", "---\nname: x\n---\nbody\n")
     with pytest.raises(ValueError, match="needs a name and a description"):
+        gen.catalog(tmp_path)
+
+
+def test_an_unknown_stage_is_refused(tmp_path: Path) -> None:
+    write(
+        tmp_path / ".claude/skills/x/SKILL.md",
+        "---\nname: x\nstage: deploy\ndescription: X.\n---\n",
+    )
+    with pytest.raises(ValueError, match="stage 'deploy' is not one of plan, build"):
         gen.catalog(tmp_path)

@@ -2,57 +2,55 @@
 
 {% block still %}
 <style>
-.skills svg { display: block; min-width: 720px; width: 100%; height: auto }
-.skills rect { fill: var(--surface); stroke: var(--border-strong) }
-.skills rect.agent { fill: var(--app-bg); stroke: var(--app-ink) }
-.skills a:hover > rect, .skills a:focus-visible > rect { stroke: var(--ink); stroke-width: 1.5 }
-.skills text { font-family: var(--mono); font-size: 11.5px; fill: var(--ink) }
-.skills path { fill: none; stroke: var(--muted); stroke-width: 1.2 }
-.skills path.agent { stroke: var(--app-ink); stroke-dasharray: 4 3 }
-.skills marker path { fill: var(--muted); stroke: none }
-.skills .gpanel { padding: 8px 12px }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 8px; padding: 8px 12px }
-.card { display: grid; gap: 6px; align-content: start; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; background: var(--surface); scroll-margin-top: 12px }
-.card:target { border-color: var(--link); box-shadow: 0 0 0 1px var(--link) }
-.card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px }
-.card .mono { font-weight: 600; overflow-wrap: anywhere }
-.card p { margin: 0; color: var(--ink-2) }
-.card .rel { font-size: 12px; color: var(--muted) }
+.agents { display: grid; gap: 6px; padding: 8px 12px }
+.agent { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; border: 1px solid var(--app-ink); border-radius: 8px; padding: 8px 12px; background: var(--app-bg); scroll-margin-top: 12px }
+.agent p { margin: 0; color: var(--ink-2); flex: 1 1 240px }
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; padding: 8px 12px; align-items: start }
+.lane { display: grid; gap: 6px; align-content: start; background: var(--group); border-radius: 8px; padding: 8px }
+.lane h3 { margin: 0; font-size: 13px } .lane h3 span { font-weight: 400; color: var(--muted) }
+.card { display: grid; gap: 6px; align-content: start; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface); scroll-margin-top: 12px }
+.card:target, .agent:target { border-color: var(--link); box-shadow: 0 0 0 1px var(--link) }
+.card .mono, .agent .mono { font-weight: 600; overflow-wrap: anywhere }
+.card p { margin: 0; color: var(--ink-2); font-size: 13px }
+.says { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 12px; color: var(--muted) }
+.says li:not(.more)::before { content: "“" } .says li:not(.more)::after { content: "”" }
+.says details summary { cursor: pointer; list-style: none } .says details ul { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 2px }
+.then { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; color: var(--muted) }
+.then a { padding: 0 8px; line-height: 20px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); font-family: var(--mono); font-size: 11.5px }
+.card .src { font-size: 12px }
 </style>
 
 {% if catalog.skills is none %}
 <p class="banner" role="alert">The skills catalog is unknown: <span class="mono">{{ catalog.error }}</span></p>
-{% else %}{% set s = catalog.skills %}{% set d = s.drawing %}
-<section class="panel skills" aria-labelledby="org">
-<h2 id="org" class="title">Who hands off to whom <span class="sub">{{ s.counts.agents }} agent{{ "s" if s.counts.agents != 1 }}, {{ s.counts.skills }} skills</span></h2>
-<ul class="sr">{% for e in d.edges %}<li>{{ e.from }} names {{ e.to }}</li>{% endfor %}</ul>
-<div class="gpanel scroll" aria-hidden="true">
-<svg viewBox="0 0 {{ d.width }} {{ d.height }}" role="img">
-<defs><marker id="arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z"/></marker></defs>
-{% for e in d.edges %}<path class="{{ 'agent' if e.from in s.agents }}" d="{{ e.path }}" marker-end="url(#arrow)"><title>{{ e.from }} → {{ e.to }}</title></path>
-{% endfor %}
-{% for b in d.boxes %}<a href="#skill-{{ b.name }}" tabindex="-1"><rect class="{{ 'agent' if b.agent }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ d.box.w }}" height="{{ d.box.h }}" rx="6"/><text x="{{ b.x + d.box.w // 2 }}" y="{{ b.y + d.box.h // 2 + 4 }}" text-anchor="middle">{{ b.label }}</text></a>
-{% endfor %}
-</svg>
-</div>
-</section>
-
-{% for section in s.sections %}
-<section class="panel" aria-labelledby="section-{{ loop.index }}">
-<h2 id="section-{{ loop.index }}" class="title">{{ section.title }}</h2>
-<div class="cards">
-{% for c in section.cards %}
-<article class="card" id="skill-{{ c.name }}">
-<div class="top"><span class="mono">{{ c.name }}</span><span class="tag{{ ' app' if c.kind == 'agent' }}">{{ c.kind }}</span></div>
+{% else %}{% set s = catalog.skills %}
+<section class="panel" aria-labelledby="board">
+<h2 id="board" class="title">Which skill, when <span class="sub">{{ s.counts.agents }} agent{{ "s" if s.counts.agents != 1 }}, {{ s.counts.skills }} skills</span></h2>
+{% if s.agents %}<div class="agents">
+{% for c in s.agents %}<article class="agent" id="skill-{{ c.name }}">
+<span class="mono">{{ c.name }}</span><span class="tag app">agent</span>
 <p>{{ c.summary }}</p>
-{% if c.uses %}<div class="rel">{{ "Uses" if c.kind == "agent" else "Hands off to" }}: {% for n in c.uses %}<a href="#skill-{{ n }}" class="mono">{{ n }}</a>{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
-{% if c.named_by %}<div class="rel">Named by: {% for n in c.named_by %}<a href="#skill-{{ n }}" class="mono">{{ n }}</a>{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
-<div class="rel"><a href="{{ c.source }}">Source on GitHub ↗</a></div>
+{% if c.then %}<div class="then">Can run: {% for t in c.then %}<a href="#skill-{{ t.name }}">{{ t.label }}</a>{% endfor %}</div>{% endif %}
+<a class="src" href="{{ c.source }}">Source ↗</a>
+</article>
+{% endfor %}</div>{% endif %}
+<div class="board">
+{% for lane in s.lanes %}
+<section class="lane" aria-labelledby="lane-{{ lane.key }}">
+<h3 id="lane-{{ lane.key }}">{{ lane.title }} <span>· {{ lane.hint }}</span></h3>
+{% for c in lane.cards %}
+<article class="card" id="skill-{{ c.name }}">
+<span class="mono">{{ c.label }}</span>
+<p>{{ c.summary }}</p>
+{% if c.triggers %}<ul class="says" aria-label="Say">{% for t in c.triggers %}<li>{{ t }}</li>{% endfor %}
+{% if c.more %}<li class="more"><details><summary>{{ c.more | length }} more</summary><ul>{% for t in c.more %}<li>{{ t }}</li>{% endfor %}</ul></details></li>{% endif %}</ul>{% endif %}
+{% if c.then %}<div class="then">Then → {% for t in c.then %}<a href="#skill-{{ t.name }}">{{ t.label }}</a>{% endfor %}</div>{% endif %}
+<a class="src" href="{{ c.source }}">Source ↗</a>
 </article>
 {% endfor %}
-</div>
 </section>
 {% endfor %}
+</div>
+</section>
 {% endif %}
 <p class="note">From <span class="mono">.claude/catalog.json</span> on <span class="mono">main</span>, read <time datetime="{{ catalog.read_at }}">{{ catalog.read_at }}</time> and again once a day{% if catalog.error %} (a minute after a failure){% endif %}.</p>
 {% endblock %}

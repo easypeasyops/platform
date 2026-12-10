@@ -1,5 +1,6 @@
 ---
 name: platform-ticket-work
+stage: build
 description: Work a PT ticket end to end, without asking between steps. Start it in Jira, make the change in a worktree, run the checks for what it touched, open the PR with auto-merge, see CI through, then check its "Done when" after the merge, close it with the evidence and clean up. Use when Emrah says "start PT-134", "work on PT-93", "pick up PT-150", "do PT-n", "yes, start it" about a ticket, or "file and start". Not for filing or closing a ticket on its own (/platform-ticket).
 ---
 

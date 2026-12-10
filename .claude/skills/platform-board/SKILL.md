@@ -1,5 +1,6 @@
 ---
 name: platform-board
+stage: plan
 description: Brief Emrah on the PT board or plan it. By default a read-only brief of the active sprint that checks each open ticket against its PR and "Done when" and recommends the next ticket; asked to plan, it also sets each open ticket's priority and puts what can start now in the sprint. Use when he says "what is next", "anything left", "go over in progress tasks", "what is the state of PT-<n>", "why is PT-<n> still open", "plan the board", "prioritise the PT board", "groom the board" or "what goes in the next sprint", "who is working on what" or "which session is on which ticket". Not for filing, starting or closing one ticket (/platform-ticket).
 ---
 

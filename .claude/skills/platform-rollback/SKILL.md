@@ -1,5 +1,6 @@
 ---
 name: platform-rollback
+stage: run
 description: >-
   Roll an app environment back to the release before the one it runs: find that release and its digest, open the rollback PR in the app's repo (its own rollback workflow or promote script where it has one), then check read-only that the environment runs that digest, Synced, Healthy and Ready. Use when Emrah says "roll back shortly staging", "aipostit prod is broken, roll it back", "go back to v0.7.2", "rollback rust-hello" or "dry run a rollback of shortly staging". Not for the service chart's pin (/platform-chart-pin) or a roll forward with a fix (a new release).
 ---

@@ -1,5 +1,6 @@
 ---
 name: platform-gke-run
+stage: ship
 description: Start, watch and read the GKE run (gke-e2e.yml), confirm its teardown and the reaper left nothing in GCP, and read what a run cost (gke-run-cost.yml). Use when Emrah says "yes, start the GKE run now", "start the second GKE run", "why did it fail", "meanwhile, start PT-143's cost run", "is my cluster running in gce now?" or "how can I see a webpage running inside my gke cluster".
 ---
 

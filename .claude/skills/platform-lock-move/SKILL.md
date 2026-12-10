@@ -1,5 +1,6 @@
 ---
 name: platform-lock-move
+stage: build
 description: >-
   Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template, hotel_social_posts and links, and open links' lock PR by hand when Renovate can't. Use when Emrah says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
 ---
