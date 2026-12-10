@@ -110,7 +110,10 @@ database:
       #                     secretStore (the platform's deploy/secrets/bucket-store.yaml)
       #   workloadIdentity  the pods' own Kubernetes service account (the Cluster's name),
       #                     which the bucket grants access to: no keys, no endpointURL.
-      #                     GCS only for now (GKE): destinationPath gs://<bucket>/<namespace>
+      #                     GCS only (GKE): destinationPath gs://<bucket>/<namespace>
+      #   inheritFromIAMRole the IAM role the pods' service account is given outside the
+      #                     cluster (EKS Pod Identity), no keys, no endpointURL. S3 only:
+      #                     destinationPath s3://<bucket>/<namespace>
       credentials: keys
       secretStore: backup-bucket
       remoteSecret: seaweedfs-s3

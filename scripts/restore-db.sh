@@ -30,7 +30,9 @@
 # A source that reaches its bucket by GKE's workload identity (its ObjectStore's
 # googleCredentials, a cluster with its own bucket: DESIGN.md, The GKE run) has no keys: the
 # copy reads the same way, as its own service account, which the bucket admits for the
-# whole namespace restore-drill (infra/gcp/gke's backup_principals, PT-137).
+# whole namespace restore-drill (infra/gcp/gke's backup_principals, PT-137). So does one that
+# inherits an IAM role (s3Credentials.inheritFromIAMRole, EKS Pod Identity, PT-157): the
+# copy's service account, drill-<namespace>, is given the role (infra/aws/eks).
 #
 # Copying the restored data into the live database is a separate, deliberate step:
 # docs/RUNBOOK.md, Restore an app database.
@@ -80,6 +82,7 @@ image=$(jp cluster "$CLUSTER" '{.spec.imageName}')
 dest=$(jp objectstore "$CLUSTER" '{.spec.configuration.destinationPath}')
 endpoint=$(jp objectstore "$CLUSTER" '{.spec.configuration.endpointURL}')
 gke=$(jp objectstore "$CLUSTER" '{.spec.configuration.googleCredentials.gkeEnvironment}')
+iam=$(jp objectstore "$CLUSTER" '{.spec.configuration.s3Credentials.inheritFromIAMRole}')
 
 primary() { kubectl -n "$1" get cluster "$2" -o jsonpath='{.status.currentPrimary}'; }
 sql() { kubectl -n "$1" exec "$(primary "$1" "$2")" -c postgres -- psql -d "$db" -tAc "$3"; }
@@ -111,8 +114,9 @@ trap cleanup EXIT
 
 # The bucket's keys. The drill's are there already (Secret drill-backup, from the
 # backup-bucket store); by hand they're copied from the source's (the chart's
-# ExternalSecret), piped, never printed or put in an argument. Workload identity: none.
-if [[ $DRILL == 0 && $gke != true ]]; then
+# ExternalSecret), piped, never printed or put in an argument. Workload identity or an IAM
+# role: none.
+if [[ $DRILL == 0 && $gke != true && $iam != true ]]; then
   kubectl -n "$SOURCE" get secret "$CLUSTER-backup" -o json \
     | python3 -c '
 import json, sys
@@ -127,6 +131,8 @@ dest=${FROM:-$dest}
 dest=${dest%/}
 if [[ $gke == true ]]; then
   creds="googleCredentials: { gkeEnvironment: true }"
+elif [[ $iam == true ]]; then
+  creds="s3Credentials: { inheritFromIAMRole: true }"
 else
   creds="endpointURL: $endpoint
     s3Credentials:

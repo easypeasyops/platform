@@ -79,14 +79,22 @@ spec:
       accessKeyId: { name: {{ $name }}-backup, key: ACCESS_KEY_ID }
       secretAccessKey: { name: {{ $name }}-backup, key: ACCESS_SECRET_KEY }
     {{- else }}
-    {{- $path := required "database.cluster.backup.destinationPath: the bucket (gs://<bucket>/<namespace>), with credentials workloadIdentity" .backup.destinationPath }}
-    {{- if not (hasPrefix "gs://" $path) }}
-    {{- fail "database.cluster.backup.credentials workloadIdentity: only a GCS destinationPath (gs://) for now" }}
+    {{- $scheme := get (dict "workloadIdentity" "gs://" "inheritFromIAMRole" "s3://") .backup.credentials }}
+    {{- $path := required (printf "database.cluster.backup.destinationPath: the bucket (%s<bucket>/<namespace>), with credentials %s" $scheme .backup.credentials) .backup.destinationPath }}
+    {{- if not (hasPrefix $scheme $path) }}
+    {{- fail (printf "database.cluster.backup.credentials %s: only a %s destinationPath" .backup.credentials $scheme) }}
     {{- end }}
     destinationPath: {{ $path }}
+    {{- if eq .backup.credentials "workloadIdentity" }}
     # GKE's workload identity: the plugin's sidecar acts as the instance pods' service account.
     googleCredentials:
       gkeEnvironment: true
+    {{- else }}
+    # The IAM role the instance pods' service account is given outside the cluster (EKS Pod
+    # Identity: nothing on the ServiceAccount), which the plugin's sidecar inherits.
+    s3Credentials:
+      inheritFromIAMRole: true
+    {{- end }}
     {{- end }}
     wal:
       compression: gzip

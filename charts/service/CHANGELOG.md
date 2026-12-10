@@ -7,6 +7,14 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## 1.12.0
+
+`database.cluster.backup.credentials: inheritFromIAMRole` (PT-157), beside `keys` and
+`workloadIdentity`: the database reaches an `s3://` bucket through the IAM role its pods'
+service account (the Cluster's name) is given outside the cluster, EKS Pod Identity's, so
+the ObjectStore sets `s3Credentials.inheritFromIAMRole` and no ExternalSecret copies keys
+in. A render that doesn't set it is unchanged.
+
 ## 1.10.1
 
 Pods' DNS on GKE (PT-119): the chart's egress allowed DNS only to `k8s-app: kube-dns`, but
