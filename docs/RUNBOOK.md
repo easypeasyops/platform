@@ -1340,7 +1340,12 @@ the Cluster as the chart renders it. The Cluster archives into its own, now empt
 `up` prints `databases: <ns>/<release>-db restored; Argo CD adopts it` for each.
 
 A database with no backup (a fresh bucket, a new app) starts empty with initdb, as before.
-A Cluster that already exists is never touched, so an `up` on a running cluster changes no
+"No backup" means the bucket's listing answered and has no folder for it. When `up` can't
+tell (an `fs.ls` that came back empty, a folder with WAL but no base backup) it stops with
+`FAIL: couldn't tell whether cnpg-backups/<ns>/<release>-db holds a base backup`, before any
+app syncs: list the folder as the message says, then run `up` again. On 2026-12-10 such a
+listing was read as "no backup" and prod started empty (PT-186; recovered as A lost
+database, below). A Cluster that already exists is never touched, so an `up` on a running cluster changes no
 database. The moved folder stays until you delete it, like a lost database's below, once the
 restored database has a base backup of its own (`kubectl -n <ns> get backups.postgresql.cnpg.io`).
 

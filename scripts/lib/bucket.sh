@@ -105,6 +105,32 @@ bucket_down() {
 # A command in the bucket's own shell (weed shell), its output on stdout.
 bucket_weed() { docker exec "$BUCKET_CONTAINER" sh -c "echo '$1' | weed shell" 2>/dev/null; }
 
+# Whether cnpg-backups/$1 (<ns>/<release>-db) holds a base backup: 0 yes, 1 no (a new
+# database), 2 the bucket didn't say. weed shell prints nothing and exits 0 both for a path
+# that isn't there and for a call that failed, so "no" needs a listing that answered: the
+# folder's parent named in a listing of the level above it, which is never empty here (the
+# caller returns early on an empty bucket). A folder that is there but shows no base backup
+# is 2, after a few tries: starting such a database empty is what lost prod's rows on
+# 2026-12-10 (a call that failed right after another fs.mv), and one that holds only WAL
+# couldn't archive anyway ("Expected empty archive").
+bucket_has_backup() {
+  local ns=${1%%/*} db=${1#*/} listing _
+  listing=$(bucket_weed "fs.ls /buckets/cnpg-backups")
+  [ -n "$listing" ] || return 2
+  grep -qxF "$ns" <<<"$listing" || return 1
+  listing=$(bucket_weed "fs.ls /buckets/cnpg-backups/$ns")
+  [ -n "$listing" ] || return 2
+  grep -qxF "$db" <<<"$listing" || return 1
+  # Read whole, then searched: a `| grep -q` under pipefail can fail on a listing that has
+  # one, if grep exits before weed shell has written the rest.
+  for _ in 1 2 3; do
+    listing=$(bucket_weed "fs.ls /buckets/cnpg-backups/$1/base")
+    grep -qE '^[0-9]{8}T[0-9]{6}$' <<<"$listing" && return 0
+    sleep 2
+  done
+  return 2
+}
+
 # Bring a rebuilt cluster's databases back from the bucket (PT-186), before the apps'
 # Applications exist. For each app database the env files $@ render with backups on
 # (scripts/rebuilt-databases.py) that has no Cluster here yet, and whose folder
@@ -133,9 +159,14 @@ bucket_restore_databases() {
     IFS=$'\t' read -r ns db folder moved secret \
       < <(jq -r '[.namespace, .cluster, .folder, .moved, .secret] | @tsv' <<<"$line")
     if kubectl -n "$ns" get cluster "$db" >/dev/null 2>&1; then continue; fi
-    if ! bucket_weed "fs.ls /buckets/cnpg-backups/$folder/base" | grep -qE '^[0-9]{8}T[0-9]{6}$'; then
+    bucket_has_backup "$folder" && r=0 || r=$?
+    if [ "$r" = 1 ]; then
       echo "databases: $ns/$db has no backup in cnpg-backups/$folder: a new database"
       continue
+    elif [ "$r" = 2 ]; then
+      echo "FAIL: couldn't tell whether cnpg-backups/$folder holds a base backup: not starting $ns/$db empty." >&2
+      echo "  Check it: docker exec $BUCKET_CONTAINER sh -c 'echo \"fs.ls /buckets/cnpg-backups/$folder/base\" | weed shell'; then run up again" >&2
+      return 1
     fi
     bucket_weed "fs.mv /buckets/cnpg-backups/$folder /buckets/cnpg-backups/$moved" >/dev/null
     echo "databases: $ns/$db's backups moved aside to cnpg-backups/$moved"
