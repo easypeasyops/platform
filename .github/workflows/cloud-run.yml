@@ -196,6 +196,12 @@ jobs:
                 | select(.status != "Synced" or .hookPhase == "Failed" or .hookPhase == "Error")
                 | "  \(.kind)/\(.name) \(.status // "-") \(.hookPhase // "") \(.message // "")")' || true
           kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -40 || true
+          # Why the Prometheus Operator made no StatefulSet (PT-158: an EKS run's Prometheus
+          # stayed Progressing with no event saying why): its resources' conditions, its log.
+          kubectl get prometheus,alertmanager -A -o json | jq -r '.items[]
+            | "== \(.kind) \(.metadata.namespace)/\(.metadata.name)",
+              (.status.conditions // [] | .[] | "  condition \(.type)=\(.status) \(.reason // ""): \(.message // "")")' || true
+          kubectl -n monitoring logs deploy/kps-operator --tail=40 || true
           # What the Jobs' pods in the apps' namespaces said (a migration hook, a CronJob's
           # run): the cluster sends the cloud's logging only the system's logs, so it's here
           # or gone.
