@@ -11,7 +11,14 @@ name: EKS reaper
 #
 # Skipped without the repository variable AWS_CI_ROLE_ARN; the role admits a token from
 # main only. A cluster made by hand in the account (RUNBOOK.md) is reaped after 3 hours too.
+#
+# It starts after each EKS run (PT-203), as GitHub drops most of the cron's slots; the cron
+# is the backstop. That reap keeps the 3 hours, so it takes older runs' leftovers, not the
+# run that just ended (it has its own teardown), and a cluster made by hand is safe.
 on:
+  workflow_run:
+    workflows: [EKS e2e]
+    types: [completed]
   schedule:
     - cron: "53 */3 * * *" # off the hour, and off gke-reaper.yml's :23
   workflow_dispatch:
@@ -52,7 +59,7 @@ jobs:
           scripts/cloud-run.sh eks reap "$@" 2>&1 | tee "$RUNNER_TEMP/reaped.txt"
         env:
           STATE_BUCKET: ${{ vars.AWS_ACCOUNT_ID }}-tfstate
-          DRY_RUN: ${{ inputs.dry-run }} # empty on a schedule (the switch): a real reap there
+          DRY_RUN: ${{ inputs.dry-run }} # empty on a schedule and after a run: a real reap there
 
       - name: Report
         if: always()

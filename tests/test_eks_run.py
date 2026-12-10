@@ -60,10 +60,20 @@ def test_both_cloud_run_jobs_set_up_eks_with_credentials_that_outlast_a_run() ->
     assert creds["with"]["role-duration-seconds"] == 7200
 
 
-def test_the_eks_reaper_runs_every_3_hours_and_a_dispatch_is_dry() -> None:
+def test_the_eks_reaper_runs_after_each_eks_run_every_3_hours_and_a_dispatch_is_dry() -> None:
+    """PT-203: GitHub drops most cron slots, so each EKS run's end starts a reap too; there
+    `inputs` is empty, as on a schedule, so it deletes and reports (a dry run doesn't)."""
     workflow = _load(WORKFLOWS / "eks-reaper.yml")
     on = workflow[True]  # type: ignore[index]
+    assert on["workflow_run"] == {"workflows": ["EKS e2e"], "types": ["completed"]}
+    assert _load(WORKFLOWS / "eks-e2e.yml")["name"] == "EKS e2e"
     assert on["schedule"] == [{"cron": "53 */3 * * *"}]
+    (reap,) = [
+        s for s in workflow["jobs"]["reap"]["steps"] if s.get("name") == "Reap what runs left"
+    ]
+    assert reap["env"]["DRY_RUN"] == "${{ inputs.dry-run }}"
+    assert "REAP_AFTER_HOURS" not in reap["env"]
+    assert workflow["jobs"]["report"]["if"].startswith("always() && !inputs.dry-run && ")
     assert on["workflow_dispatch"]["inputs"]["dry-run"]["default"] is True
     assert workflow["jobs"]["reap"]["if"] == "vars.AWS_CI_ROLE_ARN != ''"
 
