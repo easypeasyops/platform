@@ -120,17 +120,18 @@ cloud_leftovers() {
   local run=$1 tag kind query account
   tag="Name=tag:run-id,Values=$run"
   aws eks list-clusters --query "clusters[?@=='platform-$run']" --output text | ids cluster || return
-  while read -r kind query; do
-    aws ec2 "describe-$kind" --filters "$tag" --query "$query" --output text | ids "$kind" || return
+  # describe-nat-gateways alone takes --filter, not --filters (run 48449717835).
+  while read -r kind option query; do
+    aws ec2 "describe-$kind" "$option" "$tag" --query "$query" --output text | ids "$kind" || return
   done <<'LIST'
-instances Reservations[].Instances[?State.Name!='terminated'][].InstanceId
-nat-gateways NatGateways[?State!='deleted'].NatGatewayId
-addresses Addresses[].AllocationId
-vpcs Vpcs[].VpcId
-network-interfaces NetworkInterfaces[].NetworkInterfaceId
-security-groups SecurityGroups[].GroupId
-volumes Volumes[].VolumeId
-launch-templates LaunchTemplates[].LaunchTemplateId
+instances --filters Reservations[].Instances[?State.Name!='terminated'][].InstanceId
+nat-gateways --filter NatGateways[?State!='deleted'].NatGatewayId
+addresses --filters Addresses[].AllocationId
+vpcs --filters Vpcs[].VpcId
+network-interfaces --filters NetworkInterfaces[].NetworkInterfaceId
+security-groups --filters SecurityGroups[].GroupId
+volumes --filters Volumes[].VolumeId
+launch-templates --filters LaunchTemplates[].LaunchTemplateId
 LIST
   aws secretsmanager list-secrets --filters Key=tag-key,Values=run-id "Key=tag-value,Values=$run" \
     --query 'SecretList[].Name' --output text | ids secret || return
