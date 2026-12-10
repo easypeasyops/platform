@@ -48,3 +48,11 @@ def test_both_cloud_run_jobs_set_up_eks_with_credentials_that_outlast_a_run() ->
         s for s in action["runs"]["steps"] if "configure-aws-credentials@" in s.get("uses", "")
     )
     assert creds["with"]["role-duration-seconds"] == 7200
+
+
+def test_the_eks_reaper_is_dispatch_only_and_dry_until_the_manual_install_is_done() -> None:
+    """The laptop's EKS cluster (PT-157) carries a run-id tag and outlives 3 hours."""
+    workflow = _load(WORKFLOWS / "eks-reaper.yml")
+    assert set(workflow[True]) == {"workflow_dispatch"}  # type: ignore[index]
+    assert workflow[True]["workflow_dispatch"]["inputs"]["dry-run"]["default"] is True  # type: ignore[index]
+    assert workflow["jobs"]["reap"]["if"] == "vars.AWS_CI_ROLE_ARN != ''"
