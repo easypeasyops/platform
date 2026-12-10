@@ -130,6 +130,9 @@ def test_the_page() -> None:
     assert 'Then → <a href="#skill-platform-chart-pin">chart-pin</a>' in text
     assert "<summary>5 more</summary>" in text
     assert 'Can run: <a href="#skill-platform-board">board</a>' in text
+    # base.html styles .board and .lane for the history: they would squeeze the stages.
+    assert '<section class="stage"' in text
+    assert 'class="lane"' not in text and 'class="board"' not in text
 
 
 def test_the_page_shows_skills_while_the_cluster_does_not_answer(
