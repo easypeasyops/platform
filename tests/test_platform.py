@@ -1373,6 +1373,17 @@ def test_waits_read_a_fresh_comparison() -> None:
     assert refresh < body.index("while ((SECONDS - t0 < timeout))")
 
 
+def test_waits_say_what_holds_argo_cd() -> None:
+    """PT-169: each progress line of a wait also says which Applications aren't compared yet
+    or carry a condition, and the repo server's and controller's work, so a slow first sync
+    can be read from CI's log."""
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    start = script.index("wait_synced() {")
+    body = script[start : script.index("\n}\n", start)]
+    assert "      argocd_load\n" in body
+    assert "argocd-repo-server-metrics:8084/proxy/metrics" in script
+
+
 def test_waits_for_the_children_run_side_by_side() -> None:
     """The platform's children are waited for at once, and any one failing fails `up`."""
     script = (ROOT / "scripts/cluster.sh").read_text()
