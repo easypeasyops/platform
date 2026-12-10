@@ -1282,6 +1282,11 @@ backups there, to `s3://cnpg-backups/<ns>/<release>-db`, through the Barman Clou
 Whether an app's backups run is in the app's runbook; restoring one is Restore an app
 database, below.
 
+Its S3 keys are its only guard: no NetworkPolicy reaches a container outside the cluster, so
+any pod can connect to it, but a request without the keys gets 403 (DESIGN, Known
+limitations; links' kind e2e checks that 403, PT-187). Keep the keys to the store and the
+databases' `<release>-db-backup` Secrets.
+
 Retention (`database.cluster.backup.retention`) is applied by the plugin's sidecar in the
 Cluster's own pods. A folder whose Cluster is gone is never expired: a removed app's
 backups stay until someone deletes them (Remove an app's backups, below).
