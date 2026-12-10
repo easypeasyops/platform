@@ -47,10 +47,10 @@ run "only_the_broker_becomes_the_secret_store_for_one_store" {
       Resource = "arn:aws:iam::123456789012:role/platform-eks-secret-store"
       Condition = {
         Null                        = { "aws:RequestTag/secret-store" = "false" }
-        "ForAllValues:StringEquals" = { "aws:TagKeys" = ["secret-store"] }
+        "ForAllValues:StringEquals" = { "aws:TagKeys" = ["secret-store", "eks-cluster-arn", "eks-cluster-name", "kubernetes-namespace", "kubernetes-service-account", "kubernetes-pod-name", "kubernetes-pod-uid"] }
       }
     }]
-    error_message = "The broker can only become secret-store, and only naming a store and no other tag."
+    error_message = "The broker can only become secret-store, and only naming a store beside Pod Identity's transitive tags."
   }
   assert {
     condition = (
