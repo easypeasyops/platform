@@ -101,7 +101,9 @@ def test_loaded_keys_come_back_on_up_and_no_value_shows(tmp_path: Path) -> None:
     copied = _copy(stubs)
     assert copied == "app keys: deploybot's copied from Keychain into secret-store/deploybot\n"
     assert (stubs / "copied.env").read_text() == dotenv
-    create, apply = (stubs / "kubectl.args").read_text().splitlines()[-2:]
+    # One pipeline's two ends: they run at once, so either may log first.
+    last = (stubs / "kubectl.args").read_text().splitlines()[-2:]
+    create, apply = sorted(last, key=lambda line: " apply " in line)
     assert "--context kind-shortly -n secret-store create secret generic deploybot" in create
     assert "--field-manager=load-app-env --force-conflicts" in apply
     _no_value_leaks(stubs, loaded, copied)
