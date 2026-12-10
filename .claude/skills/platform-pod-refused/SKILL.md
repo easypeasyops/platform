@@ -1,5 +1,6 @@
 ---
 name: platform-pod-refused
+stage: run
 description: Diagnose a pod an admission policy refused in an app's namespace, read only. Find the denial, name the policy and rule under deploy/policies/ with its message quoted, and say who fixes it, the app (its values, in its repo) or the platform (a PR here, naming the images it newly admits). Use when Emrah says "a webhook denied the request", "my pod was refused", "no new pods in aipostit-staging", "the sync failed, denied", "why won't links-prod roll out" or "kind e2e failed with admission webhook".
 ---
 

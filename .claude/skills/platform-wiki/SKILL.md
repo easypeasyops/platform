@@ -1,5 +1,6 @@
 ---
 name: platform-wiki
+stage: document
 description: Add what was just built or explained to the platform's Confluence space PLAT. Pick the right Diátaxis page (tutorial, how-to, reference or explanation) or a new one, write in that page's style, keep it short, and link the repo files and PRs it describes. Use when Emrah says "add these to PLAT doc", "add this info on the platform doc tutorial", "i want this in the conflunce doc", "can you add this to the confluence wiki space PLAT" or "to the platform doc, add ...".
 ---
 

@@ -1,5 +1,6 @@
 ---
 name: platform-chart-pin
+stage: ship
 description: >-
   Move an app's service chart pin (apps/<app>/envs/<env>.yaml) to a released chart version, staging first and then prod, and verify each environment on the cluster. Use when Emrah says "pin staging to 1.5.0", "move aipostit staging to 1.7.1", "move the chart pin to prod", "open prod's PR", "is staging live yet", or "merged it, verify prod". Not for promoting an app's own release (its image digest): that is a PR in the app's repo.
 ---
