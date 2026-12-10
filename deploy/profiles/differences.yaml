@@ -12,7 +12,7 @@ items:
     paths:
       - "Application/monitoring.spec.sources[[]0].helm.values.prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName"
     gke: [standard-rwo]
-    eks: [gp3]
+    eks: [ebs-csi-default-sc]
   # GKE serves the API itself; EKS gets the platform's child.
   - item: c-metrics
     paths: ["Application/metrics-server.*"]

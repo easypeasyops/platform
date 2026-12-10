@@ -1,12 +1,14 @@
 # Over deploy/kind/monitoring-values.yaml: EKS's default StorageClass (cluster contract,
-# default StorageClass: the EBS CSI driver's gp3), named. Named, not nulled, as in the gke
-# profile: this chart's storageSpec is {}, so a null would reach the Prometheus resource.
+# default StorageClass: the EBS CSI add-on's gp3 class, ebs-csi-default-sc), named. Named,
+# not nulled, as in the gke profile: this chart's storageSpec is {}, so a null would reach
+# the Prometheus resource. By its name, not its volume type: the operator makes no
+# StatefulSet for a class that doesn't exist (EKS run 48464117921 named `gp3`).
 prometheus:
   prometheusSpec:
     storageSpec:
       volumeClaimTemplate:
         spec:
-          storageClassName: gp3
+          storageClassName: ebs-csi-default-sc
 
 # A list is replaced whole, not merged: kind's extraManifests, without the class
 # (tests/test_profiles.py checks they stay the same otherwise).
