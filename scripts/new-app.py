@@ -21,8 +21,9 @@ origin/main, so the checkout you run it from is left alone.
            ghcr.io/easypeasyops/<repo>/<app>), refreshes the lockfile, regenerates the SLO
            rules with gen_slo_rules.py at the app's platform.lock commit, and pushes. It
            sets the repo to squash-only with auto-merge, makes `ci` required on main, and
-           tags <app>/v<version>, which releases the image. You add the repo to the
-           Renovate app by hand.
+           tags <app>/v<version>, which releases the image. Renovate needs no step: its
+           app is installed on every repo in the org, and the template's renovate.json5
+           configures it.
   staging  waits for the release and puts its image digest in the app's
            deploy/envs/staging.yaml (a PR that auto-merges). Then it opens the platform PR
            that adds apps/<app>/ with staging: the project, envs/staging.yaml at the latest
@@ -357,8 +358,8 @@ def create(app: str, repo: str, d: Path, template: str, lang: str, version: str)
     run("git", "push", "origin", tag, cwd=d)
     same_repo = "" if repo == f"{ORG}/{app}" else f" --repo {repo.split('/')[1]}"
     print(
-        f"\nTagged {tag}: release.yml is releasing the image. By hand: add {repo} to the "
-        f"Renovate app. Next: new-app.py staging {app}{same_repo}"
+        f"\nTagged {tag}: release.yml is releasing the image. "
+        f"Next: new-app.py staging {app}{same_repo}"
     )
 
 
