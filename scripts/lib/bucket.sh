@@ -131,6 +131,33 @@ bucket_has_backup() {
   return 2
 }
 
+# Where an `up` that died between moving cnpg-backups/$1 (<ns>/<release>-db) aside and
+# restoring it left its backups (PT-205): the newest <ns>-rebuilt-<stamp>/<release>-db with a
+# base backup, printed, when $1 is empty (the move leaves <ns> with nothing, or <release>-db
+# with nothing), so nothing archived there since. Else 1: a folder with WAL in it, or an
+# empty listing that may be a failed call, stays bucket_has_backup's "can't tell".
+bucket_stranded_backup() {
+  local ns=${1%%/*} db=${1#*/} top listing dir _
+  top=$(bucket_weed "fs.ls /buckets/cnpg-backups")
+  grep -qxF "$ns" <<<"$top" || return 1
+  for _ in 1 2 3; do
+    listing=$(bucket_weed "fs.ls /buckets/cnpg-backups/$ns")
+    if grep -qxF "$db" <<<"$listing"; then
+      listing=$(bucket_weed "fs.ls /buckets/cnpg-backups/$ns/$db")
+    fi
+    [ -z "$listing" ] || return 1
+    sleep 2
+  done
+  while read -r dir; do
+    listing=$(bucket_weed "fs.ls /buckets/cnpg-backups/$dir/$db/base")
+    if grep -qE '^[0-9]{8}T[0-9]{6}$' <<<"$listing"; then
+      echo "$dir/$db"
+      return 0
+    fi
+  done < <(grep -E "^$ns-rebuilt-[0-9]{12}\$" <<<"$top" | sort -r)
+  return 1
+}
+
 # Bring a rebuilt cluster's databases back from the bucket (PT-186), before the apps'
 # Applications exist. For each app database the env files $@ render with backups on
 # (scripts/rebuilt-databases.py) that has no Cluster here yet, and whose folder
@@ -145,7 +172,7 @@ bucket_has_backup() {
 # fresh bucket, a new app) is left to Argo CD: initdb, as before. One that has a Cluster
 # already is never touched, so `up` on a running cluster changes nothing.
 bucket_restore_databases() {
-  local renders stamp line ns db folder moved secret phase restored=() r
+  local renders stamp line ns db folder moved stranded secret phase restored=() r
   docker inspect "$BUCKET_CONTAINER" >/dev/null 2>&1 || return 0 # not kind's bucket
   # A fresh bucket (CI's kind e2e, a first `up`) holds nothing to restore: no renders.
   bucket_weed "fs.ls /buckets/cnpg-backups" | grep -q . || return 0
@@ -163,16 +190,22 @@ bucket_restore_databases() {
     if [ "$r" = 1 ]; then
       echo "databases: $ns/$db has no backup in cnpg-backups/$folder: a new database"
       continue
+    elif [ "$r" = 2 ] && stranded=$(bucket_stranded_backup "$folder"); then
+      # An earlier `up` moved them aside and died: restore from where they are.
+      line=$(jq -c --arg from "${moved%/*}" --arg to "${stranded%/*}" \
+        'walk(if type == "string" then split($from) | join($to) else . end)' <<<"$line")
+      echo "databases: $ns/$db's backups are in cnpg-backups/$stranded, where an interrupted up moved them"
     elif [ "$r" = 2 ]; then
       echo "FAIL: couldn't tell whether cnpg-backups/$folder holds a base backup: not starting $ns/$db empty." >&2
       echo "  Check it: docker exec $BUCKET_CONTAINER sh -c 'echo \"fs.ls /buckets/cnpg-backups/$folder/base\" | weed shell'; then run up again" >&2
       return 1
-    fi
-    bucket_weed "fs.mv /buckets/cnpg-backups/$folder /buckets/cnpg-backups/$moved" >/dev/null
-    echo "databases: $ns/$db's backups moved aside to cnpg-backups/$moved"
-    if bucket_weed "fs.ls /buckets/cnpg-backups/$folder/base" | grep -qE '^[0-9]{8}T[0-9]{6}$'; then
-      echo "FAIL: couldn't move cnpg-backups/$folder aside to $moved" >&2
-      return 1
+    else
+      bucket_weed "fs.mv /buckets/cnpg-backups/$folder /buckets/cnpg-backups/$moved" >/dev/null
+      echo "databases: $ns/$db's backups moved aside to cnpg-backups/$moved"
+      if bucket_weed "fs.ls /buckets/cnpg-backups/$folder/base" | grep -qE '^[0-9]{8}T[0-9]{6}$'; then
+        echo "FAIL: couldn't move cnpg-backups/$folder aside to $moved" >&2
+        return 1
+      fi
     fi
     jq '{apiVersion: "v1", kind: "List", items: .before}' <<<"$line" \
       | kubectl apply --server-side --field-manager=cluster-sh -f - >/dev/null
