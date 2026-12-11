@@ -114,8 +114,12 @@ run "cluster" {
     error_message = "One on-demand node, in one zone."
   }
   assert {
-    condition     = jsondecode(aws_eks_addon.ebs_csi.configuration_values) == { defaultStorageClass = { enabled = true }, controller = { extraVolumeTags = { run-id = "weekly-1" } } }
-    error_message = "EBS CSI makes the default class and tags every volume with the run."
+    condition     = jsondecode(aws_eks_addon.ebs_csi.configuration_values) == { defaultStorageClass = { enabled = true }, controller = { extraVolumeTags = { run-id = "weekly-1" } }, node = { metadataSources = "kubernetes" } }
+    error_message = "EBS CSI makes the default class, tags every volume with the run, and reads the node's zone from Kubernetes, not the metadata service."
+  }
+  assert {
+    condition     = aws_launch_template.node.metadata_options[0].http_tokens == "required" && aws_launch_template.node.metadata_options[0].http_put_response_hop_limit == 1
+    error_message = "IMDSv2 with hop limit 1: only Pod Identity hands a pod AWS credentials, never the node's role (PT-199)."
   }
 }
 

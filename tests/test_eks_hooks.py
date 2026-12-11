@@ -55,3 +55,33 @@ def test_nothing_of_aws_is_left_outside_the_eks_hooks() -> None:
     """An `if eks` outside the hooks, the module or the profile is a contract leak (PT-136)."""
     for path in ("scripts/cloud-run.sh", "scripts/lib/e2e-checks.sh", "scripts/cluster.sh"):
         assert not re.search(r"\baws\b|s3://|amazonaws|\beks\b", (ROOT / path).read_text()), path
+
+
+@pytest.mark.parametrize(
+    ("answer", "passes"),
+    [
+        ("no answer", True),  # hop limit 1: the token's response dies on the way to the pod
+        ("no connection", True),
+        ("answered: HTTP/1.1 200 OK", False),  # hop limit 2: the pod could act as the node
+        ("", False),  # no shell or no pod: not a pass
+    ],
+)
+def test_a_pod_reaching_the_metadata_service_fails_the_run(answer: str, passes: bool) -> None:
+    """PT-199: only Pod Identity hands a pod AWS credentials, so IMDS answers no pod."""
+    script = f"""
+        source scripts/cloud/eks.sh
+        kube() {{
+          case "$*" in
+            *"get pods"*) echo shortly-staging/shortly-db-1 ;;
+            *exec*) printf %s {answer!r} ;;
+          esac
+        }}
+        pass() {{ echo "ok: $*"; }}
+        die() {{ echo "FAIL: $*"; exit 1; }}
+        cloud_workload_checks
+    """
+    run = subprocess.run(
+        ["bash", "-c", script], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    assert (run.returncode == 0) == passes, run.stdout + run.stderr
+    assert "shortly-staging/shortly-db-1" in run.stdout

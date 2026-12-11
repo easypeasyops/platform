@@ -60,6 +60,27 @@ cloud_front_door_rules() {
     --query 'SecurityGroupRules[?!IsEgress].[GroupId,IpProtocol,FromPort,ToPort,CidrIpv4]' --output text || true
 }
 
+# cloud_workload_checks: a pod gets AWS credentials only through Pod Identity, never as the
+# node (PT-199): the node's metadata service (IMDS) doesn't answer a pod, as the launch
+# template's hop limit is 1. Asked from an app's database pod, whose egress is open (the
+# bucket), so a NetworkPolicy can't be what stops it: bash's /dev/tcp sends IMDSv2's token
+# request and reads the status line. At hop limit 2 it reads "HTTP/1.1 200 OK".
+cloud_workload_checks() {
+  local pod answer
+  pod=$(kube get pods -A -l cnpg.io/instanceRole=primary \
+    -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}' | head -1)
+  [[ -n "$pod" ]] || die "no database pod to ask the metadata service from"
+  # shellcheck disable=SC2016 # expanded by the pod's bash
+  answer=$(kube -n "${pod%/*}" exec "${pod#*/}" -c postgres -- timeout 10 bash -c '
+    exec 3<>/dev/tcp/169.254.169.254/80 || { echo "no connection"; exit; }
+    printf "PUT /latest/api/token HTTP/1.1\r\nHost: 169.254.169.254\r\nX-aws-ec2-metadata-token-ttl-seconds: 60\r\nConnection: close\r\n\r\n" >&3
+    IFS= read -r -t 5 line <&3 && echo "answered: $line" || echo "no answer"' 2>&1) || true
+  case "$answer" in
+    "no answer" | "no connection") pass "the node's metadata service doesn't answer a pod ($pod: $answer)" ;;
+    *) die "a pod reached the node's metadata service ($pod: ${answer:-nothing printed}): its hop limit isn't 1" ;;
+  esac
+}
+
 # cloud_bucket_has <url>: whether anything is stored under <url> (s3://...).
 cloud_bucket_has() { [[ -n "$(aws s3 ls "$1/" 2>/dev/null)" ]]; }
 

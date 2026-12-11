@@ -32,6 +32,7 @@
 #   cloud_control_plane_status <outputs.json> <run_id>      # prints one line
 #   cloud_front_door_rules             # prints the firewall the front door's source ranges became
 #   cloud_bucket_has <url>             # whether anything is stored under <url>
+#   cloud_workload_checks              # optional: the provider's own checks, after the apps'
 #   cloud_drain_left <run_id>          # optional: prints what controllers made for the run that the
 #                                      # cloud still has, "<kind> <id>" a line; drain waits for none
 #   cloud_leftovers <run_id> <since>   # prints "<kind> <name>" for each thing the run left
@@ -152,6 +153,7 @@ check() {
   # shortly sends a span per request (links' apps/shortly): a request to it through the
   # front door finds its span in Tempo (PT-181).
   traces_check shortly-staging "http://$ip" shortly
+  if declare -F cloud_workload_checks >/dev/null; then cloud_workload_checks; fi
 }
 
 drain() {
