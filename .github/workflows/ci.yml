@@ -310,13 +310,15 @@ jobs:
   # About 15 minutes, so only on a PR that touches what an app runs on (the paths below);
   # other PRs and pushes to main skip it (`run: false`, still a success). A manual run
   # (workflow_dispatch) always runs it. app-template is pinned (app-ref), so a red run means
-  # the platform change broke it: move the pin in a PR of its own.
+  # the platform change broke it: move the pin in a PR of its own. `dbcanary` says whether
+  # dbcanary-e2e below runs too.
   app-e2e-scope:
     name: app e2e change scope
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
       run: ${{ steps.scope.outputs.run }}
+      dbcanary: ${{ steps.dbcanary.outputs.dbcanary }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -334,6 +336,22 @@ jobs:
             push) run=false ;; # its PR ran it
           esac
           echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+      - name: Does this change touch the chart's database or CronJobs, or CloudNativePG?
+        id: dbcanary
+        run: |
+          run=true
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              changed=$(git diff --name-only HEAD^1 HEAD)
+              cnpg() { yq -o=json -I=0 '[.charts.cloudnativePG, .charts.barmanCloud]'; }
+              if ! grep -qE '^(charts/service/templates/(database|cronjobs)\.yaml|deploy/kind/(cloudnative-pg|barman-cloud)-values\.yaml|apps/dbcanary/.*|tools/dbcanary/.*|scripts/kind-e2e\.sh|scripts/lib/e2e-checks\.sh|\.github/workflows/ci\.yml)$' \
+                <<<"$changed" \
+                && [[ "$(git show HEAD^1:deploy/argocd/platform/values.yaml | cnpg)" == "$(cnpg <deploy/argocd/platform/values.yaml)" ]]; then
+                run=false
+              fi ;;
+            push) run=false ;; # its PR ran it
+          esac
+          echo "dbcanary=$run" | tee -a "$GITHUB_OUTPUT"
 
   app-e2e:
     needs: app-e2e-scope
@@ -348,6 +366,80 @@ jobs:
       values-files: apps/python-template/deploy/service/values.yaml apps/python-template/deploy/envs/staging.yaml
       chart: .platform/charts/service # this commit's chart, not a release
       platform-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+  # dbcanary (tools/dbcanary/: a database, its backups and a write CronJob) on this PR's
+  # platform and chart (PT-210): app-template has no database and no CronJob, so a PR that
+  # breaks the chart's database.yaml or cronjobs.yaml, or CloudNativePG's platform files,
+  # would otherwise be green. A kind cluster of its own, with the bucket (BACKUPS on), beside
+  # app-e2e, so the PR waits for the slower of the two; only on those paths (app-e2e-scope's
+  # `dbcanary`), skipped otherwise (the gate counts that as passed).
+  dbcanary-e2e:
+    name: kind e2e (dbcanary ops)
+    needs: app-e2e-scope
+    if: needs.app-e2e-scope.outputs.dbcanary == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # as the app e2e: about 12 minutes for the platform, one retry
+    env:
+      PLATFORM_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      ARGOCD_APPS: "0" # dbcanary is deployed by kind-e2e.sh with this commit's chart
+      SLACK: "0" # no bot token in CI; alerts stay in Alertmanager (PT-97)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: shortly
+          config: deploy/kind/cluster.yaml
+
+      # As the app e2e: start-up flaked once in four runs (PT-81), so one more try.
+      - name: Platform through Argo CD, with the bucket
+        id: up
+        continue-on-error: true
+        timeout-minutes: 18
+        run: scripts/cluster.sh up
+
+      - name: Platform through Argo CD (retry, the first try failed)
+        if: steps.up.outcome == 'failure'
+        run: |
+          echo "::warning::platform start-up failed on its first try; retrying it once"
+          kubectl -n argocd get applications || true
+          scripts/cluster.sh up
+
+      # This commit's chart with dbcanary's values (apps/dbcanary/envs/ops.yaml lists them),
+      # then the e2e checks. Its image is the Postgres image its values name, by tag.
+      - name: Deploy and check
+        run: |
+          IMAGE=$(yq -r '.image.repository' tools/dbcanary/deploy/service/values.yaml) \
+            scripts/kind-e2e.sh dbcanary ops
+        env:
+          CHART: charts/service # this commit's chart, not a release
+          APP_REPO: ${{ github.workspace }}
+
+      # The database is Ready and the write CronJob, run once now, succeeds: its pod is
+      # admitted, reaches the database through its NetworkPolicy and writes a row.
+      - name: Database ready and the write CronJob succeeds
+        run: |
+          kubectl -n dbcanary-ops wait cluster.postgresql.cnpg.io/dbcanary-db --for=condition=Ready --timeout=300s
+          kubectl -n dbcanary-ops create job e2e-write --from=cronjob/dbcanary-write
+          if ! kubectl -n dbcanary-ops wait job/e2e-write --for=condition=Complete --timeout=180s; then
+            kubectl -n dbcanary-ops describe job/e2e-write || true
+            kubectl -n dbcanary-ops logs job/e2e-write || true
+            exit 1
+          fi
+          kubectl -n dbcanary-ops logs job/e2e-write
+
+      - name: Namespace state (on failure)
+        if: failure() || cancelled()
+        run: |
+          kubectl -n argocd get applications || true
+          kubectl -n dbcanary-ops get cluster,objectstore,scheduledbackup,backup,cronjob,job,pod -o wide || true
+          kubectl -n dbcanary-ops get events --sort-by=.lastTimestamp | tail -30 || true
 
   scripts:
     name: scripts and workflows
@@ -436,9 +528,9 @@ jobs:
 
   # The one required status check (ruleset main-rules requires `ci` only). It passes when
   # every job above passed, so jobs can be split, renamed or added without a ruleset change.
-  # Add a new job to `needs` or it isn't gating anything. One job may be skipped:
+  # Add a new job to `needs` or it isn't gating anything. Two jobs may be skipped:
   # tools-deploy, when tools-scope (which must itself pass) says the change doesn't touch
-  # the tools.
+  # the tools, and dbcanary-e2e, when app-e2e-scope says it doesn't touch its paths.
   gate:
     name: ci
     if: always()
@@ -454,6 +546,7 @@ jobs:
       - tools-deploy
       - app-e2e-scope
       - app-e2e
+      - dbcanary-e2e
       - scripts
       - terraform
     runs-on: ubuntu-latest
@@ -465,4 +558,4 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
           jq -e 'all(to_entries[]; .value.result == "success"
-            or (.key == "tools-deploy" and .value.result == "skipped"))' <<<"$NEEDS" >/dev/null
+            or ((.key == "tools-deploy" or .key == "dbcanary-e2e") and .value.result == "skipped"))' <<<"$NEEDS" >/dev/null

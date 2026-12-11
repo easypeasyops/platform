@@ -207,6 +207,15 @@ the PR, app-template at the commit `app-ref` pins, its values files from there
 - **Move app-template's pin** (`app-ref` in `ci.yml`) in a PR of its own, to a commit on
   app-template's main, never together with a platform change. The nightly below reads it
   from there.
+- **dbcanary too** (`dbcanary-e2e`, PT-210): app-template has no database and no CronJob,
+  so a PR that touches `charts/service/templates/database.yaml` or `cronjobs.yaml`,
+  CloudNativePG's or the Barman Cloud plugin's chart pin or values, `tools/dbcanary/`,
+  `apps/dbcanary/`, `scripts/kind-e2e.sh`, `scripts/lib/e2e-checks.sh` or `ci.yml` also runs
+  dbcanary on a kind cluster of its own, with the bucket: this commit's chart with its
+  values (`scripts/kind-e2e.sh dbcanary ops`), then its database Ready and its write
+  CronJob, run once, succeeding. It runs beside `app-e2e`, so such a PR waits for the
+  slower of the two; any other PR, and a push to main, skip it (`ci` counts that as
+  passed).
 
 ## The nightly app e2e
 
