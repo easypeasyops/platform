@@ -1056,11 +1056,16 @@ with a trace ID of the check's, the app continues that trace, and Tempo has the 
 (`service.name` the app's name) under that ID. The kind e2e asks this of its app when the
 app's values pass `otel.endpoint` on as `OTEL_EXPORTER_OTLP_ENDPOINT` (python-template and
 shortly do; an app that sends no spans isn't asked), and sets `otel.endpoint` itself, as the
-ApplicationSet does; the cloud run asks it of `shortly-staging`. The log says
+ApplicationSet does; the cloud run asks it of `shortly-staging`. Then the request's log line
+(PT-192): VictoriaLogs has a line of the app's with the span's trace ID as its `trace_id`
+field, the join Grafana's links make (Follow one request). An app that logs no `trace_id` on
+any line is skipped for now: python-template doesn't yet, and the platform's own CI runs it.
+The log says
 
 ```
 ok   traces: trace <32 hex digits>, sent to the collector over OTLP, found in Tempo by its ID
 ok   traces: a request to http://<hostname>/ (HTTP <status>), trace <32 hex digits>, found in Tempo with <app>'s span
+ok   trace logs: <n> line(s) of <app> in VictoriaLogs with trace_id <32 hex digits>
 ```
 
 **Find a request's trace on a run.** The cluster exists only while its job runs (a kind
@@ -1119,6 +1124,11 @@ No **Trace** link on a line: it has no `trace_id` field, or the cluster has no T
   yaml`), its egress (the app's NetworkPolicy must let it reach `traces` on 4317 or 4318),
   its log's export errors (the message quotes them), and its `service.name`, which must be
   the app's name.
+- *`<app>` logs a trace_id, but no line has its span's:* the app logged that request outside
+  its span (an access log written after the span ended carries no ID), or its lines didn't
+  reach VictoriaLogs. Ask the store what the app logged around then:
+  `q '{kubernetes.pod_namespace="<ns>"} _time:15m | fields _time, _msg, trace_id'` (Logs,
+  Asking it directly).
 
 ## Logs
 
