@@ -26,14 +26,15 @@ metadata:
       workflow at that app's release tag.
 spec:
   validationActions: [Deny]
-  # Admission only. In the background the reports controller re-verified every running
-  # image against the registry and Rekor, over and over: about 1.1 cores on
-  # average and bursts of 9 on the kind node, which slowed every request in the cluster
-  # (2026-10-24: 49% of creates over 100 ms in one burst). A pod's image can't change
-  # after admission, so a background re-check adds no safety for this rule.
+  # Also in the background (PT-208): the reports controller re-checks running pods into
+  # PolicyReports, so a pod this policy now refuses (the policy changed, or its image's
+  # attestation stopped verifying) raises RunningPodFailsPolicy. A policy change re-checks
+  # at once; otherwise every 6 hours (backgroundScanInterval, deploy/kind/kyverno-values.yaml),
+  # with the reports controller's CPU capped at 500m. Uncapped, on an older Kyverno, this
+  # re-check once took 1.1 cores on average and bursts of 9 (2026-10-24): it was off since.
   evaluation:
     background:
-      enabled: false
+      enabled: true
   failurePolicy: Fail # if verification can't run (Kyverno down, registry or Rekor unreachable): refuse
   webhookConfiguration:
     timeoutSeconds: 30 # registry + Rekor round trips; the API server's maximum

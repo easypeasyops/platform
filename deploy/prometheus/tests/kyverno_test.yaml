@@ -77,16 +77,20 @@ tests:
 
   # Kyverno is up. In aipostit-staging it refuses unreleased images (result="fail"): the
   # policy working. In aipostit-prod one check errors (the registry unreachable): the
-  # counter appears with its first error, at 10m, and errs again at 35m.
+  # counter appears with its first error, at 10m, and errs again at 35m. The reports
+  # controller's background re-checks error in aipostit-staging too: they refuse nothing,
+  # and stay quiet (PT-208).
   - name: a provenance check that errors warns, an image correctly refused doesn't
     interval: 1m
     input_series:
-      - series: 'kyverno_image_validating_policy_results_total{job="kyverno-svc-metrics",namespace="kyverno",policy_name="require-release-provenance",resource_kind="Pod",resource_namespace="aipostit-staging",resource_request_operation="create",result="fail"}'
+      - series: 'kyverno_image_validating_policy_results_total{job="kyverno-svc-metrics",namespace="kyverno",policy_name="require-release-provenance",execution_cause="admission_request",resource_kind="Pod",resource_namespace="aipostit-staging",resource_request_operation="create",result="fail"}'
         values: '_x2 1x10 2x40'
-      - series: 'kyverno_image_validating_policy_results_total{job="kyverno-svc-metrics",namespace="kyverno",policy_name="require-release-provenance",resource_kind="Pod",resource_namespace="aipostit-prod",resource_request_operation="create",result="pass"}'
+      - series: 'kyverno_image_validating_policy_results_total{job="kyverno-svc-metrics",namespace="kyverno",policy_name="require-release-provenance",execution_cause="admission_request",resource_kind="Pod",resource_namespace="aipostit-prod",resource_request_operation="create",result="pass"}'
         values: '1x50'
-      - series: 'kyverno_image_validating_policy_results_total{job="kyverno-svc-metrics",namespace="kyverno",policy_name="require-release-provenance",resource_kind="Pod",resource_namespace="aipostit-prod",resource_request_operation="create",result="error"}'
+      - series: 'kyverno_image_validating_policy_results_total{job="kyverno-svc-metrics",namespace="kyverno",policy_name="require-release-provenance",execution_cause="admission_request",resource_kind="Pod",resource_namespace="aipostit-prod",resource_request_operation="create",result="error"}'
         values: '_x10 1x24 2x15'
+      - series: 'kyverno_image_validating_policy_results_total{job="kyverno-reports-controller-metrics",namespace="kyverno",policy_name="require-release-provenance",execution_cause="background_scan",resource_kind="Pod",resource_namespace="aipostit-staging",resource_request_operation="create",result="error"}'
+        values: '_x5 1x10 2+1x35'
       - series: 'up{job="kyverno-svc-metrics",namespace="kyverno"}'
         values: '1x50'
     alert_rule_test:
@@ -172,7 +176,7 @@ tests:
     input_series:
       - series: 'process_start_time_seconds{job="apiserver",instance="172.19.0.6:6443"}'
         values: '0x40'
-      - series: 'kyverno_image_validating_policy_results_total{job="kyverno-svc-metrics",namespace="kyverno",policy_name="require-release-provenance",resource_kind="Pod",resource_namespace="provenance-canary",resource_request_operation="create",result="error"}'
+      - series: 'kyverno_image_validating_policy_results_total{job="kyverno-svc-metrics",namespace="kyverno",policy_name="require-release-provenance",execution_cause="admission_request",resource_kind="Pod",resource_namespace="provenance-canary",resource_request_operation="create",result="error"}'
         values: '_ 1x40'
       - series: 'apiserver_admission_webhook_rejection_count{job="apiserver",name="ivpol.validate.kyverno.svc-fail-finegrained-require-release-provenance",type="validating",operation="CREATE",error_type="calling_webhook_error",rejection_code="0"}'
         values: '_ 1+1x40'
@@ -299,5 +303,29 @@ tests:
           - exp_labels: {namespace: shortly-prod, pod: shortly-79b8dd4c79-phktd, policy: app-allowed-images, severity: ticket}
             exp_annotations:
               summary: Pod shortly-prod/shortly-79b8dd4c79-phktd runs though app-allowed-images now refuses it
-              description: "Kyverno's background check says pod shortly-79b8dd4c79-phktd in shortly-prod fails policy app-allowed-images: it was admitted before the policy changed and keeps running, but a replacement would be refused. Its PolicyReport has the reason."
+              description: "Kyverno's background check says pod shortly-79b8dd4c79-phktd in shortly-prod fails policy app-allowed-images: it was admitted before the policy changed, or before its image's provenance stopped verifying, and keeps running, but a replacement would be refused. Its PolicyReport has the reason."
+              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
+
+  # The provenance policy's background report (PT-208): a running pod whose image has no
+  # release provenance (its attestation stopped verifying) fails require-release-provenance,
+  # and opens the same ticket as the allowlist's. A check that couldn't run (result="error",
+  # Sigstore unreachable) is not a refusal and stays quiet.
+  - name: a running pod that fails the provenance policy for 15 minutes opens a ticket too
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policyreport_result_info{job="kube-state-metrics",namespace="monitoring",pod="kube-state-metrics-a",exported_namespace="shortly-prod",resource_kind="Pod",resource="shortly-79b8dd4c79-6klj9",policy="require-release-provenance",rule="require-release-provenance",result="fail"}'
+        values: '1x30'
+      - series: 'kyverno_policyreport_result_info{job="kube-state-metrics",namespace="monitoring",pod="kube-state-metrics-a",exported_namespace="shortly-staging",resource_kind="Pod",resource="shortly-654dcb44c6-frw44",policy="require-release-provenance",rule="require-release-provenance",result="error"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: RunningPodFailsPolicy
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: RunningPodFailsPolicy
+        exp_alerts:
+          - exp_labels: {namespace: shortly-prod, pod: shortly-79b8dd4c79-6klj9, policy: require-release-provenance, severity: ticket}
+            exp_annotations:
+              summary: Pod shortly-prod/shortly-79b8dd4c79-6klj9 runs though require-release-provenance now refuses it
+              description: "Kyverno's background check says pod shortly-79b8dd4c79-6klj9 in shortly-prod fails policy require-release-provenance: it was admitted before the policy changed, or before its image's provenance stopped verifying, and keeps running, but a replacement would be refused. Its PolicyReport has the reason."
               runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
