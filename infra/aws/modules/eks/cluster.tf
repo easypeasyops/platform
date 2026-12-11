@@ -91,8 +91,11 @@ resource "aws_launch_template" "node" {
   }
 
   metadata_options {
+    # Hop limit 1: the metadata service answers the node and hostNetwork pods only, so a pod
+    # gets AWS credentials through Pod Identity or not at all, never as the node (PT-199).
+    # The EBS CSI node reads its zone from the Kubernetes node instead (metadataSources).
     http_tokens                 = "required"
-    http_put_response_hop_limit = 2 # the CSI node pod reads the instance's zone
+    http_put_response_hop_limit = 1
   }
 
   dynamic "tag_specifications" {
@@ -140,6 +143,7 @@ resource "aws_eks_addon" "ebs_csi" {
   configuration_values = jsonencode({
     defaultStorageClass = { enabled = true }
     controller          = { extraVolumeTags = { run-id = var.run_id } }
+    node                = { metadataSources = "kubernetes" } # no IMDS: hop limit 1
   })
   resolve_conflicts_on_create = "OVERWRITE"
 
