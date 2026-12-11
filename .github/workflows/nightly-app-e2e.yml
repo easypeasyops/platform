@@ -63,16 +63,33 @@ jobs:
   # against its bucket: a kind cluster of its own with the backups on and Argo CD deploying
   # dbcanary alone (APPS), then the drill the GKE run runs (scripts/cloud-run.sh drill). A
   # job of its own beside the apps' e2e, so the PR e2e stays as long as it was.
+  # Then the rebuild drill (PT-206): `cluster.sh down` and `up`, and what they must keep.
   restore-drill:
     name: restore drill (dbcanary on kind)
     runs-on: ubuntu-latest
     # The platform takes about 12 minutes to come up, the first base backup and the drill
-    # a few more, and a failed start-up gets one more try.
-    timeout-minutes: 45
+    # a few more, and a failed start-up gets one more try; then the same again for the
+    # rebuild.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The rebuild's `up` renders the apps to find their databases (scripts/check-apps.py).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # The runner has no Keychain, where the laptop keeps the admin logins and the apps'
+      # keys across down and up (PT-196, PT-204): a stand-in, before the first `up` saves
+      # them there. htpasswd checks Argo CD's password, as admin-logins.sh does.
+      - name: A Keychain for the rebuild drill
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/keychain"
+          echo "FAKE_KEYCHAIN=$RUNNER_TEMP/keychain" >>"$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/tests/fake-keychain" >>"$GITHUB_PATH"
+          command -v htpasswd || { sudo apt-get update -q && sudo apt-get install -yq apache2-utils; }
+          FAKE_KEYCHAIN=$RUNNER_TEMP/keychain PATH="$GITHUB_WORKSPACE/tests/fake-keychain:$PATH" \
+            scripts/rebuild-drill.sh keys
 
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
@@ -109,6 +126,45 @@ jobs:
       # now; a failed drill fails the night, with the drill's log.
       - name: The restore drill
         run: scripts/cloud-run.sh kind drill s3://cnpg-backups
+
+      # The rebuild drill (PT-206): a marker row in dbcanary's database and its WAL in the
+      # bucket; then down, which keeps the bucket's volume (PT-45), and up, which must bring
+      # the database back from it (PT-186) with the row, and the logins and keys from
+      # Keychain. A failed check fails the night (RUNBOOK, The nightly app e2e).
+      - name: "Rebuild drill: a marker row, archived"
+        run: scripts/rebuild-drill.sh before "$MARKER"
+        env:
+          MARKER: run-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: "Rebuild drill: down, then up"
+        id: rebuild
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          scripts/cluster.sh down
+          scripts/cluster.sh up
+        env:
+          PLATFORM_REVISION: ${{ github.sha }}
+          APPS: dbcanary
+          SLACK: "0"
+
+      # As the first up: one more try. It resumes a restore the first left half done (PT-205).
+      - name: "Rebuild drill: up (retry, the first try failed)"
+        if: steps.rebuild.outcome == 'failure'
+        timeout-minutes: 20
+        run: |
+          echo "::warning::the rebuild's up failed on its first try; retrying it once"
+          kubectl -n argocd get applications || true
+          scripts/cluster.sh up
+        env:
+          PLATFORM_REVISION: ${{ github.sha }}
+          APPS: dbcanary
+          SLACK: "0"
+
+      - name: "Rebuild drill: the row, archiving, logins and keys after up"
+        run: scripts/rebuild-drill.sh after "$MARKER"
+        env:
+          MARKER: run-${{ github.run_id }}-${{ github.run_attempt }}
 
   # A red night opens one issue, or comments on it while it's open (PT-96,
   # scripts/run-issue.sh); a green one closes it (PT-180). A cancelled night reports nothing.

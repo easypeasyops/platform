@@ -237,6 +237,26 @@ drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (P
   (`scripts/cloud-run.sh kind drill s3://cnpg-backups`). A failed drill makes the night red,
   with the drill's log and the backups' state. It runs beside the e2e, so the night takes as
   long as the slower of the two.
+- **Then a rebuild drill** (PT-206), in the same job: `scripts/rebuild-drill.sh before`
+  writes a marker row (`run-<run id>-<attempt>`) to dbcanary's database and waits until the
+  bucket has the WAL that holds it; `scripts/cluster.sh down` and `up` rebuild the cluster;
+  `scripts/rebuild-drill.sh after` reads the row back and checks what the laptop's down and
+  up lost once (PT-186, PT-196, PT-204, PT-205). The runner has no Keychain, so
+  `tests/fake-keychain/security` stands in for it from the first `up`. Green proves:
+  - the database came back from the bucket, with its last archived rows, not new and empty;
+  - it archives again: a fresh WAL segment reaches the bucket after `up`;
+  - Grafana's and Argo CD's admin passwords, and an app's keys in the store (the first app
+    in `deploy/secrets/app-stores.yaml`), are the ones Keychain kept.
+
+  It adds about 8 minutes to the job (run 48897517588), which makes it the night's longer
+  job: about 18 minutes against the e2e's 7. **Red:** the failing step and its `FAIL:`
+  line say which. A red `down, then up` (and its retry): `up`'s `databases:` lines say
+  what the restore did (The backup bucket, A rebuilt cluster's databases, below). A red
+  `after` step: `no table rebuild_drill` or `row ... not there` means `up` started the
+  database empty instead of from the bucket; `WAL ... not archived` that it came back but
+  can't archive (its folder wasn't moved aside); a password or `secret-store/<app>` line
+  that Keychain's copy didn't reach the new cluster. Each failure prints the Cluster's
+  conditions and bootstrap, and the bucket's top folders.
 - **A failure reaches you** as the issue "Nightly app e2e is red": a red scheduled night
   opens it, or comments on it while it's open, and the next green night closes it (the
   `report` job, PT-180). GitHub's email alone was easy to miss (PT-96): it goes, for a scheduled run, to
