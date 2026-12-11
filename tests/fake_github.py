@@ -65,6 +65,9 @@ def gh(args: list[str]) -> str:
             template = bare(opt(args, "--template"))
             git("clone", "-q", "--bare", str(template), str(bare(repo)), cwd=DIR)
             git("clone", "-q", str(bare(repo)), repo.split("/")[1], cwd=Path.cwd())
+        case ["repo", "clone"]:  # gh repo clone <repo> <dir> -- <git clone flags>
+            repo, d, *flags = args[2:]
+            git("clone", *flags[1:], str(bare(repo)), d, cwd=Path.cwd())
         case ["pr", "create"]:
             repo = opt(args, "-R")
             url = f"https://github.com/{repo}/pull/{len(prs) + 1}"

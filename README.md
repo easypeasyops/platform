@@ -64,6 +64,8 @@ as UID 10001 on a read-only root, `/healthz` and `/readyz`), proven by its own C
 README has the steps: create the repo from the template, rename, release `<app>/v0.1.0`.
 [scripts/new-app.py](scripts/new-app.py) runs them, and the platform side below, for any
 template that follows the same layout: `create`, `staging` and `prod`, each stopping at a wait.
+With `--local`, `create` and `staging` change nothing on GitHub (a clone of the template,
+the platform side written into the checkout): the nightly runs them so for a throwaway app (PT-209).
 It is tested on every PR: [tests/test_new_app.py](tests/test_new_app.py) runs all three steps,
 for each template and option, against a fake GitHub
 ([tests/fake_github.py](tests/fake_github.py): bare git repos, a fake `gh` and `uv` on PATH)

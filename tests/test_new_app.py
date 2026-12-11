@@ -534,3 +534,42 @@ def test_dir_and_version_name_the_checkout_and_the_first_release(world: World) -
 )
 def test_create_refuses(world: World, args: list[str], error: str) -> None:
     assert error in world.new_app(*args, ok=False).stderr
+
+
+def test_local_changes_nothing_on_github(world: World) -> None:
+    """create and staging --local: the template cloned, the platform side in the checkout,
+    the keys loaded; no repo, push, tag, release wait or PR (PT-209's nightly)."""
+    _git("switch", "-q", "-c", "broken", cwd=world.root / "template")
+    _git("commit", "-q", "--allow-empty", "-m", "broken", cwd=world.root / "template")
+    _git("push", "-q", "origin", "broken", cwd=world.root / "template")
+    world.new_app("create", "shop", "--lang", "python", "--local", "--template-ref", "broken")
+    checkout = world.work / "shop"
+    assert _git("log", "-1", "--format=%s", "HEAD~", cwd=checkout).strip() == "broken"
+    assert (checkout / "apps/shop/deploy/envs/staging.yaml").is_file()
+    keys = world.root / "shop.env"
+    keys.write_text("API_KEY=hunter2\n")
+    result = world.new_app("staging", "shop", "--local", "--env-file", str(keys))
+    assert "secret-store/shop holds: API_KEY" in result.stdout
+
+    env = yaml.safe_load((world.platform / "apps/shop/envs/staging.yaml").read_text())
+    assert env["chart"] == {"version": "1.7.1", "digest": digest("service/v1.7.1")}
+    assert (world.platform / "apps/shop/project.yaml").is_file()
+    assert "staging.shop.localhost" in (world.platform / "apps/front-door-probes.yaml").read_text()
+    assert "name: shop-reader" in (world.platform / "deploy/secrets/app-stores.yaml").read_text()
+    assert not world.bare(f"{ORG}/shop").exists()
+    assert json.loads((world.root / "gh/prs.json").read_text()) == []
+    assert not world.calls("gh", "repo", "create")
+    assert not world.calls("gh", "run")  # no release waited for
+    assert _git("branch", "--list", "apps-*", cwd=world.platform) == ""
+
+
+@pytest.mark.parametrize(
+    ("args", "error"),
+    [
+        (["create", "shop", "--lang", "python", "--template-ref", "x"], "create --local"),
+        (["staging", "shop", "--local", "--template-ref", "x"], "create --local"),
+        (["prod", "shop", "--local"], "create and staging"),
+    ],
+)
+def test_local_refuses(world: World, args: list[str], error: str) -> None:
+    assert error in world.new_app(*args, ok=False).stderr

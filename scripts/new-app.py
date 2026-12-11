@@ -37,6 +37,14 @@ origin/main, so the checkout you run it from is left alone.
            staging pins. That PR changes apps/<app>/envs/prod.yaml, so it doesn't
            auto-merge: Emrah merges it.
 
+With --local (create and staging), nothing on GitHub changes: the nightly's throwaway app
+(PT-209) runs it so, as can anyone trying a template change. create clones the template
+(at --template-ref, else its default branch) instead of creating a repo, and commits locally:
+no push, no repo settings, no tag. staging skips the release and the digest PR (the image is
+a local build), and writes the platform side into this checkout, uncommitted, instead of
+opening a PR; --env-file loads the keys at once. check-apps.py doesn't run: it reads the
+values files from the app's repo on GitHub, which doesn't exist.
+
 What a template repo must have (app-template does; a new language's template, such as
 go-template, joins it as apps/go-template/ and needs the same):
 - apps/<lang>-template/ per template. Its name is its only placeholder.
@@ -250,31 +258,52 @@ spec:
         )
 
 
+def add_env(
+    root: Path, app: str, repo: str, env: str, chart: tuple[str, str], hosts: list[str]
+) -> None:
+    """Add <env> to apps/<app>/ in the platform checkout at root; staging also adds the store."""
+    envs_dir = root / f"apps/{app}/envs"
+    envs_dir.mkdir(parents=True, exist_ok=True)
+    (envs_dir / f"{env}.yaml").write_text(env_yaml(app, repo, env, *chart))
+    envs = sorted(p.stem for p in envs_dir.glob("*.yaml"))[::-1]  # staging, prod
+    (root / f"apps/{app}/project.yaml").write_text(project_yaml(app, repo, envs))
+    add_probes(root / PROBES.relative_to(PLATFORM), app, env, hosts)
+    if env == "staging":
+        add_store(root / STORES.relative_to(PLATFORM), app)
+
+
 def platform_pr(
-    app: str, repo: str, d: Path, env: str, chart: tuple[str, str], env_file: Path | None = None
+    app: str,
+    repo: str,
+    d: Path,
+    env: str,
+    chart: tuple[str, str],
+    env_file: Path | None = None,
+    local: bool = False,
 ) -> None:
     """The platform PR that adds <env> to apps/<app>/; auto-merges unless it is prod.
 
     Staging's also adds the app's store. With env_file, it waits for that merge and loads
     the file's keys, with load-app-env.sh from the PR's own worktree: it has the store.
+    Local: the files go into this checkout, uncommitted, and the keys load at once.
     """
     hosts = yaml.safe_load((d / f"apps/{app}/deploy/envs/{env}.yaml").read_text())["gateway"][
         "hostnames"
     ]
+    if local:
+        add_env(PLATFORM, app, repo, env, chart, hosts)
+        print(f"wrote apps/{app}/ ({env}) and {app}'s store into {PLATFORM}, uncommitted")
+        if env_file:
+            load = PLATFORM / "scripts/load-app-env.sh"
+            print(run("bash", str(load), app, str(env_file)), end="")
+        return
     run("git", "fetch", "origin", "main", cwd=PLATFORM)
     branch = f"apps-{app}-{env}"
     with tempfile.TemporaryDirectory() as tmp:
         wt = Path(tmp) / "platform"
         run("git", "worktree", "add", "-b", branch, str(wt), "origin/main", cwd=PLATFORM)
         try:
-            envs_dir = wt / f"apps/{app}/envs"
-            envs_dir.mkdir(parents=True, exist_ok=True)
-            (envs_dir / f"{env}.yaml").write_text(env_yaml(app, repo, env, *chart))
-            envs = sorted(p.stem for p in envs_dir.glob("*.yaml"))[::-1]  # staging, prod
-            (wt / f"apps/{app}/project.yaml").write_text(project_yaml(app, repo, envs))
-            add_probes(wt / PROBES.relative_to(PLATFORM), app, env, hosts)
-            if env == "staging":
-                add_store(wt / STORES.relative_to(PLATFORM), app)
+            add_env(wt, app, repo, env, chart, hosts)
             run(
                 "uv",
                 "run",
@@ -359,12 +388,26 @@ def keep_one(d: Path, kept: str) -> None:
     drop_blocks(d / ".github/dependabot.yaml", r"  - package-ecosystem:", others)
 
 
-def create(app: str, repo: str, d: Path, template: str, lang: str, version: str) -> None:
+def create(
+    app: str,
+    repo: str,
+    d: Path,
+    template: str,
+    lang: str,
+    version: str,
+    ref: str | None,
+    local: bool,
+) -> None:
     placeholder = f"{lang}-template"
-    run("gh", "repo", "create", repo, "--public", "--template", template, "--clone", cwd=d.parent)
-    name = repo.split("/")[1]
-    if d.name != name:
-        (d.parent / name).rename(d)
+    if local:  # read only: a clone of the template, no repo of the app's
+        branch = ["--branch", ref] if ref else []
+        run("gh", "repo", "clone", template, str(d), "--", "-q", *branch)
+    else:
+        new = ["gh", "repo", "create", repo, "--public", "--template", template, "--clone"]
+        run(*new, cwd=d.parent)
+        name = repo.split("/")[1]
+        if d.name != name:
+            (d.parent / name).rename(d)
     if not (d / f"apps/{placeholder}").is_dir():
         have = ", ".join(sorted(p.name for p in (d / "apps").iterdir()))
         sys.exit(f"{template} has no apps/{placeholder}/, only: {have}")
@@ -397,6 +440,9 @@ def create(app: str, repo: str, d: Path, template: str, lang: str, version: str)
         )
     run("git", "add", "-A", cwd=d)
     run("git", "commit", "-m", f"Start {app} from {template}", cwd=d)
+    if local:
+        print(f"\n{app} is in {d}, committed locally. Next: new-app.py staging {app} --local")
+        return
     run("git", "push", "origin", "main", cwd=d)
     run(
         "gh",
@@ -441,7 +487,31 @@ def create(app: str, repo: str, d: Path, template: str, lang: str, version: str)
     )
 
 
-def staging(app: str, repo: str, d: Path, env_file: Path | None) -> None:
+def staging(app: str, repo: str, d: Path, env_file: Path | None, local: bool) -> None:
+    if not local:  # local: no release; the image is a local build
+        release(app, repo, d)
+    tags = json.loads(
+        run("gh", "release", "list", "-R", f"{ORG}/platform", "-L", "50", "--json", "tagName")
+    )
+    chart_tag = next(t["tagName"] for t in tags if t["tagName"].startswith("service/v"))
+    body = json.loads(
+        run("gh", "release", "view", chart_tag, "-R", f"{ORG}/platform", "--json", "body")
+    )["body"]
+    chart_digest = DIGEST.search(body)
+    if not chart_digest:
+        sys.exit(f"{chart_tag}'s notes have no chart digest")
+    chart = (chart_tag.removeprefix("service/v"), chart_digest[0])
+    platform_pr(app, repo, d, "staging", chart, env_file, local)
+    if not env_file:
+        when = "In" if local else "Once the PR above has merged, pull it into"
+        print(
+            f"\n{app}'s keys are not loaded yet. {when} the platform checkout ({PLATFORM}) "
+            f"{'' if local else 'and '}run: scripts/load-app-env.sh {app} <dotenv file>"
+        )
+
+
+def release(app: str, repo: str, d: Path) -> None:
+    """Wait for the app's first release and deploy its image digest to staging, with a PR."""
     runs = json.loads(
         run(
             "gh",
@@ -466,25 +536,6 @@ def staging(app: str, repo: str, d: Path, env_file: Path | None) -> None:
     if not digest:
         sys.exit(f"{rel['tagName']}'s notes have no image digest")
     set_app_digest(app, repo, d, "staging", digest[0], rel["tagName"].split("/v")[-1])
-    tags = json.loads(
-        run("gh", "release", "list", "-R", f"{ORG}/platform", "-L", "50", "--json", "tagName")
-    )
-    chart_tag = next(t["tagName"] for t in tags if t["tagName"].startswith("service/v"))
-    body = json.loads(
-        run("gh", "release", "view", chart_tag, "-R", f"{ORG}/platform", "--json", "body")
-    )["body"]
-    chart_digest = DIGEST.search(body)
-    if not chart_digest:
-        sys.exit(f"{chart_tag}'s notes have no chart digest")
-    platform_pr(
-        app, repo, d, "staging", (chart_tag.removeprefix("service/v"), chart_digest[0]), env_file
-    )
-    if not env_file:
-        print(
-            f"\n{app}'s keys are not loaded yet. Once the PR above has merged, pull it into "
-            f"the platform checkout ({PLATFORM}) and run: "
-            f"scripts/load-app-env.sh {app} <dotenv file>"
-        )
 
 
 def prod(app: str, repo: str, d: Path) -> None:
@@ -521,19 +572,25 @@ def main() -> None:
     p.add_argument("--lang", help="create: the template to keep, apps/<lang>-template")
     p.add_argument("--version", default="0.1.0", help="create: the first release")
     p.add_argument("--env-file", type=Path, help="staging: the app's keys, a dotenv file")
+    p.add_argument("--local", action="store_true", help="create, staging: change nothing on GitHub")
+    p.add_argument("--template-ref", help="create --local: the template's branch, tag or commit")
     a = p.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.app):
         sys.exit(f"{a.app}: an app name is lowercase letters, digits and dashes")
     repo = f"{ORG}/{a.repo or a.app}"
     d = (a.dir or Path.cwd() / repo.split("/")[1]).resolve()
+    if a.template_ref and not (a.local and a.step == "create"):
+        sys.exit("--template-ref is for create --local: a new repo starts from the default branch")
+    if a.local and a.step == "prod":
+        sys.exit("--local is for create and staging: prod is Emrah's merge")
     if a.step == "create":
         if not a.lang:
             sys.exit("create needs --lang: which apps/<lang>-template to start from")
-        create(a.app, repo, d, a.template, a.lang, a.version)
+        create(a.app, repo, d, a.template, a.lang, a.version, a.template_ref, a.local)
     elif a.step == "staging":
         if a.env_file and not a.env_file.is_file():
             sys.exit(f"--env-file: no such file: {a.env_file}")
-        staging(a.app, repo, d, a.env_file and a.env_file.resolve())
+        staging(a.app, repo, d, a.env_file and a.env_file.resolve(), a.local)
     else:
         prod(a.app, repo, d)
 
