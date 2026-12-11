@@ -1070,9 +1070,8 @@ app's values pass `otel.endpoint` on as `OTEL_EXPORTER_OTLP_ENDPOINT` (python-te
 shortly do; an app that sends no spans isn't asked), and sets `otel.endpoint` itself, as the
 ApplicationSet does; the cloud run asks it of `shortly-staging`. Then the request's log line
 (PT-192): VictoriaLogs has a line of the app's with the span's trace ID as its `trace_id`
-field, the join Grafana's links make (Follow one request). An app that logs no `trace_id` on
-any line is skipped for now: python-template doesn't yet, and the platform's own CI runs it.
-The log says
+field, the join Grafana's links make (Follow one request). An app that sends spans must log
+the ID, or the check fails. The log says
 
 ```
 ok   traces: trace <32 hex digits>, sent to the collector over OTLP, found in Tempo by its ID
@@ -1099,7 +1098,7 @@ through the kubelet, which no policy sees.
 ### Follow one request
 
 A request's trace and its log lines share its trace ID: an app that sends spans logs it on
-each line as `trace_id` (shortly does; python-template not yet), and Grafana jumps between
+each line as `trace_id` (shortly and python-template do), and Grafana jumps between
 them both ways (PT-192). Both links are provisioned with the data sources, so neither is
 edited in the UI.
 
@@ -1136,9 +1135,11 @@ No **Trace** link on a line: it has no `trace_id` field, or the cluster has no T
   yaml`), its egress (the app's NetworkPolicy must let it reach `traces` on 4317 or 4318),
   its log's export errors (the message quotes them), and its `service.name`, which must be
   the app's name.
-- *`<app>` logs a trace_id, but no line has its span's:* the app logged that request outside
-  its span (an access log written after the span ended carries no ID), or its lines didn't
-  reach VictoriaLogs. Ask the store what the app logged around then:
+- *No line of `<app>` with its span's trace_id:* the message says how many of the app's lines
+  carry a trace_id at all. None: the app doesn't log it (its repo's fix, as python-template's
+  `app/logs.py` does it). Some: the app logged that request outside its span (an access log
+  written after the span ended carries no ID), or its lines didn't reach VictoriaLogs. Ask
+  the store what the app logged around then:
   `q '{kubernetes.pod_namespace="<ns>"} _time:15m | fields _time, _msg, trace_id'` (Logs,
   Asking it directly).
 
