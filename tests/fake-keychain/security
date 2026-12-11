@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# macOS's `security`, as far as the platform's scripts use it, over a directory
+# ($FAKE_KEYCHAIN, one file per item). The nightly's rebuild drill (PT-206) puts it on the
+# runner's PATH, so `cluster.sh up` keeps the admin logins and an app's keys in "Keychain"
+# across down and up as it does on the laptop (scripts/lib/admin-logins.sh, app-env.sh).
+# Only add-generic-password through -i, find-generic-password and delete-generic-password.
+set -euo pipefail
+dir=${FAKE_KEYCHAIN:?the fake Keychain, a directory}
+# The value after flag $1 in the rest of the arguments.
+flag() {
+  local f=$1
+  shift
+  while (($#)); do
+    [[ $1 == "$f" ]] && { echo "$2"; return; }
+    shift
+  done
+  return 1
+}
+case ${1:-} in
+  -i)
+    while read -r -a words; do
+      [[ ${words[0]:-} == add-generic-password ]] || { echo "security (fake): ${words[0]:-} isn't supported in -i" >&2; exit 1; }
+      s=$(flag -s "${words[@]}")
+      (umask 077 && flag -w "${words[@]}" >"$dir/$s")
+    done ;;
+  find-generic-password)
+    s=$(flag -s "$@")
+    [[ -f $dir/$s ]] || exit 44
+    if [[ " $* " == *" -w "* ]]; then cat "$dir/$s"; fi ;;
+  delete-generic-password)
+    s=$(flag -s "$@")
+    [[ -f $dir/$s ]] || exit 44
+    rm "$dir/$s" ;;
+  *) echo "security (fake): ${1:-} isn't supported" >&2; exit 1 ;;
+esac
