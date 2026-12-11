@@ -93,6 +93,13 @@ week old before Dependabot or Renovate opens its PR, so a
 compromised release is likely pulled before it can merge on a green `ci` (PT-190); security
 updates and the apps' own service chart pins don't wait.
 
+What auto-merges on a green `ci` (`dependabot-auto-merge.yml`): Dependabot's minor, patch
+and base image digest PRs whose lockfiles only change versions, and Renovate's staging and
+ops chart pins. What waits for Emrah: a major update, a Dependabot PR that adds a package to
+a lockfile (a transitive one included), Renovate's upstream bumps and every prod pin. On
+every Dependabot or Renovate PR, `scripts/dependency-diff.py` comments the packages it adds,
+removes and changes in each `uv.lock` and `.terraform.lock.hcl` (PT-211).
+
 ## The service chart
 
 One Helm chart, `charts/service`, deploys every app. The app's values say what is specific
