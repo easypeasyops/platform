@@ -796,6 +796,11 @@ def test_the_provenance_canary_only_asks_as_a_dry_run() -> None:
     }
     (volume,) = pod["volumes"]
     assert volume["configMap"]["name"] == by_kind["ConfigMap"]["metadata"]["name"]
+    # Before the ask, a bounded wait for ghcr.io (PT-212; tests/test_canary_wait.py).
+    (wait,) = pod["initContainers"]
+    assert "@sha256:" in wait["image"]
+    assert wait["securityContext"] == container["securityContext"]
+    assert job["activeDeadlineSeconds"] >= 60 + 30  # the wait, then the webhook's timeout
 
     # Its Application: only with the policies and the monitoring stack; the namespace it
     # asks in is "restricted" and labelled as the app whose image it asks for.

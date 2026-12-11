@@ -417,7 +417,7 @@ keeps running. Rules: `deploy/argocd/platform/files/kyverno-rules.yaml`.
 | `KyvernoReportsControllerDown` | The reports controller hasn't been scraped for 15 minutes: PolicyReports go stale (the allowlist's background results), admission still works | `kubectl -n kyverno get pods`; `kubectl -n kyverno logs deploy/kyverno-reports-controller --tail=50` |
 | `KyvernoProvenanceCheckErrors` | Kyverno is up but the provenance policy couldn't run for a request in `resource_namespace` (it errored, it didn't refuse): that Pod or rollout was refused. Usually `ghcr.io` unreachable from Kyverno; in one namespace only, maybe a digest that doesn't exist | `kubectl -n <resource_namespace> get events --sort-by=.lastTimestamp \| grep -i -E 'denied\|webhook' \| tail`; `kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=50 \| grep -i -E 'imagedata\|error'`; `scripts/verify-image.sh <ref>` from the laptop |
 | `KyvernoWebhookCallsFailing` | The API server got no answer from the provenance webhook (a 30 s timeout, or Kyverno unreachable) and refused the request: no Pod can be created in an app's namespace. Fires beside `KyvernoAdmissionControllerDown` when the pod is down, and before it | As `KyvernoAdmissionControllerDown`; with the pod Ready, it is slow: `kubectl -n kyverno top pod`, and its log for registry or Rekor timeouts |
-| `ProvenanceCanaryFailing` | The provenance canary (below) hasn't had a released image admitted for 50 minutes, three runs in a row: the provenance policy is refusing releases, so every new Pod in the apps' namespaces is refused, or the canary itself is broken. The one alert that sees Sigstore (Rekor, TUF) unreachable | The last run's answer: `{kubernetes.pod_namespace="monitoring", kubernetes.container_name="kubectl"}` in Explore. `our images must be a release digest…`: Kyverno can't verify, `kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=50`, and `scripts/verify-image.sh <ref>` from the laptop (it passing means the laptop reaches Sigstore and Kyverno doesn't: propose a restart, below). `failed calling webhook`: as `KyvernoWebhookCallsFailing`. `forbidden` or anything else: the canary's own Role or policy, `kubectl -n argocd get application provenance-canary` |
+| `ProvenanceCanaryFailing` | The provenance canary (below) hasn't had a released image admitted for 50 minutes, three runs in a row: the provenance policy is refusing releases, so every new Pod in the apps' namespaces is refused, or the canary itself is broken. The one alert that sees Sigstore (Rekor, TUF) unreachable | The last run's answer: `{kubernetes.pod_namespace="monitoring", kubernetes.container_name=~"kubectl|wait-for-registry"}` in Explore. `ghcr.io:443 still unreachable after 60s`: the cluster's DNS or network is down, not Kyverno. `our images must be a release digest…`: Kyverno can't verify, `kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=50`, and `scripts/verify-image.sh <ref>` from the laptop (it passing means the laptop reaches Sigstore and Kyverno doesn't: propose a restart, below). `failed calling webhook`: as `KyvernoWebhookCallsFailing`. `forbidden` or anything else: the canary's own Role or policy, `kubectl -n argocd get application provenance-canary` |
 | `RunningPodFailsPolicy` | Pod `pod` in `namespace` runs, but `policy` (the allowlist) now refuses it: it was admitted before a policy change narrowed what is admitted. Nothing breaks until it is replaced, and then its replacement is refused: a rollout, a crash, a node drain. Don't roll it yet | Its report: `kubectl -n <namespace> get policyreport -o wide \| grep <pod>`, then `kubectl -n <namespace> get policyreport <name> -o yaml` (the result's `message` names the image). The image should be allowed: a PR to `deploy/policies/allowed-images.yaml`, and the alert clears at the next background scan. It shouldn't: the app ships an allowed image (its release), whose rollout replaces the pod; only then is a restart safe |
 
 A pod that is there and not Ready, or in a crash loop: propose
@@ -439,14 +439,17 @@ which passes for a release. `ProvenanceCanaryFailing` is the alert for it.
 in `monitoring` (`deploy/kind/provenance-canary.yaml`) asks the API server, as a server-side
 dry-run, to admit a Pod with a real release (links' shortly v0.7.2) in the namespace
 `provenance-canary`. Nothing is created, and that namespace refuses any Pod that isn't a
-dry-run. A run that fails has the API server's answer in its log; the Job is gone after 10
-minutes, its log stays in the logs:
+dry-run. Before it asks, its init container `wait-for-registry` waits up to 60s for
+`ghcr.io:443` to answer, so the run a laptop wake starts doesn't ask before the network is
+back (PT-212); still unreachable after 60s, the run fails with `ghcr.io:443 still
+unreachable after 60s` in that container's log. A run that fails has the API server's answer
+in its log; the Job is gone after 10 minutes, its log stays in the logs:
 
 ```sh
 kubectl -n monitoring get cronjob provenance-canary     # LAST SCHEDULE, and jobs below
 kubectl -n monitoring get jobs -l app.kubernetes.io/name=provenance-canary
-# In Explore (VictoriaLogs): every run's answer, admitted or refused
-{kubernetes.pod_namespace="monitoring", kubernetes.container_name="kubectl"}
+# In Explore (VictoriaLogs): every run's answer, admitted or refused, and a wait that ran out
+{kubernetes.pod_namespace="monitoring", kubernetes.container_name=~"kubectl|wait-for-registry"}
 ```
 
 Kyverno keeps a verified image for an hour, so a run can pass for up to an hour after
@@ -1558,8 +1561,11 @@ same namespace label, same policies, same bucket store and network rules. `dbcan
 one instance that archives WAL continuously and takes a base backup every hour to
 `s3://cnpg-backups/dbcanary-ops/dbcanary-db`. The CronJob `dbcanary-write` inserts a row
 into `beats` every 15 minutes, so there is always fresh WAL and a recent row to look for
-after a restore. It requests 128Mi for the database (limit 256Mi) and 16Mi for the writer
-while it runs; what it adds to the node, measured, is on PT-106.
+after a restore. Before its one try it waits up to 60s for the database to answer
+(`pg_isready`: the name resolves and it accepts connections), so the run a laptop wake starts
+doesn't fail on DNS that isn't back yet (PT-212); still no answer then, it fails with `the
+database still doesn't answer after 60s`. It requests 128Mi for the database (limit 256Mi)
+and 16Mi for the writer while it runs; what it adds to the node, measured, is on PT-106.
 
 **Don't remove it.** The backup alert (`DatabaseBackupTooOld`) and the restore drills
 target it: without it, a broken backup path goes unseen until an app needs a restore.
