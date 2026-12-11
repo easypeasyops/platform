@@ -5,6 +5,12 @@ name: Dependabot auto-merge
 # behaviour or API can change) stays for a person to merge. A base image digest bump has no
 # semver update type and merges like a patch.
 #
+# A bump can also pull in a package new to the tree, often a transitive one nobody chose
+# (PT-211). On a Dependabot or Renovate PR, scripts/dependency-diff.py lists what the change
+# adds, removes and changes in each lockfile (uv.lock, .terraform.lock.hcl) as a comment on
+# the PR. A Dependabot PR that adds a package isn't auto-merged: it waits for Emrah. Renovate
+# auto-merges only the apps' chart pins (renovate.json5), which touch no lockfile.
+#
 # The merge is made with GITHUB_TOKEN, so it starts no workflow: ci.yml's run on main is
 # skipped for these merges. That run publishes nothing; the PR's own run is the gate.
 on:
@@ -12,19 +18,57 @@ on:
 
 permissions:
   contents: write # merge the PR
-  pull-requests: write # turn on its auto-merge
+  pull-requests: write # turn on its auto-merge, and comment the dependency diff
 
 jobs:
   auto-merge:
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: contains(fromJSON('["dependabot[bot]", "renovate[bot]"]'), github.event.pull_request.user.login)
     runs-on: ubuntu-latest
+    env:
+      PR_URL: ${{ github.event.pull_request.html_url }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the merge commit and main as it was
+          persist-credentials: false
+
+      - name: List the dependency changes
+        id: diff
+        run: |
+          scripts/dependency-diff.py > diff.md
+          cat diff.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment them on the PR
+        env:
+          ADDED: ${{ steps.diff.outputs.added }}
+        run: |
+          if grep -q '^No lockfile changes' diff.md; then exit 0; fi
+          {
+            echo "### Dependency changes"
+            if [ "$ADDED" != 0 ]; then
+              echo "**Adds $ADDED package(s) new to the tree (\`added\` below): not auto-merged, it waits for a review.**"
+            fi
+            echo
+            cat diff.md
+          } > comment.md
+          gh pr comment "$PR_URL" --edit-last --create-if-none --body-file comment.md
+
       - id: meta
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
 
       - name: Turn on auto-merge
-        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        if: >-
+          github.event.pull_request.user.login == 'dependabot[bot]'
+          && steps.meta.outputs.update-type != 'version-update:semver-major'
+          && steps.diff.outputs.added == '0'
         run: gh pr merge --auto --squash "$PR_URL"
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Turn off auto-merge (a new package)
+        if: github.event.pull_request.user.login == 'dependabot[bot]' && steps.diff.outputs.added != '0'
+        run: |
+          # An earlier push to this PR may have turned it on.
+          if [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
+            gh pr merge --disable-auto "$PR_URL"
+          fi

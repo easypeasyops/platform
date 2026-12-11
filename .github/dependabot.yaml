@@ -2,7 +2,8 @@
 # whether they're safe to merge.
 #
 # A release waits before its PR opens (cooldown, PT-190): minor and patch PRs merge on a
-# green ci with no review (dependabot-auto-merge.yml), and a compromised release
+# green ci with no review unless they add a package to a lockfile (PT-211,
+# dependabot-auto-merge.yml), and a compromised release
 # (tj-actions/changed-files, March 2025) is usually found and pulled within days. Security
 # updates don't wait: cooldown doesn't apply to them.
 #
