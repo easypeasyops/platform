@@ -1,5 +1,5 @@
 """Every tab, laid out by a real browser (headless Chromium, PT-207): no two boxes side by
-side in a grid or flex row overlap, no box's content spills out of it, and the page is no
+side in a grid or flex row overlap, no box sticks out of its parent, and the page is no
 wider than the window, at a desktop and a phone width. The other tests read the HTML; a
 CSS mistake (#696: the Skills board took base.html's .lane grid and its cards overlapped)
 only shows here.
@@ -60,8 +60,13 @@ PROBLEMS = """() => {
         }
       }
     }
-    if (s.overflowX === "visible" && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) {
-      problems.push(`${name(e)}'s content is ${e.scrollWidth}px wide in ${e.clientWidth}px`);
+    // Out of its parent's box, not just into its padding: fonts render a few px wider on
+    // Linux than on a Mac, and a gutter is there to take that.
+    if (s.overflowX === "visible") {
+      for (const kid of [...e.children].filter(laidOut)) {
+        const out = Math.max(box(kid).right - box(e).right, box(e).left - box(kid).left);
+        if (out > 1) problems.push(`${name(kid)} sticks out of ${name(e)} by ${out}px`);
+      }
     }
   }
   return problems;
