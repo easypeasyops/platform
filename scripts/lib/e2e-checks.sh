@@ -160,8 +160,47 @@ traces_check() {
     [[ ",$services," == *",$app,"* ]] \
       || die "traces: a request to http://$host/ (HTTP ${code:-none}) with trace $trace: no span of $app in Tempo after 60 s (services in the trace: ${services:-none}); $app's log: $(kubectl -n "$ns" logs -l "app.kubernetes.io/instance=$app" --tail=5 2>&1 | grep -i -E 'otlp|export|trace' | head -c 300)"
     pass "traces: a request to http://$host/ (HTTP $code), trace $trace, found in Tempo with $app's span"
+    trace_logs_check "$ns" "$app" "$trace"
   fi
   kill "${pids[@]}" 2>/dev/null || true
+}
+
+# trace_logs_check <namespace> <app> <trace>: the app logged a line under the trace ID of its
+# span, and VictoriaLogs has it as the line's trace_id field: the join Grafana's links make
+# between a trace and its logs (PT-192; RUNBOOK, Follow one request). Asked of an app whose
+# lines carry a trace_id at all. python-template's don't yet, and the platform's own CI runs
+# it, so the check comes first and the app follows (CLAUDE.md, expand first). Then every app
+# that sends spans is asked. Without VictoriaLogs (MONITORING=0) nothing is asked.
+vl_count() { # vl_count <LogsQL>: how many lines match, from the port-forward below
+  curl -sf -m 5 http://127.0.0.1:19428/select/logsql/query \
+    --data-urlencode "query=$1 | stats count() n" | jq -r '.n // 0' 2>/dev/null || echo 0
+}
+trace_logs_check() {
+  local ns=$1 app=$2 trace=$3 pid n=0 any=0 i stream
+  if ! kube -n monitoring get statefulset victoria-logs >/dev/null 2>&1; then
+    echo "skip trace logs: no VictoriaLogs in monitoring (MONITORING off)"
+    return 0
+  fi
+  kubectl -n monitoring port-forward service/victoria-logs 19428:9428 >/dev/null 2>&1 &
+  pid=$!
+  stream="{kubernetes.pod_namespace=\"$ns\"}"
+  for i in $(seq 1 30); do # the collector sends a line within seconds
+    n=$(vl_count "$stream trace_id:=\"$trace\"")
+    [[ "$n" -gt 0 ]] && break
+    if ((i == 5)); then # 10 s, and no line of the app's has a trace_id: it logs none
+      any=$(vl_count "$stream _time:15m trace_id:*")
+      [[ "$any" -gt 0 ]] || break
+    fi
+    sleep 2
+  done
+  kill "$pid" 2>/dev/null || true
+  if [[ "$n" -gt 0 ]]; then
+    pass "trace logs: $n line(s) of $app in VictoriaLogs with trace_id $trace"
+  elif [[ "$any" -gt 0 ]]; then
+    die "trace logs: $app logs a trace_id, but no line in VictoriaLogs has its span's, $trace, after 60 s"
+  else
+    echo "skip trace logs: $app logs no trace_id (RUNBOOK, Follow one request)"
+  fi
 }
 
 # admission_refuses <namespace> <policy> <image>: a server-side dry-run create of a Pod running

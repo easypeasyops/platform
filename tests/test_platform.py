@@ -1270,6 +1270,10 @@ def test_the_kind_e2e_and_the_cloud_run_check_the_traces_path() -> None:
     assert 'traces_check "$ns" "$FRONT_DOOR" "$app"\nelse\n  traces_check\nfi\n' in kind_e2e
     cloud = (ROOT / "scripts/cloud-run.sh").read_text()
     assert 'traces_check shortly-staging "http://$ip" shortly\n' in cloud
+    # With an app, its span's trace ID is then looked up in its log lines (PT-192).
+    checks = (ROOT / "scripts/lib/e2e-checks.sh").read_text()
+    call = 'trace_logs_check "$ns" "$app" "$trace"\n'
+    assert f"found in Tempo with $app's span\"\n    {call}" in checks
     assert (ROOT / "apps/shortly/envs/staging.yaml").exists()
 
 
