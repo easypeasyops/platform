@@ -218,9 +218,12 @@ spec:
 {{- $noSlack := ternary (dict) (dict "alertmanager" (dict "alertmanagerSpec" (dict "secrets" (list)))) $v.components.slack }}
 {{- /* With components.traces, Grafana's Tempo data source, as a datasources file of its own
 beside monitoring-values.yaml's (a map key, so it adds to that file instead of replacing it).
+A span links to its trace's log lines in VictoriaLogs, by the `trace_id` field the apps log
+(PT-192); `$$` is Grafana's escape for a `${...}` it would read as an environment variable.
 Without, the values are what they were: the render is unchanged. */}}
 {{- if $v.components.traces }}
-{{- $tempo := dict "name" "Tempo" "type" "tempo" "uid" "tempo" "access" "proxy" "url" "http://tempo.traces.svc:3200" }}
+{{- $toLogs := dict "datasourceUid" "victorialogs" "customQuery" true "query" "trace_id:=\"$${__trace.traceId}\"" "spanStartTimeShift" "-1m" "spanEndTimeShift" "1m" }}
+{{- $tempo := dict "name" "Tempo" "type" "tempo" "uid" "tempo" "access" "proxy" "url" "http://tempo.traces.svc:3200" "jsonData" (dict "tracesToLogsV2" $toLogs) }}
 {{- $_ := set $noSlack "grafana" (dict "datasources" (dict "tempo.yaml" (dict "apiVersion" 1 "datasources" (list $tempo)))) }}
 {{- end }}
 {{ include "platform.meta" (dict "name" "monitoring" "wave" 0) }}
