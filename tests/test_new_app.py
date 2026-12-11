@@ -1,7 +1,7 @@
 """scripts/new-app.py end to end, against a fake GitHub (tests/fake_github.py).
 
 The template repo, the app's repo and the platform's are bare git repos in a temporary
-directory; gh and uv are fakes on PATH. new-app.py runs from a temporary platform checkout
+directory; gh, uv and kubectl are fakes on PATH. new-app.py runs from a temporary platform checkout
 holding the files it and check-apps.py use, so its worktrees, branches and pushes stay
 there. No network, no Docker: a broken onboarding fails here, not on the next real app.
 
@@ -37,6 +37,9 @@ PLATFORM_FILES = [
     "scripts/new-app.py",
     "scripts/check-apps.py",
     "scripts/gen_slo_rules.py",
+    "scripts/load-app-env.sh",
+    "scripts/lib/app-env.sh",
+    "deploy/secrets/app-stores.yaml",
     "deploy/argocd/platform/values.yaml",
     *(str(p.relative_to(ROOT)) for p in sorted((ROOT / "deploy/kind/tools").glob("*.yaml"))),
 ]
@@ -240,10 +243,11 @@ def world(tmp_path: Path) -> World:
     bin_dir = tmp_path / "bin"
     for d in (gh, bin_dir, tmp_path / "work"):
         d.mkdir()
-    for tool in ("gh", "uv"):
+    for tool in ("gh", "uv", "kubectl"):
         (bin_dir / tool).write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" {tool} "$@"\n')
         (bin_dir / tool).chmod(0o755)
     env = os.environ | GIT_ENV | {"FAKE_GH_DIR": str(gh), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    env["KEYCHAIN"] = "0"  # load-app-env.sh leaves the developer's Keychain alone
     w = World(tmp_path, env)
 
     files = {f: (ROOT / f).read_text() for f in PLATFORM_FILES}
@@ -410,6 +414,48 @@ def test_staging_deploys_the_release_and_registers_the_app(
     ]
     assert _platform_pr(world, "staging")["merged"]  # auto-merge
     _check_apps(world, branch, monkeypatch)
+
+
+def _store(world: World, ref: str, app: str) -> dict[str, Any]:
+    """The app's own store in the platform's app-stores.yaml at ref, by kind."""
+    docs = yaml.safe_load_all(world.show(f"{ORG}/platform", ref, "deploy/secrets/app-stores.yaml"))
+    return {d["kind"]: d for d in docs if d["metadata"]["name"] in (app, f"{app}-reader")}
+
+
+def test_staging_adds_the_apps_store_and_says_how_to_load_its_keys(world: World) -> None:
+    world.new_app("create", "shop", "--lang", "python")
+    result = world.new_app("staging", "shop")
+    store = _store(world, "main", "shop")  # the platform PR merged
+    assert sorted(store) == ["ClusterSecretStore", "Role", "RoleBinding", "ServiceAccount"]
+    assert store["Role"]["rules"][0]["resourceNames"] == ["shop"]
+    selector = store["ClusterSecretStore"]["spec"]["conditions"][0]["namespaceSelector"]
+    assert selector == {"matchLabels": {"easypeasyops.github.io/app": "shop"}}
+    assert _store(world, "main", "deploybot")  # the other apps' stay
+    assert "scripts/load-app-env.sh shop <dotenv file>" in result.stdout.splitlines()[-1]
+    assert not world.calls("kubectl")
+    world.new_app("prod", "shop")
+    docs = world.show(f"{ORG}/platform", "apps-shop-prod", "deploy/secrets/app-stores.yaml")
+    assert docs.count("name: shop-reader\n") == 3  # still one store: its SA, Role, binding
+
+
+def test_env_file_loads_the_keys_once_the_store_has_merged(world: World) -> None:
+    world.new_app("create", "shop", "--lang", "python")
+    keys = world.root / "shop.env"
+    keys.write_text("# shop's keys\nAPI_KEY=hunter2\n\nTOKEN=s3cret\n")
+    result = world.new_app("staging", "shop", "--env-file", str(keys))
+    assert "secret-store/shop holds: API_KEY TOKEN" in result.stdout
+    [create] = world.calls("kubectl", "-n", "secret-store", "create")
+    assert f"--from-env-file={keys}" in create["cmd"]
+    # It loaded once the platform PR, which adds the store, had merged.
+    calls = (world.root / "gh/calls.jsonl").read_text().splitlines()
+    merged = max(i for i, c in enumerate(calls) if '"pr", "view"' in c and "platform" in c)
+    assert merged < next(i for i, c in enumerate(calls) if '"kubectl"' in c)
+    assert "hunter2" not in "".join(calls)  # values never reach an argument or output
+    assert "hunter2" not in result.stdout + result.stderr
+
+
+def test_env_file_must_exist(world: World) -> None:
+    assert "no such file" in world.new_app("staging", "shop", "--env-file", "nope", ok=False).stderr
 
 
 def test_prod_promotes_staging_and_leaves_the_merge_to_emrah(

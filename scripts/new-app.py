@@ -6,7 +6,7 @@
 """Take a new app from a template repo to prod, in three steps that each stop at a wait.
 
     uv run --script <platform>/scripts/new-app.py create  <app> --lang python   # or java, rust, ...
-    uv run --script <platform>/scripts/new-app.py staging <app>
+    uv run --script <platform>/scripts/new-app.py staging <app> [--env-file <dotenv file>]
     uv run --script <platform>/scripts/new-app.py prod    <app>
 
 Run it from the folder that holds your checkouts: the app's repo, easypeasyops/<app>
@@ -27,8 +27,11 @@ origin/main, so the checkout you run it from is left alone.
   staging  waits for the release and puts its image digest in the app's
            deploy/envs/staging.yaml (a PR that auto-merges). Then it opens the platform PR
            that adds apps/<app>/ with staging: the project, envs/staging.yaml at the latest
-           service chart release, and the front-door probe. That PR auto-merges, and Argo CD
-           deploys staging.
+           service chart release, and the front-door probe, and the app's own store for its
+           keys in deploy/secrets/app-stores.yaml. That PR auto-merges, and Argo CD
+           deploys staging. With --env-file, it waits for that merge and loads the file's
+           keys into the store (scripts/load-app-env.sh, which also saves them in Keychain);
+           without, its last line is the load-app-env.sh command to run once it has merged.
   prod     promotes the digest staging runs to deploy/envs/prod.yaml (a PR that
            auto-merges). Then it opens the platform PR that adds prod, at the chart version
            staging pins. That PR changes apps/<app>/envs/prod.yaml, so it doesn't
@@ -63,6 +66,7 @@ import yaml
 ORG = "easypeasyops"
 PLATFORM = Path(__file__).resolve().parent.parent
 PROBES = PLATFORM / "apps/front-door-probes.yaml"  # appFrontDoorProbes, the file's last key
+STORES = PLATFORM / "deploy/secrets/app-stores.yaml"  # each app's own store for its keys
 # A lockfile in apps/<app>/ -> the command that refreshes it after the rename. Others, such
 # as Cargo.lock, name the app only as text, and the rename already changed it.
 LOCKFILES = {"uv.lock": ["uv", "lock"]}
@@ -188,8 +192,72 @@ def add_probes(values: Path, app: str, env: str, hostnames: list[str]) -> None:
     )
 
 
-def platform_pr(app: str, repo: str, d: Path, env: str, chart: tuple[str, str]) -> None:
-    """The platform PR that adds <env> to apps/<app>/; auto-merges unless it is prod."""
+def add_store(stores: Path, app: str) -> None:
+    """Add the app's own store for its keys to the end of app-stores.yaml, as deploybot's."""
+    if re.search(rf"^  name: {app}-reader$", stores.read_text(), flags=re.M):
+        return
+    header = f"# {'-' * (90 - len(app))} {app}"
+    ca = "{ type: ConfigMap, name: kube-root-ca.crt, key: ca.crt, namespace: secret-store }"
+    with stores.open("a") as f:
+        f.write(
+            f"""---
+
+{header}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {app}-reader
+  namespace: secret-store
+automountServiceAccountToken: false # no pod runs as it: External Secrets requests a token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {app}-reader
+  namespace: secret-store
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{app}]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {app}-reader
+  namespace: secret-store
+roleRef: {{ apiGroup: rbac.authorization.k8s.io, kind: Role, name: {app}-reader }}
+subjects:
+  - {{ kind: ServiceAccount, name: {app}-reader, namespace: secret-store }}
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: {app}
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: secret-store
+      server:
+        url: https://kubernetes.default.svc
+        caProvider: {ca}
+      auth:
+        serviceAccount: {{ name: {app}-reader, namespace: secret-store }}
+  conditions:
+    - namespaceSelector:
+        matchLabels: {{ easypeasyops.github.io/app: {app} }}
+"""
+        )
+
+
+def platform_pr(
+    app: str, repo: str, d: Path, env: str, chart: tuple[str, str], env_file: Path | None = None
+) -> None:
+    """The platform PR that adds <env> to apps/<app>/; auto-merges unless it is prod.
+
+    Staging's also adds the app's store. With env_file, it waits for that merge and loads
+    the file's keys, with load-app-env.sh from the PR's own worktree: it has the store.
+    """
     hosts = yaml.safe_load((d / f"apps/{app}/deploy/envs/{env}.yaml").read_text())["gateway"][
         "hostnames"
     ]
@@ -205,6 +273,8 @@ def platform_pr(app: str, repo: str, d: Path, env: str, chart: tuple[str, str]) 
             envs = sorted(p.stem for p in envs_dir.glob("*.yaml"))[::-1]  # staging, prod
             (wt / f"apps/{app}/project.yaml").write_text(project_yaml(app, repo, envs))
             add_probes(wt / PROBES.relative_to(PLATFORM), app, env, hosts)
+            if env == "staging":
+                add_store(wt / STORES.relative_to(PLATFORM), app)
             run(
                 "uv",
                 "run",
@@ -225,9 +295,17 @@ def platform_pr(app: str, repo: str, d: Path, env: str, chart: tuple[str, str]) 
                 f"`{app}-{env}` namespace and deploys {app} there; the blackbox exporter "
                 "starts probing it."
             )
+            if env == "staging":
+                body += (
+                    f" It also adds {app}'s own store for its keys "
+                    "(`deploy/secrets/app-stores.yaml`), which only its namespaces may use."
+                )
             if env == "prod":
                 body += "\n\nChanges an `envs/prod.yaml`: no auto-merge, Emrah merges it."
-            open_pr(f"{ORG}/platform", wt, branch, title, body, auto=env != "prod")
+            pr = open_pr(f"{ORG}/platform", wt, branch, title, body, auto=env != "prod")
+            if env_file:
+                wait_merged(pr, f"{ORG}/platform")
+                print(run("bash", str(wt / "scripts/load-app-env.sh"), app, str(env_file)), end="")
         finally:
             run("git", "worktree", "remove", "--force", str(wt), cwd=PLATFORM)
             run("git", "branch", "-D", branch, cwd=PLATFORM)
@@ -363,7 +441,7 @@ def create(app: str, repo: str, d: Path, template: str, lang: str, version: str)
     )
 
 
-def staging(app: str, repo: str, d: Path) -> None:
+def staging(app: str, repo: str, d: Path, env_file: Path | None) -> None:
     runs = json.loads(
         run(
             "gh",
@@ -398,7 +476,15 @@ def staging(app: str, repo: str, d: Path) -> None:
     chart_digest = DIGEST.search(body)
     if not chart_digest:
         sys.exit(f"{chart_tag}'s notes have no chart digest")
-    platform_pr(app, repo, d, "staging", (chart_tag.removeprefix("service/v"), chart_digest[0]))
+    platform_pr(
+        app, repo, d, "staging", (chart_tag.removeprefix("service/v"), chart_digest[0]), env_file
+    )
+    if not env_file:
+        print(
+            f"\n{app}'s keys are not loaded yet. Once the PR above has merged, pull it into "
+            f"the platform checkout ({PLATFORM}) and run: "
+            f"scripts/load-app-env.sh {app} <dotenv file>"
+        )
 
 
 def prod(app: str, repo: str, d: Path) -> None:
@@ -434,6 +520,7 @@ def main() -> None:
     p.add_argument("--template", default=f"{ORG}/app-template", help="create: the template repo")
     p.add_argument("--lang", help="create: the template to keep, apps/<lang>-template")
     p.add_argument("--version", default="0.1.0", help="create: the first release")
+    p.add_argument("--env-file", type=Path, help="staging: the app's keys, a dotenv file")
     a = p.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.app):
         sys.exit(f"{a.app}: an app name is lowercase letters, digits and dashes")
@@ -444,7 +531,9 @@ def main() -> None:
             sys.exit("create needs --lang: which apps/<lang>-template to start from")
         create(a.app, repo, d, a.template, a.lang, a.version)
     elif a.step == "staging":
-        staging(a.app, repo, d)
+        if a.env_file and not a.env_file.is_file():
+            sys.exit(f"--env-file: no such file: {a.env_file}")
+        staging(a.app, repo, d, a.env_file and a.env_file.resolve())
     else:
         prod(a.app, repo, d)
 

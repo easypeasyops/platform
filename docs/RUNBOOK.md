@@ -814,7 +814,7 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | `grafana-admin` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-admin`), or new and saved there; immutable (PT-204) | `monitoring` (Grafana's admin login) |
 | `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
-| `<app>` | By hand, once: `scripts/load-app-env.sh <app> <dotenv file>`, which also saves the keys in Keychain; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run it again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
+| `<app>` | `new-app.py staging <app> --env-file <dotenv file>`, once its platform PR (which adds the app's store) has merged; without `--env-file`, its last line gives the `scripts/load-app-env.sh <app> <dotenv file>` to run. Either saves the keys in Keychain too; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run `load-app-env.sh` again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
 
 **Rotate a generated secret** (it leaked). Its source is immutable, so deleting it is the
 only way to replace it: `cluster.sh create` makes a new one. Then pull the new value out at
