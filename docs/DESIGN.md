@@ -379,7 +379,7 @@ and digests are in `deploy/argocd/platform/values.yaml`; values in `deploy/kind/
 | Component | Application · namespace | Role |
 | --- | --- | --- |
 | Argo CD | `argocd` (bootstrapped by `cluster.sh` with Helm) · `argocd` | GitOps: syncs the platform chart, the policies and `apps/` from `main`, and renders each app's service chart into its namespaces |
-| External Secrets Operator | `external-secrets` · `external-secrets` | Copies each secret from the secret store to the namespaces that use it, from ExternalSecrets; its generators make the passwords |
+| External Secrets Operator | `external-secrets` · `external-secrets` | Copies each secret from the secret store to the namespaces that use it, from ExternalSecrets |
 | Secret store | `secret-store` · `secret-store` | The source of every platform and app secret, and the ClusterSecretStores that bound who may read which (below, The secret store) |
 | cert-manager | `cert-manager` · `cert-manager` | Issues the certificates CloudNativePG and the Barman Cloud plugin talk mutual TLS over, and External Secrets' webhook certificate |
 | CloudNativePG | `cloudnative-pg` · `cnpg-system` | Operator that runs each app's Postgres from the `Cluster` its chart renders: failover, base backups, point-in-time recovery |
@@ -552,12 +552,12 @@ A policy change says in its PR which images it newly admits or refuses.
 
 ## The secret store
 
-No secret is in git, and none is made by a script. The `secret-store` namespace holds the
+No secret is in git. The `secret-store` namespace holds the
 source of every secret; External Secrets copies each to where it is used.
 
 ```mermaid
 flowchart LR
-  gen["Password generators<br/>written once, immutable"] --> store[("secret-store<br/>namespace")]
+  gen["Admin logins<br/>Keychain, immutable"] --> store[("secret-store<br/>namespace")]
   hand["Loaded by hand<br/>Slack bot token, app keys"] --> store
   store -->|"platform<br/>may read all"| p["monitoring, backups"]
   store -->|"backup-bucket<br/>one Secret"| a["app namespaces<br/>database backups"]
@@ -568,13 +568,13 @@ flowchart LR
 | --- | --- |
 | A store inside the cluster (External Secrets' Kubernetes provider) | No secrets server to run, unseal or back up on a laptop. A real cluster points the ClusterSecretStores at a secret manager and no consumer changes ([secret backend](#c-secrets)) |
 | Several ClusterSecretStores, each with its own reader | A store's conditions say which namespaces may use it, not which Secret each may read. So what the app namespaces can reach is bounded by the reader's Role: `backup-bucket` may get the bucket's keys only, an app's store that app's one Secret only, and only namespaces labelled with that app may use it |
-| Generated values written once, into an immutable Secret | `refreshPolicy: CreatedOnce` so a resync never rotates a password everything uses; `immutable: true` because a recreated ExternalSecret's first sync would otherwise overwrite it silently. A value is replaced only by deleting it |
+| Admin passwords kept in Keychain, written once into an immutable Secret | `cluster.sh create` copies Grafana's into the store, and Argo CD's bcrypt hash into `argocd-secret`, from Keychain (`scripts/lib/admin-logins.sh`): a rebuilt cluster keeps both logins (PT-204). The first time, it saves what the cluster already has, or a new one. A Password generator in the cluster (until PT-204) made a new one with every cluster, and its first sync overwrites an existing Secret, so it couldn't be seeded. `immutable: true`: a value is replaced only by deleting it. Without Keychain (Linux, CI) each cluster gets a new Grafana password, and Argo CD makes its own |
 | Consumers derive the rest | The ExternalSecret beside the chart that reads it templates the user name or config file around the stored value, and syncs before the workload |
 | Loaded by hand what can't be generated | Slack's bot token or an app's API key comes from somewhere else: `scripts/load-slack.sh` (once, into Keychain, on the laptop only; `cluster.sh up` copies it: [secret backend](#c-secrets)), `scripts/load-app-env.sh` (into Keychain too, which `up` copies from, PT-196) and RUNBOOK say how, and the value never passes through git, chat or a ticket. Nothing the platform needs to come up may wait on one: Slack is wired only where `cluster.sh` finds the token in the store (`components.slack`), so a cluster installs without it; with Slack on (unless `SLACK=0`), `up` then fails at the end, so a missing token is never silent |
 
 The database's credentials are not here: CloudNativePG generates them into the app's
-namespace. `tests/test_secret_store.py` checks each reader's reach and that `cluster.sh`
-makes no platform secret.
+namespace. `tests/test_secret_store.py` checks each reader's reach and where each value
+comes from.
 
 ## Cluster contract
 
@@ -739,7 +739,7 @@ under `gke/<run_id>`. Written before any account existed: nothing here has run y
 | The control plane only through its DNS endpoint (PT-142) | No public IP endpoint (`enable_private_endpoint`): from outside the VPC the API server is reached only at its DNS name, where Google IAM checks each request before the API server sees it. GitHub's runners have no fixed address, so authorized networks couldn't close the IP endpoint; IAM can. `get_credentials` writes a context for the DNS endpoint (`--dns-endpoint`). The private IP endpoint stays, for the nodes and the control plane's webhook calls ([network policy](#c-netpol)). The run fails if the public IP answers |
 | The pod range is kind's, 10.244.0.0/16 | An app's prod values trust the pod range as their proxy; the same range on both keeps them unchanged |
 | Workload identity principals, no Google service accounts | The bucket grants `storage.objectUser` (and `legacyBucketReader`: Barman Cloud reads the bucket before it writes), and each secret `secretAccessor`, to Kubernetes service accounts directly (`principal://…/subject/ns/<ns>/sa/<ksa>`): nothing to annotate, no key, and CI needs no IAM role beyond the bucket's and the secrets' own ([bucket](#c-bucket), [secrets](#c-secrets)). A database's is its Cluster's service account; the restore drills', their whole namespace, as each scratch Cluster has its own name. Any granted database reaches the whole bucket, as on kind, where they share one key |
-| The run's secrets are named by their remote keys, and their values made at create | `grafana-admin`: the ExternalSecrets' `remoteRef.key`s stay as they are, and each secret is readable by its own store's service account only. Terraform writes each value (`generated_secrets`: a random 24 characters per property, the secret's JSON), as External Secrets' generators fill the Kubernetes store on kind. The values are never in the run's state (PT-141): each is ephemeral and reaches Secret Manager through the version's write-only `secret_data_wo`, and the run fails if `terraform state pull` shows one. Slack's token can't be made, so a run installs with `SLACK=0` |
+| The run's secrets are named by their remote keys, and their values made at create | `grafana-admin`: the ExternalSecrets' `remoteRef.key`s stay as they are, and each secret is readable by its own store's service account only. Terraform writes each value (`generated_secrets`: a random 24 characters per property, the secret's JSON), as `cluster.sh create` fills the Kubernetes store on kind. The values are never in the run's state (PT-141): each is ephemeral and reaches Secret Manager through the version's write-only `secret_data_wo`, and the run fails if `terraform state pull` shows one. Slack's token can't be made, so a run installs with `SLACK=0` |
 | GKE's Gateway API and Ingress off, its logging and monitoring of the system only | Envoy Gateway ships and owns the Gateway API CRDs; the platform has its own Prometheus and logs |
 | Everything named `platform-<run_id>` and labelled `run-id` | The reaper (PT-120) finds a failed run's leftovers by either; the VPC, subnet, router and firewall take no labels |
 

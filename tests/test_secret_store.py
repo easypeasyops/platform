@@ -4,11 +4,10 @@ The store is a namespace whose Secrets are the source of every platform secret; 
 Secrets copies them to where they are used. These checks keep it a store and not a leak:
   - the identity External Secrets reads it with may read Secrets there and nowhere else;
   - the ClusterSecretStore reads only that namespace, and only for the namespaces it names;
-  - each value is generated once and replaced only by deleting it, and the consumers read
-    keys their generator makes (or, for the few made outside the cluster, keys the runbook
-    says to load);
-  - cluster.sh makes none of them, but copies the backup bucket's keys from the bucket,
-    which lives outside the cluster (PT-45).
+  - the consumers read keys the store gets: from Keychain through `cluster.sh create`
+    (the admin logins, PT-204), or loaded as the runbook says;
+  - what cluster.sh writes into the store is written once, immutable, and kept in Keychain
+    or beside the cluster (the backup bucket's keys, PT-45), so a rebuild keeps it.
 """
 
 from pathlib import Path
@@ -21,6 +20,9 @@ STORE_NS = "secret-store"
 # Store values no generator can make (Slack's bot token), loaded by a person: store secret
 # -> the keys docs/RUNBOOK.md tells the operator to load.
 LOADED = {"alertmanager-slack": ["bot-token"]}
+# Store values cluster.sh create writes from Keychain (scripts/lib/admin-logins.sh, PT-204):
+# store secret -> its keys.
+CREATED = {"grafana-admin": ["admin-password"]}
 
 
 def _docs() -> dict[str, dict[str, Any]]:
@@ -64,36 +66,23 @@ def _all(path: str) -> list[dict[str, Any]]:
     return [d for d in yaml.safe_load_all((ROOT / path).read_text()) if d]
 
 
-def _generated() -> dict[str, list[str]]:
-    """Store secret name -> the keys its generator makes."""
-    docs = _all("deploy/secrets/generated.yaml")
-    keys = {d["metadata"]["name"]: d["spec"]["secretKeys"] for d in docs if d["kind"] == "Password"}
-    made = {}
-    for es in (d for d in docs if d["kind"] == "ExternalSecret"):
-        (source,) = es["spec"]["dataFrom"]
-        made[es["spec"]["target"]["name"]] = keys[source["sourceRef"]["generatorRef"]["name"]]
-    return made
-
-
-def test_store_values_are_made_once_and_kept() -> None:
-    for es in (d for d in _all("deploy/secrets/generated.yaml") if d["kind"] == "ExternalSecret"):
-        name = es["metadata"]["name"]
-        assert es["metadata"]["namespace"] == STORE_NS, name
-        spec = es["spec"]
-        # Written on the first sync only: a resync must not rotate a password everything
-        # already uses.
-        assert spec["refreshPolicy"] == "CreatedOnce", name
-        # And replaced only by deleting it: a recreated ExternalSecret fails loudly
-        # instead of rotating (its first sync writes even over an existing Secret).
-        assert spec["target"]["immutable"] is True, name
-        # Deleting the ExternalSecret must not delete the value.
-        assert spec["target"]["creationPolicy"] == "Orphan", name
-        # Metadata set explicitly: Argo CD's tracking annotation isn't copied onto it.
-        assert spec["target"]["template"]["metadata"]["annotations"] == {}, name
+def test_admin_logins_are_written_once_from_keychain() -> None:
+    """Grafana's admin password reaches the store from Keychain, through create, once: a
+    store that has one keeps it, and it is immutable, so a value is replaced only by
+    deleting it (RUNBOOK, Rotate a generated secret). No generator in the cluster makes it
+    instead: a new cluster would get a new password (PT-204)."""
+    lib = (ROOT / "scripts/lib/admin-logins.sh").read_text()
+    for name in CREATED:
+        assert f"GRAFANA_STORE_SECRET={name} " in lib, name
+    assert ".immutable = true" in lib
+    assert "--from-file=admin-password=/dev/stdin" in lib  # through a pipe, not an argument
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    assert 'admin_logins "kind-$CLUSTER"' in script.split("\ncreate() {", 1)[1].split("\n}", 1)[0]
+    assert not (ROOT / "deploy/secrets/generated.yaml").exists()
 
 
 def test_consumers_read_keys_the_store_has() -> None:
-    made = _generated() | LOADED
+    made = CREATED | LOADED
     store = _docs()["ClusterSecretStore"]
     allowed = set(store["spec"]["conditions"][0]["namespaces"])
     consumers = [
@@ -116,14 +105,6 @@ def test_consumers_read_keys_the_store_has() -> None:
             ), (name, item["secretKey"])
 
 
-def test_cluster_sh_makes_no_platform_secret() -> None:
-    """The store's generators make them (platform plan 4.1b); cluster.sh only reads one
-    (the bucket's keys, copied into each app namespace until 4.3)."""
-    script = (ROOT / "scripts/cluster.sh").read_text()
-    for name in _generated():
-        assert f"create secret generic {name}" not in script, name
-
-
 def test_the_bucket_store_hands_out_the_bucket_keys_only() -> None:
     """The apps' databases read the bucket's keys through a store of their own, whose reader
     may get that one Secret: an app namespace can't read the rest of the platform's store."""
@@ -139,7 +120,7 @@ def test_the_bucket_store_hands_out_the_bucket_keys_only() -> None:
     ]
     # Not generated in the store: the bucket outside the cluster keeps its own keys, and
     # create copies them in (scripts/lib/bucket.sh), so a new cluster reads the old backups.
-    assert "seaweedfs-s3" not in _generated()
+    assert "seaweedfs-s3" not in CREATED
     assert "BUCKET_STORE_SECRET=seaweedfs-s3 " in (ROOT / "scripts/lib/bucket.sh").read_text()
     account = docs["ServiceAccount"]["metadata"]["name"]
     assert docs["RoleBinding"]["subjects"] == [
@@ -191,7 +172,7 @@ def test_loaded_values_are_in_the_runbook() -> None:
     """Each key loaded by hand is named in the runbook's loading steps, and not generated."""
     runbook = (ROOT / "docs/RUNBOOK.md").read_text()
     for name, keys in LOADED.items():
-        assert name not in _generated(), name
+        assert name not in CREATED, name
         assert f"create secret generic {name}" in runbook, name
         for key in keys:
             assert f"{key}=" in runbook, key

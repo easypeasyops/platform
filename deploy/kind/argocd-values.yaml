@@ -57,8 +57,9 @@ configs:
     # reaches the cluster within a minute. (A webhook from GitHub would make it instant;
     # it needs the server reachable from the internet, which a laptop isn't.)
     timeout.reconciliation: 60s
-    # Admin login for the UI on a laptop; the generated password is in the Secret
-    # argocd-initial-admin-secret.
+    # Admin login for the UI on a laptop. Its password is kept in Keychain, and
+    # `cluster.sh create` writes its hash into argocd-secret (PT-204); without Keychain,
+    # Argo CD makes one in the Secret argocd-initial-admin-secret.
     admin.enabled: true
     statusbadge.enabled: false
     exec.enabled: false
