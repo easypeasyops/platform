@@ -570,6 +570,18 @@ grafana:
           type: victoriametrics-logs-datasource
           access: proxy # Grafana's server asks the store; the browser never reaches it
           url: http://victoria-logs.monitoring.svc:9428
+          # A line's `trace_id` field links to its trace in Tempo (PT-192; RUNBOOK, Follow
+          # one request). Tempo's data source exists only with components.traces, and only
+          # there do apps log a trace_id, so on the laptop no line shows the link. `$$` is
+          # Grafana's escape: provisioning files read `${...}` as an environment variable.
+          jsonData:
+            derivedFields:
+              - name: trace_id
+                matcherType: label
+                matcherRegex: trace_id
+                datasourceUid: tempo
+                url: $${__value.raw}
+                urlDisplayLabel: Trace
   # Dashboards come from ConfigMaps labelled grafana_dashboard=1 in any namespace (the
   # chart's defaults); shortly's prod release ships the SLO dashboard that way.
   # Memory from 7 days of use (2026-11-16, PT-39): the process peaked at 640 MiB RSS, typically

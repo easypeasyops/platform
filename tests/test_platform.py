@@ -1254,6 +1254,39 @@ def test_the_traces_path_names_agree() -> None:
     assert {k for k, v in collector["ports"].items() if v["enabled"]} == {"otlp", "otlp-http"}
 
 
+def test_a_trace_and_its_log_lines_link_both_ways() -> None:
+    """Tempo's data source links a span to the lines logged under its trace ID, and
+    VictoriaLogs' links a line's trace_id back to Tempo (PT-192): two data sources in two
+    files, each naming the other's uid and the same field, so a rename on one side fails
+    here instead of leaving a dead link in Explore."""
+    on = {a["metadata"]["name"]: a for a in _render("components.traces=true")}
+    grafana = _sources(on["monitoring"])[0]["helm"]["valuesObject"]["grafana"]
+    (tempo,) = grafana["datasources"]["tempo.yaml"]["datasources"]
+    values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())["grafana"]
+    (logs,) = [
+        d
+        for d in values["datasources"]["datasources.yaml"]["datasources"]
+        if d["type"] == "victoriametrics-logs-datasource"
+    ]
+    field = "trace_id"  # what shortly and python-template log (DESIGN, Traces)
+    # Span -> logs: a LogsQL query for the trace's ID, around the span's time. `$$`, since
+    # Grafana reads a bare `${...}` in a provisioning file as an environment variable.
+    to_logs = tempo["jsonData"]["tracesToLogsV2"]
+    assert to_logs["datasourceUid"] == logs["uid"]
+    assert to_logs["customQuery"] is True
+    assert to_logs["query"] == f'{field}:="$${{__trace.traceId}}"'
+    # Line -> trace: the line's trace_id field, opened in Tempo as that trace.
+    (derived,) = logs["jsonData"]["derivedFields"]
+    assert derived["matcherType"] == "label"
+    assert derived["matcherRegex"] == derived["name"] == field
+    assert derived["datasourceUid"] == tempo["uid"]
+    assert derived["url"] == "$${__value.raw}"
+    # Off (the laptop) there is no Tempo data source to open: the link is there, but no line
+    # carries a trace_id for it to show on, since the apps send no spans there.
+    off = {a["metadata"]["name"]: a for a in _render()}
+    assert "grafana" not in (_sources(off["monitoring"])[0]["helm"].get("valuesObject") or {})
+
+
 def test_the_kind_e2e_and_the_cloud_run_check_the_traces_path() -> None:
     """Both turn the traces path on (cluster.sh's TRACES=1, on every try) and check it once
     their apps are checked: the laptop doesn't run it, so they are where it is proven

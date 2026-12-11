@@ -476,6 +476,10 @@ What the children are for:
   span only when its values pass `otel.endpoint` on as `OTEL_EXPORTER_OTLP_ENDPOINT`, so an
   app that sends none isn't failed for it; kind's e2e, which installs the app with helm,
   sets `otel.endpoint` itself, as the ApplicationSet does (PT-181).
+  A trace and its request's log lines are joined by the trace ID, which an app that sends
+  spans logs as `trace_id`: Tempo's data source links a span to those lines in
+  VictoriaLogs, and VictoriaLogs' links a line back to the trace (PT-192; RUNBOOK, Follow
+  one request). A field, not a stream, so a trace costs the store nothing extra to index.
 - **The chaos drill** shows an alert works by setting it off: a promtool test proves a rule's
   expression, not that the metric it reads still exists, that it reaches Alertmanager or
   that the component comes back. One component to start with, whose absence breaks

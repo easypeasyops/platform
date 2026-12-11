@@ -1079,6 +1079,34 @@ Or in Grafana (Explore, data source **Tempo**, TraceQL as above), through the ru
 listener. Grafana's pod is the only one Tempo's NetworkPolicy admits; a port-forward goes
 through the kubelet, which no policy sees.
 
+### Follow one request
+
+A request's trace and its log lines share its trace ID: an app that sends spans logs it on
+each line as `trace_id` (shortly does; python-template not yet), and Grafana jumps between
+them both ways (PT-192). Both links are provisioned with the data sources, so neither is
+edited in the UI.
+
+- **From a slow span to what the app logged.** Explore, data source **Tempo**, open the
+  trace, then a span's **Logs for this span** button. It opens VictoriaLogs with
+  `trace_id:="<trace id>"`, from a minute before the span to a minute after it (Tempo's
+  `tracesToLogsV2`, `deploy/argocd/platform/templates/applications.yaml`).
+- **From a log line to its trace.** Explore, data source **VictoriaLogs**, any query that
+  finds the line (`request_id:="<id>"`, `level:=error`), expand it: its `trace_id` field has
+  a **Trace** link that opens the trace in Tempo (the data source's `derivedFields`,
+  `deploy/kind/monitoring-values.yaml`).
+
+Without a browser, the same jump is one query each way:
+
+```
+q 'trace_id:="<trace id>"'            # VictoriaLogs (Logs, Asking it directly)
+curl -s http://127.0.0.1:3200/api/v2/traces/<trace id>   # Tempo, port-forwarded as above
+```
+
+No **Logs for this span** lines: the app logs no `trace_id` (it sends spans but doesn't put
+the ID on its lines), or the lines fell outside the span's time and a minute either side.
+No **Trace** link on a line: it has no `trace_id` field, or the cluster has no Tempo
+(the laptop: traces run only in the kind e2e and the cloud run).
+
 **A failed trace check.**
 - *The collector answered nothing, or not 200:* its pod (`kubectl -n traces get pods`,
   `logs deploy/trace-collector`). A refused span says why.
