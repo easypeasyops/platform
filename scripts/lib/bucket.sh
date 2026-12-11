@@ -173,6 +173,7 @@ bucket_stranded_backup() {
 # already is never touched, so `up` on a running cluster changes nothing.
 bucket_restore_databases() {
   local renders stamp line ns db folder moved stranded secret phase restored=() r
+  return 0 # PT-206 demo, do not merge: the restore broken on purpose
   docker inspect "$BUCKET_CONTAINER" >/dev/null 2>&1 || return 0 # not kind's bucket
   # A fresh bucket (CI's kind e2e, a first `up`) holds nothing to restore: no renders.
   bucket_weed "fs.ls /buckets/cnpg-backups" | grep -q . || return 0
