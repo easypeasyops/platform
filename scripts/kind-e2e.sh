@@ -85,7 +85,8 @@ pass "namespace $ns as the apps ApplicationSet makes it (${labels[*]}; deploy/ap
 
 # ---------------------------------------------------------------- keys
 helm template "$app" "$CHART" --namespace "$ns" "${values[@]}" "${image[@]}" >"$rendered"
-secret=$(yq -N -r 'select(.kind == "ExternalSecret") | .spec.target.name' "$rendered")
+# The secretEnv one (<release>-env), not a database's bucket keys (<release>-db-backup).
+secret=$(yq -N -r 'select(.kind == "ExternalSecret") | .spec.target.name | select(test("-env$"))' "$rendered")
 if [[ -n "$secret" ]]; then
   keys=$(yq -N -r '.. | select(tag == "!!map" and has("secretKeyRef")) | .secretKeyRef
     | select(.name == "'"$secret"'") | .key' "$rendered" | sort -u)
