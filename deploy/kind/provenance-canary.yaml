@@ -118,7 +118,7 @@ spec:
   # Kyverno keeps a verified image for an hour (its image verify cache), so about one run
   # in four is checked against the registry and Sigstore; the others say the webhook
   # answers. No startingDeadlineSeconds: after the laptop's sleep the missed run starts at
-  # once.
+  # once, so it waits for the network first (the init container below).
   schedule: "*/15 * * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
@@ -128,7 +128,7 @@ spec:
       labels: { app.kubernetes.io/name: provenance-canary }
     spec:
       backoffLimit: 0 # one try a run: the next run is the retry
-      activeDeadlineSeconds: 120 # the webhook's own timeout is 30s
+      activeDeadlineSeconds: 120 # the wait's 60s, then the webhook's own timeout of 30s
       # A failed Job is gone before the stack's KubeJobFailed (15 minutes) speaks for it:
       # the canary's own alert does, and its log stays in VictoriaLogs.
       ttlSecondsAfterFinished: 600
@@ -143,6 +143,37 @@ spec:
             runAsUser: 65532
             runAsGroup: 65532
             seccompProfile: { type: RuntimeDefault }
+          # The run a laptop wake starts lands before DNS and the network are back, and
+          # Kyverno, which fetches the image's signature from ghcr.io, refuses the Pod for it
+          # (PT-212). The refusal is the webhook's, so the wait is here, before the ask: up to
+          # 60s for ghcr.io to answer from the cluster's DNS and network, which Kyverno uses
+          # too. Still unreachable then: the run fails, as any refusal would.
+          initContainers:
+            - name: wait-for-registry
+              image: python:3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+              command:
+                - python
+                - -c
+                - |
+                  import socket, sys, time
+                  deadline = time.monotonic() + 60
+                  while True:
+                      try:
+                          socket.create_connection(("ghcr.io", 443), timeout=5).close()
+                          break
+                      except OSError as e:
+                          if time.monotonic() >= deadline:
+                              sys.exit(f"ghcr.io:443 still unreachable after 60s: {e}")
+                          time.sleep(2)
+              env:
+                - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+                readOnlyRootFilesystem: true
+              resources:
+                requests: { cpu: 10m, memory: 16Mi }
+                limits: { memory: 64Mi }
           containers:
             - name: kubectl
               image: registry.k8s.io/kubectl@sha256:5ed410ebac5dc976cc717098994dcdb29bbbd38f6bd65f582311f5be4ba719cf # v1.37.0

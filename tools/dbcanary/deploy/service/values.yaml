@@ -36,20 +36,28 @@ database:
 
 # The writer: a row every 15 minutes, so there is always fresh WAL to archive and a row to
 # look for after a restore (the newest `beats.at` says how recent a restore is).
+# The run a laptop wake starts lands before DNS and the database are back (PT-212): it waits
+# up to 60s for the database to answer (pg_isready: its name resolves and it accepts
+# connections), then makes its one try. Still not answering then: the run fails, as before.
 cronJobs:
   write:
     schedule: "*/15 * * * *"
-    activeDeadlineSeconds: 60
+    activeDeadlineSeconds: 120 # the wait's 60s, then the insert
     command:
-      - psql
-      - $(DATABASE_URL)
-      - --no-psqlrc
-      - -v
-      - ON_ERROR_STOP=1
+      - sh
       - -c
-      - CREATE TABLE IF NOT EXISTS beats (at timestamptz PRIMARY KEY DEFAULT now())
-      - -c
-      - INSERT INTO beats DEFAULT VALUES
+      - |
+        deadline=$(( $(date +%s) + 60 ))
+        until pg_isready -q -t 5 -d "$DATABASE_URL"; do
+          if [ "$(date +%s)" -ge "$deadline" ]; then
+            echo "the database still doesn't answer after 60s" >&2
+            exit 1
+          fi
+          sleep 2
+        done
+        exec psql "$DATABASE_URL" --no-psqlrc -v ON_ERROR_STOP=1 \
+          -c 'CREATE TABLE IF NOT EXISTS beats (at timestamptz PRIMARY KEY DEFAULT now())' \
+          -c 'INSERT INTO beats DEFAULT VALUES'
     env:
       - name: DATABASE_URL
         secret: { name: '{{ include "service.fullname" . }}-db-app', key: uri }
