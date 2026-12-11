@@ -78,6 +78,9 @@ source "$ROOT/scripts/lib/app-env.sh"
 # The backup bucket outside the cluster: create starts it, down keeps its volume (PT-45)
 # shellcheck source=scripts/lib/bucket.sh
 source "$ROOT/scripts/lib/bucket.sh"
+# Grafana's and Argo CD's admin passwords, kept in Keychain across rebuilds: create (PT-204)
+# shellcheck source=scripts/lib/admin-logins.sh
+source "$ROOT/scripts/lib/admin-logins.sh"
 # Argo CD: deploys the platform and the app from git. Pinned by version and digest beside
 # the platform's other chart pins (deploy/argocd/platform/values.yaml, charts.argocd, which
 # Renovate bumps): the tag says what it is, the digest that it can't change.
@@ -122,8 +125,9 @@ up() {
 }
 
 # What only kind needs: the cluster itself, its LoadBalancer implementation, the
-# forwarders to the laptop's ports, and the backup bucket beside it (with its keys in the
-# store), as a cloud's create step makes its bucket. Nothing else on the cluster.
+# forwarders to the laptop's ports, the backup bucket beside it (with its keys in the
+# store), as a cloud's create step makes its bucket, and the admin logins from Keychain, as
+# a cloud's makes Grafana's. Nothing else on the cluster.
 create() {
   if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
     kind create cluster --config "$ROOT/deploy/kind/cluster.yaml" --wait 120s
@@ -132,6 +136,7 @@ create() {
   load_balancer
   if on FRONT_DOOR; then front_door; fi
   if on BACKUPS; then bucket_up "kind-$CLUSTER"; fi
+  admin_logins "kind-$CLUSTER"
 }
 
 # The platform and the apps, on any cluster: the kube context CONTEXT, or the current one.

@@ -26,8 +26,8 @@ newer; `scripts/install-prereqs.sh` installs them).
 | Without the front door (ports 8080 and 8090 left free) | `FRONT_DOOR=0 scripts/cluster.sh up`; then port-forward by hand, e.g. `kubectl -n monitoring port-forward svc/grafana 3000:80` |
 | Platform state | `kubectl -n argocd get applications -l app.kubernetes.io/part-of=platform`, or the Argo CD UI |
 | Every app's state | `kubectl -n argocd get applications` (`<app>-<env>`) |
-| Argo CD UI | http://argocd.localhost:8090, user `admin`; password: `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d` |
-| Grafana | http://grafana.localhost:8090, user `admin`; password: `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' \| base64 -d` |
+| Argo CD UI | http://argocd.localhost:8090, user `admin`; password: `security find-generic-password -s easypeasyops-argocd-admin -w`, the same after every rebuild (PT-204). Without Keychain (Linux): `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d` |
+| Grafana | http://grafana.localhost:8090, user `admin`; password: `security find-generic-password -s easypeasyops-grafana-admin -w`, the same after every rebuild (PT-204). Without Keychain (Linux): `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' \| base64 -d` |
 | Prometheus UI (targets, rules, alerts) | http://prometheus.localhost:8090 |
 | Alertmanager UI (routing, silences) | http://alertmanager.localhost:8090 |
 | Admission policies and their state | `kubectl get imagevalidatingpolicy,validatingpolicy`; reports: `kubectl get policyreport -A` |
@@ -283,7 +283,7 @@ A platform Application (`kubectl -n argocd get applications -l app.kubernetes.io
 | What you see | Cause | Fix |
 | --- | --- | --- |
 | `kyverno-policies` fails with a webhook error | Kyverno's admission webhook isn't serving yet | It retries for about 9 minutes; if it still fails, `kubectl -n kyverno get pods` |
-| `monitoring` Degraded on an ExternalSecret | It can't read the store: the value isn't there yet (a generator runs within seconds; Slack's bot token comes from Keychain, copied by `cluster.sh up`, and `up` leaves Slack out, and fails, when there is none: Slack alerts), or the store isn't Ready (`secret-store`, below) | `kubectl -n monitoring get externalsecret -o wide`; `kubectl -n monitoring get externalsecret <name> -o jsonpath='{.status.conditions}'` |
+| `monitoring` Degraded on an ExternalSecret | It can't read the store: the value isn't there yet (`cluster.sh create` writes `grafana-admin`; Slack's bot token comes from Keychain, copied by `cluster.sh up`, and `up` leaves Slack out, and fails, when there is none: Slack alerts), or the store isn't Ready (`secret-store`, below) | `kubectl -n monitoring get externalsecret -o wide`; `kubectl -n monitoring get externalsecret <name> -o jsonpath='{.status.conditions}'` |
 | `barman-cloud` stays Progressing or Degraded | Its Certificates aren't issued: cert-manager isn't running, or its webhook refused the Issuer before it was serving (the sync retry catches up) | `kubectl -n cnpg-system get certificates,issuers`; `kubectl -n cert-manager logs deploy/cert-manager --tail=30` |
 | An app's `<release>-db-backup` ExternalSecret isn't Ready | The `backup-bucket` store refuses it: the namespace lacks the app label its conditions select, or the store's reader can't get `seaweedfs-s3` | `kubectl get clustersecretstore backup-bucket -o jsonpath='{.status.conditions}'`; `kubectl -n <ns> describe externalsecret <release>-db-backup` |
 | `monitoring` stays Progressing on `Certificate/kps-admission` | Its Certificate isn't issued: cert-manager isn't running, or its webhook refused the Issuer or Certificate before it was serving (the sync retry catches up). The operator (wave 1) waits for it | `kubectl -n monitoring get certificates,issuers`; `kubectl -n cert-manager logs deploy/cert-manager --tail=30` |
@@ -811,20 +811,29 @@ The source of every platform secret is a Secret in namespace `secret-store`
 
 | Store Secret | Made by | Copied to |
 | --- | --- | --- |
-| `grafana-admin` | A generator, once | `monitoring` (Grafana's admin login) |
+| `grafana-admin` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-admin`), or new and saved there; immutable (PT-204) | `monitoring` (Grafana's admin login) |
 | `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
 | `<app>` | By hand, once: `scripts/load-app-env.sh <app> <dotenv file>`, which also saves the keys in Keychain; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run it again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
 
 **Rotate a generated secret** (it leaked). Its source is immutable, so deleting it is the
-only way to replace it: the generator makes a new one. Then pull the new value out at once
-(otherwise within the hour) and restart what reads it at start.
+only way to replace it: `cluster.sh create` makes a new one. Then pull the new value out at
+once (otherwise within the hour) and restart what reads it at start.
 
 ```sh
-# Grafana's admin password
+# Grafana's admin password: delete Keychain's and the store's copy, and create makes a new
+# one in both
+security delete-generic-password -s easypeasyops-grafana-admin
 kubectl -n secret-store delete secret grafana-admin
+scripts/cluster.sh create
 kubectl -n monitoring annotate externalsecret grafana-admin force-sync=$(date +%s) --overwrite
 kubectl -n monitoring rollout restart deploy/grafana
+
+# Argo CD's admin password: delete Keychain's (and the initial one create would adopt), and
+# create makes a new one and writes its hash into argocd-secret, which logs everyone out
+security delete-generic-password -s easypeasyops-argocd-admin
+kubectl -n argocd delete secret argocd-initial-admin-secret --ignore-not-found
+scripts/cluster.sh create
 
 # The bucket's keys live with the bucket, not a generator: delete both copies, and
 # create makes new ones and restarts the bucket with them
