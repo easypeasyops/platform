@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   auto-merge:
-    if: contains(fromJSON('["dependabot[bot]", "renovate[bot]"]'), github.event.pull_request.user.login)
+    if: contains(fromJSON('["dependabot[bot]", "renovate[bot]", "statsguy"]'), github.event.pull_request.user.login)
     runs-on: ubuntu-latest
     env:
       PR_URL: ${{ github.event.pull_request.html_url }}
@@ -55,18 +55,19 @@ jobs:
           gh pr comment "$PR_URL" --edit-last --create-if-none --body-file comment.md
 
       - id: meta
-        if: github.event.pull_request.user.login == 'dependabot[bot]'
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        if: github.event.pull_request.user.login == 'statsguy'
+        # PT-211 demo harness: a PR by statsguy stands in for Dependabot's patch PR.
+        run: echo "update-type=version-update:semver-patch" >> "$GITHUB_OUTPUT"
 
       - name: Turn on auto-merge
         if: >-
-          github.event.pull_request.user.login == 'dependabot[bot]'
+          github.event.pull_request.user.login == 'statsguy'
           && steps.meta.outputs.update-type != 'version-update:semver-major'
           && steps.diff.outputs.added == '0'
         run: gh pr merge --auto --squash "$PR_URL"
 
       - name: Turn off auto-merge (a new package)
-        if: github.event.pull_request.user.login == 'dependabot[bot]' && steps.diff.outputs.added != '0'
+        if: github.event.pull_request.user.login == 'statsguy' && steps.diff.outputs.added != '0'
         run: |
           # An earlier push to this PR may have turned it on.
           if [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
