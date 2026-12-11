@@ -49,7 +49,7 @@ No stream filter, so every namespace is searched. Widen `_time` to the request's
 `30d`).
 
 ```bash
-q '_time:1d request_id:="<id>" | fields _time, kubernetes.pod_namespace, kubernetes.container_name, _msg, level, status, response_code, response_flags, route | sort by (_time)'
+q '_time:1d request_id:="<id>" | fields _time, kubernetes.pod_namespace, kubernetes.container_name, _msg, level, status, response_code, response_flags, route, trace_id | sort by (_time)'
 ```
 
 Read it:
@@ -65,8 +65,26 @@ Read it:
   #17, #19, #20; the guide's "Make your app log it"), or the work ran outside the request
   (a Celery task). Say so: that's the app's fix, in its repo.
 
-## 4. Report
+## 4. Its trace, when one exists
+
+An app line with a `trace_id` (shortly's, where it sends spans) is the request's trace. A
+trace exists only where Tempo runs, which is a kind e2e or a cloud run while its job lasts,
+never the laptop (RUNBOOK, Traces). There, the trace shows where the time went:
+
+```bash
+kubectl -n traces port-forward service/tempo 13200:3200 >/dev/null 2>&1 & pf=$!; sleep 3
+curl -s -m 15 localhost:13200/api/v2/traces/<trace_id> | jq '[.trace.resourceSpans[] | .resource.attributes as $r | .scopeSpans[].spans[] | {service: ($r[] | select(.key == "service.name") | .value.stringValue), name, ms: ((.endTimeUnixNano | tonumber) - (.startTimeUnixNano | tonumber)) / 1e6}]'
+kill $pf
+q '_time:1d trace_id:="<trace_id>" | fields _time, kubernetes.pod_namespace, _msg, level | sort by (_time)'
+```
+
+The second query finds the trace's lines that carry no `request_id`, such as work the request
+started in another app. In Grafana the same jump is a click (RUNBOOK, Follow one request).
+No `trace_id` on the lines, or no Tempo: skip this step and say so.
+
+## 5. Report
 
 A table in time order: time, where (namespace / container), the line (`_msg`), level and
-status. Then one line: what happened to the request and where. Name what you couldn't see
-(lines past retention, an app that doesn't log the ID).
+status. With a trace, add its slowest spans (service, name, ms). Then one line: what
+happened to the request and where. Name what you couldn't see (lines past retention, an app
+that doesn't log the ID, no trace).
