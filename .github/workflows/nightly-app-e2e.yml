@@ -12,6 +12,11 @@ on:
     # cron ran a third of its times), so moving the cron changes nothing.
     - cron: "17 10 * * *"
   workflow_dispatch:
+    inputs:
+      template-ref:
+        description: "new-app's throwaway app: app-template's branch, tag or commit (empty: its default branch)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -166,14 +171,101 @@ jobs:
         env:
           MARKER: run-${{ github.run_id }}-${{ github.run_attempt }}
 
+  # Onboarding, every night (PT-209): new-app.py makes a throwaway app from app-template's
+  # head, as a new app's first steps would, with --local so nothing on GitHub changes (no
+  # repo, push, tag or PR: CI never creates repos). Its image is built here; it deploys with
+  # kind-e2e.sh as Argo CD would (Argo CD can only read an env file and values from GitHub),
+  # and must come up Ready and answer through the front door.
+  new-app:
+    name: new app (new-app.py on kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # as the e2e: the platform's start-up and its one retry
+    env:
+      APP: newapp-nightly
+      GH_TOKEN: ${{ github.token }} # gh repo clone and release list, read only
+      TEMPLATE_REF: ${{ inputs.template-ref }}
+      # create commits the renamed app locally
+      GIT_AUTHOR_NAME: nightly
+      GIT_AUTHOR_EMAIL: nightly@users.noreply.github.com
+      GIT_COMMITTER_NAME: nightly
+      GIT_COMMITTER_EMAIL: nightly@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: shortly
+          config: deploy/kind/cluster.yaml
+
+      - name: new-app.py create (local)
+        run: |
+          ref=()
+          [[ -z "$TEMPLATE_REF" ]] || ref=(--template-ref "$TEMPLATE_REF")
+          uv run --script scripts/new-app.py create "$APP" --lang python --local \
+            --dir "$RUNNER_TEMP/$APP" "${ref[@]}"
+
+      - name: Build the app's image into kind
+        run: |
+          docker build -q -t "$APP:e2e" "$RUNNER_TEMP/$APP/apps/$APP"
+          kind load docker-image "$APP:e2e" --name shortly
+
+      - name: Platform through Argo CD
+        id: up
+        continue-on-error: true
+        timeout-minutes: 18
+        run: scripts/cluster.sh up
+        env:
+          PLATFORM_REVISION: ${{ github.sha }}
+          ARGOCD_APPS: "0" # the app is deployed below, as Argo CD would
+          BACKUPS: "0"
+          SLACK: "0"
+
+      - name: Platform through Argo CD (retry, the first try failed)
+        if: steps.up.outcome == 'failure'
+        run: |
+          echo "::warning::platform start-up failed on its first try; retrying it once"
+          scripts/cluster.sh up
+        env:
+          PLATFORM_REVISION: ${{ github.sha }}
+          ARGOCD_APPS: "0"
+          BACKUPS: "0"
+          SLACK: "0"
+
+      # The platform side into this checkout, and a key loaded into the app's store.
+      - name: new-app.py staging (local)
+        run: |
+          echo NIGHTLY_KEY=placeholder >"$RUNNER_TEMP/keys.env"
+          uv run --script scripts/new-app.py staging "$APP" --local \
+            --dir "$RUNNER_TEMP/$APP" --env-file "$RUNNER_TEMP/keys.env"
+
+      # The step a broken template, script or platform turns red: the app's store Ready,
+      # then the chart new-app pinned, with the app's values, Ready and answering
+      # (scripts/kind-e2e.sh's checks).
+      - name: The new app deployed and answering
+        run: |
+          yq 'select(.metadata.name == strenv(APP) or .metadata.name == strenv(APP) + "-reader")' \
+            deploy/secrets/app-stores.yaml | kubectl apply -f -
+          kubectl wait clustersecretstore "$APP" --for=condition=Ready --timeout=2m
+          CHART="oci://ghcr.io/easypeasyops/charts/service@$(yq .chart.digest "apps/$APP/envs/staging.yaml")" \
+            IMAGE="$APP:e2e" APP_REPO="$RUNNER_TEMP/$APP" scripts/kind-e2e.sh "$APP" staging
+
   # A red night opens one issue, or comments on it while it's open (PT-96,
   # scripts/run-issue.sh); a green one closes it (PT-180). A cancelled night reports nothing.
   report:
-    needs: [matrix, e2e, restore-drill]
+    needs: [matrix, e2e, restore-drill, new-app]
     if: >-
       always() && github.event_name == 'schedule'
       && (contains(needs.*.result, 'failure')
-          || (needs.e2e.result == 'success' && needs.restore-drill.result == 'success'))
+          || (needs.e2e.result == 'success' && needs.restore-drill.result == 'success'
+              && needs.new-app.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
