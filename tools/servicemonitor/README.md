@@ -18,6 +18,7 @@ From `tools/servicemonitor`:
 
 ```bash
 uv run pytest                 # tests, with coverage
+uv run playwright install --only-shell chromium && uv run pytest tests/test_layout.py  # layout, in Chromium
 uv run ruff format --check . && uv run ruff check . && uv run mypy app tests
 docker build -t servicemonitor:dev . && scripts/smoke.sh
 ```

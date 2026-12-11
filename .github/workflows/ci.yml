@@ -248,6 +248,36 @@ jobs:
       context: tools/servicemonitor
       smoke-command: tools/servicemonitor/scripts/smoke.sh # reads $IMAGE
 
+  # servicemonitor's tabs laid out by headless Chromium (tests/test_layout.py, PT-207): no
+  # cards overlap, nothing spills out or widens the page. Its own job: the check above runs
+  # without a browser and leaves this file out.
+  servicemonitor-browser:
+    name: servicemonitor layout
+    needs: tools-scope
+    if: needs.tools-scope.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tools/servicemonitor
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          working-directory: tools/servicemonitor
+
+      - name: Install, with Chromium at the lock's Playwright version
+        run: |
+          uv sync --locked
+          uv run playwright install --with-deps --only-shell chromium
+
+      - name: Test
+        run: uv run pytest tests/test_layout.py
+
   # Each tool's deploy values (tools/<app>/deploy/), as an app's own CI checks them: the SLO
   # rules are what this commit's generator writes from their spec, and each environment
   # renders with the released service chart, as Argo CD will, and passes the schemas. The
@@ -528,9 +558,10 @@ jobs:
 
   # The one required status check (ruleset main-rules requires `ci` only). It passes when
   # every job above passed, so jobs can be split, renamed or added without a ruleset change.
-  # Add a new job to `needs` or it isn't gating anything. Two jobs may be skipped:
-  # tools-deploy, when tools-scope (which must itself pass) says the change doesn't touch
-  # the tools, and dbcanary-e2e, when app-e2e-scope says it doesn't touch its paths.
+  # Add a new job to `needs` or it isn't gating anything. Three jobs may be skipped:
+  # tools-deploy and servicemonitor-browser, when tools-scope (which must itself pass) says
+  # the change doesn't touch the tools, and dbcanary-e2e, when app-e2e-scope says it doesn't
+  # touch its paths.
   gate:
     name: ci
     if: always()
@@ -543,6 +574,7 @@ jobs:
       - tools-scope
       - servicemonitor-check
       - servicemonitor-image
+      - servicemonitor-browser
       - tools-deploy
       - app-e2e-scope
       - app-e2e
@@ -558,4 +590,5 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
           jq -e 'all(to_entries[]; .value.result == "success"
-            or ((.key == "tools-deploy" or .key == "dbcanary-e2e") and .value.result == "skipped"))' <<<"$NEEDS" >/dev/null
+            or ((.key == "tools-deploy" or .key == "dbcanary-e2e"
+              or .key == "servicemonitor-browser") and .value.result == "skipped"))' <<<"$NEEDS" >/dev/null
