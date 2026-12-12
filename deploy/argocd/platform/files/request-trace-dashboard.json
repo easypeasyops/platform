@@ -1,0 +1,276 @@
+{
+  "uid": "request-trace",
+  "title": "Request trace",
+  "tags": [
+    "platform",
+    "front-door",
+    "logs"
+  ],
+  "timezone": "browser",
+  "description": "Follow one request through every line it logged: find it at the front door by hostname and path, click its request_id, and read its lines from the door and the app (docs/RUNBOOK.md, The access log).",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "host",
+        "type": "textbox",
+        "label": "Host contains",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "description": "Part of the hostname as the client typed it (staging.aipostit). A regular expression; empty for every host."
+      },
+      {
+        "name": "path",
+        "type": "textbox",
+        "label": "Path contains",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "description": "Part of the path (/login). A regular expression; empty for every path."
+      },
+      {
+        "name": "request_id",
+        "type": "textbox",
+        "label": "Request ID",
+        "query": "click an ID below",
+        "current": {
+          "text": "click an ID below",
+          "value": "click an ID below"
+        },
+        "description": "The request's x-request-id: paste one from a response header, or click one in Requests at the door."
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "How-to",
+      "type": "link",
+      "icon": "doc",
+      "targetBlank": true,
+      "url": "https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/1114348/Find+everything+one+request+logged"
+    },
+    {
+      "title": "Runbook",
+      "type": "link",
+      "icon": "doc",
+      "targetBlank": true,
+      "url": "https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-access-log"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Requests at the door",
+      "description": "The front door's access log in the picked time range, newest first (200 at most), narrowed by Host contains and Path contains. Click a request_id to see every line that request logged. response_flags say why the door answered itself (Runbook, The access log).",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "{kubernetes.pod_namespace=\"envoy-gateway-system\", kubernetes.container_name=\"envoy\"} authority:~\"$host\" path:~\"$path\" | fields _time, method, authority, path, response_code, response_flags, duration_ms, request_id | sort by (_time) desc | limit 200",
+          "queryType": "instant",
+          "maxLines": 200,
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": false,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "labels": true,
+              "id": true,
+              "Line": true
+            },
+            "renameByName": {},
+            "indexByName": {
+              "Time": 0,
+              "method": 1,
+              "authority": 2,
+              "path": 3,
+              "response_code": 4,
+              "response_flags": 5,
+              "duration_ms": 6,
+              "request_id": 7
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "request_id"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Every line this request logged",
+                    "url": "/d/request-trace?var-request_id=${__value.raw}&${host:queryparam}&${path:queryparam}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Every line this request logged",
+      "description": "Every line with this request_id, in any namespace, oldest first. A door line (envoy-gateway-system / envoy) with no app line: the request stopped at the door. An older request: widen the time range (lines are kept 30 days).",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "request_id:=\"$request_id\" | fields _time, _msg, kubernetes.pod_namespace, kubernetes.container_name, level, status, response_code, response_flags | sort by (_time)",
+          "queryType": "instant",
+          "maxLines": 200,
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": false,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "labels": true,
+              "id": true
+            },
+            "renameByName": {
+              "Line": "message",
+              "kubernetes.pod_namespace": "namespace",
+              "kubernetes.container_name": "container"
+            },
+            "indexByName": {
+              "Time": 0,
+              "kubernetes.pod_namespace": 1,
+              "kubernetes.container_name": 2,
+              "Line": 3,
+              "level": 4,
+              "status": 5,
+              "response_code": 6,
+              "response_flags": 7
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 3,
+      "type": "logs",
+      "title": "The lines, in full",
+      "description": "The same lines with every field: open one for its route, duration, upstream_host or trace_id (a link to its trace, where traces are on).",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "request_id:=\"$request_id\"",
+          "queryType": "instant",
+          "maxLines": 200,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Ascending",
+        "dedupStrategy": "none"
+      }
+    }
+  ]
+}

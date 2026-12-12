@@ -731,6 +731,12 @@ client sends); the app keeps it and logs it as `request_id` too. So one query fi
 request at the door and in the app, and a request with a door line but no app line stopped
 at the door.
 
+Without typing a query: the **Request trace** dashboard
+(http://grafana.localhost:8090/d/request-trace, `files/request-trace-dashboard.json` in
+`deploy/argocd/platform`). Narrow the door's requests by **Host contains** and **Path
+contains**, click a `request_id`, and the panels below show every line that request logged;
+or paste an ID into **Request ID**. An older request: widen the time range.
+
 ```
 # One request, at the door and in the app (any namespace)
 request_id:="<id>"
