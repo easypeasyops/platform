@@ -200,8 +200,10 @@ kubeconfig `~/.kube/agent.yaml`) only for a problem id it hasn't handled that ha
 15 minutes since the later of its first sighting and the last wake (macOS's
 `kern.waketime`, or the kind node's Ready transition). One run at a time, the oldest
 problem first; a problem that resolves is forgotten, so if it comes back it is new.
-servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so is PT-14's
-watchdog file older than 10 minutes, once it exists (`alerting-not-alive`). No kind node:
+servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so is its 503
+when a source didn't answer (`servicemonitor-degraded`); while it can't be read, the problems
+it last listed stand, so its restart doesn't make them new. PT-14's watchdog file older
+than 10 minutes is a problem too, once it exists (`alerting-not-alive`). No kind node:
 the check skips. Until PT-228's `scripts/oncall/allowlist.yaml` exists, Claude only
 diagnoses, read only, and files or comments on one PT ticket.
 

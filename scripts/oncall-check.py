@@ -31,6 +31,7 @@ import re
 import shlex
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -50,6 +51,7 @@ WATCHDOG = Path(
 )
 WATCHDOG_STALE = timedelta(minutes=10)
 LABEL = "com.easypeasyops.oncall-check"
+MONITOR_UNREACHABLE, MONITOR_DEGRADED = "servicemonitor-unreachable", "servicemonitor-degraded"
 INTERVAL_SECONDS = 300
 
 Problem = dict[str, Any]
@@ -101,8 +103,12 @@ def fetch_problems() -> list[Problem]:
         if not isinstance(body, list) or not all(isinstance(p, dict) and "id" in p for p in body):
             raise ValueError(f"not a list of problems: {str(body)[:200]}")
         return body
+    except urllib.error.HTTPError as error:  # 503: a source didn't answer (README, /api/problems)
+        with error:
+            detail = error.read().decode(errors="replace")[:300]
+        return [monitor_problem(MONITOR_DEGRADED, f"GET {PROBLEMS_URL}: {error}: {detail}")]
     except Exception as error:  # an unreachable monitor is itself the problem
-        return [monitor_problem("servicemonitor-unreachable", f"GET {PROBLEMS_URL}: {error}")]
+        return [monitor_problem(MONITOR_UNREACHABLE, f"GET {PROBLEMS_URL}: {error}")]
 
 
 def watchdog_problems(at: datetime, path: Path | None = None) -> list[Problem]:
@@ -242,6 +248,15 @@ def check(
     path = STATE / "state.json"
     state = json.loads(path.read_text()) if path.exists() else {}
     current = problems() + watchdog_problems(at)
+    if any(p["id"] in (MONITOR_UNREACHABLE, MONITOR_DEGRADED) for p in current):
+        # The list couldn't be read: what it last said still stands, so a servicemonitor
+        # restart doesn't make known problems resolve and come back as new.
+        known = {p["id"] for p in current}
+        current += [
+            seen["entry"]
+            for pid, seen in state.get("problems", {}).items()
+            if pid not in known and pid not in (MONITOR_UNREACHABLE, MONITOR_DEGRADED)
+        ]
     new_state, chosen, notes = decide(state, current, at, last_wake)
     line = f"problems={len(current)} wake={local(last_wake) if last_wake else '-'}"
     if notes:
