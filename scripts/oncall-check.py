@@ -37,6 +37,12 @@ it only tickets. The check, not the agent, turns on a PR's auto-merge, and holds
 posts to Slack) one that changes an app's prod.yaml or is over the limit. FIX_CHECK after
 an agent PR merged, if its problem is still listed, the check reverts it, pauses and posts
 to Slack; that problem is never fixed alone again.
+
+An app's problem (PT-231): a problem in an app's namespace (apps/<app>/envs/<env>.yaml, its
+values in an easypeasyops repo other than this one) gives its run the `app:` rules of
+allowed-tools.txt for that repo only: find, open, comment on or reopen one issue there, no
+PR. The check keeps the issue the run names, and closes it once its problem has left
+/api/problems.
 """
 
 import json
@@ -78,6 +84,7 @@ AGENT_BRANCH = "oncall/"  # PT-230's prefix for the agent's PRs
 PR_LIMIT, PR_WINDOW = 3, timedelta(hours=24)
 FIX_CHECK = timedelta(minutes=15)
 NEVER_ALONE = ("apps/*/envs/prod.yaml",)  # Emrah merges these (CLAUDE.md)
+ORG = "easypeasyops"
 
 Problem = dict[str, Any]
 
@@ -192,11 +199,30 @@ def decide(
     return new_state, start, notes
 
 
+# --- an app's repo (PT-231) -----------------------------------------------------------------
+
+
+def app_repo(namespace: str | None) -> str | None:
+    """The easypeasyops repo of the app whose environment is `namespace` (`<app>-<env>`, from
+    apps/<app>/envs/<env>.yaml's values.repoURL), or None: not an app's, or its values live
+    here or outside the org."""
+    for env_file in sorted((ROOT / "apps").glob("*/envs/*.yaml")):
+        text = env_file.read_text()
+        app, env = re.search(r"^app: *(\S+)", text, re.M), re.search(r"^env: *(\S+)", text, re.M)
+        if not (app and env and f"{app[1]}-{env[1]}" == namespace):
+            continue
+        url = re.search(r"^ +repoURL: *https://github\.com/([\w.-]+/[\w.-]+?)(\.git)?$", text, re.M)
+        repo = url[1] if url else None
+        return repo if repo and repo.startswith(f"{ORG}/") and repo != REPO else None
+    return None
+
+
 # --- starting Claude ------------------------------------------------------------------------
 
 
-def allowed_tools(alone: bool = False) -> list[str]:
-    """The rules in allowed-tools.txt; those marked `alone:` only for a run that may fix alone."""
+def allowed_tools(alone: bool = False, repo: str | None = None) -> list[str]:
+    """The rules in allowed-tools.txt; those marked `alone:` only for a run that may fix alone,
+    those marked `app:` only for a problem in an app's namespace, with its repo for {repo}."""
     tools = []
     for line in (ONCALL / "allowed-tools.txt").read_text().splitlines():
         line = line.strip()
@@ -205,25 +231,32 @@ def allowed_tools(alone: bool = False) -> list[str]:
         if line.startswith("alone:"):
             if alone:
                 tools.append(line.removeprefix("alone:").strip())
+        elif line.startswith("app:"):
+            if repo:
+                tools.append(line.removeprefix("app:").strip().replace("{repo}", repo))
         else:
             tools.append(line)
     return tools
 
 
-def claude_command(alone: bool = False) -> list[str]:
+def claude_command(alone: bool = False, repo: str | None = None) -> list[str]:
     """Headless, with exactly the tools in allowed-tools.txt (code.claude.com/docs: headless,
     permissions, cli-reference). --tools limits the built-in tools; dontAsk and
     --permission-prompts none refuse any other call without a prompt; --setting-sources
     project leaves out the allow rules in ~/.claude settings, which would add to the list.
+    --settings adds PT-231's guard: a `gh issue` command reaches only ONCALL_APP_REPO.
     """
+    guard = {"type": "command", "command": str(ONCALL / "gh-issue-guard.py")}
+    hooks = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [guard]}]}}
     return [
         "claude", "-p", "Handle the on-call problem in the brief on stdin.",
         "--agent", "platform-devops-engineer",
         "--tools", "Read,Grep,Glob,Bash",
-        "--allowedTools", ",".join(allowed_tools(alone)),
+        "--allowedTools", ",".join(allowed_tools(alone, repo)),
         "--permission-mode", "dontAsk",
         "--permission-prompts", "none",
         "--setting-sources", "project",
+        "--settings", json.dumps(hooks),
         "--output-format", "json",
     ]  # fmt: skip
 
@@ -245,27 +278,39 @@ def prompt(problem: Problem, only_ticket: str | None = None) -> str:
         else "Slack is off (SLACK=0): nothing is posted. The ticket says"
         ' "Slack: skipped (SLACK=0)".'
     )
+    repo = app_repo(problem.get("namespace"))
+    app = (
+        f"{problem['namespace']} is an app's namespace; the app's repo is {repo}. If the cause"
+        ' is in that repo, open or update its issue there, as "Platform or app" says.'
+        if repo
+        else "This namespace is no app's in the easypeasyops org: the platform's, PT only."
+    )
     return (
         (ONCALL / "brief.md").read_text()
-        + f"\n## This run\n\n{mode}\n\n{slack}\n\nThe problem, as the check saw it:\n\n```json\n"
+        + f"\n## This run\n\n{mode}\n\n{slack}\n\n{app}\n\n"
+        + "The problem, as the check saw it:\n\n```json\n"
         + json.dumps(problem, indent=2)
         + "\n```\n"
     )
 
 
-def run_claude(problem: Problem, at: datetime, dry_run: bool, only_ticket: str | None) -> str:
-    command = claude_command(alone=not only_ticket)
+def run_claude(
+    problem: Problem, at: datetime, dry_run: bool, only_ticket: str | None
+) -> tuple[str, str]:
+    """Run Claude for the problem; its log line and its answer."""
+    command = claude_command(alone=not only_ticket, repo=app_repo(problem.get("namespace")))
     text = prompt(problem, only_ticket)
     if dry_run:
         print("would run, from", ROOT, "with KUBECONFIG=~/.kube/agent.yaml, the prompt on stdin:")
         print(shlex.join(command))
         print("--- prompt ---")
         print(text)
-        return f"would start for {problem['id']} (command above)"
+        return f"would start for {problem['id']} (command above)", ""
     runs = STATE / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     out = runs / f"{at.astimezone():%Y%m%dT%H%M%S}-{problem['id'][:40]}.json"
-    env = os.environ | {"KUBECONFIG": str(Path.home() / ".kube/agent.yaml")}
+    env = os.environ | {"KUBECONFIG": str(Path.home() / ".kube/agent.yaml"),
+                        "ONCALL_APP_REPO": app_repo(problem.get("namespace")) or ""}  # fmt: skip
     try:
         with out.open("w") as log:
             done = subprocess.run(command, input=text, stdout=log, stderr=subprocess.STDOUT,
@@ -274,7 +319,8 @@ def run_claude(problem: Problem, at: datetime, dry_run: bool, only_ticket: str |
         ended = f"run ended, exit {done.returncode}, {out}"
     except subprocess.TimeoutExpired:
         ended = f"run killed after {RUN_TIMEOUT}, {out}"
-    return f"{ended}; {post_to_slack(slack_text(problem, run_answer(out)))}"
+    answer = run_answer(out)
+    return f"{ended}; {post_to_slack(slack_text(problem, answer))}", answer
 
 
 # --- the run's Slack post (PT-230) -------------------------------------------------------------
@@ -304,10 +350,21 @@ def slack_text(problem: Problem, answer: str) -> str:
         return f"On-call agent: {where} ({problem['id']}): no ticket; its run log is on the laptop."
     pr = re.search(r"^pr: (https://github\.com/easypeasyops/[\w.-]+/pull/\d+)\s*$", answer, re.M)
     cls = re.search(r"^class: (alone|propose|ignore)\s*$", answer, re.M)
+    issue = app_issue(problem, answer)
     return (
         f"On-call agent: {where}: {ticket[2]} {JIRA_BROWSE}{ticket[1]}"
         f", PR {pr[1] if pr else 'none'}, class {cls[1] if cls else 'unknown'}"
+        + (f", app issue {issue}" if issue else "")
     )
+
+
+def app_issue(problem: Problem, answer: str) -> str | None:
+    """The `issue:` line's URL, only when it is in the problem's app's repo."""
+    found = re.search(
+        r"^issue: (https://github\.com/([\w.-]+/[\w.-]+)/issues/\d+)\s*$", answer, re.M
+    )
+    repo = app_repo(problem.get("namespace"))
+    return found[1] if found and repo and found[2] == repo else None
 
 
 def post_to_slack(text: str) -> str:
@@ -366,6 +423,10 @@ class GitHub:
                  "-f", f"body={why}", "--jq", jq).strip()  # fmt: skip
         gh("pr", "merge", url, "--squash", "--auto")
         return url
+
+    def close_issue(self, url: str, comment: str) -> None:
+        """PT-231: an app's issue whose problem cleared. Closing a closed one is a no-op."""
+        gh("issue", "close", url, "--comment", comment)
 
 
 def paused() -> bool:
@@ -473,6 +534,36 @@ def brakes(
     return did
 
 
+def close_cleared_issues(
+    state: dict[str, Any], current: list[Problem], at: datetime, hub: GitHub, dry_run: bool
+) -> list[str]:
+    """PT-231: close each app issue the check keeps whose problem has left /api/problems."""
+    issues: dict[str, str] = state.get("app_issues", {})  # issue URL -> its problem id
+    listed = {p["id"] for p in current}
+    if listed & {MONITOR_UNREACHABLE, MONITOR_DEGRADED}:
+        return []  # the list couldn't be read: nothing has cleared that we know of
+    did = []
+    for url, pid in sorted(issues.items()):
+        if pid in listed:
+            continue
+        if dry_run:
+            did.append(f"would close {url}")
+            continue
+        comment = (
+            f"The on-call check (PT-231): problem {pid} left servicemonitor's /api/problems"
+            f" by {local(at)}. Closing; it reopens if the problem comes back."
+        )
+        try:
+            hub.close_issue(url, comment)
+        except subprocess.CalledProcessError as error:  # tried again next check
+            did.append(f"closing {url} failed: {error.stderr.strip()[:100]}")
+            continue
+        del issues[url]
+        did.append(f"closed {url}, {pid} cleared")
+    state["app_issues"] = issues
+    return did
+
+
 # --- one check -------------------------------------------------------------------------------
 
 
@@ -483,7 +574,7 @@ def check(
     wake: Callable[[], datetime | None] = mac_wake,
     node: Callable[[], datetime | None] = node_ready_since,
     problems: Callable[[], list[Problem]] = fetch_problems,
-    start: Callable[[Problem, datetime, bool, str | None], str] = run_claude,
+    start: Callable[[Problem, datetime, bool, str | None], tuple[str, str]] = run_claude,
     hub: GitHub | None = None,
 ) -> str:
     """One check; returns its log line."""
@@ -508,12 +599,14 @@ def check(
     for key in ("held_prs", "verified_prs", "reverted"):
         new_state[key] = state.get(key, [])
     new_state["pr_problems"] = state.get("pr_problems", {})
+    new_state["app_issues"] = state.get("app_issues", {})
     hub = hub or GitHub()
     try:
         prs: list[dict[str, Any]] | None = hub.agent_prs()
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
         prs, notes = None, [*notes, f"agent PRs unread ({str(error)[:100]})"]
     did = brakes(new_state, prs, current, at, hub, dry_run) if prs is not None else []
+    did += close_cleared_issues(new_state, current, at, hub, dry_run)
     line = f"problems={len(current)} wake={local(last_wake) if last_wake else '-'}"
     if notes:
         line += " waiting: " + "; ".join(notes)
@@ -521,7 +614,7 @@ def check(
         line += " | " + "; ".join(did)
     why = only_ticket(new_state, prs, chosen, at) if chosen else None
     if dry_run:  # writes nothing, and ignores the pause: it shows what would start
-        started = start(chosen, at, True, why) if chosen else "nothing to start"
+        started = start(chosen, at, True, why)[0] if chosen else "nothing to start"
         return f"{line} | dry run, {started}"
     if chosen is not None and paused():
         save(new_state)
@@ -532,7 +625,13 @@ def check(
     if chosen is None:
         return line
     mode = f"ticket only: {why}" if why else "may fix alone"
-    line += f" | started for {chosen['id']} ({mode}): {start(chosen, at, False, why)}"
+    ran, answer = start(chosen, at, False, why)
+    line += f" | started for {chosen['id']} ({mode}): {ran}"
+    issue = app_issue(chosen, answer)
+    if issue:  # kept until its problem clears, then the check closes it
+        new_state["app_issues"][issue] = chosen["id"]
+        line += f" | app issue {issue}"
+        save(new_state)
     if prs is not None:  # what the run opened is its problem's: tie it, then brake it now
         line += tie_new_prs(new_state, {pr["number"] for pr in prs}, chosen, current, at, hub)
         save(new_state)

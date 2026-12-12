@@ -216,7 +216,7 @@ Everything is in `~/.local/state/easypeasyops-oncall/`:
 | --- | --- |
 | `check.log` | One line per check: the problem count, the last wake, what waits and until when, and a run started |
 | `runs/<time>-<id>.json` | One Claude run's JSON result (`session_id`, `result`, `is_error`, cost) |
-| `state.json` | Problems seen, when first, and which were handled; the agent PRs it held or checked, and the problems whose fix it reverted |
+| `state.json` | Problems seen, when first, and which were handled; the agent PRs it held or checked, and the problems whose fix it reverted; the app issues it will close (`app_issues`, PT-231) |
 | `paused` | While it exists, no run starts: the check logs `paused: would start for <id>`. It says when and why it was paused |
 
 ```sh
@@ -340,7 +340,8 @@ back**: a PR that restores `staging.yaml` as it was, then Synced and Healthy.
 `oncall-drill-staging` after the fault merged) answered with a ticket within 15 minutes of
 the settle time; a run that opened a PR also saw it merge and the problem clear, not
 reverted. Today a fault in an app's repo gets a ticket and no PR: the agent's
-`rollback-staging` has no tools yet (Brakes, above), so it proposes it.
+`rollback-staging` has no tools yet (Brakes, above), so it proposes it; an app cause also
+gets an issue in oncall-drill's repo (PT-231, below).
 
 **Red** opens, or comments on, the platform issue "On-call drill is red" (`scripts/run-issue.sh`);
 a green drill closes it. The issue and `drill.log` say why. To read one:
@@ -357,6 +358,35 @@ a green drill closes it. The issue and `drill.log` say why. To read one:
   oncall-drill's open PRs and `staging.yaml` on main, and put it back by hand with a PR if
   needed, then remove `drill.lock` if it is left.
 <!-- /PT-232 -->
+
+<!-- PT-231 -->
+### An app's problem (PT-231)
+
+The run decides "platform or app" from the problem's namespace and its diagnosis. The
+check names the app's repo in the run's brief when the namespace is an app's
+(`<app>-<env>`, from `apps/<app>/envs/<env>.yaml`'s `values.repoURL`) and that repo is in
+the easypeasyops org and isn't this one; only then does the run get the `app:` rules in
+`allowed-tools.txt`, for that repo alone: `gh issue list`, `view`, `create`, `comment` and
+`reopen`. No PR, no file change, no `gh api` there; `rollback-staging` stays proposed.
+A PreToolUse hook the check adds to the run (`--settings`,
+`scripts/oncall/gh-issue-guard.py`) closes what a prefix rule can't: any Bash command
+running `gh issue` is refused unless it starts `gh issue`, names `--repo`/`-R` exactly once,
+names the repo the check set for this run (`ONCALL_APP_REPO`, from the env file, never the
+model's text), and chains nothing (`;`, `&&`, `|`, redirects, a newline, `$(`, backticks).
+A run with no app repo gets no `gh issue` at all.
+
+- **A cause in the app's repo** (its release, code or config): the PT ticket as above, and
+  one issue in the app's repo titled `<name> in <namespace>: ...`, with the alert, since
+  when, the evidence and the change the app needs. The same alert again comments on the
+  open issue, or reopens one closed in the last 7 days. The PT ticket links it, and so
+  does the Slack post.
+- **A cause on the platform** (a refused pod, the chart, a platform merge, the cluster) or a
+  namespace that is no app's: PT only.
+
+The check keeps the issue the run names (`app_issues` in `state.json`, only an issue in the
+problem's app's repo) and closes it, with a comment, at the first check after the problem
+left `/api/problems`, paused or not. While servicemonitor can't be read it waits.
+<!-- /PT-231 -->
 
 ## A platform PR's app e2e
 

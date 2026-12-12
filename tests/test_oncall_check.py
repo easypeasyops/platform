@@ -46,6 +46,7 @@ class FakeGitHub:
         self.prs: list[dict[str, Any]] = []
         self.auto_merged: list[int] = []
         self.reverted: list[int] = []
+        self.closed: list[str] = []
 
     def open_pr(self, at: datetime, files: list[str] | None = None) -> dict[str, Any]:
         n = 900 + len(self.prs)
@@ -69,6 +70,9 @@ class FakeGitHub:
         self.reverted.append(pr["number"])
         return f"https://github.com/x/pull/{pr['number']}-revert"
 
+    def close_issue(self, url: str, comment: str) -> None:
+        self.closed.append(url)
+
 
 class Laptop:
     """The check's world: a clock, the last wake, what servicemonitor says, the runs started."""
@@ -87,18 +91,21 @@ class Laptop:
         self.modes: list[str | None] = []  # None: the run may fix alone; else why only a ticket
         self.github = FakeGitHub()
         self.fix: list[str] | None = None  # a run that may fix alone opens a PR changing these
+        self.answer = ""  # what each run answers
 
     def post(self, text: str) -> str:
         self.posts.append(text)
         return "posted"
 
     def check(self, dry_run: bool = False) -> str:
-        def start(problem: dict[str, Any], at: datetime, dry: bool, only: str | None) -> str:
+        def start(
+            problem: dict[str, Any], at: datetime, dry: bool, only: str | None
+        ) -> tuple[str, str]:
             self.started.append(problem["id"])
             self.modes.append(only)
             if only is None and self.fix is not None:
                 self.github.open_pr(at, self.fix)
-            return "ok"
+            return "ok", self.answer
 
         return str(
             oncall.check(
@@ -650,3 +657,141 @@ def test_the_alone_rules_do_what_a_revert_needs_and_no_more() -> None:
         r for r in rules if r.startswith(("Bash(git ", "Bash(gh "))
     }
     assert len(set(rules) - set(oncall.allowed_tools())) == 6
+
+
+# --- PT-231: an app's problem is an issue in its repo ----------------------------------------
+
+LINKS_ISSUE = "https://github.com/easypeasyops/links/issues/42"
+APP_ANSWER = ANSWER.replace("pr: https://github.com/easypeasyops/platform/pull/801", "pr: none")
+APP_ANSWER += f"\nissue: {LINKS_ISSUE}"
+LINKS = "easypeasyops/links"
+
+
+def test_an_apps_namespace_maps_to_its_repo_and_the_platforms_to_none() -> None:
+    assert oncall.app_repo("shortly-staging") == LINKS  # apps/shortly/envs/staging.yaml
+    assert oncall.app_repo("shortly-prod") == LINKS
+    assert oncall.app_repo("servicemonitor-ops") is None  # its values are the platform's
+    assert oncall.app_repo("monitoring") is None
+    assert oncall.app_repo(None) is None
+
+
+def test_an_app_outside_the_org_has_no_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = tmp_path / "apps/elsewhere/envs/staging.yaml"
+    env.parent.mkdir(parents=True)
+    env.write_text("app: elsewhere\nenv: staging\nvalues:\n  repoURL: https://github.com/x/y.git\n")
+    monkeypatch.setattr(oncall, "ROOT", tmp_path)
+    assert oncall.app_repo("elsewhere-staging") is None
+
+
+def test_the_prompt_names_the_apps_repo_or_keeps_it_in_pt() -> None:
+    assert f"the app's repo is {LINKS}" in oncall.prompt(ALERT)
+    platform = {**ALERT, "namespace": "monitoring"}
+    assert "no app's in the easypeasyops org: the platform's, PT only" in oncall.prompt(platform)
+
+
+def test_the_app_rules_come_only_with_an_apps_repo_and_only_for_it() -> None:
+    assert oncall.allowed_tools() == oncall.allowed_tools(repo=None)
+    rules = oncall.allowed_tools(repo=LINKS)
+    added = set(rules) - set(oncall.allowed_tools())
+    assert added == {f"Bash(gh issue {verb} --repo {LINKS} *)"
+                     for verb in ("list", "view", "create", "comment", "reopen")}  # fmt: skip
+    command = oncall.claude_command(repo=LINKS)
+    assert command[command.index("--allowedTools") + 1].split(",") == rules
+    for needed in [
+        f'gh issue list --repo {LINKS} --state all --search "x in shortly-staging" --json url',
+        f"gh issue view --repo {LINKS} 42",
+        f"gh issue create --repo {LINKS} --title 'x in shortly-staging: y' --body b",
+        f"gh issue comment --repo {LINKS} 42 --body b",
+        f"gh issue reopen --repo {LINKS} 42",
+    ]:
+        assert _allows(rules, needed), needed
+
+
+APP_REPO_WRITES = [
+    f"gh pr create --repo {LINKS} --base main --head x", "gh pr create --base main --head x",
+    f"gh issue develop --repo {LINKS} 42 --checkout", f"gh issue close --repo {LINKS} 42",
+    f"gh issue edit --repo {LINKS} 42 --body b", f"gh issue delete --repo {LINKS} 42",
+    f"gh issue transfer --repo {LINKS} 42 x", f"gh api -X PUT repos/{LINKS}/contents/a",
+    f"gh api repos/{LINKS}/pulls -f head=x", f"gh repo clone {LINKS}", f"gh repo edit {LINKS}",
+    f"gh release create --repo {LINKS} v1", f"gh workflow run --repo {LINKS} x",
+    "gh issue create --repo easypeasyops/platform --title x",
+    "gh issue create --repo easypeasyops/links-other --title x",
+    "gh issue create --repo other-org/links --title x",
+    f"git clone https://github.com/{LINKS}", f"git -C {WT} push origin HEAD",
+    "echo x > apps/shortly/deploy/envs/staging.yaml", "tee x", "cp a b",
+]  # fmt: skip
+
+
+def test_no_app_rule_can_open_a_pr_or_touch_a_file() -> None:
+    added = [r for r in oncall.allowed_tools(repo=LINKS) if r not in oncall.allowed_tools()]
+    for command in APP_REPO_WRITES + EDITS_TO_PROD:
+        assert not _allows(added, command), command
+    for rule in added:
+        assert rule.startswith("Bash(gh issue ")
+    assert not any(t.startswith(("Edit", "Write")) for t in oncall.allowed_tools(True, LINKS))
+
+
+def test_the_runs_app_issue_is_kept_and_closed_once_its_problem_clears(laptop: Laptop) -> None:
+    laptop.answer = APP_ANSWER
+    settle(laptop, ALERT)
+    state = json.loads((laptop.state / "state.json").read_text())
+    assert state["app_issues"] == {LINKS_ISSUE: ALERT["id"]}
+    laptop.every_5_minutes(60)  # still listed: stays open
+    assert laptop.github.closed == []
+    laptop.problems = [oncall.monitor_problem(oncall.MONITOR_UNREACHABLE, "down")]
+    laptop.every_5_minutes(10)  # the list can't be read: nothing has cleared
+    assert laptop.github.closed == []
+    laptop.problems = []
+    laptop.every_5_minutes(5)
+    assert laptop.github.closed == [LINKS_ISSUE]
+    laptop.every_5_minutes(30)
+    assert laptop.github.closed == [LINKS_ISSUE]  # once
+    state = json.loads((laptop.state / "state.json").read_text())
+    assert state["app_issues"] == {}
+
+
+def test_a_problem_back_after_its_issue_closed_tracks_the_same_issue(laptop: Laptop) -> None:
+    laptop.answer = APP_ANSWER  # the run found the closed issue and reopened it
+    settle(laptop, ALERT)
+    laptop.problems = []
+    laptop.every_5_minutes(5)
+    settle(laptop, ALERT)
+    assert laptop.started == [ALERT["id"]] * 2
+    state = json.loads((laptop.state / "state.json").read_text())
+    assert state["app_issues"] == {LINKS_ISSUE: ALERT["id"]}
+
+
+def test_a_paused_check_still_closes_a_cleared_issue(laptop: Laptop) -> None:
+    laptop.answer = APP_ANSWER
+    settle(laptop, ALERT)
+    oncall.pause("drill", laptop.at)
+    laptop.problems = []
+    laptop.every_5_minutes(5)
+    assert laptop.github.closed == [LINKS_ISSUE]
+
+
+def test_an_issue_outside_the_problems_app_repo_is_not_kept(laptop: Laptop) -> None:
+    laptop.answer = ANSWER + "\nissue: https://github.com/easypeasyops/platform/issues/7"
+    settle(laptop, ALERT)
+    state = json.loads((laptop.state / "state.json").read_text())
+    assert state["app_issues"] == {}
+    laptop.answer = APP_ANSWER
+    settle(laptop, {**ALERT, "id": "monitoring1", "namespace": "monitoring"})
+    state = json.loads((laptop.state / "state.json").read_text())
+    assert state["app_issues"] == {}
+
+
+def test_the_slack_post_links_the_app_issue() -> None:
+    assert oncall.slack_text(ALERT, APP_ANSWER).endswith(f", app issue {LINKS_ISSUE}")
+    assert "app issue" not in oncall.slack_text(ALERT, ANSWER)
+
+
+def test_the_brief_sends_an_apps_cause_to_its_repo_and_keeps_a_refused_pod_here() -> None:
+    brief = (ROOT / "scripts/oncall/brief.md").read_text()
+    for part in ["Alert", "Since", "Evidence", "The change the app needs"]:
+        assert f"**{part}**" in brief
+    assert "admission policy refused" in brief
+    assert "issue: <the app issue's URL>|none" in brief
+    assert "Never a PR or a file change in an app's repo" in brief
