@@ -202,8 +202,10 @@ kubeconfig `~/.kube/agent.yaml`) only for a problem id it hasn't handled that ha
 problem first; a problem that resolves is forgotten, so if it comes back it is new.
 servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so is its 503
 when a source didn't answer (`servicemonitor-degraded`); while it can't be read, the problems
-it last listed stand, so its restart doesn't make them new. PT-14's watchdog file older
-than 10 minutes is a problem too, once it exists (`alerting-not-alive`). No kind node:
+it last listed stand, so its restart doesn't make them new. PT-14's watcher state
+(`~/.local/state/easypeasyops/watchdog.json`) is read too, once it exists: its `alarm`
+is `alerting-not-alive`, a `checked` older than 5 minutes is `watchdog-receiver-stopped`,
+and an unreadable file is `watchdog-unreadable`. No kind node:
 the check skips. Claude follows PT-228's `scripts/oncall/allowlist.yaml`, but until
 PT-229 widens `allowed-tools.txt` its tools only let it diagnose, read only, and file or
 comment on one PT ticket: an `alone` action goes in the ticket as a proposal.

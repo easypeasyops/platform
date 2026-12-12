@@ -4,6 +4,7 @@ entries (PT-226, tools/servicemonitor/README.md); nothing reaches a cluster, Doc
 """
 
 import importlib.util
+import json
 import sys
 from datetime import UTC, datetime, timedelta
 from email.message import Message
@@ -199,14 +200,25 @@ def test_a_dry_run_writes_nothing(laptop: Laptop) -> None:
     assert not (laptop.state / "state.json").exists()
 
 
-def test_a_stale_watchdog_is_a_problem_once_its_file_exists(tmp_path: Path) -> None:
-    ping = tmp_path / "last-ping"
-    assert oncall.watchdog_problems(T0, ping) == []
-    ping.write_text("2026-12-11T17:55:00Z\n")
-    assert oncall.watchdog_problems(T0, ping) == []
-    ping.write_text(str((T0 - 11 * MIN).timestamp()))
-    (problem,) = oncall.watchdog_problems(T0, ping)
+def test_the_watchdog_state_is_a_problem_once_its_file_exists(tmp_path: Path) -> None:
+    state = tmp_path / "watchdog.json"
+
+    def write(alarm: bool, checked: datetime) -> None:
+        state.write_text(json.dumps({"last_ping": "2026-12-11T17:55:00+00:00", "alarm": alarm,
+                                     "checked": checked.isoformat()}))  # fmt: skip
+
+    assert oncall.watchdog_problems(T0, state) == []
+    write(alarm=False, checked=T0 - MIN)
+    assert oncall.watchdog_problems(T0, state) == []
+    write(alarm=True, checked=T0 - MIN)
+    (problem,) = oncall.watchdog_problems(T0, state)
     assert problem["id"] == "alerting-not-alive"
+    write(alarm=False, checked=T0 - 6 * MIN)
+    (problem,) = oncall.watchdog_problems(T0, state)
+    assert problem["id"] == "watchdog-receiver-stopped"
+    state.write_text("not json")
+    (problem,) = oncall.watchdog_problems(T0, state)
+    assert problem["id"] == "watchdog-unreadable"
 
 
 def test_the_prompt_names_the_allowlist() -> None:

@@ -45,11 +45,13 @@ PROBLEMS_URL = "http://servicemonitor.localhost:8090/api/problems"
 CONTEXT = "kind-shortly"
 SETTLE = timedelta(minutes=15)
 RUN_TIMEOUT = timedelta(minutes=30)
-# PT-14's laptop watcher: the last Watchdog ping, as ISO 8601 or epoch seconds (else mtime).
+# PT-14's laptop watcher state (RUNBOOK, "When alerting itself is down"): `alarm` is its own
+# verdict, which already allows for sleep and a stopped cluster; `checked` goes stale when the
+# receiver itself has stopped.
 WATCHDOG = Path(
-    os.environ.get("ONCALL_WATCHDOG", Path.home() / ".local/state/easypeasyops-watchdog/last-ping")
+    os.environ.get("ONCALL_WATCHDOG", Path.home() / ".local/state/easypeasyops/watchdog.json")
 )
-WATCHDOG_STALE = timedelta(minutes=10)
+WATCHDOG_STALE = timedelta(minutes=5)
 LABEL = "com.easypeasyops.oncall-check"
 MONITOR_UNREACHABLE, MONITOR_DEGRADED = "servicemonitor-unreachable", "servicemonitor-degraded"
 INTERVAL_SECONDS = 300
@@ -112,17 +114,22 @@ def fetch_problems() -> list[Problem]:
 
 
 def watchdog_problems(at: datetime, path: Path | None = None) -> list[Problem]:
-    """PT-14: alerting not alive is a problem, once its watcher writes the file."""
+    """PT-14: alerting not alive, or its watcher stopped, is a problem once the file exists."""
     path = path or WATCHDOG
     if not path.exists():
         return []
     try:
-        last = parse_time(path.read_text())
-    except ValueError:
-        last = datetime.fromtimestamp(path.stat().st_mtime, UTC)
-    if at - last <= WATCHDOG_STALE:
-        return []
-    return [monitor_problem("alerting-not-alive", f"last Watchdog ping {local(last)} ({path})")]
+        state = json.loads(path.read_text())
+        checked = parse_time(state["checked"])
+    except (ValueError, KeyError, TypeError) as error:
+        return [monitor_problem("watchdog-unreadable", f"{path}: {error}")]
+    if at - checked > WATCHDOG_STALE:
+        detail = f"last check {local(checked)} ({path})"
+        return [monitor_problem("watchdog-receiver-stopped", detail)]
+    if state.get("alarm"):
+        last = state.get("last_ping") or "never"
+        return [monitor_problem("alerting-not-alive", f"last Watchdog ping {last} ({path})")]
+    return []
 
 
 def monitor_problem(problem_id: str, detail: str) -> Problem:
