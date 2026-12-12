@@ -809,6 +809,60 @@
       "evidence": "Unchanged score, last scoring's gap fixed: the platform root Application syncs from git through platform-bootstrap, so a change to it lands on merge (PT-188). The first EKS run went green on 2026-12-10; it now runs weekly beside GKE's, and the EKS reaper runs every 3 hours (PT-157, PT-158).",
       "gaps": "platform-bootstrap itself still lands only at the next cluster.sh up. A missing Slack token can't reach Slack. cluster.sh wake is still manual. Tools use the admin login with no SSO.",
       "next": "Make a missing or broken Slack token visible outside Slack, so a silent alert path is noticed."
+    },
+    {
+      "week": "2026-12-12",
+      "commit": "ff8da5e",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "Unchanged score, last scoring's gap fixed: the provenance policy is re-checked in the background every 6 hours, so a running pod it now refuses opens a ticket like the allowlist's (PT-208). A Dependabot PR that adds a package now waits for Emrah, and every dependency PR lists what it adds (PT-211). EKS pods get AWS credentials only through Pod Identity (PT-199).",
+      "gaps": "In kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. The refusal check is proven on kind only. Dependabot's version-only minor and patch PRs still merge on a green ci with no review.",
+      "next": "Have the GKE and EKS runs try an unsigned image and fail unless it is refused, so the refusal is proven beyond kind."
+    },
+    {
+      "week": "2026-12-12",
+      "commit": "ff8da5e",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "Unchanged score, last scoring's gap fixed: the nightly now rebuilds its kind cluster with down and up and fails unless the database comes back with its rows, archiving and logins (PT-206); it ran green on 2026-12-11. An up that dies mid-restore no longer strands the backups (PT-205). Admin logins and an app's hand-loaded keys survive a rebuild, from Keychain (PT-204, PT-196).",
+      "gaps": "The bucket is on the same laptop disk, and every app's database shares one bucket identity. One kind node is one failure domain, and each Argo CD component runs one replica.",
+      "next": "Give each app's database its own bucket identity, so one app's keys can't read or delete another's backups."
+    },
+    {
+      "week": "2026-12-12",
+      "commit": "ff8da5e",
+      "axis": "Observability",
+      "score": 4.5,
+      "evidence": "Unchanged score, last scoring's gap fixed: Alertmanager pings a Watchdog receiver on the laptop, outside the cluster, which posts to Slack and notifies when the pings stop for 10 awake minutes (PT-14). A trace links to its request's log lines and back, and the e2e fails an app that sends spans but logs no trace_id (PT-192). A Request trace dashboard shows every line one request logged (PT-234).",
+      "gaps": "The 30-day error budget still looks back at most 10 days. The Watchdog listens only on the laptop: in CI and the cloud runs a dead Alertmanager tells nobody, and a cluster that never pings once isn't caught. Traces are off on the laptop cluster.",
+      "next": "Give the error budget its full 30 days, for example by keeping a daily rollup of the SLO series longer than the raw data."
+    },
+    {
+      "week": "2026-12-12",
+      "commit": "ff8da5e",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: turning the canary on now reaches a running environment's HTTPRoute (PT-233), a PR that changes the chart's database or CronJob templates runs dbcanary's kind e2e too (PT-210), and the app e2e runs a template that logs trace_id (PT-192).",
+      "gaps": "Unchanged: nothing checks that staging's deploy ran healthy before prod moves. The PR e2e runs only the template app. A PR can't run the GKE or EKS run.",
+      "next": "Refuse a prod pin unless staging's Application was Synced and Healthy on that chart, not only pinned to it."
+    },
+    {
+      "week": "2026-12-12",
+      "commit": "ff8da5e",
+      "axis": "Developer experience",
+      "score": 5.0,
+      "evidence": "Up from 4.5: both of last scoring's gaps are fixed. new-app.py staging gives a new app its secret store and loads its keys (PT-198), and the keys come back on cluster.sh up from Keychain (PT-196). The nightly onboards a throwaway app with new-app.py and is red unless it answers through the front door (PT-209); it ran green on 2026-12-11.",
+      "gaps": "The nightly runs new-app.py with --local, so the GitHub side of onboarding (the repo, its secrets and Renovate) is proven only by hand.",
+      "next": "Have a scheduled run onboard a throwaway app through GitHub too, and remove it after, so the whole path is proven."
+    },
+    {
+      "week": "2026-12-12",
+      "commit": "ff8da5e",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: a scheduled on-call check starts the on-call agent for a new problem that outlasts a wake, files one incident ticket and moves it to Done when its fix cleared the problem (PT-227, PT-230). An allowlist says what it may ship alone, and it has brakes: a pause switch, 3 PRs a day, and a revert of its own fix that didn't work (PT-228, PT-229). A weekly drill breaks oncall-drill's staging and is red unless the agent responds (PT-232).",
+      "gaps": "Unchanged: a broken Slack token still can't reach Slack, and the Watchdog doesn't catch it while Alertmanager still pings. The on-call drill hasn't run yet. platform-bootstrap itself still lands only at the next cluster.sh up. cluster.sh wake is still manual. Tools use the admin login with no SSO.",
+      "next": "Make a missing or broken Slack token visible outside Slack, so a silent alert path is noticed."
     }
   ],
   "meta": [
