@@ -11,7 +11,8 @@ PT-90). The repo is the source of truth: a page summarises and links; it doesn't
 or tables that will go stale.
 
 Site consultingcem.atlassian.net (cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`), space
-`PLAT` (spaceId `786434`). Without the Atlassian connector, say so and stop.
+`PLAT` (spaceId `786434`). Without the Atlassian connector, say so and stop. Make its
+calls one at a time: parallel ones got "Too many requests".
 
 Emrah asking is the go-ahead for the page you choose. Ask first only when it could sit in
 two sections, or would change what a page tells app developers to do.
@@ -68,12 +69,18 @@ secret, token or Keychain entry.
    `parent: {spaceId: "786434", parentContentId: <section id>}`.
 4. **Whiteboard:** a new how-to or explanation page gets one by default (PT-219): its
    "How it works" (or main mechanism) drawn from the real flow in the repo, in the style
-   of 4587522 (titled sections, filled boxes, a colour legend, a footnote). Create it
-   under the page (`createConfluenceContent`, `contentType: whiteboard`, an SVG body,
-   after the `createConfluenceWhiteboard` format guide) and embed it under that paragraph:
-   `<a href=".../wiki/spaces/PLAT/whiteboard/<id>" data-card-appearance="embed"></a>`.
-   Check its PNG (`content_format: png`): give the title `font-scale` and don't start a
-   box with "1." (it imports as a list); write "Step 1:". Other pages: offer one.
+   of 4587522 (titled sections, filled boxes, a colour legend, a footnote). Build the SVG
+   on a fixed grid, each box at most 3 short lines, from a JSON spec:
+   `scripts/whiteboard.py` (boxes, sections, arrows) or `scripts/flowchart.py` (yes/no
+   decisions), examples in `scripts/examples/`. Create it under the page
+   (`createConfluenceContent`, `contentType: whiteboard`, the SVG body, after the
+   `createConfluenceWhiteboard` format guide). Once made, export it as a PNG
+   (`content_format: png`) and look at it (overlaps, clipped text) before embedding: give
+   the title `font-scale` and don't start a box with "1." (it imports as a list); write
+   "Step 1:". Embed it under that paragraph with the `native-embed:whiteboard` extension:
+   copy the `data-type="extension"` div from 4554753's HTML exactly, changing only the
+   whiteboard `url`; not an `<a ... data-card-appearance="embed">` link. Other pages:
+   offer one.
 5. Read the outline back to check the headings landed.
 
 Report the page title and link, new or edited, and what you added in a line. End with

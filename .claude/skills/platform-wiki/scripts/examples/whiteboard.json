@@ -1,0 +1,21 @@
+{"title": "Find everything one request logged",
+ "subtitle": "One ID, given at the front door, on every line the request leaves: the door's and your app's.",
+ "W": 250, "GX": 160,
+ "legend": [["Outside the cluster", "#f1f2f4"], ["The platform does it", "#cce0ff"], ["Your app, or you", "#c7f8e3"]],
+ "boxes": {
+  "client": [0, 0, "#f1f2f4", "A request", ["from a browser or curl"]],
+  "door":   [1, 0, "#cce0ff", "Front door", ["Envoy Gateway gives it", "a new X-Request-ID,", "ignoring the client's"]],
+  "app":    [2, 0, "#c7f8e3", "Your app", ["keeps the header, logs", "request_id on every line,", "sends it back"]],
+  "vl":     [1, 1, "#cce0ff", "VictoriaLogs", ["every pod's stdout,", "kept 30 days; JSON keys", "become fields"]],
+  "graf":   [1, 2, "#c7f8e3", "Grafana, Explore", ["request_id:=\"<id>\"", "the door's line", "and the app's"]]
+ },
+ "edges": [
+  ["client", "door", "right", "left", "request", null],
+  ["door", "app", "right", "left", "X-Request-ID", null],
+  ["door", "vl", "bottom", "top", "access-log line", null],
+  ["app", "vl", "bottom", "right", "JSON log lines", [[1045, 635]]],
+  ["vl", "graf", "bottom", "top", null, null]
+ ],
+ "footer": ["A door line with no app line: the request stopped at the door. Its response_flags say why.",
+            "Never make request_id a label or a stream field: one series per request would swamp Prometheus and VictoriaLogs."]
+}

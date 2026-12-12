@@ -43,6 +43,10 @@ recommended option first. A wrong or uncheckable "Done when" is a reason to stop
 Read `docs/DESIGN.md` and `docs/RUNBOOK.md` for the part you touch. Work found outside the
 ticket is a new ticket to propose, not a wider PR.
 
+A GIF for a PLAT page: record it with Claude in Chrome's GIF recording; if Chrome isn't
+reachable, headless Playwright's `record_video_dir`, then ffmpeg (crop, `palettegen`,
+`paletteuse`) to a GIF.
+
 ## 3. Check what you touched
 
 Docker-free checks on the touched files only; CI runs the rest.
@@ -50,6 +54,7 @@ Docker-free checks on the touched files only; CI runs the rest.
 | You touched | Run |
 |---|---|
 | `tests/`, Python | `uv run pytest -n 0 -m "not integration" <test files>` (pytest doesn't deselect `integration` by default, and those start Docker), `uv run ruff check` and `ruff format --check`, `uv run mypy` on them |
+| `tools/servicemonitor/` | from that folder, `uv run pytest <test files>` (it has no pytest-xdist, so no `-n 0`) |
 | `scripts/*.sh`, `tools/*/scripts/*.sh` | `shellcheck -x <file>` |
 | `charts/service/` | `scripts/chart-golden.sh` (intended change: `UPDATE=1` first) |
 | `apps/` | `uv run --script scripts/check-apps.py --out <scratch dir>` |
@@ -85,7 +90,8 @@ result, so it is proven before the merge.
 1. Check each "Done when" item, read only: a file on `origin/main`, a CI time
    (`gh run list`), a deploy (`scripts/app-status.sh <app>-<env>`), a metric or object on
    `kind-shortly`. If it touches what apps run, trigger their lock PRs now
-   (`/platform-lock-move`). A CI gate ("a PR that does X is red") is shown on real CI:
+   (`/platform-lock-move`). A ticket that ends in a release and an ops deploy: tag and
+   deploy it with `/platform-release` (step 4 for servicemonitor to ops). A CI gate ("a PR that does X is red") is shown on real CI:
    one draft PR per case from `origin/main`, titled `PT-<n> demo, do not merge: ...`, never
    auto-merged; quote the job's link and error line, then close it with `--delete-branch`.
 2. All hold: the evidence goes on the PR as a comment, then close the ticket with it

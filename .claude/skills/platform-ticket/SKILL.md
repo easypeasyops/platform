@@ -12,7 +12,9 @@ them only when he asks.
 
 Project `PT` on consultingcem.atlassian.net (cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`),
 through the Atlassian connector; without it, say so and stop. Emrah's accountId comes from
-`atlassianUserInfo`.
+`atlassianUserInfo`. The active sprint's id: `executeRead` `listJiraBoards` with
+`projectKeyOrId: PT` gives board 2, then `listJiraBoardSprints` with `boardId: 2`,
+`state: active` (`future` for the upcoming one).
 
 ## 1. Filing
 

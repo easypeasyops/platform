@@ -1,0 +1,8 @@
+{"start": ["An alert in", "#<app>-alerts-<env>"],
+ "decisions": [
+  {"q": ["Still firing in", "Alertmanager?"], "no": ["Resolved, or a rebuild", "dropped it: note the", "time, nothing to do"]},
+  {"q": ["#platform-alerts", "quiet meanwhile?"], "kind": "platform", "no": ["Shared cause: the", "platform team's alert", "leads; tell them"]},
+  {"q": ["Pods Ready,", "no restarts?"], "no": ["Logs and events; a", "new release? Roll back", "first, then look"]},
+  {"q": ["Runbook link", "names the cause?"], "kind": "platform", "no": ["Call the platform team:", "alert, time, what", "you checked"]}
+ ],
+ "end": ["Fix it in your repo,", "by PR"]}
