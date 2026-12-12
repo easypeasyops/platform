@@ -1,0 +1,27 @@
+{
+  "total_count": 3,
+  "incomplete_results": false,
+  "items": [
+    {
+      "number": 640,
+      "title": "PT-201: a person's merge, before the 24 hours",
+      "html_url": "https://github.com/easypeasyops/platform/pull/640",
+      "repository_url": "https://api.github.com/repos/easypeasyops/platform",
+      "pull_request": {"html_url": "https://github.com/easypeasyops/platform/pull/640", "merged_at": "2026-11-15T18:00:00Z"}
+    },
+    {
+      "number": 652,
+      "title": "PT-87: a person's merge",
+      "html_url": "https://github.com/easypeasyops/platform/pull/652",
+      "repository_url": "https://api.github.com/repos/easypeasyops/platform",
+      "pull_request": {"html_url": "https://github.com/easypeasyops/platform/pull/652", "merged_at": "2026-11-16T20:10:00Z"}
+    },
+    {
+      "number": 651,
+      "title": "oncall: PT-301: revert the merge that broke shortly-staging",
+      "html_url": "https://github.com/easypeasyops/platform/pull/651",
+      "repository_url": "https://api.github.com/repos/easypeasyops/platform",
+      "pull_request": {"html_url": "https://github.com/easypeasyops/platform/pull/651", "merged_at": "2026-11-16T19:40:00Z"}
+    }
+  ]
+}

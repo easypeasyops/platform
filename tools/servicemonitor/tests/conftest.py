@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 import pytest
 
-from app import environments, graph, netpol, radar, refresh, skills
+from app import environments, graph, history, netpol, radar, refresh, skills
 
 
 @pytest.fixture
@@ -50,6 +50,15 @@ def github(monkeypatch: pytest.MonkeyPatch) -> Iterator[GitHub]:
     github = GitHub()
     monkeypatch.setattr(radar, "transport", httpx.MockTransport(github))
     monkeypatch.setattr(radar, "_cache", None)
+    yield github
+
+
+@pytest.fixture(autouse=True)
+def merges(monkeypatch: pytest.MonkeyPatch) -> Iterator[GitHub]:
+    """GitHub's search for merged pull requests (app/history.py): tests/fixtures/merges.json,
+    written for the tests in the API's shape, a person's merge and the on-call agent's."""
+    github = GitHub("merges.json")
+    monkeypatch.setattr(history, "transport", httpx.MockTransport(github))
     yield github
 
 
