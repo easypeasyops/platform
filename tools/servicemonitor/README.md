@@ -199,6 +199,46 @@ summary line and the 15 s refresh. Colour marks what needs you: Down and Alert a
 loud tones. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
 the OFL), are served by the app at `/static`, so a page asks nothing of a font CDN.
 
+## `/api/problems`
+
+What is wrong now, for a script or an agent (PT-226): a JSON list, empty when nothing is.
+It is built from the same rows, pods, CronJobs and alerts the Overview marks, and the
+Overview counts the same list under its verdict, so the page and the list can't disagree.
+
+```bash
+curl -s http://servicemonitor.localhost:8090/api/problems
+```
+
+```json
+[
+  {
+    "id": "3f0c9a1e5b7d2c48",
+    "kind": "alert",
+    "namespace": "aipostit-prod",
+    "name": "KubeJobFailed",
+    "severity": "warning",
+    "since": "2026-11-16T21:35:28+00:00",
+    "runbook": "app-cronjob-and-job-alerts"
+  }
+]
+```
+
+| Field | What it is |
+|---|---|
+| `id` | 16 hex characters, the same on every call while the problem lasts: a hash of its kind and what it is about (an alert's labels; a target's monitor and endpoint; a namespace; a CronJob's namespace and name). |
+| `kind` | `alert` (firing, Watchdog left out), `target down` (a scrape target that isn't up), `replicas` (a namespace's pods: a workload short for over a minute, or with none ready), `CronJob` (late, or its latest Job failed). |
+| `namespace` | Where it is: an alert's `namespace` label (`null` without one), a target's monitor's namespace, the namespace of the pods or the CronJob. |
+| `name` | An alert's name, a target's monitor, `pods` for `replicas` (the read model counts a namespace's workloads, it doesn't name them), a CronJob's name. |
+| `severity` | An alert's `severity` label; otherwise the Overview's tone: `critical` for Down (a target down, no pod ready, a failed Job), `warning` for Alert (pods short, a CronJob late). |
+| `since` | When it started, UTC: an alert's `activeAt`; for the other kinds, which have no start time of their own, when this servicemonitor first saw it (so a restart resets it). |
+| `runbook` | The anchor in the platform's `docs/RUNBOOK.md` that the alert's `runbook_url` points to (`log-alerts`); `null` for any other runbook and the other kinds. |
+
+The list is oldest first. A resolved problem is gone from the next answer (up to 15 s
+later: the sources' lifetime, below). When a source it needs (the Kubernetes API,
+Prometheus's targets, alerts or the replicas' and CronJobs' queries) didn't answer its last
+read, the route answers 503 with `{"error": "a source did not answer: alerts", "sources":
+{...}}` instead: an empty list would say nothing is wrong.
+
 ## What a page waits on
 
 A page reads the monitors first (the Kubernetes API and Prometheus's targets, at once),
