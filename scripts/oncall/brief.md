@@ -33,6 +33,30 @@ first (How, step 3), so the PR can name it, then:
 The check watches the PR: 15 minutes after the merge, if the problem is still listed, it
 reverts your PR, pauses the agent and posts to Slack.
 
+## Platform or app (PT-231)
+
+"This run" says whether the problem's namespace is an app's, and names its repo. Decide
+from your diagnosis where the cause is:
+
+- **The platform's**: a pod an admission policy refused (`/platform-pod-refused`), the
+  service chart, a platform merge, the cluster, the front door, or a namespace that is no
+  app's. It stays in PT: the ticket only, no issue in the app's repo.
+- **The app's**: something its repo owns, its release (image, values, readiness or liveness
+  failing on its own code), its code or its config (`/platform-request-trace` for a
+  request). File or comment on the PT ticket as below, then one issue in the app's repo,
+  with `--repo <repo>` right after the subcommand (your only rules for it):
+  1. `gh issue list --repo <repo> --state all --search "<name> in <namespace>" --json
+     number,title,state,closedAt,url`. An open issue with that title: `gh issue comment`
+     on it. A closed one closed in the last 7 days: `gh issue reopen`, then comment. None:
+     `gh issue create --repo <repo> --title "<name> in <namespace>: <what is wrong>"`.
+  2. Its body (or comment) has four parts: **Alert** (the problem entry, as it is),
+     **Since** (its `since`, in America/Los_Angeles), **Evidence** (quoted short) and
+     **The change the app needs** (in its repo; you don't make it). Add the PT ticket's key.
+  3. Put the issue's URL in the PT ticket under **App issue**.
+  Never a PR or a file change in an app's repo; `rollback-staging` stays proposed in the
+  ticket. Don't close the issue: the check closes it once the problem leaves
+  `/api/problems`.
+
 ## Rules (from CLAUDE.md; you have no memory of earlier sessions)
 
 - **The laptop cluster has no spare memory.** Local tests share the Docker VM with the kind
@@ -75,10 +99,12 @@ reverts your PR, pauses the agent and posts to Slack.
 4. A pull request, where the allowlist lets you open one: its branch starts `oncall/`
    (`oncall/pt-<n>-<slug>`) and its title `oncall: ` (`oncall: PT-<n>: <what is true
    now>`), so servicemonitor's history marks its deploy as yours.
-5. End your answer with these four lines, exactly, for the check's Slack post:
+5. End your answer with these five lines, exactly, for the check's Slack post (and
+   the app issue it closes when the problem clears):
    ```
    problem: <the problem id>
    ticket: PT-<n> filed|commented
    pr: <the PR's URL>|none
    class: alone|propose|ignore
+   issue: <the app issue's URL>|none
    ```
