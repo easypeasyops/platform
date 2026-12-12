@@ -10,17 +10,32 @@
 # the run's jobs, then the detail if given (PT-173: what a Terraform plan found). Run from
 # a workflow's job with `issues: write` and `actions: read`, GH_TOKEN and GH_REPO set; the
 # run is GitHub's own (GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID,
-# GITHUB_RUN_ATTEMPT, GITHUB_SHA).
+# GITHUB_RUN_ATTEMPT, GITHUB_SHA). From the laptop (no GITHUB_RUN_ID: PT-232's drill, with
+# GH_REPO set), the entry is the date, the host and the detail: there is no run to link.
 set -euo pipefail
 
 usage() { echo "usage: $0 red|green <title> [<detail>]" >&2; exit 2; }
 [[ ($# -eq 2 || $# -eq 3) && "$1" =~ ^(red|green)$ ]] || usage
 colour=$1 title=$2 detail=${3:-}
 
-run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-run="$(date -u +%F): [run]($run_url) (run ID $GITHUB_RUN_ID)"
 number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
   --jq "map(select(.title == \"$title\"))[0].number // empty")
+
+if [[ -z "${GITHUB_RUN_ID:-}" ]]; then
+  run="$(date -u +%F): a run on $(hostname -s)"
+  if [[ "$colour" == green ]]; then
+    if [[ -n "$number" ]]; then
+      gh issue close "$number" --comment "$run passed${detail:+: $detail}. Closing."
+    fi
+  elif [[ -n "$number" ]]; then
+    gh issue comment "$number" --body "$run failed. $detail"
+  else
+    gh issue create --title "$title" --body "$run failed. $detail"
+  fi
+  exit 0
+fi
+run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+run="$(date -u +%F): [run]($run_url) (run ID $GITHUB_RUN_ID)"
 
 if [[ "$colour" == green ]]; then
   if [[ -n "$number" ]]; then
