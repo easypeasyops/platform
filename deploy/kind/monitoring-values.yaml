@@ -357,8 +357,14 @@ alertmanager:
       group_interval: 5m
       repeat_interval: 4h
       routes:
-        - receiver: "null" # always-firing heartbeat from the stack: proves the pipeline works
+        # The stack's always-firing heartbeat, to the laptop's dead man's switch (PT-14;
+        # RUNBOOK, When alerting itself is down): scripts/watchdog-receiver.py, which raises
+        # the alarm outside the cluster when the pings stop. Every minute.
+        - receiver: watchdog
           matchers: ['alertname = "Watchdog"']
+          group_wait: 0s
+          group_interval: 1m
+          repeat_interval: 1m
         # The platform's own alerts (deploy/argocd/platform/files/argocd-rules.yaml):
         # ArgoCDDown, which has no project (the empty alternative), and Argo CD's alerts on
         # the platform's Applications (projects platform and apps).
@@ -434,6 +440,14 @@ alertmanager:
         target_matchers: ['alertname = "FrontDoorProbeFailing"']
     receivers:
       - name: "null"
+      # The laptop, by Docker Desktop's name for it, which pods resolve as they resolve the
+      # backup bucket (deploy/kind/backups.yaml): CoreDNS asks the node's resolver, Docker's.
+      # The port is scripts/watchdog-receiver.py's. Elsewhere (CI, a cloud) the name doesn't
+      # resolve and the pings fail: nothing listens for them there.
+      - name: watchdog
+        webhook_configs:
+          - url: http://host.docker.internal:9095/
+            send_resolved: false
       - name: pager
       - name: tickets
       - name: staging

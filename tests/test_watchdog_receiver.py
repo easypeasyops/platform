@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/watchdog-receiver.py"
@@ -151,6 +152,17 @@ def test_alertmanagers_webhook_is_a_ping_and_its_silence_the_alarm(
 def test_it_reads_slacks_token_where_cluster_sh_keeps_it() -> None:
     lib = (ROOT / "scripts/lib/slack.sh").read_text()
     assert f"SLACK_KEYCHAIN_SERVICE={receiver.KEYCHAIN_SERVICE} " in lib
+
+
+def test_alertmanager_pings_it_every_minute_on_its_port() -> None:
+    config = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+    config = config["alertmanager"]["config"]
+    route = next(r for r in config["route"]["routes"] if 'alertname = "Watchdog"' in r["matchers"])
+    assert route["receiver"] == "watchdog"
+    assert route["repeat_interval"] == route["group_interval"] == "1m"
+    hook = next(r for r in config["receivers"] if r["name"] == "watchdog")["webhook_configs"][0]
+    assert hook["url"] == f"http://host.docker.internal:{receiver.PORT}/"
+    assert receiver.TIMEOUT >= 10 * 60, "ten missed pings, not one"
 
 
 def test_the_installer_fills_every_placeholder_of_the_plist() -> None:
