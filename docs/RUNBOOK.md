@@ -198,7 +198,7 @@ delete `agent-access` from the platform in a PR.
 agent, the brief `scripts/oncall/brief.md`, the tools in `scripts/oncall/allowed-tools.txt`,
 kubeconfig `~/.kube/agent.yaml`) only for a problem id it hasn't handled that has lasted
 15 minutes since the later of its first sighting and the last wake (macOS's
-`kern.waketime`, or the kind node's Ready transition). One run at a time, the oldest
+`kern.waketime` or, after a restart, `kern.boottime`, or the kind node's Ready transition). One run at a time, the oldest
 problem first; a problem that resolves is forgotten, so if it comes back it is new.
 servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so is its 503
 when a source didn't answer (`servicemonitor-degraded`); while it can't be read, the problems
