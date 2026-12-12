@@ -6,6 +6,8 @@ entries (PT-226, tools/servicemonitor/README.md); nothing reaches a cluster, Doc
 import importlib.util
 import sys
 from datetime import UTC, datetime, timedelta
+from email.message import Message
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -230,3 +232,29 @@ def test_the_command_is_headless_with_the_fixed_tool_list() -> None:
 def test_the_wake_time_reads_without_launchds_path(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", "/usr/bin:/bin")  # launchd's default: no /usr/sbin
     assert oncall.mac_wake() is not None
+
+
+def test_a_servicemonitor_restart_doesnt_make_a_handled_problem_new(laptop: Laptop) -> None:
+    laptop.problems = [ALERT]
+    laptop.check()
+    laptop.every_5_minutes(15)
+    assert laptop.started == ["3f0c9a1e5b7d2c48"]
+    laptop.problems = [oncall.monitor_problem(oncall.MONITOR_DEGRADED, "503")]  # restarting
+    laptop.every_5_minutes(5)
+    laptop.problems = [ALERT]  # back, same id, a new `since`
+    laptop.every_5_minutes(60)
+    assert laptop.started == ["3f0c9a1e5b7d2c48"]
+
+
+def test_a_503_is_servicemonitor_degraded(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = b'{"error": "a source did not answer: alerts", "sources": {}}'
+
+    def answer_503(url: str, timeout: int) -> None:
+        raise oncall.urllib.error.HTTPError(
+            url, 503, "Service Unavailable", Message(), BytesIO(body)
+        )
+
+    monkeypatch.setattr(oncall.urllib.request, "urlopen", answer_503)
+    (problem,) = oncall.fetch_problems()
+    assert problem["id"] == "servicemonitor-degraded"
+    assert "a source did not answer: alerts" in problem["detail"]
