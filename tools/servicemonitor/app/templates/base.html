@@ -235,7 +235,7 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 <aside class="rail">
 <a class="brand" href="/"><svg class="logo" width="20" height="20" viewBox="0 0 26 26" aria-hidden="true"><rect x="0.5" y="0.5" width="25" height="25" rx="6"></rect><path d="M5 14h4l2-5 4 9 2-4h4" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>ServiceMonitors</a>
 <nav class="tabs" aria-label="View">
-{% for name, href in (("Overview", "/"), ("Monitors", "/monitors"), ("Graph", "/graph"), ("Skills", "/skills")) %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}{% if name == "Monitors" %}<span class="badge" id="problems">{% if known and problems %}{{ problems }}<span class="sr"> with a problem</span>{% endif %}</span>{% endif %}</a>
+{% for name, href in (("Overview", "/"), ("Monitors", "/monitors"), ("Graph", "/graph"), ("Skills", "/skills"), ("Learn", "/learn")) %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}{% if name == "Monitors" %}<span class="badge" id="problems">{% if known and problems %}{{ problems }}<span class="sr"> with a problem</span>{% endif %}</span>{% endif %}</a>
 {% endfor %}
 </nav>
 <div class="live" id="status">

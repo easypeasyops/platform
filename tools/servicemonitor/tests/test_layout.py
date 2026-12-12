@@ -20,7 +20,7 @@ from tests import test_status
 
 cluster = test_status.cluster  # the monitors' recording behind every tab
 ORIGIN = "http://servicemonitor.test"
-TABS = ["/", "/monitors", "/graph", "/skills"]
+TABS = ["/", "/monitors", "/graph", "/skills", "/learn"]
 WIDTHS: dict[str, ViewportSize] = {
     "desktop": {"width": 1440, "height": 900},
     "phone": {"width": 390, "height": 844},

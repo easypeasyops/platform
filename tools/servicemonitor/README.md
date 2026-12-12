@@ -183,6 +183,15 @@ to `main` shows within a day, without a release. It isn't from the cluster, so i
 and isn't replaced on the 15 s refresh. A catalog that can't be fetched or read leaves one
 line saying why. Same egress as the radar.
 
+The Learn tab (`/learn`, `templates/learn.html`, PT-218) animates a deploy from push to
+pods in eight stages: push, CI checks, release tag, build and sign, digest PR, Argo CD
+sync, admission, pods ready. Each stage lights its part of one hand-drawn SVG and shows one
+sentence and the PLAT page or repo file behind it; Back, Next, the stage buttons and the
+arrow keys move through them, and "Play from the start" runs them all. CSS keyframes, a few
+lines of JS, no library. The keyframes only give where a shape starts, so with
+`prefers-reduced-motion` each stage is its finished still. Fixed text, not from the
+cluster: PLAT's "How a deploy reaches prod" links to it.
+
 The tabs share `templates/base.html`: the side bar (the tabs, the Monitors tab's count of
 the rows "Problems only" shows, whether the page is live, and links out to Prometheus,
 Grafana, Argo CD and the Cluster Atlas), the notices for a source that doesn't answer, the

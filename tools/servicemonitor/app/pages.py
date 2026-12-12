@@ -572,3 +572,9 @@ def skills(model: dict[str, Any], status: dict[str, Any], now: datetime) -> dict
     """The Skills tab's shell (its lanes and cards are app/skills.py's)."""
     every = [row for _, rows in _namespaces(model, status, now) for row in rows]
     return {**_shell(model, status, every), "tab": "skills"}
+
+
+def learn(model: dict[str, Any], status: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """The Learn tab's shell (its stages are fixed text, in templates/learn.html)."""
+    every = [row for _, rows in _namespaces(model, status, now) for row in rows]
+    return {**_shell(model, status, every), "tab": "learn"}
