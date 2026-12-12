@@ -114,7 +114,8 @@ details[open] summary svg { transform: rotate(90deg) }
 .pill.down { color: var(--down-ink); background: var(--down-bg) }
 .pill.warn { color: var(--warn-ink); background: var(--warn-bg) }
 .alerts { display: flex; flex-wrap: wrap; gap: 4px; padding-right: 10px }
-a.alert, a.alert:hover { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; color: var(--warn-ink); background: var(--warn-bg) }
+/* A long alert name wraps inside its pill rather than run into the next column. */
+a.alert, a.alert:hover { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; color: var(--warn-ink); background: var(--warn-bg); overflow-wrap: anywhere }
 /* Fires in a namespace the monitor scrapes, not on a job of its own. */
 a.alert.dim, a.alert.dim:hover { font-weight: 400; color: var(--muted); background: none; box-shadow: inset 0 0 0 1px var(--border-strong) }
 .note { font-size: 11px; color: var(--muted) }
