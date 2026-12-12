@@ -78,8 +78,8 @@ secret, token or Keychain entry.
    (`content_format: png`) and look at it (overlaps, clipped text) before embedding: give
    the title `font-scale` and don't start a box with "1." (it imports as a list); write
    "Step 1:". Embed it under that paragraph with the `native-embed:whiteboard` extension:
-   copy the `data-type="extension"` div from 4554753's HTML exactly, changing only the
-   whiteboard `url`; not an `<a ... data-card-appearance="embed">` link. Other pages:
+   copy the `data-type="extension"` div from 4554753's HTML exactly, changing the
+   whiteboard `url` and dropping `macroId`; not an `<a ... data-card-appearance="embed">` link. Other pages:
    offer one.
 5. Read the outline back to check the headings landed.
 
