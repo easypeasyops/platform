@@ -188,6 +188,47 @@ step failed. Run `scripts/agent-kubeconfig.sh token` yourself: the cluster is do
 the access away**: remove the server from the app's config; to revoke it for every client,
 delete `agent-access` from the platform in a PR.
 
+## On-call agent
+
+<!-- PT-227: the scheduled check. PT-228 (allowlist), PT-229 (brakes) and PT-14 add their own subsections. -->
+### The scheduled check (PT-227)
+
+`scripts/oncall-check.py`, a launchd job every 5 minutes, reads servicemonitor's
+`/api/problems` with no model. It starts headless Claude (the `platform-devops-engineer`
+agent, the brief `scripts/oncall/brief.md`, the tools in `scripts/oncall/allowed-tools.txt`,
+kubeconfig `~/.kube/agent.yaml`) only for a problem id it hasn't handled that has lasted
+15 minutes since the later of its first sighting and the last wake (macOS's
+`kern.waketime`, or the kind node's Ready transition). One run at a time, the oldest
+problem first; a problem that resolves is forgotten, so if it comes back it is new.
+servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so is PT-14's
+watchdog file older than 10 minutes, once it exists (`alerting-not-alive`). No kind node:
+the check skips. Until PT-228's `scripts/oncall/allowlist.yaml` exists, Claude only
+diagnoses, read only, and files or comments on one PT ticket.
+
+Everything is in `~/.local/state/easypeasyops-oncall/`:
+
+| File | What |
+| --- | --- |
+| `check.log` | One line per check: the problem count, the last wake, what waits and until when, and a run started |
+| `runs/<time>-<id>.json` | One Claude run's JSON result (`session_id`, `result`, `is_error`, cost) |
+| `state.json` | Problems seen, when first, and which were handled |
+| `paused` | While it exists, no run starts: the check logs `paused: would start for <id>` |
+
+```sh
+scripts/oncall-check.py install                       # (re)install; the first install leaves it paused
+tail ~/.local/state/easypeasyops-oncall/check.log     # its last checks
+ls -t ~/.local/state/easypeasyops-oncall/runs | head -1   # its last run
+scripts/oncall-check.py --dry-run                     # what it would start now, without starting it or saving
+touch ~/.local/state/easypeasyops-oncall/paused       # stop starting runs (until PT-229's switch)
+rm ~/.local/state/easypeasyops-oncall/paused          # let it start runs
+launchctl bootout gui/$(id -u)/com.easypeasyops.oncall-check   # remove the job
+```
+
+Run `install` again after the checkout moves: the job names the script by its path. To
+stop a run under way, `pkill -f "claude -p --agent platform-devops-engineer"`; the problem
+stays handled, so it isn't retried until it resolves and comes back.
+<!-- /PT-227 -->
+
 ## A platform PR's app e2e
 
 `ci.yml`'s `app-e2e` runs app-template's python-template in staging through

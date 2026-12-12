@@ -1,0 +1,21 @@
+# The on-call run's tools (PT-227), as permission rules for --allowedTools: diagnose read only
+# and file or update a PT ticket. Anything else is refused without a prompt (--permission-mode
+# dontAsk). kubectl runs as the read-only agent-access/agent ServiceAccount (~/.kube/agent.yaml),
+# so its role refuses writes even if a rule here were too wide. Prometheus has no admin API on
+# and servicemonitor has no write routes. Widening this list is a reviewed PR (PT-228, PT-229).
+Read
+Grep
+Glob
+Bash(kubectl get *)
+Bash(kubectl describe *)
+Bash(kubectl logs *)
+Bash(kubectl top *)
+Bash(kubectl events *)
+Bash(kubectl auth can-i *)
+Bash(curl -s http://prometheus.localhost:8090/api/v1/*)
+Bash(curl -s http://servicemonitor.localhost:8090/api/*)
+mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql
+mcp__claude_ai_Atlassian_MCP__getJiraIssue
+mcp__claude_ai_Atlassian_MCP__listJiraIssueComments
+mcp__claude_ai_Atlassian_MCP__createJiraIssue
+mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment
