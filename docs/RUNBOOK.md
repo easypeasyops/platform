@@ -253,6 +253,25 @@ the same PR: `tests/test_oncall_allowlist.py` fails while the tables and the fil
 disagree, and while any action could change a `prod.yaml`.
 <!-- /PT-228 -->
 
+<!-- PT-230 -->
+### Its record (PT-230)
+
+Each run leaves three things:
+
+- **A PT ticket per problem**: a Bug labelled `incident` (and `oncall-agent`) in the active
+  sprint, titled `<name> in <namespace>: ...`, with what `/api/problems` said, the read-only
+  evidence, the allowlist's class, the PR link and the result after its own-fix check. The
+  same alert firing again while that ticket is open gets a comment on it, not a new one.
+  `project = PT AND labels = incident AND labels = oncall-agent` lists them.
+- **A Slack post** in `#platform-alerts`, made by the check after the run: the ticket and
+  PR links, the problem's name, namespace and class, nothing the run wrote in prose.
+  `SLACK=0 scripts/oncall-check.py install` turns it off (`install` again without it turns
+  it back on); the run's ticket then says "Slack: skipped (SLACK=0)". A post that fails is
+  in `check.log`, and the run still finishes.
+- **Its PRs** have branches starting `oncall/` and titles starting `oncall: `, so
+  servicemonitor's history can mark their deploys apart from a person's.
+<!-- /PT-230 -->
+
 ## A platform PR's app e2e
 
 `ci.yml`'s `app-e2e` runs app-template's python-template in staging through

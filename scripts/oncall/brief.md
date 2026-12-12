@@ -33,11 +33,29 @@ A tool call that is refused is refused on purpose: don't look for another way ro
 2. Gather evidence read only: `kubectl get`/`describe`/`logs`/`top`/`events`, Prometheus
    (`http://prometheus.localhost:8090/api/v1/...`), servicemonitor
    (`http://servicemonitor.localhost:8090/api/...`). Quote what you saw.
-3. Search PT for an open ticket on the same problem first (JQL on the alert or object name,
-   `project = PT AND statusCategory != Done`; Jira cloudId
-   `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`). Found: add a comment with what you saw now.
-   None: file one in the house format (`.claude/skills/platform-ticket/SKILL.md`): a
-   Problem with the evidence, the likely cause and how sure you are, and a "Done when";
-   labels `platform` and `oncall-agent`; leave it in the backlog, unassigned to a sprint.
-4. Answer with three lines: the problem id, the ticket key and whether you filed or
-   commented, and the likely cause in one sentence.
+3. One ticket per problem (PT-230). Search PT for an open incident on the same alert first:
+   `project = PT AND labels = incident AND statusCategory != Done AND summary ~ "<name>"`,
+   then match the namespace (Jira cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`). Found:
+   add a comment with the five parts below for this firing. None: file one, type Bug,
+   summary `<name> in <namespace>: <what is wrong>`, labels `incident`, `platform` and
+   `oncall-agent`, `assignToSprint: "active"`, assignee Emrah
+   (`712020:146c5399-cb32-43cf-ab80-07a58483ab0b`), with the five parts as sections:
+   - **What /api/problems said:** the problem entry under "This run", as it is.
+   - **Evidence:** what you read, quoted short: a line or two, never a pasted log.
+   - **Action class:** `alone`, `propose` or `ignore`, and the action, from the allowlist
+     (no allowlist: "propose, no allowlist yet").
+   - **PR:** its link, or "none".
+   - **Result:** after your own-fix check, whether the problem cleared (servicemonitor's
+     `/api/problems` no longer lists it) and when; with no PR, the likely cause and how
+     sure you are.
+   Add the line "This run" gives about Slack.
+4. A pull request, where the allowlist lets you open one: its branch starts `oncall/`
+   (`oncall/pt-<n>-<slug>`) and its title `oncall: ` (`oncall: PT-<n>: <what is true
+   now>`), so servicemonitor's history marks its deploy as yours.
+5. End your answer with these four lines, exactly, for the check's Slack post:
+   ```
+   problem: <the problem id>
+   ticket: PT-<n> filed|commented
+   pr: <the PR's URL>|none
+   class: alone|propose|ignore
+   ```

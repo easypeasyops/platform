@@ -269,3 +269,84 @@ def test_a_503_is_servicemonitor_degraded(monkeypatch: pytest.MonkeyPatch) -> No
     (problem,) = oncall.fetch_problems()
     assert problem["id"] == "servicemonitor-degraded"
     assert "a source did not answer: alerts" in problem["detail"]
+
+
+# --- PT-230: the run's ticket, Slack post and PR prefix --------------------------------------
+
+ANSWER = """Diagnosed shortly-staging's burn: the last release.
+problem: 3f0c9a1e5b7d2c48
+ticket: PT-301 filed
+pr: https://github.com/easypeasyops/platform/pull/801
+class: alone"""
+FAKE_TOKEN = "xoxb-fake"  # noqa: S105 (not a token)
+
+
+def test_the_brief_files_one_incident_with_five_parts_and_a_pr_prefix() -> None:
+    brief = (ROOT / "scripts/oncall/brief.md").read_text()
+    for part in ["What /api/problems said", "Evidence", "Action class", "PR", "Result"]:
+        assert f"**{part}:**" in brief
+    assert "labels = incident AND statusCategory != Done" in brief  # one per alert
+    assert "type Bug" in brief
+    assert 'assignToSprint: "active"' in brief
+    assert "branch starts `oncall/`" in brief
+    assert "title `oncall: `" in brief
+
+
+def test_the_prompt_tells_the_run_whether_slack_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SLACK", raising=False)
+    assert "Slack is on" in oncall.prompt(ALERT)
+    monkeypatch.setenv("SLACK", "0")
+    assert '"Slack: skipped (SLACK=0)"' in oncall.prompt(ALERT)
+
+
+def test_the_run_answer_is_read_from_claudes_json(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    out.write_text("a warning on stderr\n" + oncall.json.dumps({"result": ANSWER}) + "\n")
+    assert oncall.run_answer(out) == ANSWER
+    out.write_text("killed before it answered\n")
+    assert oncall.run_answer(out) == ""
+
+
+def test_the_slack_post_is_links_only() -> None:
+    text = oncall.slack_text(ALERT, ANSWER)
+    assert text == (
+        "On-call agent: SLOErrorBudgetBurn in shortly-staging: filed"
+        " https://consultingcem.atlassian.net/browse/PT-301"
+        ", PR https://github.com/easypeasyops/platform/pull/801, class alone"
+    )
+    assert "release" not in text  # the answer's prose stays out
+    no_ticket = oncall.slack_text(ALERT, "it crashed")
+    assert "no ticket" in no_ticket
+    assert "3f0c9a1e5b7d2c48" in no_ticket
+    pasted = ANSWER.replace("pull/801", "pull/801 and the token xoxb-1")
+    assert "PR none" in oncall.slack_text(ALERT, pasted)
+
+
+def test_slack_off_posts_nothing_and_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SLACK", "0")
+    monkeypatch.setattr(oncall.subprocess, "run", lambda *a, **k: pytest.fail("ran"))
+    assert oncall.post_to_slack("x") == "Slack skipped (SLACK=0)"
+    assert "<key>SLACK</key><string>0</string>" in oncall.plist()
+
+
+def test_slack_gets_the_token_in_its_environment_never_an_argument(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SLACK", raising=False)
+    calls: list[tuple[list[str], dict[str, str] | None]] = []
+
+    class Done:
+        returncode, stdout, stderr = 0, "posted to #platform-alerts\n", ""
+
+    def run(command: list[str], **kwargs: Any) -> Done:
+        calls.append((command, kwargs.get("env")))
+        Done.stdout = f"{FAKE_TOKEN}\n" if command[0] == "security" else Done.stdout
+        return Done()
+
+    monkeypatch.setattr(oncall.subprocess, "run", run)
+    oncall.post_to_slack("hello")
+    (_, _), (command, env) = calls
+    assert command == [str(ROOT / "scripts/ci-slack.sh"), "hello"]
+    assert env
+    assert env["SLACK_BOT_TOKEN"] == FAKE_TOKEN
+    assert "<key>SLACK</key>" not in oncall.plist()

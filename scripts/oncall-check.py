@@ -23,6 +23,10 @@ servicemonitor unreachable, and PT-14's watchdog file going stale, are problems 
 own. No kind node (the cluster is down) is not: the check skips. One run at a time: the
 check waits for its Claude run, and launchd doesn't start a job that is still running.
 STATE/paused stops it from starting Claude (it still logs what it would start).
+
+After a run it posts the run's ticket and PR links to Slack (PT-230), and nothing else the
+run said: no logs. SLACK=0 skips the post, and the brief tells the run to say so in its
+ticket.
 """
 
 import json
@@ -53,6 +57,8 @@ WATCHDOG_STALE = timedelta(minutes=10)
 LABEL = "com.easypeasyops.oncall-check"
 MONITOR_UNREACHABLE, MONITOR_DEGRADED = "servicemonitor-unreachable", "servicemonitor-degraded"
 INTERVAL_SECONDS = 300
+SLACK_KEYCHAIN = "easypeasyops-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
+JIRA_BROWSE = "https://consultingcem.atlassian.net/browse/"
 
 Problem = dict[str, Any]
 
@@ -196,9 +202,16 @@ def prompt(problem: Problem) -> str:
         else "There is no allowlist yet: diagnose read only and file or update a PT ticket,"
         " nothing else."
     )
+    slack = (
+        "Slack is on: after you answer, the check posts your ticket and PR links to"
+        ' #platform-alerts. The ticket says "Slack: the on-call check posts after this run".'
+        if slack_on()
+        else "Slack is off (SLACK=0): nothing is posted. The ticket says"
+        ' "Slack: skipped (SLACK=0)".'
+    )
     return (
         (ONCALL / "brief.md").read_text()
-        + f"\n## This run\n\n{mode}\n\nThe problem, as the check saw it:\n\n```json\n"
+        + f"\n## This run\n\n{mode}\n\n{slack}\n\nThe problem, as the check saw it:\n\n```json\n"
         + json.dumps(problem, indent=2)
         + "\n```\n"
     )
@@ -222,9 +235,60 @@ def run_claude(problem: Problem, at: datetime, dry_run: bool) -> str:
             done = subprocess.run(command, input=text, stdout=log, stderr=subprocess.STDOUT,
                                   text=True, cwd=ROOT, env=env,
                                   timeout=RUN_TIMEOUT.total_seconds())  # fmt: skip
-        return f"run ended, exit {done.returncode}, {out}"
+        ended = f"run ended, exit {done.returncode}, {out}"
     except subprocess.TimeoutExpired:
-        return f"run killed after {RUN_TIMEOUT}, {out}"
+        ended = f"run killed after {RUN_TIMEOUT}, {out}"
+    return f"{ended}; {post_to_slack(slack_text(problem, run_answer(out)))}"
+
+
+# --- the run's Slack post (PT-230) -------------------------------------------------------------
+
+
+def slack_on() -> bool:
+    return os.environ.get("SLACK") != "0"
+
+
+def run_answer(out: Path) -> str:
+    """The run's answer: `result` in claude's JSON output (stderr may share the file)."""
+    for line in reversed(out.read_text(errors="replace").splitlines()):
+        try:
+            body = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(body, dict) and isinstance(body.get("result"), str):
+            return str(body["result"])
+    return ""
+
+
+def slack_text(problem: Problem, answer: str) -> str:
+    """Links and names only, from the brief's fixed last lines; never the answer's prose."""
+    where = f"{problem.get('name', problem['id'])} in {problem.get('namespace', '?')}"
+    ticket = re.search(r"^ticket: (PT-\d+) (filed|commented)\s*$", answer, re.M)
+    if not ticket:
+        return f"On-call agent: {where} ({problem['id']}): no ticket; its run log is on the laptop."
+    pr = re.search(r"^pr: (https://github\.com/easypeasyops/[\w.-]+/pull/\d+)\s*$", answer, re.M)
+    cls = re.search(r"^class: (alone|propose|ignore)\s*$", answer, re.M)
+    return (
+        f"On-call agent: {where}: {ticket[2]} {JIRA_BROWSE}{ticket[1]}"
+        f", PR {pr[1] if pr else 'none'}, class {cls[1] if cls else 'unknown'}"
+    )
+
+
+def post_to_slack(text: str) -> str:
+    """Through scripts/ci-slack.sh, the token from Keychain in its environment. A post that
+    fails is logged, never fatal."""
+    if not slack_on():
+        return "Slack skipped (SLACK=0)"
+    token = subprocess.run(
+        ["security", "find-generic-password", "-s", SLACK_KEYCHAIN, "-w"],
+        capture_output=True, text=True,
+    ).stdout.strip()  # fmt: skip
+    if not token:
+        return f"Slack not posted: no token in Keychain ({SLACK_KEYCHAIN})"
+    done = subprocess.run([str(ROOT / "scripts/ci-slack.sh"), text], capture_output=True,
+                          text=True, env=os.environ | {"SLACK_BOT_TOKEN": token})  # fmt: skip
+    said = (done.stdout + done.stderr).strip().splitlines()
+    return f"Slack: {said[-1] if said else f'exit {done.returncode}'}"
 
 
 # --- one check -------------------------------------------------------------------------------
@@ -286,6 +350,7 @@ def save(state: dict[str, Any]) -> None:
 
 def plist() -> str:
     path = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + str(Path.home() / ".local/bin")
+    slack = "" if slack_on() else "<key>SLACK</key><string>0</string>"  # SLACK=0 ... install
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -294,7 +359,7 @@ def plist() -> str:
   <key>ProgramArguments</key><array><string>{Path(__file__).resolve()}</string></array>
   <key>WorkingDirectory</key><string>{ROOT}</string>
   <key>StartInterval</key><integer>{INTERVAL_SECONDS}</integer>
-  <key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string></dict>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string>{slack}</dict>
   <key>StandardOutPath</key><string>{STATE / "launchd.log"}</string>
   <key>StandardErrorPath</key><string>{STATE / "launchd.log"}</string>
 </dict>
