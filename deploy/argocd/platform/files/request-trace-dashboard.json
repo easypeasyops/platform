@@ -183,7 +183,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "request_id:=\"$request_id\" | fields _time, _msg, kubernetes.pod_namespace, kubernetes.container_name, level, status, response_code, response_flags | sort by (_time)",
+          "expr": "request_id:=\"$request_id\" request_id:* | fields _time, _msg, kubernetes.pod_namespace, kubernetes.container_name, level, status, response_code, response_flags | sort by (_time)",
           "queryType": "instant",
           "maxLines": 200,
           "refId": "A"
@@ -258,7 +258,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "request_id:=\"$request_id\"",
+          "expr": "request_id:=\"$request_id\" request_id:*",
           "queryType": "instant",
           "maxLines": 200,
           "refId": "A"

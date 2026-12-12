@@ -290,7 +290,8 @@ def test_the_request_trace_dashboard_reads_what_the_access_log_writes() -> None:
     assert {v["name"] for v in dashboard["templating"]["list"]} == {"host", "path", "request_id"}
     for panel in lines:
         (target,) = panel["targets"]
-        assert target["expr"].startswith('request_id:="$request_id"'), panel["title"]
+        # `request_id:*`: an emptied box must not match every line that has no request_id.
+        assert target["expr"].startswith('request_id:="$request_id" request_id:*'), panel["title"]
         assert "{" not in target["expr"], panel["title"]
 
 
