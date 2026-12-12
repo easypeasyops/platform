@@ -42,7 +42,7 @@ jobs:
     outputs:
       summary: ${{ steps.plan.outputs.summary }}
     env:
-      TERRAFORM_VERSION: 1.17.2 # ci.yml's; Renovate moves both
+      TERRAFORM_VERSION: 1.17.3 # ci.yml's; Renovate moves both
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
       TF_VAR_billing_account: ${{ vars.GCP_BILLING_ACCOUNT }}
     steps:
@@ -80,7 +80,7 @@ jobs:
     outputs:
       summary: ${{ steps.plan.outputs.summary }}
     env:
-      TERRAFORM_VERSION: 1.17.2 # ci.yml's; Renovate moves both
+      TERRAFORM_VERSION: 1.17.3 # ci.yml's; Renovate moves both
       TF_VAR_account_id: ${{ vars.AWS_ACCOUNT_ID }}
       TF_VAR_budget_email: ${{ secrets.AWS_BUDGET_EMAIL }} # a secret: the repository is public
     steps:
