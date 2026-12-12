@@ -44,7 +44,8 @@ from your diagnosis where the cause is:
 - **The app's**: something its repo owns, its release (image, values, readiness or liveness
   failing on its own code), its code or its config (`/platform-request-trace` for a
   request). File or comment on the PT ticket as below, then one issue in the app's repo,
-  with `--repo <repo>` right after the subcommand (your only rules for it):
+  with `--repo <repo>` right after the subcommand, once, as one plain command with the body
+  in single quotes (a hook refuses a second `--repo`, `;`, `|`, `$(` and the like):
   1. `gh issue list --repo <repo> --state all --search "<name> in <namespace>" --json
      number,title,state,closedAt,url`. An open issue with that title: `gh issue comment`
      on it. A closed one closed in the last 7 days: `gh issue reopen`, then comment. None:
