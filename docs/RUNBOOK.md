@@ -848,17 +848,8 @@ crash loop, a volume filling up, a target down, a failed rule evaluation) on the
 namespaces, or on none (`KubeAPIDown`): titled "in <namespace>", red when critical, with the
 alert's description and the upstream runbook. The namespaces are listed in the route; a new
 platform namespace is added there (`tests/test_alerting.py` fails until it is). The stack's
-`info` alerts and `Watchdog` stay on `null`.
-
-**When alerting itself is down, nothing says so** (PT-14, parked). If Prometheus or
-Alertmanager is down, or Alertmanager can't reach Slack, no alert arrives: silence looks
-the same as healthy. Check Alertmanager's UI or `kubectl -n monitoring get pods` before
-trusting a quiet channel. The planned fix is a heartbeat: `Watchdog` routed to a
-[Healthchecks.io](https://healthchecks.io) check's ping URL (a webhook receiver repeating
-every minute; period and grace about 5 minutes each), which posts to Slack itself when the
-pings stop. `scripts/cluster.sh down` would pause the check through its API, and the first
-ping after `up` resumes it. The ping URL and the API key would be secrets in the store.
-Closing the laptop without `down` would still raise the alarm.
+`info` alerts stay on `null`; `Watchdog` goes to the laptop (When alerting itself is down,
+below).
 
 **The links under a firing message** (`links-slack.tmpl`, both channels), after the
 runbook: **Query**, the alert's expression in Prometheus at the moment it fired; **Logs**,
@@ -890,6 +881,65 @@ one, above; `not_in_channel` or `channel_not_found`: add the app to that channel
 **Silence** a known alert while you work on it: Alertmanager's UI
 (http://alertmanager.localhost:8090, New Silence) or `amtool silence add alertname=<name>
 namespace=<ns> --duration=2h --comment="<why>"`.
+
+## When alerting itself is down
+
+If Prometheus or Alertmanager is down, no alert can say so: a quiet channel looks the same as
+a healthy cluster. A dead man's switch on the laptop, outside the cluster, says so (PT-14).
+
+**How it works.** Prometheus fires `Watchdog` all the time. Alertmanager sends it every
+minute to the `watchdog` receiver (`deploy/kind/monitoring-values.yaml`): a webhook to
+`http://host.docker.internal:9095/`, the name Docker Desktop gives the laptop, which pods
+resolve through CoreDNS and the node's resolver. On the laptop, `scripts/watchdog-receiver.py`
+listens on 127.0.0.1:9095 as the launchd agent `com.easypeasyops.watchdog-receiver`. After
+**10 minutes of awake time** with the cluster up and no ping, it posts "Alerting is down" to
+#platform-alerts and shows a macOS notification, once; the next ping posts "Alerting is
+back". It reads Slack's token from Keychain (`easypeasyops-slack-bot-token`, as
+`scripts/lib/slack.sh`).
+
+- **A laptop sleep raises nothing**: the silence is counted on the Mac's awake clock
+  (`CLOCK_UPTIME_RAW`), which stops while it sleeps. After a wake the pods have 10 awake
+  minutes to ping again.
+- **A cluster that is down raises nothing**: every 30 s the receiver checks that kind's node
+  container, `shortly-control-plane`, runs. When it doesn't (`scripts/cluster.sh down`
+  deletes it; Docker stopped) the watch disarms, and the first ping after the cluster is
+  back arms it again, however long `up` takes. The receiver starts disarmed too.
+- **Not caught**: a cluster that comes up and never pings once, Docker itself stopping, and
+  Alertmanager failing to reach Slack while it still pings (a broken token: Platform
+  secrets). With the receiver stopped, Alertmanager's own `AlertmanagerFailedToSendAlerts`
+  fires for the failed pings and goes to #platform-alerts. In CI and on a cloud nothing
+  listens and the name doesn't resolve: the pings fail there, and nobody is told.
+
+**Is alerting alive?** The state file, for people and for the on-call check (PT-227):
+
+```sh
+cat ~/.local/state/easypeasyops/watchdog.json
+```
+
+`last_ping` is the last ping's time (UTC), `checked` when the receiver last looked (every
+30 s: an older one means the receiver itself isn't running), `cluster_up` whether kind's node
+ran then, `alarm` whether "Alerting is down" is raised. Alerting is alive when `last_ping`
+is under 10 minutes old.
+
+**Install**, or update after a change to the script or `scripts/watchdog-receiver.plist`
+(idempotent; it copies the script to `~/.local/share/easypeasyops/`, so the checkout can
+change under it):
+
+```sh
+scripts/install-watchdog-receiver.sh
+```
+
+**Check** it runs and is pinged: `launchctl print gui/$(id -u)/com.easypeasyops.watchdog-receiver
+| grep -E 'state|pid'`, the state file above, and its log,
+`~/Library/Logs/easypeasyops/watchdog-receiver.log`.
+
+**Stop** it (until the next install; the plist stays, so it starts again at login), or
+remove it for good:
+
+```sh
+launchctl bootout gui/$(id -u)/com.easypeasyops.watchdog-receiver
+rm ~/Library/LaunchAgents/com.easypeasyops.watchdog-receiver.plist  # for good
+```
 
 ## Platform secrets
 
@@ -980,8 +1030,8 @@ an hour and 15 minutes. Its Kubernetes Secret keeps the last value until then an
 nothing breaks at once. **When it is `monitoring/alertmanager-slack`, Slack can't carry the
 alert** (a revoked token posts nothing either): it is seen only in Alertmanager
 (http://alertmanager.localhost:8090) and on Prometheus's alerts page
-(http://prometheus.localhost:8090/alerts). A channel outside Slack is PT-14's job. Until
-then, after a token change, check `kubectl -n monitoring get externalsecret alertmanager-slack`.
+(http://prometheus.localhost:8090/alerts). The dead man's switch (When alerting itself is
+down) doesn't see it: Alertmanager still pings it. After a token change, check `kubectl -n monitoring get externalsecret alertmanager-slack`.
 
 `ExternalSecretsDown` with the pod running is the scrape: Prometheus's Targets page
 (http://prometheus.localhost:8090/targets), `external-secrets-metrics`. On a Monday
