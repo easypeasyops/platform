@@ -9,6 +9,10 @@
 # in a worktree of its own and one PR. No Edit or Write, so a PR's only change is a revert;
 # rollback-staging (an app's repo) has no tools yet, so it goes in the ticket. The check, not
 # the agent, turns on auto-merge, after checking the PR's files.
+# A line marked `app:` is given only to a run whose problem is in an app's namespace (PT-231),
+# with {repo} that app's easypeasyops repo (oncall-check.py's app_repo): find, open, comment on
+# or reopen its issue there. `--repo {repo}` comes right after the subcommand. No PR, no gh
+# api, no close (the check closes it when the problem clears).
 Read
 Grep
 Glob
@@ -32,3 +36,8 @@ alone: Bash(git -C .claude/worktrees/oncall-* revert --no-edit *)
 alone: Bash(git -C .claude/worktrees/oncall-* push -u origin HEAD)
 alone: Bash(gh pr create --repo easypeasyops/platform --base main --head oncall/*)
 alone: Bash(git worktree remove .claude/worktrees/oncall-*)
+app: Bash(gh issue list --repo {repo} *)
+app: Bash(gh issue view --repo {repo} *)
+app: Bash(gh issue create --repo {repo} *)
+app: Bash(gh issue comment --repo {repo} *)
+app: Bash(gh issue reopen --repo {repo} *)
