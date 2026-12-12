@@ -209,7 +209,18 @@ def test_a_stale_watchdog_is_a_problem_once_its_file_exists(tmp_path: Path) -> N
     assert problem["id"] == "alerting-not-alive"
 
 
-def test_the_prompt_falls_back_to_diagnose_and_ticket_without_the_allowlist() -> None:
+def test_the_prompt_names_the_allowlist() -> None:
+    text = oncall.prompt(ALERT)
+    assert "The allowlist exists: scripts/oncall/allowlist.yaml. Follow it." in text
+    assert "no spare memory" in text
+    assert '"runbook": "slo-alerts"' in text
+
+
+def test_the_prompt_falls_back_to_diagnose_and_ticket_without_the_allowlist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "brief.md").write_text((oncall.ONCALL / "brief.md").read_text())
+    monkeypatch.setattr(oncall, "ONCALL", tmp_path)
     text = oncall.prompt(ALERT)
     assert "no allowlist yet: diagnose read only and file or update a PT ticket" in text
     assert "no spare memory" in text

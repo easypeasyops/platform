@@ -204,8 +204,9 @@ servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so i
 when a source didn't answer (`servicemonitor-degraded`); while it can't be read, the problems
 it last listed stand, so its restart doesn't make them new. PT-14's watchdog file older
 than 10 minutes is a problem too, once it exists (`alerting-not-alive`). No kind node:
-the check skips. Until PT-228's `scripts/oncall/allowlist.yaml` exists, Claude only
-diagnoses, read only, and files or comments on one PT ticket.
+the check skips. Claude follows PT-228's `scripts/oncall/allowlist.yaml`, but until
+PT-229 widens `allowed-tools.txt` its tools only let it diagnose, read only, and file or
+comment on one PT ticket: an `alone` action goes in the ticket as a proposal.
 
 Everything is in `~/.local/state/easypeasyops-oncall/`:
 
@@ -230,6 +231,27 @@ Run `install` again after the checkout moves: the job names the script by its pa
 stop a run under way, `pkill -f "claude -p --agent platform-devops-engineer"`; the problem
 stays handled, so it isn't retried until it resolves and comes back.
 <!-- /PT-227 -->
+
+<!-- PT-228: the allowlist -->
+### What it may do alone (PT-228)
+
+[`scripts/oncall/allowlist.yaml`](../scripts/oncall/allowlist.yaml) gives each alert in
+this runbook's alert tables a class: `alone` (ship one of the alert's listed actions: a PR,
+squash auto-merge, verify), `propose` (diagnose and ticket the fix, change nothing) or
+`ignore` (a known laptop-wake effect). An alert not in the file is `propose`, and so is an
+`alone` one whose `alone_if` label doesn't match: Argo CD's are alone on an app's staging
+only. No action it
+lists may change an `apps/*/envs/prod.yaml`, here or in an app's repo; a canary promote
+or abort, a hand-run command, a breaking change for apps and a tag are never alone. The
+file's top says its schema.
+
+**To change a class**: a PR that edits the alert's `class` (and `actions`, for `alone`)
+and its one-line `reason`. One that makes an alert `alone` or widens an action's `writes`
+waits for Emrah's read, auto-merge off: it widens what lands on the cluster with no one
+watching. **A new alert row in a table above** needs its entry in
+the same PR: `tests/test_oncall_allowlist.py` fails while the tables and the file
+disagree, and while any action could change a `prod.yaml`.
+<!-- /PT-228 -->
 
 ## A platform PR's app e2e
 

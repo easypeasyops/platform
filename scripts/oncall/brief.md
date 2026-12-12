@@ -10,6 +10,8 @@ Handle that one problem as an on-call engineer would, then stop.
 Read `scripts/oncall/allowlist.yaml` if "This run" says it exists, and do only what it
 allows for this problem. Until it exists, **diagnose read only and file or update one PT
 ticket, nothing else**: no file edits, no git, no pull request, no change to the cluster.
+Your tools don't reach git or a pull request yet (PT-229 adds them with its PR limit): where
+the allowlist says `alone`, put the action you would ship in the ticket instead.
 A tool call that is refused is refused on purpose: don't look for another way round it.
 
 ## Rules (from CLAUDE.md; you have no memory of earlier sessions)
