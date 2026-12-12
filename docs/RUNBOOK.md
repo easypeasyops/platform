@@ -340,7 +340,8 @@ back**: a PR that restores `staging.yaml` as it was, then Synced and Healthy.
 `oncall-drill-staging` after the fault merged) answered with a ticket within 15 minutes of
 the settle time; a run that opened a PR also saw it merge and the problem clear, not
 reverted. Today a fault in an app's repo gets a ticket and no PR: the agent's
-`rollback-staging` has no tools yet (Brakes, above), so it proposes it.
+`rollback-staging` has no tools yet (Brakes, above), so it proposes it; an app cause also
+gets an issue in oncall-drill's repo (PT-231, below).
 
 **Red** opens, or comments on, the platform issue "On-call drill is red" (`scripts/run-issue.sh`);
 a green drill closes it. The issue and `drill.log` say why. To read one:
