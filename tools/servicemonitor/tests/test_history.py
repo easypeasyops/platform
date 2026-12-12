@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 
 from app import history, main, monitors, refresh
 from tests import test_status
+from tests.conftest import GitHub
 from tests.test_overview import text_of
 from tests.test_status import Cluster
 
@@ -184,6 +185,8 @@ def test_an_hour_with_one_sync_names_its_application() -> None:
         "level": "1",
         "text": "1 sync: gateway",
         "syncs": [{"app": "gateway", "phase": "Succeeded", "count": 1}],
+        "merges": [],
+        "agent": False,
     }
     # The hour in progress: the platform merge at 04:07Z, and what it synced.
     assert (deploys()[-1]["end"], deploys()[-1]["text"]) == (
@@ -248,8 +251,48 @@ def test_the_deploys_lane_can_be_focused_where_it_has_syncs_and_says_which(
     assert cells[17] == "22:00 UTC – 23:00 UTC : 1 sync: gateway"
     assert cells[5] == "10:00 UTC – 11:00 UTC : no data: Prometheus wasn't running"
     assert text.count('<li class="cell h-deploys l2" tabindex="0">') == 1
-    assert text.count('<li class="cell h-deploys l1" tabindex="0">') == 7
+    assert text.count('<li class="cell h-deploys l1" tabindex="0">') == 6
+    assert text.count('<li class="cell h-deploys l1 agent" tabindex="0">') == 1
     assert text.count('<li class="cell h-deploys l0">') == 5  # nothing to focus
     assert re.search(
         r'<li class="cell h-deploys l2" tabindex="0">.*?<span aria-hidden="true">8</span>', text
     )
+
+
+# PT-230: the on-call agent's merges are marked apart from a person's.
+
+
+def test_the_on_call_agents_merge_is_marked_apart_from_a_persons(
+    merges: GitHub, overview: None
+) -> None:
+    cells = deploys()
+    (sent,) = merges.requests
+    assert sent.url.params["q"] == "org:easypeasyops is:pr is:merged merged:>=2026-11-16T05:00:00Z"
+    agent, person = cells[14], cells[15]  # 19:00 and 20:00 UTC
+    assert agent["agent"]
+    assert agent["text"].endswith(
+        "; merged by the on-call agent: oncall: PT-301: revert the merge that broke shortly-staging"
+    )
+    assert not person["agent"]
+    assert person["text"].endswith("; merged by a person: PT-87: a person's merge")
+    assert [c["agent"] for c in cells].count(True) == 1  # the merge before the 24 h is left out
+    text = html.unescape(client.get("/").text)
+    assert re.search(
+        r'<li class="cell h-deploys l1 agent" tabindex="0"><span class="sr">'
+        r"<time [^>]*>19:00 UTC</time>.*?merged by the on-call agent",
+        text,
+    )
+    assert "the on-call agent merged" in text  # the legend
+
+
+def test_github_not_answering_leaves_the_syncs_with_a_note(merges: GitHub, overview: None) -> None:
+    merges.status = 503
+    rows = read()
+    assert rows["deploys"]["merges_error"].startswith(
+        "GitHub did not say which pull requests merged: Server error '503"
+    )
+    assert rows["deploys"]["cells"][17]["text"] == "1 sync: gateway"
+    assert not any(c["agent"] or c["merges"] for c in rows["deploys"]["cells"])
+    assert history._cache is not None  # GitHub is asked again after the minute, not each load
+    history._cache = None
+    assert "GitHub did not say which pull requests merged" in client.get("/").text

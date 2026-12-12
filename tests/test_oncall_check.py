@@ -5,6 +5,7 @@ entries (PT-226, tools/servicemonitor/README.md); nothing reaches a cluster, Doc
 
 import importlib.util
 import json
+import re
 import sys
 from datetime import UTC, datetime, timedelta
 from email.message import Message
@@ -362,3 +363,12 @@ def test_slack_gets_the_token_in_its_environment_never_an_argument(
     assert env
     assert env["SLACK_BOT_TOKEN"] == FAKE_TOKEN
     assert "<key>SLACK</key>" not in oncall.plist()
+
+
+def test_servicemonitor_marks_the_prefix_the_brief_gives() -> None:
+    """tools/servicemonitor/app/history.py rings the hours of merges whose title starts with
+    its AGENT_PREFIX (PT-230): the brief must tell the agent the same one."""
+    history = (ROOT / "tools/servicemonitor/app/history.py").read_text()
+    prefix = re.search(r'^AGENT_PREFIX = "(.+)"$', history, re.M)
+    assert prefix
+    assert f"its title `{prefix[1]}`" in (ROOT / "scripts/oncall/brief.md").read_text()

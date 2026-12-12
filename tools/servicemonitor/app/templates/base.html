@@ -200,6 +200,8 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .cell.h-down.l1 { background: var(--down-dot) } .cell.h-down.l2 { background: var(--down-2) }
 .cell.h-alerts.l1 { background: var(--warn-dot) } .cell.h-alerts.l2 { background: var(--warn-2) }
 .cell.h-deploys.l1 { background: var(--link) } .cell.h-deploys.l2 { background: var(--down-dot) }
+.cell.h-deploys.agent { outline: 2px dashed var(--warn-dot); outline-offset: -2px }
+.lane-note { margin: 2px 0 0; font-size: 12px; color: var(--muted) }
 .cell.h-deploys:focus { position: relative; overflow: visible }
 .cell.h-deploys:focus > .sr { clip-path: none; width: max-content; max-width: 320px; height: auto; top: 22px; left: 0; z-index: 1; padding: 4px 6px; white-space: normal; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 4px }
 .cell.h-deploys:nth-child(n+13):focus > .sr { left: auto; right: 0 }

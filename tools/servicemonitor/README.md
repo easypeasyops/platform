@@ -66,7 +66,9 @@ memory, CronJobs, alerts and the lowest SLO budget. Below them, the last 24 hour
 Applications Argo CD synced (`argocd_app_sync_total`; focus or hover an hour for which, a
 failed sync in red) and the most targets down and alerts firing at any moment in it (three
 range queries, cached a minute), an hour Prometheus has no data for marked as such, not as
-0. What the page doesn't
+0. Each deploys hour also names the pull requests merged in it across easypeasyops (GitHub's
+search API; egress to api.github.com in `deploy/envs/ops.yaml`), and an hour the on-call
+agent merged in is ringed: its PR titles start `oncall: ` (PT-230), a person's don't. What the page doesn't
 know is Unknown, never Healthy.
 
 Each row, and each namespace's group on the Monitors tab, also says its pods ready: its
