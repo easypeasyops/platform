@@ -237,7 +237,9 @@ stays handled, so it isn't retried until it resolves and comes back.
 [`.claude/oncall-allowlist.yaml`](../.claude/oncall-allowlist.yaml) gives each alert in
 this runbook's alert tables a class: `alone` (ship one of the alert's listed actions: a PR,
 squash auto-merge, verify), `propose` (diagnose and ticket the fix, change nothing) or
-`ignore` (a known laptop-wake effect). An alert not in the file is `propose`. No action it
+`ignore` (a known laptop-wake effect). An alert not in the file is `propose`, and so is an
+`alone` one whose `alone_if` label doesn't match: Argo CD's are alone on an app's staging
+only. No action it
 lists may change an `apps/*/envs/prod.yaml`, here or in an app's repo; a canary promote
 or abort, a hand-run command, a breaking change for apps and a tag are never alone. The
 file's top says its schema.

@@ -20,6 +20,9 @@
 #         propose: diagnose and ticket with the proposed fix; change nothing
 #         ignore:  do nothing (a known laptop-wake effect)
 #       actions: [<action>]  alone only, at least one; the others take none
+#       alone_if:            optional, alone only: alone only when the firing alert's
+#         label: <label>     label matches the glob; otherwise propose
+#         matches: <glob>
 #       reason: <text>       one line: why this class
 #
 # An alert not listed here is `propose`. An `alone` alert whose cause none of its actions
@@ -53,18 +56,21 @@ actions:
     writes: [apps/*/deploy/envs/staging.yaml]
 
 alerts:
-  # Argo CD alerts
+  # Argo CD alerts. Alone on staging only (Emrah, PR #743): revisit prod once the weekly
+  # drill (PT-232) has passed a few weeks.
   ArgoCDAppOutOfSync:
     class: propose
     reason: A symptom (Git unreachable, a sync that keeps failing); the cause's own alert says what to do
   ArgoCDAppUnhealthy:
     class: alone
     actions: [revert-merge, rollback-staging]
-    reason: Usually the Application's last change, a platform merge or a staging release; undoing it is the fix
+    alone_if: {label: name, matches: "*-staging"} # an app's staging only; prod and the platform's own: propose
+    reason: On an app's staging, usually its last change, a platform merge or a release; undoing it is the fix
   ArgoCDSyncFailed:
     class: alone
     actions: [revert-merge, rollback-staging]
-    reason: A change that can't apply (invalid manifest, refused by a policy); undoing it is the fix
+    alone_if: {label: name, matches: "*-staging"} # an app's staging only; prod and the platform's own: propose
+    reason: On an app's staging, a change that can't apply (invalid manifest, refused by a policy); undoing it is the fix
   ArgoCDDown:
     class: propose
     reason: Memory, a crash or the node; the fix is a restart or a limit, a judgment

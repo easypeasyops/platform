@@ -36,6 +36,19 @@ def _may_write(action: dict[str, Any], path: str) -> bool:
     )
 
 
+def _class(alert: str, labels: dict[str, str]) -> str:
+    """The class of a firing alert, as the agent reads the file."""
+    entry = ALLOWLIST["alerts"].get(alert, {"class": "propose"})
+    cond = entry.get("alone_if")
+    if (
+        entry["class"] == "alone"
+        and cond
+        and not fnmatch(labels.get(cond["label"], ""), cond["matches"])
+    ):
+        return "propose"
+    return str(entry["class"])
+
+
 def test_every_runbook_alert_has_a_class_and_no_other() -> None:
     runbook, listed = _runbook_alerts(), set(ALLOWLIST["alerts"])
     assert len(runbook) > 40, "RUNBOOK's alert tables weren't found"
@@ -53,6 +66,7 @@ def test_every_entry_follows_the_schema() -> None:
             assert set(alert["actions"]) <= set(ALLOWLIST["actions"]), name
         else:
             assert "actions" not in alert, f"{name}: only an alone alert takes actions"
+            assert "alone_if" not in alert, f"{name}: only an alone alert takes alone_if"
     for name, action in ALLOWLIST["actions"].items():
         assert action["does"].strip(), name
         assert isinstance(action["writes"], list), name
@@ -79,3 +93,13 @@ def test_the_prod_check_can_fail() -> None:
     assert _may_write(actions["revert-merge"], "deploy/kind/gateway/gateway.yaml")
     assert _may_write(actions["rollback-staging"], "apps/shortly/deploy/envs/staging.yaml")
     assert _may_write({"writes": ["apps/*"]}, "apps/shortly/envs/prod.yaml")
+
+
+def test_argo_cd_alerts_are_alone_on_staging_only() -> None:
+    """Emrah, on #743: an app's prod Application, and the platform's own, are propose."""
+    for alert in ["ArgoCDAppUnhealthy", "ArgoCDSyncFailed"]:
+        assert _class(alert, {"name": "shortly-staging"}) == "alone"
+        assert _class(alert, {"name": "shortly-prod"}) == "propose"
+        assert _class(alert, {"name": "kyverno"}) == "propose"
+        assert _class(alert, {}) == "propose"
+    assert _class("NotInTheFile", {}) == "propose"
