@@ -21,7 +21,7 @@ from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from prometheus_client import Counter, Histogram, start_http_server
@@ -130,6 +130,20 @@ async def api_monitors() -> dict[str, Any]:
 @api.get("/api/status")
 async def api_status() -> dict[str, Any]:
     return await status.read()
+
+
+@api.get("/api/problems", response_model=None)
+async def api_problems() -> list[dict[str, Any]] | JSONResponse:
+    """What is wrong now, the Overview's list (README, `/api/problems`). A 503 when a source
+    it needs didn't answer: an empty list would say nothing is wrong."""
+    model = await monitors.read()  # first: the status joins it
+    found = await status.read()
+    if missing := pages.missing(found):
+        return JSONResponse(
+            status_code=503,
+            content={"error": "a source did not answer: " + ", ".join(missing), "sources": missing},
+        )
+    return pages.problems(model, found, datetime.now(UTC))
 
 
 @api.get("/healthz", response_class=PlainTextResponse)

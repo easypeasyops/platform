@@ -9,6 +9,7 @@
 {% endfor %}</ul>{% endif %}
 {% if v.unknown %}<p class="rest">Unknown, a source isn't answering: {% for u in v.unknown %}<a{% if u.kind == "namespace" %} class="mono"{% endif %} href="{{ u.href }}">{{ u.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
 {% if v.healthy %}<p class="rest">Healthy: {% for h in v.healthy %}<a class="mono" href="{{ h.href }}">{{ h.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+<p class="rest api">{{ api_problems | length }} {{ "problem" if api_problems | length == 1 else "problems" }} as JSON, for a script: <a class="mono" href="/api/problems">/api/problems</a></p>
 </section>
 {% endblock %}
 

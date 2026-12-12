@@ -14,6 +14,7 @@ late or whose latest Job failed is Alert, one that never ran Unknown), and so ar
 platform components' lines, over their monitors' rows and their own alerts.
 """
 
+import hashlib
 import json
 import os
 from datetime import datetime
@@ -40,6 +41,14 @@ SOURCES = {
     "cronjobs": ("Prometheus's query API", "the CronJobs"),
 }
 NO_PODS = {"ready": 0, "desired": 0, "short": 0, "none": 0}  # no Deployment or StatefulSet
+# `/api/problems`: what it reads, a page tone's severity, and the platform's runbook, whose
+# anchor (`#log-alerts`) an alert's runbook_url names.
+PROBLEM_SOURCES = ("kubernetes", "prometheus", "alerts", "replicas", "cronjobs")
+SEVERITY = {"down": "critical", "warn": "warning"}
+RUNBOOK = "/docs/RUNBOOK.md#"
+# When this process first saw each problem that has no start time of its own (all but an
+# alert's): its `since`. Forgotten once the problem is gone, and on a restart.
+_SEEN: dict[str, str] = {}
 
 
 def _ago(then: str, now: datetime) -> str:
@@ -495,6 +504,93 @@ def _component(
     }
 
 
+def _firing(status: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Every alert firing, once: the monitors' rows share the ones of their namespace.
+    None: unknown."""
+    if status["unattached"] is None:
+        return None
+    alerts = [a for ns in status["namespaces"] for m in ns["monitors"] for a in m["alerts"]]
+    return list(
+        {tuple(sorted(a["labels"].items())): a for a in alerts + status["unattached"]}.values()
+    )
+
+
+def _problem_id(*parts: str) -> str:
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:16]
+
+
+def _problems(
+    namespaces: list[tuple[dict[str, Any], list[dict[str, Any]]]],
+    status: dict[str, Any],
+    firing: list[dict[str, Any]] | None,
+    now: datetime,
+) -> list[dict[str, Any]]:
+    """`/api/problems` (PT-226), from the same rows, pods, CronJobs and alerts the Overview
+    marks: every firing alert, every target that isn't up, every namespace whose pods are
+    short or have none ready, every CronJob late or failed. Oldest first."""
+    found = [
+        {
+            "id": _problem_id("alert", *(f"{k}={v}" for k, v in sorted(a["labels"].items()))),
+            "kind": "alert",
+            "namespace": a["labels"].get("namespace"),
+            "name": a["name"],
+            "severity": a["severity"],
+            "since": datetime.fromisoformat(a["active_at"]).isoformat(timespec="seconds"),
+            "runbook": (a["runbook_url"] or "").partition(RUNBOOK)[2] or None,
+        }
+        for a in firing or []
+    ]
+    seen: list[tuple[tuple[str, ...], str, str, str]] = []  # no start time of their own: _SEEN
+    for ns, rows in namespaces:
+        for row in rows:
+            seen += [
+                (("target down", row["id"], t["endpoint"]), ns["name"], row["name"], "critical")
+                for t in row["targets"]
+                if t["health"] != "up"
+            ]
+        pods = _pods(status["replicas"], ns["name"])["counts"]
+        if pods and (pods["none"] or pods["short"]):
+            severity = "critical" if pods["none"] else "warning"
+            seen.append((("replicas", ns["name"]), ns["name"], "pods", severity))
+        seen += [
+            (("CronJob", ns["name"], c["name"]), ns["name"], c["name"], SEVERITY[c["tone"]])
+            for c in _cron(status["cronjobs"], ns["name"])["rows"] or []
+            if c["state"] != "suspended" and c["tone"] in SEVERITY
+        ]
+    for key, namespace, name, severity in seen:
+        problem_id = _problem_id(*key)
+        found.append(
+            {
+                "id": problem_id,
+                "kind": key[0],
+                "namespace": namespace,
+                "name": name,
+                "severity": severity,
+                "since": _SEEN.setdefault(problem_id, now.isoformat(timespec="seconds")),
+                "runbook": None,
+            }
+        )
+    if not missing(status):  # a source that didn't answer isn't a problem resolved
+        for gone in _SEEN.keys() - {p["id"] for p in found}:
+            del _SEEN[gone]
+    return sorted(found, key=lambda p: (p["since"], p["id"]))
+
+
+def missing(status: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The sources `/api/problems` needs that didn't answer their last read: without one,
+    the list would leave out what it can't see, and an empty list says nothing is wrong."""
+    return {
+        name: status["sources"][name]
+        for name in PROBLEM_SOURCES
+        if status["sources"][name]["stale"]
+    }
+
+
+def problems(model: dict[str, Any], status: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
+    """`/api/problems`: the list the Overview shows (`_problems`)."""
+    return _problems(_namespaces(model, status, now), status, _firing(status), now)
+
+
 def overview(
     model: dict[str, Any],
     status: dict[str, Any],
@@ -505,19 +601,14 @@ def overview(
     platform component as a line."""
     namespaces = _namespaces(model, status, now)
     every = [row for _, rows in namespaces for row in rows]
-    # Every alert firing, once: the monitors' rows share the ones of their namespace.
-    firing = None
-    if status["unattached"] is not None:
-        alerts = [a for ns in status["namespaces"] for m in ns["monitors"] for a in m["alerts"]]
-        firing = list(
-            {tuple(sorted(a["labels"].items())): a for a in alerts + status["unattached"]}.values()
-        )
+    firing = _firing(status)
     tiles = [_tile(ns, rows, status) for ns, rows in namespaces]
     lines = [_component(c, every, firing) for c in components]
     return {
         **_shell(model, status, every),
         "tab": "overview",
         "verdict": _verdict(tiles, lines),
+        "api_problems": _problems(namespaces, status, firing, now),
         "namespaces": tiles,
         "components": lines,
     }
