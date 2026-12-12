@@ -75,7 +75,10 @@ def local(t: datetime) -> str:
 
 def mac_wake() -> datetime | None:
     """sysctl kern.waketime: '{ sec = 1797044403, usec = 790925 } Fri Dec 11 19:00:03 2026'."""
-    out = subprocess.run(["sysctl", "-n", "kern.waketime"], capture_output=True, text=True)
+    # By path: launchd's PATH has no /usr/sbin (the first installed run failed without it).
+    out = subprocess.run(
+        ["/usr/sbin/sysctl", "-n", "kern.waketime"], capture_output=True, text=True
+    )
     found = re.search(r"sec = (\d+)", out.stdout)
     return datetime.fromtimestamp(int(found[1]), UTC) if found and found[1] != "0" else None
 
