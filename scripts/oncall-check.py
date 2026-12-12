@@ -7,6 +7,8 @@
     scripts/oncall-check.py              # one check: what launchd runs every 5 minutes
     scripts/oncall-check.py --dry-run    # print the claude command it would run; saves nothing
     scripts/oncall-check.py install      # (re)install the launchd job; idempotent
+    scripts/oncall-check.py pause [why]  # stop starting runs (PT-229); checks go on
+    scripts/oncall-check.py unpause
 
 No model runs here. Each check reads servicemonitor's /api/problems (PT-226) and keeps what
 it saw in STATE/state.json. It starts headless Claude (scripts/oncall/) only for a problem
@@ -27,6 +29,14 @@ STATE/paused stops it from starting Claude (it still logs what it would start).
 After a run it posts the run's ticket and PR links to Slack (PT-230), and nothing else the
 run said: no logs. SLACK=0 skips the post, and the brief tells the run to say so in its
 ticket.
+
+Brakes (PT-229): the agent's PRs are those on an `oncall/` branch, each tied to the problem
+whose run opened it. A run may open one (alone) only with the allowlist in place, no agent
+PR open, fewer than 3 agent PRs in 24 hours and no reverted fix for its problem; otherwise
+it only tickets. The check, not the agent, turns on a PR's auto-merge, and holds (pauses,
+posts to Slack) one that changes an app's prod.yaml or is over the limit. FIX_CHECK after
+an agent PR merged, if its problem is still listed, the check reverts it, pauses and posts
+to Slack; that problem is never fixed alone again.
 """
 
 import json
@@ -39,6 +49,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +72,12 @@ MONITOR_UNREACHABLE, MONITOR_DEGRADED = "servicemonitor-unreachable", "servicemo
 INTERVAL_SECONDS = 300
 SLACK_KEYCHAIN = "easypeasyops-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
 JIRA_BROWSE = "https://consultingcem.atlassian.net/browse/"
+# PT-229's brakes
+REPO = "easypeasyops/platform"
+AGENT_BRANCH = "oncall/"  # PT-230's prefix for the agent's PRs
+PR_LIMIT, PR_WINDOW = 3, timedelta(hours=24)
+FIX_CHECK = timedelta(minutes=15)
+NEVER_ALONE = ("apps/*/envs/prod.yaml",)  # Emrah merges these (CLAUDE.md)
 
 Problem = dict[str, Any]
 
@@ -178,12 +195,22 @@ def decide(
 # --- starting Claude ------------------------------------------------------------------------
 
 
-def allowed_tools() -> list[str]:
-    lines = (ONCALL / "allowed-tools.txt").read_text().splitlines()
-    return [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+def allowed_tools(alone: bool = False) -> list[str]:
+    """The rules in allowed-tools.txt; those marked `alone:` only for a run that may fix alone."""
+    tools = []
+    for line in (ONCALL / "allowed-tools.txt").read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("alone:"):
+            if alone:
+                tools.append(line.removeprefix("alone:").strip())
+        else:
+            tools.append(line)
+    return tools
 
 
-def claude_command() -> list[str]:
+def claude_command(alone: bool = False) -> list[str]:
     """Headless, with exactly the tools in allowed-tools.txt (code.claude.com/docs: headless,
     permissions, cli-reference). --tools limits the built-in tools; dontAsk and
     --permission-prompts none refuse any other call without a prompt; --setting-sources
@@ -193,7 +220,7 @@ def claude_command() -> list[str]:
         "claude", "-p", "Handle the on-call problem in the brief on stdin.",
         "--agent", "platform-devops-engineer",
         "--tools", "Read,Grep,Glob,Bash",
-        "--allowedTools", ",".join(allowed_tools()),
+        "--allowedTools", ",".join(allowed_tools(alone)),
         "--permission-mode", "dontAsk",
         "--permission-prompts", "none",
         "--setting-sources", "project",
@@ -201,13 +228,15 @@ def claude_command() -> list[str]:
     ]  # fmt: skip
 
 
-def prompt(problem: Problem) -> str:
+def prompt(problem: Problem, only_ticket: str | None = None) -> str:
     allowlist = ONCALL / "allowlist.yaml"
+    if not allowlist.exists():
+        only_ticket = "There is no allowlist yet"
     mode = (
-        f"The allowlist exists: {allowlist.relative_to(ROOT)}. Follow it."
-        if allowlist.exists()
-        else "There is no allowlist yet: diagnose read only and file or update a PT ticket,"
-        " nothing else."
+        f"{only_ticket}: diagnose read only and file or update a PT ticket, nothing else."
+        if only_ticket
+        else f"The allowlist exists: {allowlist.relative_to(ROOT)}. Follow it. You may fix"
+        ' alone: one PR, as "A fix alone" says.'
     )
     slack = (
         "Slack is on: after you answer, the check posts your ticket and PR links to"
@@ -224,9 +253,9 @@ def prompt(problem: Problem) -> str:
     )
 
 
-def run_claude(problem: Problem, at: datetime, dry_run: bool) -> str:
-    command = claude_command()
-    text = prompt(problem)
+def run_claude(problem: Problem, at: datetime, dry_run: bool, only_ticket: str | None) -> str:
+    command = claude_command(alone=not only_ticket)
+    text = prompt(problem, only_ticket)
     if dry_run:
         print("would run, from", ROOT, "with KUBECONFIG=~/.kube/agent.yaml, the prompt on stdin:")
         print(shlex.join(command))
@@ -298,6 +327,152 @@ def post_to_slack(text: str) -> str:
     return f"Slack: {said[-1] if said else f'exit {done.returncode}'}"
 
 
+# --- brakes (PT-229) --------------------------------------------------------------------------
+
+
+def gh(*args: str) -> str:
+    return subprocess.run(["gh", *args], capture_output=True, text=True, check=True).stdout
+
+
+class GitHub:
+    """The agent's PRs (an `oncall/` branch), and what the check does to them, as the laptop's
+    gh user."""
+
+    def agent_prs(self) -> list[dict[str, Any]]:
+        fields = "number,id,url,headRefName,createdAt,mergedAt,state,autoMergeRequest"
+        prs = []
+        for pr in json.loads(gh("pr", "list", "--repo", REPO, "--state", "all", "--limit",
+                                "50", "--json", fields)):  # fmt: skip
+            if not pr["headRefName"].startswith(AGENT_BRANCH):
+                continue
+            files = []
+            if pr["state"] == "OPEN":
+                view = gh("pr", "view", str(pr["number"]), "--repo", REPO, "--json", "files")
+                files = [f["path"] for f in json.loads(view)["files"]]
+            prs.append({"number": pr["number"], "id": pr["id"], "url": pr["url"],
+                        "state": pr["state"], "created": pr["createdAt"], "merged": pr["mergedAt"],
+                        "auto_merge": bool(pr["autoMergeRequest"]), "files": files})  # fmt: skip
+        return prs
+
+    def auto_merge(self, pr: dict[str, Any]) -> None:
+        gh("pr", "merge", str(pr["number"]), "--repo", REPO, "--squash", "--auto")
+
+    def revert(self, pr: dict[str, Any], why: str) -> str:
+        """GitHub's own revert PR (no local checkout), squash auto-merged; its URL."""
+        query = ("mutation($id: ID!, $body: String!) { revertPullRequest(input: "
+                 "{pullRequestId: $id, body: $body}) { revertPullRequest { url } } }")  # fmt: skip
+        jq = ".data.revertPullRequest.revertPullRequest.url"
+        url = gh("api", "graphql", "-f", f"query={query}", "-f", f"id={pr['id']}",
+                 "-f", f"body={why}", "--jq", jq).strip()  # fmt: skip
+        gh("pr", "merge", url, "--squash", "--auto")
+        return url
+
+
+def paused() -> bool:
+    return (STATE / "paused").exists()
+
+
+def pause(why: str, at: datetime) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    (STATE / "paused").write_text(f"{local(at)} {why}\n")
+
+
+def only_ticket(
+    state: dict[str, Any], prs: list[dict[str, Any]] | None, problem: Problem, at: datetime
+) -> str | None:
+    """Why this run may only ticket, or None: it may fix alone."""
+    if not (ONCALL / "allowlist.yaml").exists():
+        return "There is no allowlist yet"
+    if prs is None:
+        return "GitHub couldn't be read, so the PR limit can't be checked"
+    if problem["id"] in state.get("reverted", []):
+        return "A fix for this problem was reverted (it didn't clear it), so it isn't retried"
+    open_prs = [f"#{pr['number']}" for pr in prs if pr["state"] == "OPEN"]
+    if open_prs:
+        return f"The agent's PR {', '.join(open_prs)} is still open (one at a time)"
+    recent = [pr for pr in prs if at - parse_time(pr["created"]) < PR_WINDOW]
+    if len(recent) >= PR_LIMIT:
+        return f"The agent opened {len(recent)} PRs in 24 hours, its limit"
+    return None
+
+
+def brakes(
+    state: dict[str, Any], prs: list[dict[str, Any]], current: list[Problem], at: datetime,
+    hub: GitHub, dry_run: bool,
+) -> list[str]:  # fmt: skip
+    """Hold an open agent PR that is over the limit or changes a prod.yaml, auto-merge the
+    rest, and revert a merged one whose problem is still listed FIX_CHECK after. Updates state;
+    returns what it did."""
+    did: list[str] = []
+    held, verified = set(state.get("held_prs", [])), set(state.get("verified_prs", []))
+    reverted = set(state.get("reverted", []))
+    problem_of = state.get("pr_problems", {})  # PR number -> the problem whose run opened it
+    listed = {p["id"] for p in current}
+    monitor_read = not listed & {MONITOR_UNREACHABLE, MONITOR_DEGRADED}
+
+    def stop(pr: dict[str, Any], why: str) -> None:
+        text = (f"On-call agent paused: {why} ({pr['url']}, problem {pr['problem']}). "
+                "Unpause: scripts/oncall-check.py unpause")  # fmt: skip
+        if dry_run:
+            did.append(f"would pause and post: {why} #{pr['number']}")
+            return
+        pause(f"{why}: {pr['url']}", at)
+        did.append(f"paused, {why} #{pr['number']}; {post_to_slack(text)}")
+
+    by_age = sorted(prs, key=lambda pr: pr["created"])
+    recent = [pr for pr in by_age if at - parse_time(pr["created"]) < PR_WINDOW]
+    over = {pr["number"] for pr in recent[PR_LIMIT:]}
+    for pr in by_age:
+        n = pr["number"]
+        pr = {**pr, "problem": problem_of.get(str(n), "unknown")}
+        if pr["state"] == "OPEN" and n not in held:
+            others_open = [
+                p for p in by_age if p["state"] == "OPEN" and p["created"] < pr["created"]
+            ]
+            prod = [f for f in pr["files"] if any(fnmatch(f, g) for g in NEVER_ALONE)]
+            why = (
+                f"its PR changes {', '.join(prod)}, Emrah's to merge" if prod
+                else "a second agent PR open" if others_open
+                else f"more than {PR_LIMIT} agent PRs in 24 hours"
+                if n in over else None
+            )  # fmt: skip
+            if why:
+                held.add(n)
+                stop(pr, why)
+            elif not pr["auto_merge"] and dry_run:
+                did.append(f"would turn on auto-merge #{n}")
+            elif not pr["auto_merge"]:
+                try:
+                    hub.auto_merge(pr)
+                    did.append(f"turned on auto-merge #{n}")
+                except subprocess.CalledProcessError as error:  # tried again next check
+                    did.append(f"auto-merge #{n} failed: {error.stderr.strip()[:100]}")
+        since = at - parse_time(pr["merged"]) if pr["merged"] else None
+        if (
+            since and FIX_CHECK <= since < PR_WINDOW and str(n) in problem_of
+            and n not in verified and monitor_read
+        ):  # fmt: skip
+            if pr["problem"] not in listed:
+                verified.add(n)
+                did.append(f"#{n} cleared {pr['problem']}")
+                continue
+            why = f"#{n} didn't clear {pr['problem']} 15 minutes after its merge"
+            if dry_run:
+                did.append(f"would revert #{n}: {why}")
+                continue
+            verified.add(n)
+            reverted.add(pr["problem"])
+            try:
+                url = hub.revert(pr, f"The on-call check (PT-229): {why}. Reverted, and paused.")
+                reverted_in = f"reverted in {url}"
+            except subprocess.CalledProcessError as error:
+                reverted_in = f"its revert FAILED ({error.stderr.strip()[:100]}): revert it by hand"
+            stop({**pr, "url": f"{pr['url']}, {reverted_in}"}, why)
+    state["held_prs"], state["verified_prs"] = sorted(held), sorted(verified)
+    state["reverted"] = sorted(reverted)  # never forgotten: a reverted fix isn't retried
+    return did
+
+
 # --- one check -------------------------------------------------------------------------------
 
 
@@ -308,7 +483,8 @@ def check(
     wake: Callable[[], datetime | None] = mac_wake,
     node: Callable[[], datetime | None] = node_ready_since,
     problems: Callable[[], list[Problem]] = fetch_problems,
-    start: Callable[[Problem, datetime, bool], str] = run_claude,
+    start: Callable[[Problem, datetime, bool, str | None], str] = run_claude,
+    hub: GitHub | None = None,
 ) -> str:
     """One check; returns its log line."""
     ready_since = node()
@@ -329,12 +505,25 @@ def check(
             if pid not in known and pid not in (MONITOR_UNREACHABLE, MONITOR_DEGRADED)
         ]
     new_state, chosen, notes = decide(state, current, at, last_wake)
+    for key in ("held_prs", "verified_prs", "reverted"):
+        new_state[key] = state.get(key, [])
+    new_state["pr_problems"] = state.get("pr_problems", {})
+    hub = hub or GitHub()
+    try:
+        prs: list[dict[str, Any]] | None = hub.agent_prs()
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
+        prs, notes = None, [*notes, f"agent PRs unread ({str(error)[:100]})"]
+    did = brakes(new_state, prs, current, at, hub, dry_run) if prs is not None else []
     line = f"problems={len(current)} wake={local(last_wake) if last_wake else '-'}"
     if notes:
         line += " waiting: " + "; ".join(notes)
+    if did:
+        line += " | " + "; ".join(did)
+    why = only_ticket(new_state, prs, chosen, at) if chosen else None
     if dry_run:  # writes nothing, and ignores the pause: it shows what would start
-        return f"{line} | dry run, {start(chosen, at, True) if chosen else 'nothing to start'}"
-    if chosen is not None and (STATE / "paused").exists():
+        started = start(chosen, at, True, why) if chosen else "nothing to start"
+        return f"{line} | dry run, {started}"
+    if chosen is not None and paused():
         save(new_state)
         return f"{line} | paused: would start for {chosen['id']}"
     if chosen is not None:  # handled before the run: a crashed run isn't retried every 5 min
@@ -342,7 +531,28 @@ def check(
     save(new_state)
     if chosen is None:
         return line
-    return f"{line} | started for {chosen['id']}: {start(chosen, at, False)}"
+    mode = f"ticket only: {why}" if why else "may fix alone"
+    line += f" | started for {chosen['id']} ({mode}): {start(chosen, at, False, why)}"
+    if prs is not None:  # what the run opened is its problem's: tie it, then brake it now
+        line += tie_new_prs(new_state, {pr["number"] for pr in prs}, chosen, current, at, hub)
+        save(new_state)
+    return line
+
+
+def tie_new_prs(
+    state: dict[str, Any], before: set[int], problem: Problem, current: list[Problem],
+    at: datetime, hub: GitHub,
+) -> str:  # fmt: skip
+    """The agent PRs that appeared during a run belong to its problem (one run at a time)."""
+    try:
+        prs = hub.agent_prs()
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
+        return f" | agent PRs unread after the run ({str(error)[:100]})"
+    state["pr_problems"] = state.get("pr_problems", {}) | {
+        str(pr["number"]): problem["id"] for pr in prs if pr["number"] not in before
+    }
+    did = brakes(state, prs, current, at, hub, dry_run=False)
+    return f" | {'; '.join(did)}" if did else ""
 
 
 def save(state: dict[str, Any]) -> None:
@@ -375,11 +585,11 @@ def plist() -> str:
 
 
 def install() -> None:
-    """Write the job and (re)load it. The first install leaves it paused (PT-229 adds brakes)."""
+    """Write the job and (re)load it. The first install leaves it paused."""
     target = Path.home() / f"Library/LaunchAgents/{LABEL}.plist"
     STATE.mkdir(parents=True, exist_ok=True)
     if not target.exists():
-        (STATE / "paused").write_text("paused at install; rm this file to let it start Claude\n")
+        pause("paused at install; scripts/oncall-check.py unpause lets it start Claude", now())
     target.write_text(plist())
     domain = f"gui/{os.getuid()}"
     subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
@@ -392,6 +602,14 @@ def main() -> None:
     args = sys.argv[1:]
     if args == ["install"]:
         install()
+        return
+    if args[:1] == ["pause"]:
+        pause(" ".join(args[1:]) or "paused by hand", now())
+        print(f"paused: {(STATE / 'paused').read_text().strip()}")
+        return
+    if args == ["unpause"]:
+        (STATE / "paused").unlink(missing_ok=True)
+        print("unpaused: the next check may start a run")
         return
     if args not in ([], ["--dry-run"]):
         sys.exit(__doc__)
