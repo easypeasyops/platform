@@ -242,7 +242,7 @@ this runbook's alert tables a class: `alone` (ship one of the alert's listed act
 squash auto-merge, verify), `propose` (diagnose and ticket the fix, change nothing) or
 `ignore` (a known laptop-wake effect). An alert not in the file is `propose`, and so is an
 `alone` one whose `alone_if` label doesn't match: Argo CD's are alone on an app's staging
-only. No action it
+only, and nothing alone reaches prod (the front door's shared Gateway is `propose`). No action it
 lists may change an `apps/*/envs/prod.yaml`, here or in an app's repo; a canary promote
 or abort, a hand-run command, a breaking change for apps and a tag are never alone. The
 file's top says its schema.
@@ -932,8 +932,8 @@ namespace=<ns> --duration=2h --comment="<why>"`.
 If Prometheus or Alertmanager is down, no alert can say so: a quiet channel looks the same as
 a healthy cluster. A dead man's switch on the laptop, outside the cluster, says so (PT-14).
 
-**How it works.** Prometheus fires `Watchdog` all the time. Alertmanager sends it every
-minute to the `watchdog` receiver (`deploy/kind/monitoring-values.yaml`): a webhook to
+**How it works.** Prometheus fires `Watchdog` all the time. Alertmanager sends it about
+every 2 minutes (a repeat waits for the next group interval) to the `watchdog` receiver (`deploy/kind/monitoring-values.yaml`): a webhook to
 `http://host.docker.internal:9095/`, the name Docker Desktop gives the laptop, which pods
 resolve through CoreDNS and the node's resolver. On the laptop, `scripts/watchdog-receiver.py`
 listens on 127.0.0.1:9095 as the launchd agent `com.easypeasyops.watchdog-receiver`. After
