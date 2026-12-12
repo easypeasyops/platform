@@ -112,13 +112,11 @@ alerts:
     class: propose
     reason: What runs keeps serving; a restart or a limit, a judgment
   FrontDoorGatewayNotProgrammed:
-    class: alone
-    actions: [revert-merge]
-    reason: The controller refusing the Gateway is a merged change to it; reverting that merge is the fix
+    class: propose
+    reason: The Gateway is shared by every app, prod included; reverting a merge to it changes prod, so Emrah decides (2026-12-11)
   FrontDoorListenerNotAccepted:
-    class: alone
-    actions: [revert-merge]
-    reason: A listener refused for its config (deploy/kind/gateway); reverting the merge that changed it is the fix
+    class: propose
+    reason: A listener on the shared Gateway serves prod too; reverting the merge that changed it changes prod, so Emrah decides (2026-12-11)
 
   # App CronJob and Job alerts
   CronJobRunMissed:
