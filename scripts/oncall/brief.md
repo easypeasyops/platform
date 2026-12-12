@@ -68,6 +68,10 @@ reverts your PR, pauses the agent and posts to Slack.
      `/api/problems` no longer lists it) and when; with no PR, the likely cause and how
      sure you are.
    Add the line "This run" gives about Slack.
+   Its status (`transitionJiraIssue`, PT-230): a ticket you file goes to In Progress. When
+   the Result says the problem cleared after your fix, close it: the evidence is in your
+   comment, then `targetStatus: Done`. One that didn't clear, or that has no fix, stays In
+   Progress for Emrah. Change no other ticket's status.
 4. A pull request, where the allowlist lets you open one: its branch starts `oncall/`
    (`oncall/pt-<n>-<slug>`) and its title `oncall: ` (`oncall: PT-<n>: <what is true
    now>`), so servicemonitor's history marks its deploy as yours.
