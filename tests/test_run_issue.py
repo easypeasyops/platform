@@ -40,9 +40,13 @@ JOBS: dict[str, Any] = {
 
 
 def _run_issue(
-    tmp_path: Path, *args: str, open_issue: str = "", jobs: dict[str, Any] | None = JOBS
+    tmp_path: Path,
+    *args: str,
+    open_issue: str = "",
+    jobs: dict[str, Any] | None = JOBS,
+    context: dict[str, str] = RUN,
 ) -> tuple[int, list[str]]:
-    """`jobs` None: the run's jobs can't be read."""
+    """`jobs` None: the run's jobs can't be read. `context` {}: called from the laptop."""
     calls = tmp_path / "calls"
     (tmp_path / "jobs.json").write_text(json.dumps(jobs))
     api = f'jq -r "${{@: -1}}" {tmp_path}/jobs.json' if jobs else "exit 1"
@@ -56,7 +60,11 @@ def _run_issue(
     gh.chmod(0o755)
     run = subprocess.run(
         [ROOT / "scripts/run-issue.sh", *args],
-        env={**os.environ, **RUN, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        env={
+            **{k: v for k, v in os.environ.items() if k not in RUN},
+            **context,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -111,6 +119,25 @@ def test_a_green_run_with_no_open_issue_does_nothing(tmp_path: Path) -> None:
     assert code == 0
     assert len(calls) == 1
     assert calls[0].startswith("issue list ")
+
+
+def test_from_the_laptop_a_red_run_opens_the_issue_with_its_detail(tmp_path: Path) -> None:
+    """PT-232's drill runs on the laptop: no workflow run to link or read."""
+    code, calls = _run_issue(tmp_path, "red", TITLE, "canary drill: no ticket", context={})
+    assert code == 0
+    assert calls[-1].startswith(f"issue create --title {TITLE} --body ")
+    assert calls[-1].endswith("failed. canary drill: no ticket")
+    assert not any(c.startswith("api ") for c in calls)
+
+
+def test_from_the_laptop_red_comments_and_green_closes(tmp_path: Path) -> None:
+    code, calls = _run_issue(tmp_path, "red", TITLE, "again", open_issue="7", context={})
+    assert code == 0
+    assert calls[-1].startswith("issue comment 7 --body ")
+    code, calls = _run_issue(tmp_path, "green", TITLE, "refused drill", open_issue="7", context={})
+    assert code == 0
+    assert calls[-1].startswith("issue close 7 --comment ")
+    assert calls[-1].endswith("passed: refused drill. Closing.")
 
 
 def test_anything_else_is_refused(tmp_path: Path) -> None:
