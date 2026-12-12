@@ -46,6 +46,10 @@ ticket is a new ticket to propose, not a wider PR.
 A GIF for a PLAT page: record it with Claude in Chrome's GIF recording; if Chrome isn't
 reachable, headless Playwright's `record_video_dir`, then ffmpeg (crop, `palettegen`,
 `paletteuse`) to a GIF.
+A terminal step: a VHS tape (`brew install vhs`) committed under `docs/tapes/`. Set
+`Env GIT_PAGER cat` and `Env GH_PAGER cat` (a pager hangs the tape until its timeout:
+PT-221), wait with `Wait+Screen@<timeout> /regex/` on a regex that the typed command can't
+match, and check the last frame for secrets before uploading.
 
 ## 3. Check what you touched
 
