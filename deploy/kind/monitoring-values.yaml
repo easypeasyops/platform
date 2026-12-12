@@ -583,7 +583,7 @@ grafana:
                 url: $${__value.raw}
                 urlDisplayLabel: Trace
   # Dashboards come from ConfigMaps labelled grafana_dashboard=1 in any namespace (the
-  # chart's defaults); shortly's prod release ships the SLO dashboard that way.
+  # chart's defaults); each service chart release ships its SLO dashboard that way.
   # Memory from 7 days of use (2026-11-16, PT-39): the process peaked at 640 MiB RSS, typically
   # about 320. Its working set reads higher (~575 MiB) because it counts page cache for the
   # SQLite database and search index on the emptyDirs, which the kernel drops before an OOM
@@ -597,6 +597,10 @@ grafana:
     limits: { memory: 1Gi }
   # The dashboard sidecar: about 75 MiB, peak 87. No data source sidecar (`datasources` above).
   sidecar:
+    # Every service chart release names its dashboard slo.json: the sidecar names each file
+    # after its namespace and ConfigMap too, or one release's overwrites another's and
+    # Grafana keeps only one of them (PT-213: shortly-prod's and servicemonitor-ops').
+    enableUniqueFilenames: true
     datasources:
       enabled: false
     resources:
