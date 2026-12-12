@@ -190,7 +190,7 @@ delete `agent-access` from the platform in a PR.
 
 ## On-call agent
 
-<!-- PT-227: the scheduled check. PT-228 (allowlist), PT-229 (brakes) and PT-14 add their own subsections. -->
+<!-- PT-227: the scheduled check. PT-228 (allowlist), PT-229 (brakes), PT-232 (the drill) and PT-14 add their own subsections. -->
 ### The scheduled check (PT-227)
 
 `scripts/oncall-check.py`, a launchd job every 5 minutes, reads servicemonitor's
@@ -306,6 +306,57 @@ The post goes as PT-230's does (`SLACK=0` skips it); without it the check still 
 and `check.log` says so. To start over
 after a revert: read the post, fix or ticket the cause, then `unpause`.
 <!-- /PT-229 -->
+
+<!-- PT-232 -->
+### The drill (PT-232)
+
+`scripts/oncall-drill.py` breaks a staging on purpose, through a PR in the app's repo, and
+goes red unless the agent responds. Its target is **oncall-drill**
+([easypeasyops/oncall-drill](https://github.com/easypeasyops/oncall-drill)), a permanent
+app kept for it: staging only (`http://staging.oncall-drill.localhost:8080`, alerts in
+#oncall-drill-alerts-staging), never prod. Keep it; don't remove it like a throwaway app.
+
+The two faults are PLAT's "Break it on purpose" (`docs/tapes/break-it/`):
+
+| Fault | The PR | What fires |
+| --- | --- | --- |
+| `refused` | staging on the `linux/arm64` image inside the release it runs, not the release's digest | Kyverno refuses the Deployment: `ArgoCDSyncFailed` |
+| `canary` | canary releases on (a PR, then the Rollout Healthy), then oncall-drill v0.2.0, whose `/` answers 500 without `GREETING` | the analysis aborts the Rollout, the Application is Degraded: `ArgoCDAppUnhealthy` |
+
+```sh
+scripts/oncall-drill.py refused     # one drill by hand (about 45 minutes); or canary
+scripts/oncall-drill.py install     # the weekly job: Saturdays 10:00, refused on even ISO weeks
+tail ~/.local/state/easypeasyops-oncall/drill.log          # one line per drill: verdict and why
+ls -t ~/.local/state/easypeasyops-oncall/drills | head -1  # the last drill's record
+```
+
+It **skips** (exit 0, no issue) when `drill.lock` exists in the state folder (another drill
+or staged failure: a session staging one on oncall-drill leaves it too), an open PR in
+oncall-drill changes its `staging.yaml`, `/api/problems` isn't empty, or the node's memory is
+at 78% or more. Otherwise it holds `drill.lock` while it runs, and **always puts staging
+back**: a PR that restores `staging.yaml` as it was, then Synced and Healthy.
+
+**Green:** the check's run for one of the drill's problems (new in `argocd` or
+`oncall-drill-staging` after the fault merged) answered with a ticket within 15 minutes of
+the settle time; a run that opened a PR also saw it merge and the problem clear, not
+reverted. Today a fault in an app's repo gets a ticket and no PR: the agent's
+`rollback-staging` has no tools yet (Brakes, above), so it proposes it.
+
+**Red** opens, or comments on, the platform issue "On-call drill is red" (`scripts/run-issue.sh`);
+a green drill closes it. The issue and `drill.log` say why. To read one:
+
+- *no problem in argocd or oncall-drill-staging 30 minutes after the merge*: the fault didn't
+  fire. `kubectl -n argocd get application oncall-drill-staging`; for `refused`, the
+  sync's `operationState.message` should say `denied`.
+- *no ticket from the agent by ...*: the check didn't start a run, or the run filed none. The
+  issue quotes the check's last `check.log` line: `paused: would start for ...` is a paused
+  agent; `waits for the run before it`, another problem first. A run that did start is in
+  `runs/`: its `result` says what it did.
+- *its PR didn't clear it: reverted*: the agent's fix was wrong; Brakes paused it.
+- *the drill itself failed* or *PUT BACK FAILED*: the drill's own PR or wait broke. Check
+  oncall-drill's open PRs and `staging.yaml` on main, and put it back by hand with a PR if
+  needed, then remove `drill.lock` if it is left.
+<!-- /PT-232 -->
 
 ## A platform PR's app e2e
 
