@@ -236,7 +236,9 @@ the Gateway's traffic in turn, and moves on only if analysis passes.
 - **Rollbacks skip the steps** (`rollbackWindow`), and so does a first install.
 - **Argo CD and Argo Rollouts share the objects.** The ApplicationSet's template ignores
   the route's weights and the Services' hash selector, or self-heal would undo a canary
-  mid-flight.
+  mid-flight. A sync during a canary still re-applies the route, so its weights go back to
+  100/0 until Rollouts sets them again: keeping them (`RespectIgnoreDifferences`) froze the
+  route's backends, and turning canary on never reached it (PT-233).
 - Not covered: a problem that shows only at full load or after a long time, and
   migrations, which run before any canary pod and must stay backward compatible.
 

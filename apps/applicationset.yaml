@@ -66,8 +66,10 @@ spec:
           prune: true # a resource removed from the chart is removed from the cluster
           selfHeal: true # a hand edit (kubectl edit, a stray helm upgrade) is reverted
         syncOptions:
-          # A sync must not reset what ignoreDifferences ignores (the canary's weights).
-          - RespectIgnoreDifferences=true
+          # No RespectIgnoreDifferences: Argo CD (3.6) keeps a list from live when an ignored
+          # field sits in it, so the route's rules (backendRefs) never changed when canary was
+          # turned on (PT-233). A sync during a canary resets the weights to the chart's 100/0
+          # (all to stable) until Argo Rollouts sets them again, seconds later.
           # The namespace is the platform's: Argo CD creates it (never deletes it: deleting the
           # Application leaves it), with the restricted Pod Security Standard, so the API
           # server rejects any pod that runs as root, keeps capabilities or can escalate. On a
