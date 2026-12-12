@@ -127,9 +127,11 @@ groups:
       # have reports of their own, which would say the same thing again. The allowlist and
       # require-release-provenance report in the background (app-secret-store-identity
       # doesn't); the provenance policy also when an image's attestation stops verifying,
-      # found at the next 6-hourly re-check (PT-208). A check that couldn't run is
-      # result="error", not this. 15 minutes: a report is rewritten when its pod or the
-      # policy changes, and a pod that is being replaced is gone by then. max(): two
+      # found at the next 6-hourly re-check (PT-208). Kyverno records a signature it couldn't
+      # check (Sigstore's TUF or Rekor unreachable) as result="fail" too, so a flake fires
+      # this until the next re-check clears it (RUNBOOK). 15 minutes: a report is rewritten
+      # when its pod or the policy changes, and a pod that is being replaced is gone by
+      # then. max(): two
       # kube-state-metrics pods during its rollout are one report, and are merged before
       # `pod` is renamed: the two differ only in the scrape's `pod`, which the rename
       # overwrites.
