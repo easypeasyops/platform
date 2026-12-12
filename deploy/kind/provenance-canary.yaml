@@ -128,7 +128,7 @@ spec:
       labels: { app.kubernetes.io/name: provenance-canary }
     spec:
       backoffLimit: 0 # one try a run: the next run is the retry
-      activeDeadlineSeconds: 120 # the wait's 60s, then the webhook's own timeout of 30s
+      activeDeadlineSeconds: 120 # the wait's 60s (65 with its last connect), then the webhook's timeout of 30s at most
       # A failed Job is gone before the stack's KubeJobFailed (15 minutes) speaks for it:
       # the canary's own alert does, and its log stays in VictoriaLogs.
       ttlSecondsAfterFinished: 600
@@ -146,8 +146,11 @@ spec:
           # The run a laptop wake starts lands before DNS and the network are back, and
           # Kyverno, which fetches the image's signature from ghcr.io, refuses the Pod for it
           # (PT-212). The refusal is the webhook's, so the wait is here, before the ask: up to
-          # 60s for ghcr.io to answer from the cluster's DNS and network, which Kyverno uses
-          # too. Still unreachable then: the run fails, as any refusal would.
+          # 60s in all for ghcr.io to answer from the cluster's DNS and network, which Kyverno
+          # uses too, and then for Kyverno's webhook Service to take a connection (it has no
+          # ready endpoint until Kyverno is up after the wake: `connection refused`). No
+          # NetworkPolicy selects this pod or Kyverno's, so neither needs a rule for it.
+          # Still unreachable then: the run fails, as any refusal would.
           initContainers:
             - name: wait-for-registry
               image: python:3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
@@ -157,14 +160,15 @@ spec:
                 - |
                   import socket, sys, time
                   deadline = time.monotonic() + 60
-                  while True:
-                      try:
-                          socket.create_connection(("ghcr.io", 443), timeout=5).close()
-                          break
-                      except OSError as e:
-                          if time.monotonic() >= deadline:
-                              sys.exit(f"ghcr.io:443 still unreachable after 60s: {e}")
-                          time.sleep(2)
+                  for host in ("ghcr.io", "kyverno-svc.kyverno.svc"):
+                      while True:
+                          try:
+                              socket.create_connection((host, 443), timeout=5).close()
+                              break
+                          except OSError as e:
+                              if time.monotonic() >= deadline:
+                                  sys.exit(f"{host}:443 still unreachable after 60s: {e}")
+                              time.sleep(2)
               env:
                 - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
               securityContext:

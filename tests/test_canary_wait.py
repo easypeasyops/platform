@@ -2,10 +2,12 @@
 
 A run a laptop wake starts lands before DNS and the network are back. Each canary's wait is
 run here as written in its manifest, against a target that answers late (the run goes on) and
-one that never does (the run fails within the bound), on a clock the stubs move.
+one that never does (the run fails within the bound), on a clock the stubs move. The
+provenance canary also waits for Kyverno's webhook, which isn't serving yet after a wake.
 """
 
 import os
+import re
 import socket
 import stat
 import subprocess
@@ -29,14 +31,15 @@ def _provenance_wait() -> str:
 
 
 def _run_provenance_wait(
-    monkeypatch: pytest.MonkeyPatch, answers_after: float, clock: list[float]
+    monkeypatch: pytest.MonkeyPatch, answers_after: dict[str, float], clock: list[float]
 ) -> None:
-    """Run the init container's code; ghcr.io answers once clock[0] reaches answers_after."""
+    """Run the init container's code; each host answers once clock[0] reaches its time."""
 
     def connect(address: tuple[str, int], timeout: float) -> Any:
-        assert address == ("ghcr.io", 443)
-        if clock[0] < answers_after:
-            raise socket.gaierror("Temporary failure in name resolution")
+        host, port = address
+        assert port == 443
+        if clock[0] < answers_after[host]:
+            raise ConnectionRefusedError(f"{host}: connection refused")
         return socket.socket()
 
     monkeypatch.setattr(socket, "create_connection", connect)
@@ -45,16 +48,25 @@ def _run_provenance_wait(
     exec(_provenance_wait(), {})  # noqa: S102 - the manifest's own code, under test
 
 
-def test_the_provenance_canary_goes_on_once_ghcr_answers(monkeypatch: pytest.MonkeyPatch) -> None:
-    clock = [0.0]
-    _run_provenance_wait(monkeypatch, 20, clock)
-    assert clock[0] == 20
+GHCR, KYVERNO = "ghcr.io", "kyverno-svc.kyverno.svc"
 
 
-def test_the_provenance_canary_fails_within_the_bound(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_provenance_canary_goes_on_once_ghcr_and_kyverno_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     clock = [0.0]
-    with pytest.raises(SystemExit, match=r"ghcr\.io:443 still unreachable after 60s"):
-        _run_provenance_wait(monkeypatch, float("inf"), clock)
+    _run_provenance_wait(monkeypatch, {GHCR: 20, KYVERNO: 40}, clock)
+    assert clock[0] == 40
+
+
+@pytest.mark.parametrize("down", [GHCR, KYVERNO])
+def test_the_provenance_canary_fails_within_the_bound(
+    monkeypatch: pytest.MonkeyPatch, down: str
+) -> None:
+    clock = [0.0]
+    answers_after = {GHCR: 0.0, KYVERNO: 0.0, down: float("inf")}
+    with pytest.raises(SystemExit, match=rf"{re.escape(down)}:443 still unreachable after 60s"):
+        _run_provenance_wait(monkeypatch, answers_after, clock)
     assert BOUND <= clock[0] <= BOUND + 2
 
 
