@@ -231,6 +231,25 @@ stop a run under way, `pkill -f "claude -p --agent platform-devops-engineer"`; t
 stays handled, so it isn't retried until it resolves and comes back.
 <!-- /PT-227 -->
 
+<!-- PT-228: the allowlist -->
+### What it may do alone (PT-228)
+
+[`.claude/oncall-allowlist.yaml`](../.claude/oncall-allowlist.yaml) gives each alert in
+this runbook's alert tables a class: `alone` (ship one of the alert's listed actions: a PR,
+squash auto-merge, verify), `propose` (diagnose and ticket the fix, change nothing) or
+`ignore` (a known laptop-wake effect). An alert not in the file is `propose`. No action it
+lists may change an `apps/*/envs/prod.yaml`, here or in an app's repo; a canary promote
+or abort, a hand-run command, a breaking change for apps and a tag are never alone. The
+file's top says its schema.
+
+**To change a class**: a PR that edits the alert's `class` (and `actions`, for `alone`)
+and its one-line `reason`. One that makes an alert `alone` or widens an action's `writes`
+waits for Emrah's read, auto-merge off: it widens what lands on the cluster with no one
+watching. **A new alert row in a table above** needs its entry in
+the same PR: `tests/test_oncall_allowlist.py` fails while the tables and the file
+disagree, and while any action could change a `prod.yaml`.
+<!-- /PT-228 -->
+
 ## A platform PR's app e2e
 
 `ci.yml`'s `app-e2e` runs app-template's python-template in staging through

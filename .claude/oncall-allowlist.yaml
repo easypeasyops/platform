@@ -1,0 +1,202 @@
+# What the on-call agent (PT-225) may do about each alert without Emrah.
+# docs/RUNBOOK.md, "On-call agent", says how to change it; tests/test_oncall_allowlist.py
+# keeps it in step with RUNBOOK's alert tables.
+#
+# Schema (version 1):
+#
+#   actions:              what an `alone` alert may do. Nothing else is done alone.
+#     <name>:
+#       does: <text>      the action, as the agent carries it out
+#       repo: <owner/name, or "an app's repo"; absent: no repo change>
+#       writes: [<glob>]  the paths a PR of this action may change; [] means no PR
+#       never: [<glob>]   paths it must not change, even where `writes` matches
+#     Globs are Python fnmatch patterns on repo-relative paths: `*` matches across `/`.
+#     A PR whose changed paths aren't all allowed by its action isn't that action: propose.
+#
+#   alerts:               every alert named in RUNBOOK's `| Alert | Means | First look |`
+#     <AlertName>:        tables, no more and no fewer
+#       class: alone | propose | ignore
+#         alone:   do one of `actions` alone (PR, squash auto-merge, verify), then ticket
+#         propose: diagnose and ticket with the proposed fix; change nothing
+#         ignore:  do nothing (a known laptop-wake effect)
+#       actions: [<action>]  alone only, at least one; the others take none
+#       reason: <text>       one line: why this class
+#
+# An alert not listed here is `propose`. An `alone` alert whose cause none of its actions
+# undoes (no merge to revert, not a staging release) is `propose` too.
+# Never alone, whatever the alert: a change to `apps/*/envs/prod.yaml` (here, or
+# `apps/*/deploy/envs/prod.yaml` in an app's repo), a canary promote or abort, a hand-run
+# command (kubectl, cmctl, a restart), a breaking change for apps, a tag push.
+
+version: 1
+
+actions:
+  ticket:
+    does: File or update a PT ticket with what it saw, read only, and what it did or proposes
+    writes: []
+  rerun-job:
+    does: Rerun a failed GitHub Actions job (`gh run rerun --failed`)
+    writes: []
+  revert-merge:
+    does: Revert, in a PR, the merge to main that caused the alert; squash auto-merge, then verify it clears
+    repo: easypeasyops/platform
+    writes: ["*"]
+    never:
+      - apps/*/envs/prod.yaml # Emrah merges these (CLAUDE.md)
+      - deploy/policies/* # a policy PR says which images it admits or refuses
+      - deploy/argocd/platform-root.yaml # lands only at the next `cluster.sh up`, by hand
+      - charts/* # the service chart is the app contract
+      - .github/workflows/reusable-* # the app contract too
+  rollback-staging:
+    does: /platform-rollback on an app's staging, to the release before the one it runs
+    repo: an app's repo
+    writes: [apps/*/deploy/envs/staging.yaml]
+
+alerts:
+  # Argo CD alerts
+  ArgoCDAppOutOfSync:
+    class: propose
+    reason: A symptom (Git unreachable, a sync that keeps failing); the cause's own alert says what to do
+  ArgoCDAppUnhealthy:
+    class: alone
+    actions: [revert-merge, rollback-staging]
+    reason: Usually the Application's last change, a platform merge or a staging release; undoing it is the fix
+  ArgoCDSyncFailed:
+    class: alone
+    actions: [revert-merge, rollback-staging]
+    reason: A change that can't apply (invalid manifest, refused by a policy); undoing it is the fix
+  ArgoCDDown:
+    class: propose
+    reason: Memory, a crash or the node; the fix is a restart or a limit, a judgment
+  ArgoCDCantReachGit:
+    class: propose
+    reason: GitHub, credentials or the laptop offline; no merge fixes it, and credentials are secrets
+  ArgoCDRepoServerDown:
+    class: propose
+    reason: Memory, a crash or the node; and with it down nothing merged lands, a revert included
+  ArgoCDApplicationSetDown:
+    class: propose
+    reason: Memory, a crash or the node; the fix is a restart or a limit, a judgment
+
+  # Kyverno alerts
+  KyvernoAdmissionControllerDown:
+    class: propose
+    reason: Blocks every new Pod in the apps' namespaces; its fixes (a limit, break glass) are Emrah's
+  KyvernoReportsControllerDown:
+    class: propose
+    reason: Admission still works; a restart or a limit, a judgment
+  KyvernoProvenanceCheckErrors:
+    class: propose
+    reason: Usually ghcr.io unreachable from Kyverno; no merge fixes the network
+  KyvernoWebhookCallsFailing:
+    class: propose
+    reason: Kyverno down or slow (registry, Rekor); no merge fixes it
+  ProvenanceCanaryFailing:
+    class: propose
+    reason: Sigstore or the network; RUNBOOK's fix is a restart it proposes
+  RunningPodFailsPolicy:
+    class: propose
+    reason: The fix is a policy PR or the app's release, and RUNBOOK says not to roll the pod
+
+  # The front door
+  FrontDoorDown:
+    class: propose
+    reason: Every app unreachable; the proxy pod (OOM, the node) wants a restart or a limit, a judgment
+  FrontDoorControllerDown:
+    class: propose
+    reason: What runs keeps serving; a restart or a limit, a judgment
+  FrontDoorGatewayNotProgrammed:
+    class: alone
+    actions: [revert-merge]
+    reason: The controller refusing the Gateway is a merged change to it; reverting that merge is the fix
+  FrontDoorListenerNotAccepted:
+    class: alone
+    actions: [revert-merge]
+    reason: A listener refused for its config (deploy/kind/gateway); reverting the merge that changed it is the fix
+
+  # App CronJob and Job alerts
+  CronJobRunMissed:
+    class: propose
+    reason: Mostly a laptop sleep, but a refused Job looks the same; a rerun is a hand-run command in the app's namespace
+  CronJobLastRunFailed:
+    class: propose
+    reason: The app's job; its fix is in the app's repo
+  KubeJobFailed:
+    class: propose
+    reason: A Job made by hand (or the chaos drill's); clearing it is a hand-run delete
+
+  # External Secrets alerts
+  ExternalSecretNotSyncing:
+    class: propose
+    reason: The secret store or a key; secrets stay out of git, logs and tickets
+  ExternalSecretsDown:
+    class: propose
+    reason: Nothing that runs breaks; a restart or a limit, a judgment
+
+  # cert-manager alerts
+  CertificateExpiresSoon:
+    class: propose
+    reason: A renewal failing for 8 days; its fixes (cmctl renew, a restart) are hand-run
+  CertificateNotReady:
+    class: propose
+    reason: Never issued or expired; its fixes are hand-run
+  CertManagerDown:
+    class: propose
+    reason: A restart or the scrape; a judgment
+
+  # Logs
+  LogsNotArriving:
+    class: propose
+    reason: The store down or not scraped; nothing is lost yet, a restart or a limit is a judgment
+  LogCollectorNotSending:
+    class: propose
+    reason: The store or a NetworkPolicy; a judgment
+  LogCollectorBufferNearlyFull:
+    class: propose
+    reason: Lines about to be dropped; the cause is one of the two above
+  LogCollectorPodMissing:
+    class: propose
+    reason: A DaemonSet pod not ready (security context, the node); a judgment
+  LogStoreNearItsSizeCap:
+    class: propose
+    reason: Quieten an app (its repo) or raise the cap and the volume together; a trade-off
+
+  # CloudNativePG alerts
+  CloudNativePGOperatorDown:
+    class: propose
+    reason: No failover or backup; databases are data, nothing alone
+  DatabaseBackupTooOld:
+    class: propose
+    reason: Backups are data; nothing alone
+  DatabaseBackupNotWatched:
+    class: propose
+    reason: The fix is the app's values (monitoring.enabled) or the scrape, in the app's repo
+  BarmanCloudPluginDown:
+    class: propose
+    reason: No database archives WAL; a restart or a limit, a judgment
+  DatabaseArchivingFailing:
+    class: propose
+    reason: Nothing since can be restored; the bucket or its keys, Emrah's
+  DatabaseRestoreDrillFailed:
+    class: propose
+    reason: A backup that may not restore; a finding, not a fix
+  DatabaseRestoreDrillStale:
+    class: propose
+    reason: No drill passed for 2 days; a rerun is a hand-run command
+
+  # Argo Rollouts alerts
+  ArgoRolloutsControllerDown:
+    class: propose
+    reason: No prod release moves; a restart or a limit, a judgment
+  CanaryAnalysisErrored:
+    class: propose
+    reason: A prod canary aborted; a retry or abort is a hand-run command
+  CanaryPausedTooLong:
+    class: propose
+    reason: RUNBOOK says it is the app's call to promote or abort
+  CanaryTimedOut:
+    class: propose
+    reason: A prod release not ready; a prod rollback isn't alone (PT-228)
+  ArgoRolloutsReconcileFailing:
+    class: propose
+    reason: A permission, the Gateway API plugin or the app's values; a judgment
