@@ -5,9 +5,9 @@
 .agents { display: grid; gap: 6px; padding: 8px 12px }
 .agent { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; border: 1px solid var(--app-ink); border-radius: 8px; padding: 8px 12px; background: var(--app-bg); scroll-margin-top: 12px }
 .agent p { margin: 0; color: var(--ink-2); flex: 1 1 240px }
-.stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; padding: 8px 12px; align-items: start }
-.stage { display: grid; gap: 6px; align-content: start; background: var(--group); border-radius: 8px; padding: 8px }
-.stage h3 { margin: 0; font-size: 13px } .stage h3 span { font-weight: 400; color: var(--muted) }
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; padding: 8px 12px; align-items: start }
+.lane { display: grid; gap: 6px; align-content: start; background: var(--group); border-radius: 8px; padding: 8px }
+.lane h3 { margin: 0; font-size: 13px } .lane h3 span { font-weight: 400; color: var(--muted) }
 .card { display: grid; gap: 6px; align-content: start; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface); scroll-margin-top: 12px }
 .card:target, .agent:target { border-color: var(--link); box-shadow: 0 0 0 1px var(--link) }
 .card .mono, .agent .mono { font-weight: 600; overflow-wrap: anywhere }
@@ -33,9 +33,9 @@
 <a class="src" href="{{ c.source }}">Source ↗</a>
 </article>
 {% endfor %}</div>{% endif %}
-<div class="stages">
+<div class="board">
 {% for lane in s.lanes %}
-<section class="stage" aria-labelledby="lane-{{ lane.key }}">
+<section class="lane" aria-labelledby="lane-{{ lane.key }}">
 <h3 id="lane-{{ lane.key }}">{{ lane.title }} <span>· {{ lane.hint }}</span></h3>
 {% for c in lane.cards %}
 <article class="card" id="skill-{{ c.name }}">
