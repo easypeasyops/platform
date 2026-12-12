@@ -12,7 +12,8 @@
 # A line marked `app:` is given only to a run whose problem is in an app's namespace (PT-231),
 # with {repo} that app's easypeasyops repo (oncall-check.py's app_repo): find, open, comment on
 # or reopen its issue there. `--repo {repo}` comes right after the subcommand. No PR, no gh
-# api, no close (the check closes it when the problem clears).
+# api, no close (the check closes it when the problem clears). gh-issue-guard.py, a hook the
+# check adds, refuses a second --repo/-R, another repo and any chained command.
 Read
 Grep
 Glob

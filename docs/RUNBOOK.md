@@ -316,6 +316,12 @@ check names the app's repo in the run's brief when the namespace is an app's
 the easypeasyops org and isn't this one; only then does the run get the `app:` rules in
 `allowed-tools.txt`, for that repo alone: `gh issue list`, `view`, `create`, `comment` and
 `reopen`. No PR, no file change, no `gh api` there; `rollback-staging` stays proposed.
+A PreToolUse hook the check adds to the run (`--settings`,
+`scripts/oncall/gh-issue-guard.py`) closes what a prefix rule can't: any Bash command
+running `gh issue` is refused unless it starts `gh issue`, names `--repo`/`-R` exactly once,
+names the repo the check set for this run (`ONCALL_APP_REPO`, from the env file, never the
+model's text), and chains nothing (`;`, `&&`, `|`, redirects, a newline, `$(`, backticks).
+A run with no app repo gets no `gh issue` at all.
 
 - **A cause in the app's repo** (its release, code or config): the PT ticket as above, and
   one issue in the app's repo titled `<name> in <namespace>: ...`, with the alert, since
