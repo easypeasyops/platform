@@ -168,6 +168,20 @@ data:
   front-door.json: |-
     {{- .Files.Get "files/front-door-dashboard.json" | trim | nindent 4 }}
 ---
+# One request's lines (files/request-trace-dashboard.json, uid request-trace): the access
+# log's requests by hostname and path, and on a click on a request_id every line that
+# request logged, read from VictoriaLogs (docs/RUNBOOK.md, The access log).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: request-trace-dashboard
+  namespace: argocd
+  labels:
+    grafana_dashboard: "1"
+data:
+  request-trace.json: |-
+    {{- .Files.Get "files/request-trace-dashboard.json" | trim | nindent 4 }}
+---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

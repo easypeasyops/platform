@@ -249,14 +249,49 @@ def test_the_dashboard_ships_with_monitoring_and_the_runbook_links_it() -> None:
             if d["kind"] == "ConfigMap" and d["metadata"]["labels"].get("grafana_dashboard") == "1"
         ]
 
-    (config_map,) = dashboards()
-    (text,) = config_map["data"].values()
-    dashboard = json.loads(text)  # the chart must hand Grafana the file as it is
-    assert dashboard == json.loads((CHART / "files/front-door-dashboard.json").read_text())
+    shipped = {c["metadata"]["name"]: c for c in dashboards()}
+    assert set(shipped) == {"front-door-dashboard", "request-trace-dashboard"}
     values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
-    link = f"{values['grafana']['grafana.ini']['server']['root_url']}/d/{dashboard['uid']}"
-    assert link in (ROOT / "docs/RUNBOOK.md").read_text()
+    for name, config_map in shipped.items():
+        (text,) = config_map["data"].values()
+        dashboard = json.loads(text)  # the chart must hand Grafana the file as it is
+        assert dashboard == json.loads((CHART / f"files/{name}.json").read_text())
+        link = f"{values['grafana']['grafana.ini']['server']['root_url']}/d/{dashboard['uid']}"
+        assert link in (ROOT / "docs/RUNBOOK.md").read_text()
     assert not dashboards("components.monitoring=false")
+
+
+def test_the_request_trace_dashboard_reads_what_the_access_log_writes() -> None:
+    """Its first panel searches the proxies' stream by the fields the access log format
+    writes, and a click on a request_id opens the dashboard on that request; the others find
+    the request's lines in every namespace: by field, never by a stream label."""
+    dashboard = json.loads((CHART / "files/request-trace-dashboard.json").read_text())
+    values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+    (source,) = (
+        s
+        for s in values["grafana"]["datasources"]["datasources.yaml"]["datasources"]
+        if s["name"] == "VictoriaLogs"
+    )
+    door, *lines = dashboard["panels"]
+    for panel in dashboard["panels"]:
+        assert panel["datasource"] == {"type": source["type"], "uid": source["uid"]}
+    (setting,) = _gateway_docs()["EnvoyProxy"]["spec"]["telemetry"]["accessLog"]["settings"]
+    (target,) = door["targets"]
+    stream = '{kubernetes.pod_namespace="envoy-gateway-system", kubernetes.container_name="envoy"}'
+    assert target["expr"].startswith(stream + ' authority:~"$host" path:~"$path" | fields ')
+    listed = target["expr"].split("| fields ")[1].split(" |")[0]
+    fields = set(listed.replace(",", " ").split())
+    assert "request_id" in fields
+    assert fields - {"_time"} <= set(setting["format"]["json"])
+    (override,) = door["fieldConfig"]["overrides"]
+    assert override["matcher"] == {"id": "byName", "options": "request_id"}
+    (link,) = override["properties"][0]["value"]
+    assert link["url"].startswith(f"/d/{dashboard['uid']}?var-request_id=${{__value.raw}}&")
+    assert {v["name"] for v in dashboard["templating"]["list"]} == {"host", "path", "request_id"}
+    for panel in lines:
+        (target,) = panel["targets"]
+        assert target["expr"].startswith('request_id:="$request_id"'), panel["title"]
+        assert "{" not in target["expr"], panel["title"]
 
 
 def test_the_dashboard_reads_the_series_the_monitors_make() -> None:
