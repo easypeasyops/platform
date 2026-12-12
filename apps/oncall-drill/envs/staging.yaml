@@ -1,0 +1,12 @@
+# oncall-drill in staging.
+app: oncall-drill
+env: staging
+chart:
+  version: 1.12.1
+  digest: sha256:2494183e6a7c882e4a0de26dee4de6e93aaeeb538c3aef7bef5d1e4f921e0dfc
+values:
+  repoURL: https://github.com/easypeasyops/oncall-drill.git
+  revision: main
+  files:
+    - apps/oncall-drill/deploy/service/values.yaml
+    - apps/oncall-drill/deploy/envs/staging.yaml

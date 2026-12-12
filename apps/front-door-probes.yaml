@@ -8,3 +8,4 @@
 appFrontDoorProbes:
   - { hostname: staging.sho.rt.localhost, listener: http, path: /healthz } # shortly-staging
   - { hostname: sho.rt.localhost, listener: http, path: /healthz } # shortly-prod
+  - { hostname: staging.oncall-drill.localhost, listener: http, path: /healthz } # oncall-drill-staging
