@@ -4,6 +4,7 @@ entries (PT-226, tools/servicemonitor/README.md); nothing reaches a cluster, Doc
 """
 
 import importlib.util
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -223,3 +224,9 @@ def test_the_command_is_headless_with_the_fixed_tool_list() -> None:
     allowed = command[command.index("--allowedTools") + 1].split(",")
     assert allowed == oncall.allowed_tools()
     assert not any(t.startswith(("Edit", "Write", "Bash(git", "Bash(gh")) for t in allowed)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="kern.waketime is macOS's")
+def test_the_wake_time_reads_without_launchds_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")  # launchd's default: no /usr/sbin
+    assert oncall.mac_wake() is not None
