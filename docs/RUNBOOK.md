@@ -257,6 +257,14 @@ drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (P
   can't archive (its folder wasn't moved aside); a password or `secret-store/<app>` line
   that Keychain's copy didn't reach the new cluster. Each failure prints the Cluster's
   conditions and bootstrap, and the bucket's top folders.
+- **And onboarding** (PT-209): the job `new app (new-app.py on kind)` runs
+  `new-app.py create` and `staging` with `--local` for a throwaway app, `newapp-nightly`,
+  from app-template's head: nothing on GitHub changes (no repo, push, tag or PR). It builds
+  the app's image, loads a placeholder key into the app's store, and deploys it with
+  `scripts/kind-e2e.sh` at the chart new-app pinned; red at `The new app deployed and
+  answering` means a new app's first deploy would fail today (the template, new-app.py or
+  the platform). To try an app-template branch before it merges:
+  `gh workflow run nightly-app-e2e.yml -f template-ref=<branch>`.
 - **A failure reaches you** as the issue "Nightly app e2e is red": a red scheduled night
   opens it, or comments on it while it's open, and the next green night closes it (the
   `report` job, PT-180). GitHub's email alone was easy to miss (PT-96): it goes, for a scheduled run, to
