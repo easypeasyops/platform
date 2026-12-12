@@ -67,6 +67,8 @@ secret, token or Keychain entry.
    `v:<n>` token.
 3. **New page:** `createConfluenceContent`, `contentType: page`, an HTML body,
    `parent: {spaceId: "786434", parentContentId: <section id>}`.
+   A draft page can't hold attachments (the upload is a 404): publish it before uploading
+   its GIFs or images (`createConfluenceAttachment`, then embed each by its `fileId`).
 4. **Whiteboard:** a new how-to or explanation page gets one by default (PT-219): its
    "How it works" (or main mechanism) drawn from the real flow in the repo, in the style
    of 4587522 (titled sections, filled boxes, a colour legend, a footnote). Build the SVG
