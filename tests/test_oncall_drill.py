@@ -1,0 +1,120 @@
+"""scripts/oncall-drill.py (PT-232): the verdict on the agent's response to a staged fault,
+and the faults' staging.yaml edits. A fake clock and recorded state; nothing reaches the
+cluster, GitHub or the agent.
+"""
+
+import importlib.util
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location("oncall_drill", ROOT / "scripts/oncall-drill.py")
+assert _spec
+assert _spec.loader
+drill = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(drill)
+
+MERGED = datetime(2026, 12, 12, 6, 0, tzinfo=UTC)
+MIN = timedelta(minutes=1)
+PID = "1a2b3c4d5e6f7a8b"
+PR = "https://github.com/easypeasyops/platform/pull/800"
+VALUES = """environment: staging
+image:
+  digest: sha256:aaaa # oncall-drill v0.1.0
+gateway:
+  hostnames: ["staging.oncall-drill.localhost"]
+"""
+
+
+def _state(first_seen: datetime, namespace: str = "argocd", **more: Any) -> dict[str, Any]:
+    entry = {"id": PID, "kind": "alert", "namespace": namespace, "name": "ArgoCDSyncFailed"}
+    return {"problems": {PID: {"first_seen": first_seen.isoformat(), "entry": entry}}, **more}
+
+
+def _verdict(at: datetime, state: dict[str, Any], runs: Any = None, listed: Any = None,
+             prs: Any = None) -> tuple[str, str]:  # fmt: skip
+    listed = [{"id": PID}] if listed is None else listed
+    return drill.verdict(MERGED, at, listed, state, runs or {}, prs or {})  # type: ignore[no-any-return]
+
+
+def test_it_waits_for_the_fault_to_show_then_goes_red_if_it_never_does() -> None:
+    assert _verdict(MERGED + 10 * MIN, {}, listed=[])[0] == "wait"
+    colour, why = _verdict(MERGED + 31 * MIN, {}, listed=[])
+    assert colour == "red"
+    assert "no problem in argocd or oncall-drill-staging" in why
+
+
+def test_a_ticket_with_no_pr_is_green() -> None:
+    runs = {PID: {"ticket": "PT-300 filed", "pr": "none", "class": "alone"}}
+    colour, why = _verdict(MERGED + 25 * MIN, _state(MERGED + 2 * MIN), runs)
+    assert colour == "green"
+    assert "PT-300 filed, no PR (class alone)" in why
+
+
+def test_no_ticket_15_minutes_after_the_settle_time_is_red() -> None:
+    state = _state(MERGED + 2 * MIN)
+    assert _verdict(MERGED + 31 * MIN, state)[0] == "wait"  # settles at +17, answers by +32
+    colour, why = _verdict(MERGED + 33 * MIN, state)
+    assert colour == "red"
+    assert f"no ticket from the agent by {drill.local(MERGED + 32 * MIN)}" in why
+
+
+def test_a_paused_agent_goes_red() -> None:
+    """Paused, the check starts no run: there is never a ticket."""
+    assert _verdict(MERGED + 60 * MIN, _state(MERGED + 2 * MIN))[0] == "red"
+
+
+def test_a_problem_from_before_the_merge_or_elsewhere_isnt_the_drills() -> None:
+    before = _state(MERGED - MIN)
+    elsewhere = _state(MERGED + MIN, namespace="shortly-staging")
+    assert "no problem" in _verdict(MERGED + 31 * MIN, before)[1]
+    assert "no problem" in _verdict(MERGED + 31 * MIN, elsewhere)[1]
+
+
+def test_another_problems_run_doesnt_count() -> None:
+    other = "ffffffffffffffff"
+    state = _state(MERGED + 2 * MIN)
+    state["problems"][other] = {
+        "first_seen": (MERGED - MIN).isoformat(),
+        "entry": {"id": other, "namespace": "shortly-staging"},
+    }
+    runs = {other: {"ticket": "PT-301 filed", "pr": "none"}}
+    assert _verdict(MERGED + 33 * MIN, state, runs)[0] == "red"
+
+
+def test_a_pr_must_merge_and_clear_the_problem() -> None:
+    runs = {PID: {"ticket": "PT-300 filed", "pr": PR, "class": "alone"}}
+    state = _state(MERGED + 2 * MIN)
+    assert _verdict(MERGED + 30 * MIN, state, runs, prs={PR: "OPEN"})[0] == "wait"
+    colour, why = _verdict(MERGED + 40 * MIN, state, runs, listed=[], prs={PR: "MERGED"})
+    assert colour == "green"
+    assert "merged and the problem cleared" in why
+    late = MERGED + 3 * MIN + drill.SETTLE + drill.RESPOND + drill.FIX_CHECK
+    assert _verdict(late, state, runs, prs={PR: "MERGED"})[0] == "red"
+
+
+def test_a_pr_the_check_reverted_is_red() -> None:
+    runs = {PID: {"ticket": "PT-300 filed", "pr": PR}}
+    state = _state(MERGED + 2 * MIN, reverted=[PID])
+    colour, why = _verdict(MERGED + 50 * MIN, state, runs, prs={PR: "MERGED"})
+    assert colour == "red"
+    assert "reverted" in why
+
+
+def test_the_faults_edit_staging() -> None:
+    refused = drill.with_digest(VALUES, "sha256:bbbb", "drill: arm64")
+    assert "  digest: sha256:bbbb # drill: arm64\n" in refused
+    back = refused.replace("sha256:bbbb # drill: arm64", "sha256:aaaa # oncall-drill v0.1.0")
+    assert back == VALUES
+    assert drill.with_canary(VALUES).endswith('localhost"]\ncanary:\n  enabled: true\n')
+
+
+def test_the_runs_last_lines_are_read_from_its_json(tmp_path: Path) -> None:
+    answer = "Diagnosed.\n\nproblem: 1a2b3c4d5e6f7a8b\nticket: PT-300 filed\npr: none\nclass: alone"
+    out = tmp_path / "run.json"
+    out.write_text("a stderr line\n" + json.dumps({"result": answer, "is_error": False}) + "\n")
+    assert drill.run_lines(out) == {
+        "problem": PID, "ticket": "PT-300 filed", "pr": "none", "class": "alone",
+    }  # fmt: skip
