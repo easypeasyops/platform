@@ -1,0 +1,12 @@
+# onboard-demo in staging.
+app: onboard-demo
+env: staging
+chart:
+  version: 1.12.1
+  digest: sha256:2494183e6a7c882e4a0de26dee4de6e93aaeeb538c3aef7bef5d1e4f921e0dfc
+values:
+  repoURL: https://github.com/easypeasyops/onboard-demo.git
+  revision: main
+  files:
+    - apps/onboard-demo/deploy/service/values.yaml
+    - apps/onboard-demo/deploy/envs/staging.yaml
