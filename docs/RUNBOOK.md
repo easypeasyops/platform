@@ -297,10 +297,14 @@ Then the tables below, and the app's own runbook for its Application.
 
 ```sh
 kubectl -n argocd get applications
-kubectl -n argocd get application <name> -o jsonpath='{.status.sync.revision}{"\n"}{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}{.status.operationState.phase}: {.status.operationState.message}{"\n"}'
+kubectl -n argocd get application <name> -o jsonpath='{.status.sync.revision}{.status.sync.revisions}{"\n"}{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}{.status.operationState.phase}: {.status.operationState.message}{"\n"}'
 kubectl -n argocd get pods
 kubectl -n argocd logs deploy/argocd-repo-server --tail=50
 ```
+
+The first line is the synced revision: one commit for a platform Application
+(`.revision`), three for an app's (`.revisions`: the service chart's digest, the app
+repo's commit, this repo's commit, in its sources' order).
 
 An app's Application (`<app>-<env>`):
 
