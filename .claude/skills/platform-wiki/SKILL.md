@@ -66,9 +66,15 @@ secret, token or Keychain entry.
    `v:<n>` token.
 3. **New page:** `createConfluenceContent`, `contentType: page`, an HTML body,
    `parent: {spaceId: "786434", parentContentId: <section id>}`.
-4. **Diagram:** offer a whiteboard; on his yes, create it under the page and embed
+4. **Whiteboard:** a new how-to or explanation page gets one by default (PT-219): its
+   "How it works" (or main mechanism) drawn from the real flow in the repo, in the style
+   of 4587522 (titled sections, filled boxes, a colour legend, a footnote). Create it
+   under the page (`createConfluenceContent`, `contentType: whiteboard`, an SVG body,
+   after the `createConfluenceWhiteboard` format guide) and embed it under that paragraph:
    `<a href=".../wiki/spaces/PLAT/whiteboard/<id>" data-card-appearance="embed"></a>`.
+   Check its PNG (`content_format: png`): give the title `font-scale` and don't start a
+   box with "1." (it imports as a list); write "Step 1:". Other pages: offer one.
 5. Read the outline back to check the headings landed.
 
 Report the page title and link, new or edited, and what you added in a line. End with
-`wrap_up`, the natural follow-up first ("Add a whiteboard", "Link it from the home page").
+`wrap_up`, the natural follow-up first ("Link it from the home page").
