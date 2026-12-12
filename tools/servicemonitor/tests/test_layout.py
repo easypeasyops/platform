@@ -1,0 +1,107 @@
+"""Every tab, laid out by a real browser (headless Chromium, PT-207): no two boxes side by
+side in a grid or flex row overlap, no box sticks out of its parent, and the page is no
+wider than the window, at a desktop and a phone width. The other tests read the HTML; a
+CSS mistake (#696: the Skills board took base.html's .lane grid and its cards overlapped)
+only shows here.
+
+The app is served from the recordings the other tests use, through Playwright's request
+routing into a TestClient: no port, no cluster, no Docker. It needs Chromium
+(`uv run playwright install --only-shell chromium`), so `uv run pytest` leaves it out (pyproject's
+addopts) and CI runs it in its own job: `uv run pytest tests/test_layout.py`."""
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+from playwright.sync_api import Browser, Page, Route, ViewportSize, sync_playwright
+
+from app.main import app
+from tests import test_status
+
+cluster = test_status.cluster  # the monitors' recording behind every tab
+ORIGIN = "http://servicemonitor.test"
+TABS = ["/", "/monitors", "/graph", "/skills"]
+WIDTHS: dict[str, ViewportSize] = {
+    "desktop": {"width": 1440, "height": 900},
+    "phone": {"width": 390, "height": 844},
+}
+
+# What the browser sees wrong, one line each: the elements are named by tag, id and class.
+# Only HTML that CSS lays out: an SVG drawing places its own shapes, and .sr text is a 1px
+# box for screen readers on purpose.
+PROBLEMS = """() => {
+  const name = e => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") +
+    [...e.classList].map(c => "." + c).join("");
+  const box = e => e.getBoundingClientRect();
+  const laidOut = e => {
+    const s = getComputedStyle(e);
+    return e instanceof HTMLElement && !e.closest(".sr") && s.display !== "none" &&
+      s.visibility !== "hidden" && !["absolute", "fixed"].includes(s.position) &&
+      box(e).width > 0 && box(e).height > 0;
+  };
+  const problems = [];
+  const page = document.documentElement;
+  if (page.scrollWidth > page.clientWidth) {
+    problems.push(`the page is ${page.scrollWidth}px wide in a ${page.clientWidth}px window`);
+  }
+  for (const e of document.body.querySelectorAll("*")) {
+    if (!laidOut(e)) continue;
+    const s = getComputedStyle(e);
+    if (/grid|flex/.test(s.display)) {
+      const kids = [...e.children].filter(laidOut);
+      for (let i = 0; i < kids.length; i++) {
+        for (let j = i + 1; j < kids.length; j++) {
+          const a = box(kids[i]), b = box(kids[j]);
+          const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (x > 1 && y > 1) {
+            problems.push(`${name(kids[i])} and ${name(kids[j])} overlap in ${name(e)}`);
+          }
+        }
+      }
+    }
+    // Out of its parent's box, not just into its padding: fonts render a few px wider on
+    // Linux than on a Mac, and a gutter is there to take that.
+    if (s.overflowX === "visible") {
+      for (const kid of [...e.children].filter(laidOut)) {
+        const out = Math.max(box(kid).right - box(e).right, box(e).left - box(kid).left);
+        if (out > 1) problems.push(`${name(kid)} sticks out of ${name(e)} by ${out}px`);
+      }
+    }
+  }
+  return problems;
+}"""
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Browser]:
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def page(browser: Browser) -> Iterator[Page]:
+    client = TestClient(app)
+
+    def serve(route: Route) -> None:
+        response = client.get(route.request.url.removeprefix(ORIGIN))
+        route.fulfill(
+            status=response.status_code, headers=dict(response.headers), body=response.content
+        )
+
+    page = browser.new_page()
+    page.route(f"{ORIGIN}/**", serve)
+    yield page
+    page.close()
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+@pytest.mark.parametrize("tab", TABS)
+def test_nothing_overlaps_or_overflows(page: Page, tab: str, width: str) -> None:
+    page.set_viewport_size(WIDTHS[width])
+    response = page.goto(ORIGIN + tab)
+    assert response is not None and response.ok
+    page.evaluate("document.fonts.ready")  # the app's own fonts, as people see the page
+    assert page.evaluate(PROBLEMS) == []
