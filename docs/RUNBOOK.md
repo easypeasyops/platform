@@ -2408,7 +2408,12 @@ It is dormant until the foundation is bootstrapped: it skips without
   - *Create the cluster*: Terraform's error; quota or the free trial's CPU cap shows here.
     A run that loses its Spot node is run again.
   - *Install the platform*: install's start-up report and the *Argo CD state* step: which
-    Application isn't Synced/Healthy and why, as for kind (Argo CD alerts).
+    Application isn't Synced/Healthy and why, as for kind (Argo CD alerts). A batch of the
+    platform's CRDs whose apply got no answer from the new control plane (its `/openapi/v2`
+    timed out, or the connection was refused or reset) is tried again up to 3 times, each
+    logged as `crds: batch<n>.json try <n>: the API server didn't answer, again in <s> s:`
+    and the error (PT-236). A run red after the fourth try, or on any other apply error,
+    shows kubectl's error above the step's end.
   - *The apps, as kind's e2e checks them*: the `FAIL:` line names the namespace and check,
     followed by the namespace's state, as kind's e2e prints it.
   - *The restore drill*: the `FAIL:` line names the database (`dbcanary-ops/dbcanary-db`)

@@ -286,6 +286,23 @@ root_params() {
 # Argo CD is installed. Argo CD's own CRDs come with its install. Without yq
 # (scripts/install-prereqs.sh), or if a chart won't render, Argo CD creates those CRDs as
 # before, minutes slower.
+apply_crd_batch() {
+  # One batch of precreate_crds, tried again up to 3 times when the API server didn't
+  # answer kubectl (PT-236): on a new EKS control plane the read of /openapi/v2 that
+  # kubectl's validation does first timed out twice (runs 48477485409, 48900122890), with
+  # the server fine. Any other error fails at once.
+  local file=$1 out try
+  for try in 1 2 3 4; do
+    out=$(kubectl apply --server-side --field-manager=argocd-controller -f "$file" 2>&1 >/dev/null) && return 0
+    if ((try == 4)) || ! grep -qE 'openapi/v2|Client\.Timeout|i/o timeout|TLS handshake timeout|connection refused|connection reset' <<<"$out"; then
+      echo "$out" >&2
+      return 1
+    fi
+    echo "crds: ${file##*/} try $try: the API server didn't answer, again in $((try * 5)) s: $(head -1 <<<"$out")" >&2
+    sleep $((try * 5))
+  done
+}
+
 precreate_crds() {
   local tmp root_args=() p kube_version children=0 pids=() pid made t=$SECONDS phases=() i pending
   if ! command -v yq >/dev/null; then
@@ -341,13 +358,14 @@ print(" ".join(sorted(seen)))' "$tmp/crds.json")
   if [[ -n "$made" ]]; then
     # In 8 batches side by side: kubectl applies a List one object at a time, and on a new
     # GKE control plane each CRD took about 1 s, 106 s for the 101 (PT-148, run
-    # 47000018332; kind: 10 s). A failed batch fails the install, as the one apply did.
+    # 47000018332; kind: 10 s). A failed batch fails the install, as the one apply did,
+    # unless the API server only didn't answer (apply_crd_batch).
     pids=()
     for i in 0 1 2 3 4 5 6 7; do
       jq --argjson i "$i" '.items |= [to_entries[] | select(.key % 8 == $i) | .value]' \
         "$tmp/crds.json" >"$tmp/batch$i.json"
       jq -e '.items | length > 0' "$tmp/batch$i.json" >/dev/null || continue
-      kubectl apply --server-side --field-manager=argocd-controller -f "$tmp/batch$i.json" >/dev/null &
+      apply_crd_batch "$tmp/batch$i.json" &
       pids+=("$!")
     done
     for pid in "${pids[@]}"; do wait "$pid"; done
