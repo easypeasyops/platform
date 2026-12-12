@@ -206,9 +206,9 @@ it last listed stand, so its restart doesn't make them new. PT-14's watcher stat
 (`~/.local/state/easypeasyops/watchdog.json`) is read too, once it exists: its `alarm`
 is `alerting-not-alive`, a `checked` older than 5 minutes is `watchdog-receiver-stopped`,
 and an unreadable file is `watchdog-unreadable`. No kind node:
-the check skips. Claude follows PT-228's `scripts/oncall/allowlist.yaml`, but until
-PT-229 widens `allowed-tools.txt` its tools only let it diagnose, read only, and file or
-comment on one PT ticket: an `alone` action goes in the ticket as a proposal.
+the check skips. Claude follows PT-228's `scripts/oncall/allowlist.yaml`; whether a run
+may fix alone, and with which tools, is PT-229's (Brakes, below). A run that may not only
+diagnoses, read only, and files or comments on one PT ticket.
 
 Everything is in `~/.local/state/easypeasyops-oncall/`:
 
@@ -216,16 +216,16 @@ Everything is in `~/.local/state/easypeasyops-oncall/`:
 | --- | --- |
 | `check.log` | One line per check: the problem count, the last wake, what waits and until when, and a run started |
 | `runs/<time>-<id>.json` | One Claude run's JSON result (`session_id`, `result`, `is_error`, cost) |
-| `state.json` | Problems seen, when first, and which were handled |
-| `paused` | While it exists, no run starts: the check logs `paused: would start for <id>` |
+| `state.json` | Problems seen, when first, and which were handled; the agent PRs it held or checked, and the problems whose fix it reverted |
+| `paused` | While it exists, no run starts: the check logs `paused: would start for <id>`. It says when and why it was paused |
 
 ```sh
 scripts/oncall-check.py install                       # (re)install; the first install leaves it paused
 tail ~/.local/state/easypeasyops-oncall/check.log     # its last checks
 ls -t ~/.local/state/easypeasyops-oncall/runs | head -1   # its last run
 scripts/oncall-check.py --dry-run                     # what it would start now, without starting it or saving
-touch ~/.local/state/easypeasyops-oncall/paused       # stop starting runs (until PT-229's switch)
-rm ~/.local/state/easypeasyops-oncall/paused          # let it start runs
+scripts/oncall-check.py pause [why]                   # stop starting runs; checks go on
+scripts/oncall-check.py unpause                       # let it start runs
 launchctl bootout gui/$(id -u)/com.easypeasyops.oncall-check   # remove the job
 ```
 
@@ -273,6 +273,37 @@ Each run leaves three things:
 - **Its PRs** have branches starting `oncall/` and titles starting `oncall: `, so
   servicemonitor's history can mark their deploys apart from a person's.
 <!-- /PT-230 -->
+
+<!-- PT-229 -->
+### Brakes (PT-229)
+
+**Pause:** `scripts/oncall-check.py pause [why]` stops it starting runs; `unpause` lets the
+next check start one. Paused, the check still records problems and still runs the brakes
+below, so a failed fix is reverted even then.
+
+The agent's PRs are those on an `oncall/` branch (PT-230); one that appears during a run is
+that run's problem's (`pr_problems` in `state.json`). A run may fix alone
+(the allowlist's actions; its tools are the `alone:` lines in `allowed-tools.txt`: revert a
+merge in its own worktree and open one PR, no file edits) only when the allowlist is in
+place, no agent PR is open, it opened fewer than **3 PRs in the last 24 hours**, GitHub can
+be read, and no fix for this problem was reverted. Otherwise the run only tickets, and
+`check.log` says why (`ticket only: ...`).
+
+Every check, for the agent's PRs:
+
+- **Open:** the check, not the agent, turns on squash auto-merge. It holds the PR instead
+  (no auto-merge), pauses and posts to `#platform-alerts` when the PR changes an
+  `apps/*/envs/prod.yaml`, is a second one open, or is over the limit. A held PR is
+  Emrah's: merge or close it.
+- **Merged 15 minutes ago, its problem still listed:** it opens GitHub's revert of that PR
+  with squash auto-merge, pauses, and posts both links to `#platform-alerts`; it lands
+  once `ci` is green. That problem is never fixed alone again (`reverted` in `state.json`).
+  While servicemonitor can't be read it waits rather than revert on old data.
+
+The post goes as PT-230's does (`SLACK=0` skips it); without it the check still pauses,
+and `check.log` says so. To start over
+after a revert: read the post, fix or ticket the cause, then `unpause`.
+<!-- /PT-229 -->
 
 ## A platform PR's app e2e
 

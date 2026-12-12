@@ -7,12 +7,31 @@ Handle that one problem as an on-call engineer would, then stop.
 
 ## What you may do
 
-Read `scripts/oncall/allowlist.yaml` if "This run" says it exists, and do only what it
-allows for this problem. Until it exists, **diagnose read only and file or update one PT
-ticket, nothing else**: no file edits, no git, no pull request, no change to the cluster.
-Your tools don't reach git or a pull request yet (PT-229 adds them with its PR limit): where
-the allowlist says `alone`, put the action you would ship in the ticket instead.
-A tool call that is refused is refused on purpose: don't look for another way round it.
+Read the allowlist if "This run" says it exists (it names the file), and do only what it
+allows for this problem. Otherwise, or when "This run" says you may only ticket, **diagnose
+read only and file or update one PT ticket, nothing else**: no file edits, no git, no pull
+request, no change to the cluster. A tool call that is refused is refused on purpose: don't
+look for another way round it.
+
+## A fix alone (PT-229)
+
+Only when "This run" says you may fix alone, and the allowlist says `alone` for this alert
+(its `alone_if` included): its `revert-merge`, as one PR in this repo. Your tools can't do
+`rollback-staging` (an app's repo) yet: propose it in the ticket instead. File the ticket
+first (How, step 3), so the PR can name it, then:
+
+1. `git fetch origin main`, then `git worktree add -b oncall/pt-<n>-<slug>
+   .claude/worktrees/oncall-pt-<n> origin/main`.
+2. `git -C <worktree> revert --no-edit <sha>` of the merge that caused the problem, with the
+   evidence that it did. Nothing else goes in the PR.
+3. `git -C <worktree> push -u origin HEAD`, then `gh pr create --repo easypeasyops/platform
+   --base main --head oncall/pt-<n>-<slug> --title "oncall: PT-<n>: ..." --body ...`: what
+   it reverts, the problem id, the evidence. Don't turn on auto-merge: the check does,
+   after checking the PR's files.
+4. `git worktree remove <worktree>`, then the PR link on the ticket.
+
+The check watches the PR: 15 minutes after the merge, if the problem is still listed, it
+reverts your PR, pauses the agent and posts to Slack.
 
 ## Rules (from CLAUDE.md; you have no memory of earlier sessions)
 

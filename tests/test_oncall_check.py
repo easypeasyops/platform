@@ -1,6 +1,8 @@
 """scripts/oncall-check.py (PT-227): Claude starts only for a new problem that has lasted the
-settle time since the last wake, once, one at a time. A fake clock and recorded /api/problems
-entries (PT-226, tools/servicemonitor/README.md); nothing reaches a cluster, Docker or a model.
+settle time since the last wake, once, one at a time. Its brakes (PT-229): a pause, a PR limit,
+and a revert of its own fix that didn't clear the problem. A fake clock, recorded /api/problems
+entries (PT-226, tools/servicemonitor/README.md) and a fake GitHub; nothing reaches a cluster,
+GitHub, Slack, Docker or a model.
 """
 
 import importlib.util
@@ -37,22 +39,65 @@ CRONJOB = {
 }  # fmt: skip
 
 
+class FakeGitHub:
+    """The agent's PRs as `gh` would list them, and what the check did to them."""
+
+    def __init__(self) -> None:
+        self.prs: list[dict[str, Any]] = []
+        self.auto_merged: list[int] = []
+        self.reverted: list[int] = []
+
+    def open_pr(self, at: datetime, files: list[str] | None = None) -> dict[str, Any]:
+        n = 900 + len(self.prs)
+        pr = {"number": n, "id": f"PR_{n}", "url": f"https://github.com/x/pull/{n}",
+              "state": "OPEN", "created": at.isoformat(), "merged": None,
+              "auto_merge": False, "files": files or ["deploy/kind/gateway/x.yaml"]}  # fmt: skip
+        self.prs.append(pr)
+        return pr
+
+    def merge(self, pr: dict[str, Any], at: datetime) -> None:
+        pr.update(state="MERGED", merged=at.isoformat(), files=[])
+
+    def agent_prs(self) -> list[dict[str, Any]]:
+        return [dict(pr) for pr in self.prs]
+
+    def auto_merge(self, pr: dict[str, Any]) -> None:
+        self.auto_merged.append(pr["number"])
+        next(p for p in self.prs if p["number"] == pr["number"])["auto_merge"] = True
+
+    def revert(self, pr: dict[str, Any], why: str) -> str:
+        self.reverted.append(pr["number"])
+        return f"https://github.com/x/pull/{pr['number']}-revert"
+
+
 class Laptop:
     """The check's world: a clock, the last wake, what servicemonitor says, the runs started."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(oncall, "STATE", tmp_path)
         monkeypatch.setattr(oncall, "WATCHDOG", tmp_path / "no-watchdog")
+        self.posts: list[str] = []
+        monkeypatch.setattr(oncall, "post_to_slack", self.post)
         self.state = tmp_path
         self.at = T0
         self.wake: datetime | None = WAKE
         self.node: datetime | None = WAKE - timedelta(days=1)
         self.problems: list[dict[str, Any]] = []
         self.started: list[str] = []
+        self.modes: list[str | None] = []  # None: the run may fix alone; else why only a ticket
+        self.github = FakeGitHub()
+        self.fix: list[str] | None = None  # a run that may fix alone opens a PR changing these
+
+    def post(self, text: str) -> str:
+        self.posts.append(text)
+        return "posted"
 
     def check(self, dry_run: bool = False) -> str:
-        def start(problem: dict[str, Any], at: datetime, dry: bool) -> str:
+        def start(problem: dict[str, Any], at: datetime, dry: bool, only: str | None) -> str:
             self.started.append(problem["id"])
+            self.modes.append(only)
+            if only is None and self.fix is not None:
+                self.github.open_pr(at, self.fix)
             return "ok"
 
         return str(
@@ -63,6 +108,7 @@ class Laptop:
                 node=lambda: self.node,
                 problems=lambda: list(self.problems),
                 start=start,
+                hub=self.github,
             )
         )
 
@@ -372,3 +418,235 @@ def test_servicemonitor_marks_the_prefix_the_brief_gives() -> None:
     prefix = re.search(r'^AGENT_PREFIX = "(.+)"$', history, re.M)
     assert prefix
     assert f"its title `{prefix[1]}`" in (ROOT / "scripts/oncall/brief.md").read_text()
+
+
+# --- brakes (PT-229) --------------------------------------------------------------------------
+
+
+def settle(laptop: Laptop, problem: dict[str, Any]) -> None:
+    """The problem appears and lasts the settle time: the check starts a run for it."""
+    laptop.problems = [problem]
+    laptop.check()
+    laptop.every_5_minutes(15)
+
+
+def test_pause_and_unpause_are_one_command_each(
+    laptop: Laptop, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(oncall, "now", lambda: T0)
+    monkeypatch.setattr(sys, "argv", ["oncall-check.py", "pause", "drill", "PT-232"])
+    oncall.main()
+    assert "drill PT-232" in (laptop.state / "paused").read_text()
+    settle(laptop, ALERT)
+    assert laptop.started == []
+    assert '"3f0c9a1e5b7d2c48"' in (laptop.state / "state.json").read_text()  # still recorded
+    monkeypatch.setattr(sys, "argv", ["oncall-check.py", "unpause"])
+    oncall.main()
+    assert "unpaused" in capsys.readouterr().out
+    laptop.every_5_minutes(5)
+    assert laptop.started == ["3f0c9a1e5b7d2c48"]
+
+
+def test_a_run_may_fix_alone_under_the_limit(laptop: Laptop) -> None:
+    settle(laptop, ALERT)
+    assert laptop.modes == [None]
+
+
+def old_fixes(laptop: Laptop, *hours_ago: int) -> None:
+    """Agent PRs opened (and merged 10 minutes later) that many hours ago."""
+    for hours in hours_ago:
+        pr = laptop.github.open_pr(laptop.at - timedelta(hours=hours))
+        laptop.github.merge(pr, laptop.at - timedelta(hours=hours) + 10 * MIN)
+
+
+def a_fix_merged(laptop: Laptop) -> datetime:
+    """A run for ALERT opens its fix; it merges 5 minutes later. Returns the merge time."""
+    laptop.fix = ["deploy/kind/x.yaml"]
+    settle(laptop, ALERT)
+    (pr,) = laptop.github.prs
+    laptop.at += 5 * MIN
+    laptop.github.merge(pr, laptop.at)
+    return laptop.at
+
+
+def test_a_fourth_pr_in_a_day_is_a_ticket(laptop: Laptop) -> None:
+    old_fixes(laptop, 20, 12, 2)  # three fixes in the last 24 hours
+    settle(laptop, ALERT)
+    assert laptop.started == ["3f0c9a1e5b7d2c48"]
+    assert "3 PRs in 24 hours" in (laptop.modes[0] or "")
+    laptop.problems = []
+    laptop.every_5_minutes(5)
+    laptop.at += timedelta(hours=4)  # the first of the three is now over 24 hours old
+    settle(laptop, CRONJOB)
+    assert laptop.modes[1] is None
+
+
+def test_one_agent_pr_open_at_a_time(laptop: Laptop) -> None:
+    laptop.github.open_pr(laptop.at - timedelta(hours=1))
+    settle(laptop, ALERT)
+    assert "#900 is still open" in (laptop.modes[0] or "")
+
+
+def test_the_check_turns_on_auto_merge_for_the_runs_clean_pr(laptop: Laptop) -> None:
+    laptop.fix = ["deploy/kind/x.yaml"]
+    settle(laptop, ALERT)
+    assert laptop.github.auto_merged == [900]  # right after the run
+    laptop.every_5_minutes(10)
+    assert laptop.github.auto_merged == [900]
+    assert not (laptop.state / "paused").exists()
+
+
+def test_a_pr_that_changes_a_prod_yaml_is_held_and_pauses(laptop: Laptop) -> None:
+    laptop.fix = ["apps/shortly/envs/prod.yaml"]
+    settle(laptop, ALERT)
+    laptop.every_5_minutes(10)
+    assert laptop.github.auto_merged == []
+    assert (laptop.state / "paused").exists()
+    (post,) = laptop.posts
+    assert "apps/shortly/envs/prod.yaml" in post
+
+
+def test_a_pr_over_the_limit_is_held_and_pauses(laptop: Laptop) -> None:
+    old_fixes(laptop, 6, 4, 2)
+    laptop.github.open_pr(laptop.at)  # a fourth, opened anyway
+    laptop.check()
+    assert laptop.github.auto_merged == []
+    assert (laptop.state / "paused").exists()
+    assert "more than 3 agent PRs" in laptop.posts[0]
+
+
+def test_a_fix_that_doesnt_clear_its_problem_is_reverted_and_pauses(laptop: Laptop) -> None:
+    merged = a_fix_merged(laptop)
+    laptop.every_5_minutes(10)
+    assert laptop.github.reverted == []
+    laptop.every_5_minutes(10)
+    assert laptop.github.reverted == [900]
+    assert laptop.at - merged <= 20 * MIN
+    assert (laptop.state / "paused").exists()
+    (post,) = laptop.posts
+    assert "didn't clear 3f0c9a1e5b7d2c48" in post
+    assert "pull/900-revert" in post
+    assert "scripts/oncall-check.py unpause" in post
+    laptop.every_5_minutes(30)
+    assert laptop.github.reverted == [900]  # once
+
+
+def test_a_revert_that_fails_still_pauses_and_says_so(laptop: Laptop) -> None:
+    def fails(pr: dict[str, Any], why: str) -> str:
+        raise oncall.subprocess.CalledProcessError(1, "gh", stderr="HTTP 502")
+
+    laptop.github.revert = fails  # type: ignore[method-assign]
+    a_fix_merged(laptop)
+    laptop.every_5_minutes(20)
+    assert (laptop.state / "paused").exists()
+    (post,) = laptop.posts
+    assert "revert FAILED (HTTP 502): revert it by hand" in post
+
+
+def test_a_fix_that_clears_its_problem_stays(laptop: Laptop) -> None:
+    a_fix_merged(laptop)
+    laptop.problems = []
+    laptop.every_5_minutes(10)
+    laptop.at += 5 * MIN
+    assert "#900 cleared 3f0c9a1e5b7d2c48" in laptop.check()
+    assert laptop.github.reverted == []
+    assert not (laptop.state / "paused").exists()
+
+
+def test_a_reverted_fix_is_never_retried_for_that_problem(laptop: Laptop) -> None:
+    a_fix_merged(laptop)
+    laptop.every_5_minutes(20)
+    assert laptop.github.reverted == [900]
+    laptop.problems = []
+    laptop.every_5_minutes(5)  # resolved: forgotten, but its revert is not
+    (laptop.state / "paused").unlink()
+    laptop.at += timedelta(days=2)
+    settle(laptop, ALERT)
+    assert laptop.started == ["3f0c9a1e5b7d2c48", "3f0c9a1e5b7d2c48"]
+    assert "was reverted" in (laptop.modes[1] or "")
+
+
+def test_a_pr_nobody_tied_to_a_problem_is_never_reverted(laptop: Laptop) -> None:
+    pr = laptop.github.open_pr(laptop.at)  # opened outside a run (before PT-229, say)
+    laptop.github.merge(pr, laptop.at)
+    laptop.problems = [ALERT]
+    laptop.every_5_minutes(30)
+    assert laptop.github.reverted == []
+
+
+def test_no_revert_while_servicemonitor_cant_be_read(laptop: Laptop) -> None:
+    a_fix_merged(laptop)
+    laptop.problems = [oncall.monitor_problem(oncall.MONITOR_UNREACHABLE, "down")]
+    laptop.every_5_minutes(30)
+    assert laptop.github.reverted == []
+
+
+def test_github_unreadable_means_ticket_only(laptop: Laptop) -> None:
+    def fails() -> list[dict[str, Any]]:
+        raise OSError("offline")
+
+    laptop.github.agent_prs = fails  # type: ignore[method-assign]
+    settle(laptop, ALERT)
+    assert "GitHub couldn't be read" in (laptop.modes[0] or "")
+
+
+# --- the tool list can't reach a prod.yaml ---------------------------------------------------
+
+
+def _allows(rules: list[str], command: str) -> bool:
+    """Whether a Bash(...) rule matches the command, `*` matching anything (spaces too)."""
+    from fnmatch import fnmatchcase
+
+    return any(
+        fnmatchcase(command, rule[len("Bash(") : -1]) for rule in rules if rule.startswith("Bash(")
+    )
+
+
+PROD, WT = "apps/shortly/envs/prod.yaml", ".claude/worktrees/oncall-a"
+EDITS_TO_PROD = [
+    f"sed -i '' s/a/b/ {PROD}", f"echo x > {PROD}", f"tee {PROD}", f"cp /tmp/x {PROD}",
+    f"mv /tmp/x {PROD}", f"python3 -c 'open(\"{PROD}\",\"w\")'", f"perl -pi -e s/a/b/ {PROD}",
+    f"git checkout origin/x -- {PROD}", f"git -C {WT} checkout x -- {PROD}",
+    f"git -C {WT} add {PROD}", f"git -C {WT} commit -am x", f"git -C {WT} apply /tmp/p",
+    f"git -C {WT} am /tmp/p", f"git -C {WT} cherry-pick abc", f"git -C {WT} reset --hard x",
+    "git push origin HEAD:main", f"git -C {WT} push origin x:main",
+    "gh pr merge 1 --squash --auto", "gh pr merge 1 --admin",
+    f"gh api -X PUT repos/x/contents/{PROD}",
+    "gh pr create --repo easypeasyops/platform --base main --head pt-1-x",
+    "kubectl apply -f x", "kubectl edit deploy x",
+]  # fmt: skip
+
+
+def test_no_file_edit_tool_at_all() -> None:
+    for alone in (False, True):
+        tools = oncall.allowed_tools(alone)
+        assert not any(t.startswith(("Edit", "Write", "MultiEdit", "NotebookEdit")) for t in tools)
+    assert oncall.claude_command(alone=True)[oncall.claude_command().index("--tools") + 1] == (
+        "Read,Grep,Glob,Bash"
+    )
+
+
+def test_no_rule_lets_the_agent_edit_a_prod_yaml_or_merge() -> None:
+    rules = oncall.allowed_tools(alone=True)
+    for command in EDITS_TO_PROD:
+        assert not _allows(rules, command), command
+
+
+def test_the_alone_rules_do_what_a_revert_needs_and_no_more() -> None:
+    rules = oncall.allowed_tools(alone=True)
+    wt, branch = ".claude/worktrees/oncall-pt-301", "oncall/pt-301-revert-gateway"
+    for command in [
+        "git fetch origin main",
+        f"git worktree add -b {branch} {wt} origin/main",
+        f"git -C {wt} revert --no-edit 12dbe85",
+        f"git -C {wt} push -u origin HEAD",
+        f"gh pr create --repo easypeasyops/platform --base main --head {branch}"
+        " --title 'oncall: PT-301: x' --body b",
+        f"git worktree remove {wt}",
+    ]:
+        assert _allows(rules, command), command
+        assert not _allows(oncall.allowed_tools(), command), f"not alone, yet allowed: {command}"
+    assert set(rules) - set(oncall.allowed_tools()) == {
+        r for r in rules if r.startswith(("Bash(git ", "Bash(gh "))
+    }
+    assert len(set(rules) - set(oncall.allowed_tools())) == 6

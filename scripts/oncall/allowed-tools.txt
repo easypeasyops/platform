@@ -3,6 +3,12 @@
 # dontAsk). kubectl runs as the read-only agent-access/agent ServiceAccount (~/.kube/agent.yaml),
 # so its role refuses writes even if a rule here were too wide. Prometheus has no admin API on
 # and servicemonitor has no write routes. Widening this list is a reviewed PR (PT-228, PT-229).
+# A line marked `alone:` is given only to a run that may fix alone (PT-229: the allowlist is
+# in place, no agent PR open, under the daily limit, no reverted fix for its problem): the
+# allowlist's revert-merge (ArgoCDAppUnhealthy and ArgoCDSyncFailed, on *-staging) as a revert
+# in a worktree of its own and one PR. No Edit or Write, so a PR's only change is a revert;
+# rollback-staging (an app's repo) has no tools yet, so it goes in the ticket. The check, not
+# the agent, turns on auto-merge, after checking the PR's files.
 Read
 Grep
 Glob
@@ -19,3 +25,9 @@ mcp__claude_ai_Atlassian_MCP__getJiraIssue
 mcp__claude_ai_Atlassian_MCP__listJiraIssueComments
 mcp__claude_ai_Atlassian_MCP__createJiraIssue
 mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment
+alone: Bash(git fetch origin main)
+alone: Bash(git worktree add -b oncall/* .claude/worktrees/oncall-* origin/main)
+alone: Bash(git -C .claude/worktrees/oncall-* revert --no-edit *)
+alone: Bash(git -C .claude/worktrees/oncall-* push -u origin HEAD)
+alone: Bash(gh pr create --repo easypeasyops/platform --base main --head oncall/*)
+alone: Bash(git worktree remove .claude/worktrees/oncall-*)
