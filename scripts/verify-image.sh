@@ -3,8 +3,9 @@
 # anything deploys it. Keyed by identity: the image's name says which repo, and which app's
 # tags, must have built it. Same rule as the admission policy
 # (deploy/policies/require-release-provenance.yaml; tests/test_admission_policies.py checks
-# they agree). An app's deploy script calls this for every registry image; it also runs on
-# its own:
+# they agree). The policy also re-checks running pods every 6 hours, so an image that stops
+# passing this after it was deployed is reported (RunningPodFailsPolicy). An app's deploy
+# script calls this for every registry image; it also runs on its own:
 #
 #   scripts/verify-image.sh ghcr.io/easypeasyops/links/shortly@sha256:...
 #

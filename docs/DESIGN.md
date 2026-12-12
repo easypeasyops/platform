@@ -553,9 +553,13 @@ refuse them by name.
 - **Fail closed.** The gate refuses without `gh`, the network or an attestation; the
   policy's webhook refuses new Pods if Kyverno, the registry or Rekor can't be reached.
   Running pods are not affected. `INSECURE_SKIP_VERIFY=1` skips the gate only, loudly.
-- **Admission only, never in the background.** Kyverno's reports controller otherwise
-  re-verifies every running image against the registry and Rekor, which cost about a core
-  on the kind node and slowed every request. An image can't change after admission.
+- **Re-checked in the background every 6 hours.** An image can't change after admission,
+  but the policy can, and so can whether its attestation still verifies: Kyverno's reports
+  controller re-verifies running pods into PolicyReports, and a failing pod raises
+  `RunningPodFailsPolicy`. A policy change re-checks at once; the 6-hour interval
+  (`backgroundScanInterval`, one setting for every policy) is for the rest. Uncapped, this
+  re-check once took about a core on the kind node and slowed every request: the reports
+  controller has a 500m CPU limit (PT-208).
 - **Kyverno ImageValidatingPolicy (CEL)** rather than Sigstore's policy-controller: Kyverno
   also runs the allowlist, and its CLI tests the same engine offline.
 
@@ -876,9 +880,10 @@ is in the app's repo, against the platform commit it pins.
 
 - Local kind only, so far the one implementation of the [Cluster contract](#cluster-contract). The values under `deploy/kind/` and the cluster's name (`shortly`) still
   carry the first app's name.
-- Both policies decide at admission: a policy change doesn't evict running pods. A pod the
-  allowlist now refuses raises `RunningPodFailsPolicy` (a ticket), from its background
-  report; the provenance policy has none. In kind
+- Both policies decide at admission: a policy change doesn't evict running pods. A pod
+  either now refuses raises `RunningPodFailsPolicy` (a ticket), from its background
+  report; for the provenance policy, an image whose attestation stops verifying is found
+  within 6 hours. In kind
   the allowlist admits the app's own `:dev`/`:e2e` build, which nothing verifies
   ([egress](#c-egress)).
 - The bucket runs beside the kind node, on the same laptop: it survives `cluster.sh down`

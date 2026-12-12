@@ -40,20 +40,22 @@ groups:
       # Kyverno up, but the provenance policy couldn't decide: its evaluation errored (the
       # registry unreachable, a digest that isn't there), so the Pod is refused as if it
       # were unreleased. An unreleased image correctly refused is result="fail", not this.
-      # Admission requests are a few a day: any one error warns, for 15 minutes after it.
+      # Admission requests only: the background re-check (PT-208) refuses nothing, and a pod
+      # it fails is RunningPodFailsPolicy's. Admission requests are a few a day: any one
+      # error warns, for 15 minutes after it.
       # The counter only exists from its first error, and increase() needs two samples, so
       # a series that is new in the window counts too (the `unless ... offset` half).
       - alert: KyvernoProvenanceCheckErrors
         expr: |
           (
             sum by (resource_namespace) (
-              increase(kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",result="error"}[15m])
+              increase(kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",execution_cause="admission_request",result="error"}[15m])
             ) > 0
             or
             sum by (resource_namespace) (
-              kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",result="error"}
+              kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",execution_cause="admission_request",result="error"}
               unless
-              kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",result="error"} offset 15m
+              kyverno_image_validating_policy_results_total{policy_name="require-release-provenance",execution_cause="admission_request",result="error"} offset 15m
             )
           ) unless on () (time() - max(process_start_time_seconds{job="apiserver"}) < 1200)
         labels:
@@ -122,13 +124,15 @@ groups:
       # reports controller re-checks it in the background and writes a PolicyReport per
       # resource; kube-state-metrics turns each result into a series that names the pod
       # (deploy/kind/monitoring-values.yaml). Pods only: their Deployment, ReplicaSet and Job
-      # have reports of their own, which would say the same thing again. Only the allowlist
-      # reports in the background today (require-release-provenance and
-      # app-secret-store-identity turn it off), but a failing result is one whatever the
-      # policy. 15 minutes: a report is rewritten when its pod or the policy changes, and a
-      # pod that is being replaced is gone by then. max(): two kube-state-metrics pods during
-      # its rollout are one report, and are merged before `pod` is renamed: the two
-      # differ only in the scrape's `pod`, which the rename overwrites.
+      # have reports of their own, which would say the same thing again. The allowlist and
+      # require-release-provenance report in the background (app-secret-store-identity
+      # doesn't); the provenance policy also when an image's attestation stops verifying,
+      # found at the next 6-hourly re-check (PT-208). A check that couldn't run is
+      # result="error", not this. 15 minutes: a report is rewritten when its pod or the
+      # policy changes, and a pod that is being replaced is gone by then. max(): two
+      # kube-state-metrics pods during its rollout are one report, and are merged before
+      # `pod` is renamed: the two differ only in the scrape's `pod`, which the rename
+      # overwrites.
       - alert: RunningPodFailsPolicy
         expr: |
           max by (namespace, pod, policy) (
@@ -147,5 +151,5 @@ groups:
           severity: ticket
         annotations:
           summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} runs though {{ $labels.policy }} now refuses it"
-          description: "Kyverno's background check says pod {{ $labels.pod }} in {{ $labels.namespace }} fails policy {{ $labels.policy }}: it was admitted before the policy changed and keeps running, but a replacement would be refused. Its PolicyReport has the reason."
+          description: "Kyverno's background check says pod {{ $labels.pod }} in {{ $labels.namespace }} fails policy {{ $labels.policy }}: it was admitted before the policy changed, or before its image's provenance stopped verifying, and keeps running, but a replacement would be refused. Its PolicyReport has the reason."
           runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts

@@ -73,8 +73,14 @@ def _namespace_labels(ns: str) -> dict[str, str]:
     return {APP_LABEL: app, "easypeasyops.github.io/env": env}
 
 
-def _apply(tmp_path: Path, policy: str, pods: list[dict[str, Any]]) -> dict[str, tuple[str, str]]:
-    """Run `kyverno apply`; return {pod name: (result, message)}. The pods' namespaces are
+def _apply(
+    tmp_path: Path,
+    policy: str,
+    pods: list[dict[str, Any]],
+    results: list[dict[str, Any]] | None = None,
+) -> dict[str, tuple[str, str]]:
+    """Run `kyverno apply`; return {pod name: (result, message)}, and add the policy
+    report's raw results to `results` when given. The pods' namespaces are
     labelled as the apps ApplicationSet labels them (given to the CLI both as Namespace
     objects, for namespaceObject, and as its values file's namespaceSelector)."""
     work = tmp_path / "kyverno"
@@ -110,6 +116,8 @@ def _apply(tmp_path: Path, policy: str, pods: list[dict[str, Any]]) -> dict[str,
     report = yaml.safe_load(result.stdout) if result.stdout.strip() else None
     assert report, result.stdout + result.stderr
     assert "results" in report, result.stdout + result.stderr
+    if results is not None:
+        results.extend(report["results"])
     verdicts: dict[str, tuple[str, str]] = {}
     for r in report["results"]:
         name = r["resources"][0]["name"]
@@ -178,17 +186,20 @@ def test_provenance_policy_matches_the_deploy_gate() -> None:
     }  # fmt: skip
 
 
-def test_expensive_checks_stay_out_of_the_background() -> None:
-    """Provenance is verified at admission only; background work can't take the node.
+def test_provenance_reports_running_pods_in_the_background_at_a_bounded_cost() -> None:
+    """A running pod the provenance policy now refuses lands in its PolicyReport, which
+    RunningPodFailsPolicy reads (PT-208), but the re-check can't take the node.
 
-    Background re-verification of every running image (registry and Rekor round trips)
-    cost about 1.1 cores on average and bursts of 9 on the kind node, and slowed every
-    request in the cluster (DESIGN, issues found while building).
+    Background re-verification of every running image (registry and Sigstore round trips)
+    once cost about 1.1 cores on average and bursts of 9 on the kind node (DESIGN, issues
+    found while building): the reports controller keeps a CPU limit, and re-checks what
+    didn't change every 6 hours, not the chart's hourly.
     """
     spec = _load("require-release-provenance.yaml")["spec"]
-    assert spec["evaluation"]["background"]["enabled"] is False
+    assert spec["evaluation"]["background"]["enabled"] is True
     values = yaml.safe_load((ROOT / "deploy/kind/kyverno-values.yaml").read_text())
     assert "cpu" in values["reportsController"]["resources"]["limits"]
+    assert values["features"]["backgroundScan"]["backgroundScanInterval"] == "6h"
 
 
 def test_one_admission_pod_restarting_blocks_no_app_pod() -> None:
@@ -386,7 +397,10 @@ def test_provenance_verdicts_against_the_real_registry(tmp_path: Path) -> None:
         _pod("unattested", UNATTESTED_CHILD),
         _pod("unattested-init", release, init=(UNATTESTED_CHILD,)),
     ]
-    verdicts = _apply(tmp_path, (POLICIES / "require-release-provenance.yaml").read_text(), pods)
+    results: list[dict[str, Any]] = []
+    verdicts = _apply(
+        tmp_path, (POLICIES / "require-release-provenance.yaml").read_text(), pods, results
+    )
     assert verdicts["release"][0] == "pass", verdicts["release"]
     assert verdicts["release-with-sidecar"][0] == "pass", verdicts["release-with-sidecar"]
     assert verdicts["tag"] == (
@@ -395,6 +409,16 @@ def test_provenance_verdicts_against_the_real_registry(tmp_path: Path) -> None:
     )
     assert verdicts["unattested"][0] == "fail", verdicts["unattested"]
     assert verdicts["unattested-init"][0] == "fail", verdicts["unattested-init"]
+    # A running pod without release provenance is a failing result in the policy's report,
+    # naming the Pod and the policy: the PolicyReport fields kube-state-metrics turns into
+    # the series RunningPodFailsPolicy reads (PT-208). The background check that writes it
+    # on the cluster is test_provenance_reports_running_pods_in_the_background_at_a_bounded_cost.
+    (unattested,) = [
+        r for r in results if r["resources"][0]["name"] == "unattested" and r["result"] == "fail"
+    ]
+    assert unattested["policy"] == "require-release-provenance", unattested
+    assert unattested["resources"][0]["kind"] == "Pod", unattested
+    assert unattested["resources"][0]["namespace"] == "shortly-prod", unattested
 
 
 @pytest.mark.integration
