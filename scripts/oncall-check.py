@@ -16,10 +16,10 @@ id it hasn't handled that has lasted SETTLE since the later of its first sightin
 last wake: a wake restarts pods, makes rule groups miss evaluations and runs late CronJobs
 (PT-212, PT-68, PT-50, PT-104), and those clear within minutes.
 
-The last wake is the later of macOS's (sysctl kern.waketime: the Docker VM and the kind node
-sleep with the Mac) and the node's Ready transition (a cluster created or restarted). The
-node's Ready condition doesn't move on a Mac wake (seen 2026-12-11), so it can't be the
-only sign.
+The last wake is the later of macOS's (sysctl kern.waketime, or kern.boottime after a
+restart: the Docker VM and the kind node sleep with the Mac) and the node's Ready transition
+(a cluster created or restarted). The node's Ready condition doesn't move on a Mac wake
+(seen 2026-12-11), nor on a Mac restart (2026-12-12), so it can't be the only sign.
 
 servicemonitor unreachable, and PT-14's watchdog file going stale, are problems of their
 own. No kind node (the cluster is down) is not: the check skips. One run at a time: the
@@ -101,13 +101,18 @@ def local(t: datetime) -> str:
 
 
 def mac_wake() -> datetime | None:
-    """sysctl kern.waketime: '{ sec = 1797044403, usec = 790925 } Fri Dec 11 19:00:03 2026'."""
+    """The later of the Mac's last wake and its boot: a boot restarts the cluster too.
+
+    sysctl prints '{ sec = 1797044403, usec = 790925 } Fri Dec 11 19:00:03 2026' for each;
+    kern.waketime is 'sec = 0' until the Mac first sleeps after a boot (seen 2026-12-12).
+    """
     # By path: launchd's PATH has no /usr/sbin (the first installed run failed without it).
     out = subprocess.run(
-        ["/usr/sbin/sysctl", "-n", "kern.waketime"], capture_output=True, text=True
-    )
-    found = re.search(r"sec = (\d+)", out.stdout)
-    return datetime.fromtimestamp(int(found[1]), UTC) if found and found[1] != "0" else None
+        ["/usr/sbin/sysctl", "-n", "kern.waketime", "kern.boottime"],
+        capture_output=True, text=True,
+    )  # fmt: skip
+    times = [int(sec) for sec in re.findall(r"sec = (\d+),", out.stdout) if sec != "0"]
+    return datetime.fromtimestamp(max(times), UTC) if times else None
 
 
 def node_ready_since() -> datetime | None:

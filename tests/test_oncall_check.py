@@ -8,6 +8,7 @@ GitHub, Slack, Docker or a model.
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from email.message import Message
@@ -302,6 +303,20 @@ def test_the_command_is_headless_with_the_fixed_tool_list() -> None:
 def test_the_wake_time_reads_without_launchds_path(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", "/usr/bin:/bin")  # launchd's default: no /usr/sbin
     assert oncall.mac_wake() is not None
+
+
+def test_a_boot_counts_as_a_wake(monkeypatch: pytest.MonkeyPatch) -> None:
+    def sysctl(out: str) -> None:
+        done = subprocess.CompletedProcess([], 0, stdout=out, stderr="")
+        monkeypatch.setattr(oncall.subprocess, "run", lambda *a, **k: done)
+
+    boot = "{ sec = 1797117915, usec = 900794 } Sat Dec 12 15:25:15 2026\n"
+    sysctl("{ sec = 0, usec = 0 } Wed Dec 31 16:00:00 1969\n" + boot)  # no sleep since boot
+    assert oncall.mac_wake() == datetime.fromtimestamp(1797117915, UTC)
+    sysctl("{ sec = 1797200000, usec = 1 } Sun Dec 13 14:13:20 2026\n" + boot)  # slept since
+    assert oncall.mac_wake() == datetime.fromtimestamp(1797200000, UTC)
+    sysctl("")
+    assert oncall.mac_wake() is None
 
 
 def test_a_servicemonitor_restart_doesnt_make_a_handled_problem_new(laptop: Laptop) -> None:
