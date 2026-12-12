@@ -8,5 +8,3 @@
 appFrontDoorProbes:
   - { hostname: staging.sho.rt.localhost, listener: http, path: /healthz } # shortly-staging
   - { hostname: sho.rt.localhost, listener: http, path: /healthz } # shortly-prod
-  - { hostname: staging.onboard-demo.localhost, listener: http, path: /healthz } # onboard-demo-staging
-  - { hostname: onboard-demo.localhost, listener: http, path: /healthz } # onboard-demo-prod
