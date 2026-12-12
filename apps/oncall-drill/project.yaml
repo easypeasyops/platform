@@ -1,0 +1,20 @@
+# oncall-drill's Argo CD project. Least privilege, as every app's: the service chart, its
+# repo, the platform's repo, and its own namespaces.
+
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: oncall-drill
+  namespace: argocd
+spec:
+  description: oncall-drill's environments (apps/oncall-drill/envs)
+  sourceRepos:
+    - oci://ghcr.io/easypeasyops/charts/service
+    - https://github.com/easypeasyops/oncall-drill.git
+    - https://github.com/easypeasyops/platform.git
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: oncall-drill-staging }
+  clusterResourceWhitelist: # by name: its own namespaces, no other
+    - { group: "", kind: Namespace, name: oncall-drill-staging }
+  namespaceResourceWhitelist:
+    - { group: "*", kind: "*" }
