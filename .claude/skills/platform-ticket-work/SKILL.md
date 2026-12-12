@@ -14,8 +14,10 @@ recommended option first. A wrong or uncheckable "Done when" is a reason to stop
 
 1. Claim it, before anything else. The claim names this session so `/platform-board` can
    say who holds the ticket: a commit on `origin/main`'s tree whose message is
-   `claim PT-<n>`, then `session: <name> [<ref>]` from `ListAgents`' first line,
-   `kind: desktop` or `terminal`, `host: <hostname -s>` and `worktree: <path>`, one per line:
+   `claim PT-<n>`, then `session: <name> [<ref>]` from `ListAgents`' first line (a
+   subagent has no `ListAgents`: `session: <agent type> subagent of <the session that
+   briefed you, if the brief names it> (PT-<n>)`), `kind: desktop`, `terminal` or
+   `subagent`, `host: <hostname -s>` and `worktree: <path>`, one per line:
    ```bash
    sha=$(gh api repos/easypeasyops/platform/git/commits -f message="$msg" \
      -f tree="$(git rev-parse 'origin/main^{tree}')" -f "parents[]=$(git rev-parse origin/main)" --jq .sha)
