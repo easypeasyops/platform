@@ -13,10 +13,8 @@ spec:
     - https://github.com/easypeasyops/onboard-demo.git
     - https://github.com/easypeasyops/platform.git
   destinations:
-    - { server: https://kubernetes.default.svc, namespace: onboard-demo-staging }
     - { server: https://kubernetes.default.svc, namespace: onboard-demo-prod }
   clusterResourceWhitelist: # by name: its own namespaces, no other
-    - { group: "", kind: Namespace, name: onboard-demo-staging }
     - { group: "", kind: Namespace, name: onboard-demo-prod }
   namespaceResourceWhitelist:
     - { group: "*", kind: "*" }
