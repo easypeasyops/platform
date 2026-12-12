@@ -49,7 +49,7 @@ Docker-free checks on the touched files only; CI runs the rest.
 
 | You touched | Run |
 |---|---|
-| `tests/`, Python | `uv run pytest -n 0 <test files>`, `uv run ruff check` and `ruff format --check`, `uv run mypy` on them |
+| `tests/`, Python | `uv run pytest -n 0 -m "not integration" <test files>` (pytest doesn't deselect `integration` by default, and those start Docker), `uv run ruff check` and `ruff format --check`, `uv run mypy` on them |
 | `scripts/*.sh`, `tools/*/scripts/*.sh` | `shellcheck -x <file>` |
 | `charts/service/` | `scripts/chart-golden.sh` (intended change: `UPDATE=1` first) |
 | `apps/` | `uv run --script scripts/check-apps.py --out <scratch dir>` |
@@ -58,6 +58,10 @@ Docker-free checks on the touched files only; CI runs the rest.
 | `infra/` | `terraform fmt -check -recursive infra`; in the changed root, `terraform -chdir=<dir> init -backend=false -input=false -lockfile=readonly`, then `validate` |
 
 Quote the real result; what you couldn't run goes in the PR description.
+
+A workflow PR CI doesn't run (the nightly, say): push the branch and dispatch it there
+before opening the PR, `gh workflow run <wf> --ref <branch>`, and quote the run's link and
+result, so it is proven before the merge.
 
 ## 4. PR
 
