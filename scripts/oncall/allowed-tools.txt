@@ -25,6 +25,7 @@ mcp__claude_ai_Atlassian_MCP__getJiraIssue
 mcp__claude_ai_Atlassian_MCP__listJiraIssueComments
 mcp__claude_ai_Atlassian_MCP__createJiraIssue
 mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment
+mcp__claude_ai_Atlassian_MCP__transitionJiraIssue
 alone: Bash(git fetch origin main)
 alone: Bash(git worktree add -b oncall/* .claude/worktrees/oncall-* origin/main)
 alone: Bash(git -C .claude/worktrees/oncall-* revert --no-edit *)
