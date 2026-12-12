@@ -1,4 +1,4 @@
-""".claude/oncall-allowlist.yaml (PT-228): what the on-call agent may do about each alert
+"""scripts/oncall/allowlist.yaml (PT-228): what the on-call agent may do about each alert
 without Emrah. It names exactly the alerts in RUNBOOK's alert tables, and no action it may
 take alone can change an app's prod.yaml.
 """
@@ -11,7 +11,7 @@ from typing import Any
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-ALLOWLIST = yaml.safe_load((ROOT / ".claude/oncall-allowlist.yaml").read_text())
+ALLOWLIST = yaml.safe_load((ROOT / "scripts/oncall/allowlist.yaml").read_text())
 TABLE_HEADER = "| Alert | Means | First look |"
 
 

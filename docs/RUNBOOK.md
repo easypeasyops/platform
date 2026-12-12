@@ -204,8 +204,9 @@ servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so i
 when a source didn't answer (`servicemonitor-degraded`); while it can't be read, the problems
 it last listed stand, so its restart doesn't make them new. PT-14's watchdog file older
 than 10 minutes is a problem too, once it exists (`alerting-not-alive`). No kind node:
-the check skips. Until PT-228's `scripts/oncall/allowlist.yaml` exists, Claude only
-diagnoses, read only, and files or comments on one PT ticket.
+the check skips. Claude follows PT-228's `scripts/oncall/allowlist.yaml`, but until
+PT-229 widens `allowed-tools.txt` its tools only let it diagnose, read only, and file or
+comment on one PT ticket: an `alone` action goes in the ticket as a proposal.
 
 Everything is in `~/.local/state/easypeasyops-oncall/`:
 
@@ -234,7 +235,7 @@ stays handled, so it isn't retried until it resolves and comes back.
 <!-- PT-228: the allowlist -->
 ### What it may do alone (PT-228)
 
-[`.claude/oncall-allowlist.yaml`](../.claude/oncall-allowlist.yaml) gives each alert in
+[`scripts/oncall/allowlist.yaml`](../scripts/oncall/allowlist.yaml) gives each alert in
 this runbook's alert tables a class: `alone` (ship one of the alert's listed actions: a PR,
 squash auto-merge, verify), `propose` (diagnose and ticket the fix, change nothing) or
 `ignore` (a known laptop-wake effect). An alert not in the file is `propose`, and so is an
