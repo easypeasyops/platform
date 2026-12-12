@@ -113,6 +113,15 @@ async def skills_tab(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "skills.html", view)
 
 
+@api.get("/learn", response_class=HTMLResponse)
+async def learn_tab(request: Request) -> HTMLResponse:
+    """A deploy from push to pods, animated one stage at a time (PT-218). Fixed text: only
+    the page's shell reads the cluster."""
+    model = await monitors.read()  # first: the status joins it
+    view = pages.learn(model, await status.read(), datetime.now(UTC))
+    return templates.TemplateResponse(request, "learn.html", view)
+
+
 @api.get("/api/monitors")
 async def api_monitors() -> dict[str, Any]:
     return await monitors.read()

@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{# The Learn tab (PT-218): a deploy from push to pods, one stage at a time. Hand-written
+SVG, CSS keyframes and a few lines of JS; no library. The keyframes only say where a shape
+starts, so with prefers-reduced-motion (no animation) each stage is its finished still. #}
+
+{% set gh = "https://github.com/easypeasyops/" %}
+{% set plat = "https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/" %}
+{% set stages = [
+  ("Push", "You push to your app's repo, or open a PR: its ci.yml starts.",
+   gh ~ "app-template/blob/main/.github/workflows/ci.yml", "app-template ci.yml"),
+  ("CI checks", "The platform's reusable workflows test, lint, build, scan and smoke-test it; the one required check, ci, waits for them all.",
+   gh ~ "platform/blob/main/.github/workflows/reusable-python-check.yml", "reusable-python-check.yml"),
+  ("Release tag", "Merged and green, you push a tag <app>/vX.Y.Z: only a tag makes an image the cluster will run.",
+   plat ~ "753666/How+a+deploy+reaches+prod", "How a deploy reaches prod"),
+  ("Build and sign", "The tag's release.yml builds the image, pushes it to ghcr.io and signs its build provenance: this digest, this repo, this tag.",
+   gh ~ "app-template/blob/main/.github/workflows/release.yml", "app-template release.yml"),
+  ("Digest PR", "A PR puts the new digest in staging.yaml (later the same digest in prod.yaml). Merging it is the deploy.",
+   gh ~ "app-template/tree/main/apps", "app-template apps/"),
+  ("Argo CD sync", "Within a minute Argo CD sees the change in Git and applies the service chart with your values to the cluster.",
+   gh ~ "platform/blob/main/deploy/argocd/platform/files/applicationset.yaml", "applicationset.yaml"),
+  ("Admission", "Before a pod starts, Kyverno checks the image is pinned by digest and signed by its own repo's release.yml at a tag. If not, the pod is refused.",
+   gh ~ "platform/blob/main/deploy/policies/require-release-provenance.yaml", "require-release-provenance.yaml"),
+  ("Pods ready", "The new pods start; each gets traffic once /readyz answers, and the old ones go only after.",
+   gh ~ "platform/blob/main/charts/service/templates/_podtemplate.tpl", "the service chart's pod template"),
+] %}
+
+{% block still %}
+<style>
+.learn { display: grid; gap: 10px; padding: 10px 12px 12px }
+.learn svg { display: block; width: 100%; max-width: 900px; height: auto }
+.learn text { font: 13px var(--sans); fill: var(--ink-2) } .learn .zone text { font-weight: 600; fill: var(--muted) }
+.learn .zone rect { fill: var(--group); stroke: var(--border) }
+.learn [data-s] { opacity: 0.3; transition: opacity 0.4s }
+.learn [data-s].done, .learn [data-s].now { opacity: 1 }
+.learn .now .edge { stroke: var(--link); stroke-width: 2.5 }
+.learn .edge { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.5 }
+.learn .line { stroke: var(--border-strong); stroke-width: 3 }
+.learn .commit { fill: var(--surface); stroke: var(--ink-2); stroke-width: 2 } .learn .new { fill: var(--link); stroke: var(--link) }
+.learn .tick { fill: none; stroke: var(--ok-dot); stroke-width: 2.5; stroke-dasharray: 14; stroke-linecap: round; stroke-linejoin: round }
+.learn .seal { fill: var(--ok-dot) } .learn .seal + path { fill: none; stroke: var(--square-mark); stroke-width: 2 }
+.learn .minus { fill: var(--down-bg) } .learn .plus { fill: var(--ok-bg) }
+.learn .minus + text { fill: var(--down-ink) } .learn .plus + text { fill: var(--ok-ink) }
+.learn .mono { font: 12px var(--mono) }
+.learn .bar { fill: var(--warn-dot); transform-box: fill-box; transform-origin: 0 50% }
+.learn .done .bar, .learn .now .bar { transform: rotate(-70deg) }
+.learn .pod { fill: var(--platform-bg); stroke: var(--border-strong) }
+.learn .done .pod, .learn .now .pod { fill: var(--ok-dot); stroke: var(--ok-ink) }
+.learn .change { fill: var(--link); transition: transform 0.8s ease-in-out }
+.learn .change text { fill: var(--on-ink); font-size: 11px; font-weight: 600 }
+.learn .pop, .learn .spin, .learn .drop, .learn .stamp { transform-box: fill-box; transform-origin: center }
+.now .pop { animation: pop 0.5s ease-out }
+.now .tick { animation: draw 0.4s ease-out both } .now .tick.t2 { animation-delay: 0.5s } .now .tick.t3 { animation-delay: 1s }
+.now .drop { animation: drop 0.7s ease-in both }
+.now .stamp { animation: stamp 0.4s 0.8s ease-out both }
+.now .minus + text { animation: strike 0.5s both } .now .plus, .now .plus + text { animation: fade 0.5s 0.6s both }
+.now .spin { animation: spin 1.2s 2 linear }
+.now .bar { animation: lift 0.6s 0.9s ease-in-out both }
+.now .pod { animation: fill 0.5s ease-out both } .now .pod.p2 { animation-delay: 0.5s } .now .pod.p3 { animation-delay: 1s }
+@keyframes pop { from { transform: scale(0) } }
+@keyframes draw { from { stroke-dashoffset: 14 } }
+@keyframes drop { from { transform: translateY(-40px); opacity: 0 } }
+@keyframes stamp { from { transform: scale(2.5); opacity: 0 } }
+@keyframes strike { from { opacity: 1; fill: var(--ink-2) } }
+@keyframes fade { from { opacity: 0 } }
+@keyframes spin { to { transform: rotate(360deg) } }
+@keyframes lift { from { transform: rotate(0) } }
+@keyframes fill { from { fill: var(--platform-bg); stroke: var(--border-strong) } }
+.stops { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 6px }
+.stops button { width: 100%; min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--ink-2); font: 600 13px var(--sans); text-align: left; cursor: pointer }
+.stops button span { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--group) }
+.stops button.done span { background: var(--ok-dot); color: var(--square-mark) }
+.stops button[aria-current] { border-color: var(--link); box-shadow: inset 0 0 0 1px var(--link); color: var(--ink) }
+.stops button[aria-current] span { background: var(--link); color: var(--on-ink) }
+.say { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--head) }
+.say[hidden] { display: none }
+.say h3 { margin: 0; font-size: 16px; color: var(--ink) } .say p { margin: 0; max-width: 70ch; color: var(--ink-2) }
+.ctl { display: flex; flex-wrap: wrap; gap: 6px }
+.ctl button { min-height: 36px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font: 600 13px var(--sans); cursor: pointer }
+.ctl button:disabled { color: var(--muted); cursor: default }
+.ctl #replay { background: var(--on-bg); color: var(--on-ink); border-color: var(--on-bg) }
+@media (prefers-reduced-motion: reduce) { .learn * { animation: none !important } }
+</style>
+
+<section class="panel" aria-labelledby="learn-title">
+<h2 id="learn-title" class="title">How a deploy reaches prod <span class="sub">from a push to pods, in {{ stages | length }} stages</span></h2>
+<div class="learn" id="learn" data-step="1">
+<svg viewBox="0 0 720 270" role="img" aria-labelledby="learn-title">
+<g class="zone"><rect x="6" y="6" width="262" height="258" rx="10"></rect><text x="18" y="26">Your app's repo · GitHub</text></g>
+<g class="zone"><rect x="280" y="6" width="150" height="258" rx="10"></rect><text x="292" y="26">ghcr.io</text></g>
+<g class="zone"><rect x="442" y="6" width="272" height="258" rx="10"></rect><text x="454" y="26">The cluster</text></g>
+
+<g data-s="1"><path class="line" d="M24 66H240"></path><circle class="commit" cx="50" cy="66" r="7"></circle><circle class="commit" cx="100" cy="66" r="7"></circle><circle class="commit" cx="150" cy="66" r="7"></circle><circle class="commit new pop" cx="200" cy="66" r="8"></circle><text x="24" y="90">main</text></g>
+<g data-s="3"><path class="edge pop" d="M158 34h78l10 10-10 10h-78z"></path><text class="mono" x="164" y="48">app/v1.4.0</text></g>
+<g data-s="2"><rect class="edge" x="24" y="104" width="148" height="76" rx="6"></rect>
+<path class="tick t1" d="M34 122l4 5 8-9"></path><text x="54" y="127">test, lint</text>
+<path class="tick t2" d="M34 144l4 5 8-9"></path><text x="54" y="149">image, scan</text>
+<path class="tick t3" d="M34 166l4 5 8-9"></path><text x="54" y="171">smoke · ci ✓</text></g>
+<g data-s="5"><rect class="edge" x="24" y="194" width="232" height="60" rx="6"></rect><text class="mono" x="32" y="208">staging.yaml</text>
+<rect class="minus" x="30" y="214" width="220" height="16"></rect><text class="mono" x="34" y="226">- digest: sha256:9f1c…</text>
+<rect class="plus" x="30" y="232" width="220" height="16"></rect><text class="mono" x="34" y="244">+ digest: sha256:4be2…</text></g>
+
+<g data-s="4"><g class="drop"><path class="edge" d="M318 96l37-16 37 16v46l-37 16-37-16z"></path><path class="edge" d="M318 96l37 16 37-16M355 112v46"></path></g>
+<g class="stamp"><circle class="seal" cx="390" cy="152" r="14"></circle><path d="M383 152l5 5 9-10"></path></g>
+<text class="mono" x="304" y="190">sha256:4be2…</text><text x="304" y="208">signed provenance</text></g>
+
+<g data-s="6"><circle class="edge" cx="500" cy="90" r="30"></circle><g class="spin"><path d="M484 82a18 18 0 0 1 30-6m2 22a18 18 0 0 1-30 6" fill="none" stroke="var(--link)" stroke-width="3" stroke-linecap="round"></path><path d="M516 70v8h-8M484 110v-8h8" fill="none" stroke="var(--link)" stroke-width="3"></path></g><text x="470" y="140">Argo CD</text></g>
+<g data-s="7"><rect class="edge" x="590" y="96" width="12" height="62" rx="3"></rect><rect class="bar" x="602" y="100" width="72" height="10" rx="3"></rect><text x="566" y="176">Kyverno: signed?</text></g>
+<g data-s="8"><rect class="pod" x="470" y="190" width="64" height="48" rx="8"></rect><rect class="pod p2" x="548" y="190" width="64" height="48" rx="8"></rect><rect class="pod p3" x="626" y="190" width="64" height="48" rx="8"></rect><text x="470" y="256">pods, ready on /readyz</text></g>
+
+<g class="change" id="change"><circle r="14"></circle><text x="-9" y="4">you</text></g>
+</svg>
+
+<ol class="stops" aria-label="Stages">
+{% for name, _, _, _ in stages %}<li><button type="button" data-go="{{ loop.index }}"><span>{{ loop.index }}</span>{{ name }}</button></li>
+{% endfor %}</ol>
+<div aria-live="polite">
+{% for name, says, href, label in stages %}<div class="say" data-say="{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
+<h3>{{ loop.index }}. {{ name }}</h3><p>{{ says }}</p><a href="{{ href }}">{{ label }} ↗</a>
+</div>
+{% endfor %}</div>
+<div class="ctl"><button type="button" id="back">Back</button><button type="button" id="next">Next</button><button type="button" id="replay">Play from the start</button></div>
+</div>
+</section>
+<p class="note">A picture of the path, not live data: for the details, follow each stage's link. <a href="{{ plat }}753666/How+a+deploy+reaches+prod">How a deploy reaches prod</a> in PLAT is the text version.</p>
+
+<script>
+{
+  // Where "you" (the change) stands at each stage, in the drawing's units.
+  const at = [[200, 66], [190, 142], [205, 66], [355, 120], [238, 206], [546, 64], [566, 128], [580, 214]];
+  const learn = document.getElementById("learn");
+  const last = at.length;
+  let step = 1, timer = null;
+  const show = (n) => {
+    step = Math.min(Math.max(n, 1), last);
+    learn.dataset.step = step;
+    learn.querySelectorAll("[data-s]").forEach((g) => {
+      const s = +g.dataset.s;
+      g.classList.toggle("done", s < step);
+      g.classList.toggle("now", s === step);
+    });
+    learn.querySelectorAll("[data-go]").forEach((b) => {
+      b.classList.toggle("done", +b.dataset.go < step);
+      b.toggleAttribute("aria-current", +b.dataset.go === step);
+    });
+    learn.querySelectorAll("[data-say]").forEach((d) => { d.hidden = +d.dataset.say !== step; });
+    document.getElementById("change").style.transform = `translate(${at[step - 1][0]}px, ${at[step - 1][1]}px)`;
+    document.getElementById("back").disabled = step === 1;
+    document.getElementById("next").disabled = step === last;
+  };
+  const stop = () => { clearInterval(timer); timer = null; };
+  const play = () => {
+    stop();
+    show(1);
+    timer = setInterval(() => (step < last ? show(step + 1) : stop()), 2800);
+  };
+  document.getElementById("back").addEventListener("click", () => { stop(); show(step - 1); });
+  document.getElementById("next").addEventListener("click", () => { stop(); show(step + 1); });
+  document.getElementById("replay").addEventListener("click", play);
+  learn.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { stop(); show(+b.dataset.go); }));
+  learn.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") { stop(); show(step + 1); }
+    if (e.key === "ArrowLeft") { stop(); show(step - 1); }
+  });
+  show(1);
+}
+</script>
+{% endblock %}
