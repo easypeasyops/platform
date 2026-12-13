@@ -106,14 +106,13 @@ that namespace or Application; a problem with neither (`ArgoCDDown`, say) leaves
    - **Action class:** `alone`, `propose` or `ignore`, and the action, from the allowlist
      (no allowlist: "propose, no allowlist yet").
    - **PR:** its link, or "none".
-   - **Result:** after your own-fix check, whether the problem cleared (servicemonitor's
-     `/api/problems` no longer lists it) and when; with no PR, the likely cause and how
-     sure you are.
+   - **Result:** with a PR, "the check confirms it 15 minutes after the merge (PT-252)":
+     it merges after your run ends; with no PR, the likely cause and how sure you are.
    Add the line "This run" gives about Slack.
-   Its status (`transitionJiraIssue`, PT-230): a ticket you file goes to In Progress. When
-   the Result says the problem cleared after your fix, close it: the evidence is in your
-   comment, then `targetStatus: Done`. One that didn't clear, or that has no fix, stays In
-   Progress for Emrah. Change no other ticket's status.
+   Its status (`transitionJiraIssue`, PT-230): a ticket you file goes to In Progress, and
+   you never close it. Your PR merges after your run ends; the check confirms the fix 15
+   minutes after the merge and closes the ticket then, with its own evidence (PT-252). One
+   with no fix stays In Progress for Emrah. Change no other ticket's status.
 4. A pull request, where the allowlist lets you open one: its branch starts `oncall/`
    (`oncall/pt-<n>-<slug>`) and its title `oncall: ` (`oncall: PT-<n>: <what is true
    now>`), so servicemonitor's history marks its deploy as yours.
