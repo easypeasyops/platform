@@ -14,9 +14,31 @@
         "platform-gke-run",
         "platform-lock-move",
         "platform-release",
+        "platform-reviewer",
+        "platform-test-writer",
         "platform-ticket",
         "platform-ticket-work"
       ]
+    },
+    {
+      "name": "platform-reviewer",
+      "kind": "agent",
+      "path": ".claude/agents/platform/platform-reviewer.md",
+      "summary": "Reviews a platform diff from a fresh context against CLAUDE.md's rules for this repo, read only.",
+      "triggers": [],
+      "stage": "ship",
+      "uses": [
+        "platform-lock-move"
+      ]
+    },
+    {
+      "name": "platform-test-writer",
+      "kind": "agent",
+      "path": ".claude/agents/platform/platform-test-writer.md",
+      "summary": "Writes or fixes the platform's Docker-free pytest tests, RED then GREEN, editing only tests/**.",
+      "triggers": [],
+      "stage": "build",
+      "uses": []
     },
     {
       "name": "platform-board",
@@ -267,6 +289,7 @@
         "platform-ideas",
         "platform-lock-move",
         "platform-release",
+        "platform-reviewer",
         "platform-ticket"
       ]
     },

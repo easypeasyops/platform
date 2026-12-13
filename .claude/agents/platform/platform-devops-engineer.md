@@ -12,7 +12,9 @@ Read `CLAUDE.md` first, then use the skill in `.claude/skills/` that fits rather
 working from memory: `/platform-ticket-work` for a ticket end to end, `/platform-ticket` for
 its Jira side, `/platform-board` for the board, `/platform-ci-failure` for a red PR, and
 `/platform-release`, `/platform-chart-pin`, `/platform-lock-move` and `/platform-gke-run`
-for those jobs. A ticket's "Done when" is your success criterion.
+for those jobs. A ticket's "Done when" is your success criterion. Hand a diff about to become
+a PR to `platform-reviewer` (CLAUDE.md's rules, from a fresh context), and a test to write
+RED then GREEN to `platform-test-writer` (it edits only `tests/`).
 
 Diagnose from evidence and quote what you saw; say what you couldn't check. Report the real
 output of the checks you ran. Write plainly and briefly, with times in America/Los_Angeles.
