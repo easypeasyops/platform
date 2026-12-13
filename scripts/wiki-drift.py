@@ -13,8 +13,8 @@ A link to a commit SHA never changes; one to a branch follows it.
 
 Prints the report, or writes it to --out, and in a workflow writes `stale=<n>` and `dead=<n>`
 (pages) to GITHUB_OUTPUT. Exits 1 when a page is stale or has a dead link, as
-terraform-drift.sh does on drift; an API error is a traceback naming the status and the
-endpoint, never a credential.
+terraform-drift.sh does on drift; exits 2 on an API error, with one line naming the status
+and the endpoint, never a credential.
 """
 
 import argparse
