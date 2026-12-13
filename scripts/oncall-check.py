@@ -249,7 +249,8 @@ def claude_command(alone: bool = False, repo: str | None = None) -> list[str]:
     permissions, cli-reference). --tools limits the built-in tools; dontAsk and
     --permission-prompts none refuse any other call without a prompt; --setting-sources
     project leaves out the allow rules in ~/.claude settings, which would add to the list.
-    --settings adds PT-231's guard: a `gh issue` command reaches only ONCALL_APP_REPO.
+    --settings adds PT-231's guard: a `gh issue` command reaches only ONCALL_APP_REPO, and a
+    curl is only `curl -s <url>`.
     """
     guard = {"type": "command", "command": str(ONCALL / "gh-issue-guard.py")}
     hooks = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [guard]}]}}

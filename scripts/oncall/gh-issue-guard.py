@@ -10,7 +10,12 @@ keeps the last of two `--repo` flags, and a prefix rule says nothing about what 
 Bash command that runs `gh issue` is refused (exit 2, the reason on stderr for the model)
 unless it is one plain command: `gh issue ...` first, exactly one `--repo`/`-R`, naming that
 repo, and no `;`, `&`, `|`, `<`, `>` or newline outside quotes, nor `$(`, `${` or a backtick
-outside single quotes. Any other command passes through to the permission rules.
+outside single quotes.
+
+A `curl` command is refused too unless it is exactly `curl -s <url>`, one plain command: the
+read rules match a prefix, so `curl -s http://prometheus.../api/v1/x -o <file>` (or `-X`,
+`-d`) would pass them and write a file or send a request (found 2026-12-12, PT-227's rules).
+Any other command passes through to the permission rules.
 """
 
 import json
@@ -37,8 +42,24 @@ def shell_tricks(command: str) -> str | None:
     return None
 
 
+def curl_refusal(command: str) -> str | None:
+    """Why a curl command is refused, or None: only `curl -s <url>`, nothing else."""
+    trick = shell_tricks(command)
+    if trick:
+        return f"one plain curl command only: {trick!r} outside quotes"
+    try:
+        words = shlex.split(command)
+    except ValueError as error:
+        return f"unparsable: {error}"
+    if len(words) != 3 or words[:2] != ["curl", "-s"] or words[2].startswith("-"):
+        return "only `curl -s '<url>'`: no other flags, no output file"
+    return None
+
+
 def refusal(command: str, repo: str) -> str | None:
     """Why the command is refused, or None."""
+    if re.search(r"\bcurl\b", command) and not command.lstrip().startswith("gh issue"):
+        return curl_refusal(command)  # a gh issue body may say curl: its own check follows
     if not re.search(r"\bgh\b.*\bissue\b", command, re.S):
         return None
     if not repo:

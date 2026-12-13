@@ -639,6 +639,22 @@ EDITS_TO_PROD = [
 ]  # fmt: skip
 
 
+def test_the_briefs_read_shapes_are_allowed() -> None:
+    """The first unattended run (2026-12-12) was refused every read: `kubectl --context ...`
+    and a quoted Prometheus URL matched no rule. The brief's shapes must."""
+    rules = oncall.allowed_tools()
+    for command in [
+        "kubectl get applications -n argocd -o wide",
+        "kubectl describe application oncall-drill-staging -n argocd",
+        "curl -s 'http://prometheus.localhost:8090/api/v1/query?query=ALERTS%7Balertname%3D%22X%22%7D'",
+        "curl -s http://prometheus.localhost:8090/api/v1/alerts",
+        "curl -s 'http://servicemonitor.localhost:8090/api/problems'",
+    ]:
+        assert _allows(rules, command), command
+    for command in ["kubectl -n argocd get applications", "kubectl delete ns x"]:
+        assert not _allows(rules, command), command
+
+
 def test_no_file_edit_tool_at_all() -> None:
     for alone in (False, True):
         tools = oncall.allowed_tools(alone)
