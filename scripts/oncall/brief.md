@@ -37,9 +37,9 @@ reverts your PR, pauses the agent and posts to Slack.
 ## Platform or app (PT-231)
 
 "This run" says whether the problem's namespace (or, for an Argo CD alert, which has none,
-its `application`) is an app's, and names its repo. Below, `<where>` is that namespace or
-Application. Decide
-from your diagnosis where the cause is:
+its `application`) is an app's, and names its repo. Below and in the ticket, `<where>` is
+that namespace or Application; a problem with neither (`ArgoCDDown`, say) leaves out
+` in <where>`. Decide from your diagnosis where the cause is:
 
 - **The platform's**: a pod an admission policy refused (`/platform-pod-refused`), the
   service chart, a platform merge, the cluster, the front door, or a namespace that is no
@@ -96,9 +96,9 @@ from your diagnosis where the cause is:
    - One command per call: no pipes, `;`, `&&` or `$(...)`. Parse the output yourself.
 3. One ticket per problem (PT-230). Search PT for an open incident on the same alert first:
    `project = PT AND labels = incident AND statusCategory != Done AND summary ~ "<name>"`,
-   then match the namespace (Jira cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`). Found:
+   then match `<where>` (Jira cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`). Found:
    add a comment with the five parts below for this firing. None: file one, type Bug,
-   summary `<name> in <namespace>: <what is wrong>`, labels `incident`, `platform` and
+   summary `<name> in <where>: <what is wrong>`, labels `incident`, `platform` and
    `oncall-agent`, `assignToSprint: "active"`, assignee Emrah
    (`712020:146c5399-cb32-43cf-ab80-07a58483ab0b`), with the five parts as sections:
    - **What /api/problems said:** the problem entry under "This run", as it is.
