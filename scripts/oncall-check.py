@@ -300,6 +300,15 @@ def prompt(problem: Problem, only_ticket: str | None = None) -> str:
     )
 
 
+def refresh_kubeconfig() -> str:
+    """Rewrite ~/.kube/agent.yaml from the live kind context before a run: it holds the API
+    server's host port, which Docker Desktop can move on a restart (2026-12-12: 60567 became
+    51334 and the run's every kubectl was refused). Reads the cluster only; '' when fine."""
+    done = subprocess.run([str(ROOT / "scripts/agent-kubeconfig.sh")], capture_output=True,
+                          text=True, timeout=60)  # fmt: skip
+    return "" if done.returncode == 0 else f"agent kubeconfig not refreshed: {done.stderr[-200:]}"
+
+
 def run_claude(
     problem: Problem, at: datetime, dry_run: bool, only_ticket: str | None
 ) -> tuple[str, str]:
@@ -312,6 +321,7 @@ def run_claude(
         print("--- prompt ---")
         print(text)
         return f"would start for {problem['id']} (command above)", ""
+    kubeconfig = refresh_kubeconfig()  # the run goes on: its kubectl says what failed
     runs = STATE / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     out = runs / f"{at.astimezone():%Y%m%dT%H%M%S}-{problem['id'][:40]}.json"
@@ -326,6 +336,7 @@ def run_claude(
     except subprocess.TimeoutExpired:
         ended = f"run killed after {RUN_TIMEOUT}, {out}"
     answer = run_answer(out)
+    ended = f"{kubeconfig}; {ended}" if kubeconfig else ended
     return f"{ended}; {post_to_slack(slack_text(problem, answer))}", answer
 
 

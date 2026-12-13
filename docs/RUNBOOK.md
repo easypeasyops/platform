@@ -145,9 +145,11 @@ scripts/agent-kubeconfig.sh        # writes ~/.kube/agent.yaml, then checks it r
 ```
 
 The file holds no token: each time the MCP server needs one it runs
-`scripts/agent-kubeconfig.sh token`, which mints a one-hour token through your own context. So
-it keeps working across `cluster.sh down`/`up`, and it stops working when this checkout moves
-(the file names the script by its path): run the script again.
+`scripts/agent-kubeconfig.sh token`, which mints a one-hour token through your own context. It
+does hold the API server's address, whose host port a Docker Desktop restart or a `cluster.sh
+up` can move (`connection refused` on the old port, seen 2026-12-12), and the script's path,
+which breaks when this checkout moves: run the script again then. The on-call check runs it
+before each of its runs.
 
 Then give the server its settings in `~/.kube/agent-mcp.toml` (it takes them from a TOML
 file, not flags):
