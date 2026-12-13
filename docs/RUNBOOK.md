@@ -434,6 +434,26 @@ problem's app's repo) and closes it, with a comment, at the first check after th
 left `/api/problems`, paused or not. While servicemonitor can't be read it waits.
 <!-- /PT-231 -->
 
+## Staging's deploy status
+
+CI can't reach the laptop cluster, so a launchd job on the laptop tells GitHub how staging
+went (PT-189). Every 5 minutes `scripts/staging-status.py` reads the Argo CD Applications
+(read only). For each `<app>-staging` that is Synced and Healthy, it takes the service chart
+digest Argo CD synced and posts the commit status `deploy/<app>-staging: success` on the
+platform commit that pinned that digest in `apps/<app>/envs/staging.yaml`. It posts as the
+`gh` login of whoever installed it, and each status only once (`posted.json`). A pin that
+never got Synced and Healthy gets no status. The job runs only while the laptop is awake,
+as the cluster does.
+
+```bash
+scripts/staging-status.py install                 # (re)install the job; idempotent
+scripts/staging-status.py --dry-run               # what it would post now; posts nothing
+tail ~/.local/state/easypeasyops-staging/status.log
+gh api repos/easypeasyops/platform/commits/<sha>/statuses --jq '.[] | .context + " " + .state'
+```
+
+To stop it: `launchctl bootout gui/$(id -u)/com.easypeasyops.staging-status`.
+
 ## A platform PR's app e2e
 
 `ci.yml`'s `app-e2e` runs app-template's python-template in staging through

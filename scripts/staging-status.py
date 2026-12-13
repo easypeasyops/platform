@@ -1,0 +1,161 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Post staging's deploy result where CI can read it (PT-189).
+
+    scripts/staging-status.py              # one pass: what launchd runs every 5 minutes
+    scripts/staging-status.py --dry-run    # print what it would post; posts nothing
+    scripts/staging-status.py install      # (re)install the launchd job; idempotent
+
+CI can't reach the laptop cluster, so this job tells it how staging went. For each Argo CD
+Application `<app>-staging` that is Synced and Healthy, it takes the service chart digest
+Argo CD synced, finds the platform commit on main that pinned that digest in
+apps/<app>/envs/staging.yaml, and posts the commit status `deploy/<app>-staging: success`
+on it, as the `gh` login of whoever installed it. It reads the cluster only, and posts each
+status once (STATE/posted.json). A pin that never got Synced and Healthy gets no status.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+STATE = Path(
+    os.environ.get("STAGING_STATUS_STATE", Path.home() / ".local/state/easypeasyops-staging")
+)
+REPO = "easypeasyops/platform"
+CONTEXT = "kind-shortly"
+CHART_REPO = "oci://ghcr.io/easypeasyops/charts/service"
+LABEL = "com.easypeasyops.staging-status"
+INTERVAL_SECONDS = 300
+
+
+def status_context(app: str) -> str:
+    """The commit status's name; the prod-pin check reads the same one."""
+    return f"deploy/{app}-staging"
+
+
+def healthy_charts(applications: dict[str, Any]) -> dict[str, str]:
+    """{app: chart digest} for each <app>-staging Application Synced and Healthy on it."""
+    found = {}
+    for item in applications.get("items", []):
+        name = item["metadata"]["name"]
+        status = item.get("status", {})
+        if not name.endswith("-staging"):
+            continue
+        if status.get("sync", {}).get("status") != "Synced":
+            continue
+        if status.get("health", {}).get("status") != "Healthy":
+            continue
+        sources = item["spec"].get("sources", [])
+        revisions = status["sync"].get("revisions", [])
+        for source, revision in zip(sources, revisions, strict=False):
+            if source.get("repoURL") == CHART_REPO and revision.startswith("sha256:"):
+                found[name.removesuffix("-staging")] = revision
+    return found
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
+    ).stdout
+
+
+def pin_commit(root: Path, ref: str, app: str, digest: str) -> str | None:
+    """The newest commit on ref that put `digest:` <digest> into staging's file."""
+    path = f"apps/{app}/envs/staging.yaml"
+    changed = git(root, "log", "--format=%H", "-S", f"digest: {digest}", ref, "--", path)
+    for sha in changed.split():  # newest first; -S also lists the commits that removed it
+        if f"digest: {digest}" in git(root, "show", f"{sha}:{path}"):
+            return sha
+    return None
+
+
+def post(sha: str, app: str, digest: str) -> None:
+    subprocess.run(
+        ["gh", "api", f"repos/{REPO}/statuses/{sha}", "--silent",
+         "-f", "state=success", "-f", f"context={status_context(app)}",
+         "-f", f"description=Synced and Healthy on chart {digest[:19]}…"],
+        check=True, capture_output=True, text=True,
+    )  # fmt: skip
+
+
+def run(dry_run: bool) -> str:
+    """One pass; returns its log line."""
+    out = subprocess.run(
+        ["kubectl", "--context", CONTEXT, "-n", "argocd", "get", "applications",
+         "--request-timeout=10s", "-o", "json"],
+        capture_output=True, text=True,
+    )  # fmt: skip
+    if out.returncode:
+        return f"no cluster: {out.stderr.strip()[:200]}"
+    git(ROOT, "fetch", "--quiet", "origin", "main")
+    posted_file = STATE / "posted.json"
+    posted = json.loads(posted_file.read_text()) if posted_file.exists() else []
+    notes = []
+    for app, digest in sorted(healthy_charts(json.loads(out.stdout)).items()):
+        sha = pin_commit(ROOT, "origin/main", app, digest)
+        if sha is None:
+            notes.append(f"{app}: {digest[:19]}… has no pin commit on main")
+            continue
+        if [sha, app] in posted:
+            continue
+        if not dry_run:
+            post(sha, app, digest)
+            posted.append([sha, app])
+            posted_file.write_text(json.dumps(posted, indent=1) + "\n")
+        notes.append(f"{'would post' if dry_run else 'posted'} {status_context(app)} on {sha[:7]}")
+    return "; ".join(notes) or "nothing new"
+
+
+def plist() -> str:
+    path = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + str(Path.home() / ".local/bin")
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{LABEL}</string>
+  <key>ProgramArguments</key><array><string>{Path(__file__).resolve()}</string></array>
+  <key>WorkingDirectory</key><string>{ROOT}</string>
+  <key>StartInterval</key><integer>{INTERVAL_SECONDS}</integer>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string></dict>
+  <key>StandardOutPath</key><string>{STATE / "launchd.log"}</string>
+  <key>StandardErrorPath</key><string>{STATE / "launchd.log"}</string>
+</dict>
+</plist>
+"""
+
+
+def install() -> None:
+    target = Path.home() / f"Library/LaunchAgents/{LABEL}.plist"
+    target.write_text(plist())
+    domain = f"gui/{os.getuid()}"
+    subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
+    subprocess.run(["launchctl", "bootstrap", domain, str(target)], check=True)
+    print(f"installed {target}: every {INTERVAL_SECONDS}s; log {STATE / 'status.log'}")
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    STATE.mkdir(parents=True, exist_ok=True)
+    if args == ["install"]:
+        install()
+        return
+    if args not in ([], ["--dry-run"]):
+        sys.exit(__doc__)
+    line = run(dry_run=args == ["--dry-run"])
+    stamp = datetime.now(UTC).astimezone().isoformat(timespec="seconds")
+    if args:
+        print(line)
+        return
+    with (STATE / "status.log").open("a") as log:
+        log.write(f"{stamp} {line}\n")
+
+
+if __name__ == "__main__":
+    main()
