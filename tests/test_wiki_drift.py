@@ -134,12 +134,12 @@ def test_links_keep_an_anchor_to_a_sectioned_file_as_a_different_link_but_not_a_
         f'<a href="{base}RUNBOOK.md#kubectl-access">c</a><a href="{base}OTHER.md#top">d</a>'
     )
     assert [(link.path, link.anchor) for link in found] == [
-        ("docs/RUNBOOK.md", "Tear-it-all-down"),
+        ("docs/RUNBOOK.md", "tear-it-all-down"),
         ("docs/RUNBOOK.md", ""),
         ("docs/RUNBOOK.md", "kubectl-access"),
         ("docs/OTHER.md", ""),
     ]
-    assert found[0].url == f"{base}RUNBOOK.md#Tear-it-all-down"
+    assert found[0].url == f"{base}RUNBOOK.md#tear-it-all-down"
 
 
 # --- sections() ----------------------------------------------------------------------------

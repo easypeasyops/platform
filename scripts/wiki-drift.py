@@ -96,7 +96,7 @@ def links(storage: str) -> list[Link]:
         anchor = urllib.parse.unquote(html.unescape(anchor))
         if path not in SECTIONED or LINE_ANCHOR.fullmatch(anchor):
             anchor = ""
-        found[Link(repo, urllib.parse.unquote(ref), path, anchor)] = None
+        found[Link(repo, urllib.parse.unquote(ref), path, anchor.lower())] = None
     return list(found)
 
 
