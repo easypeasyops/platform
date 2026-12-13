@@ -459,11 +459,11 @@ jobs:
           kubectl -n dbcanary-ops wait cluster.postgresql.cnpg.io/dbcanary-db --for=condition=Ready --timeout=300s
           kubectl -n dbcanary-ops create job e2e-write --from=cronjob/dbcanary-write
           for _ in $(seq 90); do
-            state=$(kubectl -n dbcanary-ops get job/e2e-write -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
+            state=$(kubectl -n dbcanary-ops get job/e2e-write -o jsonpath='{.status.conditions[?(@.status=="True")].type}' || true)
             [[ $state == *Complete* || $state == *Failed* ]] && break
             sleep 2
           done
-          echo "e2e-write: ${state:-no condition after 180s}"
+          echo "e2e-write: ${state:-no condition after about 180s}"
           if [[ $state != *Complete* ]]; then
             kubectl -n dbcanary-ops describe job/e2e-write || true
             kubectl -n dbcanary-ops logs job/e2e-write || true
