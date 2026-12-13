@@ -52,10 +52,10 @@ def pin_commits(base: str, path: Path, digest: str) -> list[str]:
 
 
 def ran_healthy(sha: str, app: str) -> bool:
-    """Whether scripts/staging-status.py posted deploy/<app>-staging: success on sha."""
+    """Whether sha's current deploy/<app>-staging status (the newest one) is success."""
     contexts = subprocess.run(
-        ["gh", "api", f"repos/{REPO}/commits/{sha}/statuses", "--paginate",
-         "--jq", '.[] | select(.state == "success") | .context'],
+        ["gh", "api", f"repos/{REPO}/commits/{sha}/status",
+         "--jq", '.statuses[] | select(.state == "success") | .context'],
         capture_output=True, text=True, check=True,
     ).stdout.split()  # fmt: skip
     return f"deploy/{app}-staging" in contexts

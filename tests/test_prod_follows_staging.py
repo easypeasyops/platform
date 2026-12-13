@@ -42,7 +42,7 @@ def repo(tmp_path: Path) -> Path:
     """main, with staging and prod on OLD; outside it, a fake gh and the statuses it serves."""
     (tmp_path / "statuses").mkdir()
     (tmp_path / "bin").mkdir()
-    gh = tmp_path / "bin/gh"  # gh api repos/<repo>/commits/<sha>/statuses ...
+    gh = tmp_path / "bin/gh"  # gh api repos/<repo>/commits/<sha>/status ...
     gh.write_text(
         '#!/bin/sh\nsha=$(echo "$2" | cut -d/ -f5)\ncat "$STATUSES/$sha" 2>/dev/null\nexit 0\n'
     )
