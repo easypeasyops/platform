@@ -361,7 +361,8 @@ def run_answer(out: Path) -> str:
 
 def slack_text(problem: Problem, answer: str) -> str:
     """Links and names only, from the brief's fixed last lines; never the answer's prose."""
-    where = f"{problem.get('name', problem['id'])} in {problem.get('namespace', '?')}"
+    namespace = problem.get("namespace")  # None for an Argo CD alert: no "in None" (PT-242)
+    where = f"{problem.get('name', problem['id'])}" + (f" in {namespace}" if namespace else "")
     ticket = re.search(r"^ticket: (PT-\d+) (filed|commented)\s*$", answer, re.M)
     if not ticket:
         return f"On-call agent: {where} ({problem['id']}): no ticket; its run log is on the laptop."
