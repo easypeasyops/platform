@@ -46,6 +46,12 @@ def test_only_a_synced_and_healthy_staging_application_counts() -> None:
     assert status.healthy_charts(apps) == {"shortly": NEW}
 
 
+def test_a_staging_turned_off_proves_nothing() -> None:
+    app = application("shortly-staging", "Synced", "Healthy", NEW)
+    app["spec"]["sources"][0]["helm"] = {"parameters": [{"name": "suspended", "value": "true"}]}
+    assert status.healthy_charts({"items": [app]}) == {}
+
+
 def test_the_chart_digest_comes_from_the_chart_source_not_its_position() -> None:
     app = application("shortly-staging", "Synced", "Healthy", NEW)
     app["spec"]["sources"].reverse()
@@ -75,6 +81,18 @@ def test_the_status_goes_on_the_newest_commit_that_pinned_the_digest(tmp_path: P
     assert status.pin_commit(tmp_path, "HEAD", "shortly", OLD) == back
     assert status.pin_commit(tmp_path, first_new, "shortly", NEW) == first_new
     assert status.pin_commit(tmp_path, "HEAD", "shortly", "sha256:" + "3" * 64) is None
+
+
+def test_a_commit_that_deleted_the_file_is_not_the_pin(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    pinned = commit(tmp_path, NEW, "staging to NEW")
+    subprocess.run(["git", "-C", str(tmp_path), "rm", "-q", "-r", "apps"], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t",
+         "commit", "-q", "-m", "staging removed"],
+        check=True,
+    )  # fmt: skip
+    assert status.pin_commit(tmp_path, "HEAD", "shortly", NEW) == pinned
 
 
 def test_the_status_name_is_the_one_the_prod_pin_check_reads() -> None:

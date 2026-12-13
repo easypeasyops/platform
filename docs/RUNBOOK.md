@@ -446,7 +446,7 @@ never got Synced and Healthy gets no status. The job runs only while the laptop 
 as the cluster does.
 
 ```bash
-scripts/staging-status.py install                 # (re)install the job; idempotent
+scripts/staging-status.py install                 # (re)install: from the main checkout, on main
 scripts/staging-status.py --dry-run               # what it would post now; posts nothing
 tail ~/.local/state/easypeasyops-staging/status.log
 gh api repos/easypeasyops/platform/commits/<sha>/statuses --jq '.[] | .context + " " + .state'

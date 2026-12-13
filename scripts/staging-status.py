@@ -55,8 +55,13 @@ def healthy_charts(applications: dict[str, Any]) -> dict[str, str]:
         sources = item["spec"].get("sources", [])
         revisions = status["sync"].get("revisions", [])
         for source, revision in zip(sources, revisions, strict=False):
-            if source.get("repoURL") == CHART_REPO and revision.startswith("sha256:"):
-                found[name.removesuffix("-staging")] = revision
+            if source.get("repoURL") != CHART_REPO or not revision.startswith("sha256:"):
+                continue
+            # `enabled: false` in the env file: the chart runs nothing, so it proves nothing
+            parameters = source.get("helm", {}).get("parameters", [])
+            if {"name": "suspended", "value": "true"} in parameters:
+                continue
+            found[name.removesuffix("-staging")] = revision
     return found
 
 
@@ -71,7 +76,10 @@ def pin_commit(root: Path, ref: str, app: str, digest: str) -> str | None:
     path = f"apps/{app}/envs/staging.yaml"
     changed = git(root, "log", "--format=%H", "-S", f"digest: {digest}", ref, "--", path)
     for sha in changed.split():  # newest first; -S also lists the commits that removed it
-        if f"digest: {digest}" in git(root, "show", f"{sha}:{path}"):
+        shown = subprocess.run(
+            ["git", "-C", str(root), "show", f"{sha}:{path}"], capture_output=True, text=True
+        )  # fails where that commit deleted the file
+        if shown.returncode == 0 and f"digest: {digest}" in shown.stdout:
             return sha
     return None
 
@@ -94,7 +102,10 @@ def run(dry_run: bool) -> str:
     )  # fmt: skip
     if out.returncode:
         return f"no cluster: {out.stderr.strip()[:200]}"
-    git(ROOT, "fetch", "--quiet", "origin", "main")
+    try:
+        git(ROOT, "fetch", "--quiet", "origin", "main")
+    except subprocess.CalledProcessError as error:
+        return f"no fetch: {error.stderr.strip()[:200]}"
     posted_file = STATE / "posted.json"
     posted = json.loads(posted_file.read_text()) if posted_file.exists() else []
     notes = []
@@ -106,9 +117,15 @@ def run(dry_run: bool) -> str:
         if [sha, app] in posted:
             continue
         if not dry_run:
-            post(sha, app, digest)
+            try:
+                post(sha, app, digest)
+            except subprocess.CalledProcessError as error:
+                notes.append(f"{app}: not posted on {sha[:7]}: {error.stderr.strip()[:200]}")
+                continue
             posted.append([sha, app])
-            posted_file.write_text(json.dumps(posted, indent=1) + "\n")
+            tmp = STATE / "posted.json.tmp"
+            tmp.write_text(json.dumps(posted, indent=1) + "\n")
+            tmp.replace(posted_file)
         notes.append(f"{'would post' if dry_run else 'posted'} {status_context(app)} on {sha[:7]}")
     return "; ".join(notes) or "nothing new"
 
@@ -132,6 +149,8 @@ def plist() -> str:
 
 
 def install() -> None:
+    if "/.claude/worktrees/" in str(ROOT):
+        sys.exit(f"install from the main checkout on main, not {ROOT}: launchd runs this file")
     target = Path.home() / f"Library/LaunchAgents/{LABEL}.plist"
     target.write_text(plist())
     domain = f"gui/{os.getuid()}"
