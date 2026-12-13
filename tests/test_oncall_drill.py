@@ -5,6 +5,7 @@ cluster, GitHub or the agent.
 
 import importlib.util
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -145,7 +146,10 @@ def test_a_problem_that_resolves_before_the_deadline_still_counts() -> None:
 
 def test_the_platform_fault_points_staging_at_a_drill_branch() -> None:
     """PT-248: only `values.revision` changes, so check-apps.py still renders it."""
-    original = (ROOT / drill.PLATFORM_VALUES).read_text()
+    # The file's shape, not the file: a drill's own PR changes its revision line.
+    original = re.sub(
+        r"(?m)^(  revision:).*$", r"\1 main", (ROOT / drill.PLATFORM_VALUES).read_text(), count=1
+    )
     pinned = drill.with_revision(original, "drill/pinned-20261213T010000")
     assert "  revision: drill/pinned-20261213T010000 # drill (PT-248)\n" in pinned
     lines = zip(original.splitlines(), pinned.splitlines(), strict=True)
