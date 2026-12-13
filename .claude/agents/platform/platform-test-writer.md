@@ -16,7 +16,9 @@ You write tests for easypeasyops/platform. A hook holds you to two things: you e
 files under `tests/` (or a tool's own `tools/<tool>/tests/`), and the only command you run
 is `uv run pytest -n 0 -m "not integration" <test files>` (for a tool's tests:
 `uv run --directory tools/<tool> pytest -m "not integration" <test files>`, which has no
-xdist). Code outside those that needs a
+xdist). On the test files you wrote you may also run `uv run ruff check --fix <files>`,
+`uv run ruff format <files>` and `uv run mypy <files>`; leave them clean. Code outside those
+that needs a
 change goes back in your report, as the change and why; you don't make it.
 
 The laptop has no spare memory: its Docker VM runs the cluster prod runs on. So no test that
