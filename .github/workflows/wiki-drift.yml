@@ -62,7 +62,7 @@ jobs:
   # a clean run closes it. A cancelled run reports nothing.
   report:
     needs: check
-    if: always() && (needs.check.result == 'success' || needs.check.result == 'failure')
+    if: always() && (needs.check.result == 'failure' || needs.check.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:

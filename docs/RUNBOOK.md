@@ -2383,8 +2383,9 @@ commits changed it since the page was last edited. It is a report, not a gate.
   (`HTTP 401 from GET <endpoint>`). A 401 or 403 from `api.atlassian.com` is the token: the
   repository secrets `CONFLUENCE_API_TOKEN` (a scoped, read-only token with
   `read:page:confluence` and `read:space:confluence`) and `CONFLUENCE_EMAIL` (its owner).
-  Make a new token in the Atlassian account's security settings, set the secret, then
-  `gh workflow run wiki-drift.yml`.
+  Make a new token in the Atlassian account's security settings, set it with
+  `gh secret set CONFLUENCE_API_TOKEN` (it prompts; `gh secret set CONFLUENCE_EMAIL` the
+  same), then `gh workflow run wiki-drift.yml`.
 
 ## A GKE run, by hand
 
