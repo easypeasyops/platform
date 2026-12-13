@@ -7,6 +7,7 @@ in its repo, and go red unless the agent responds within 15 minutes of the settl
 
     scripts/oncall-drill.py refused   # by hand: point staging at an image admission refuses
     scripts/oncall-drill.py canary    # by hand: ship the release whose canary analysis fails
+    scripts/oncall-drill.py platform  # by hand only: the same release, through a platform merge
     scripts/oncall-drill.py weekly    # what launchd runs: refused on even ISO weeks, else canary
     scripts/oncall-drill.py install   # (re)install the weekly launchd job (Saturdays 10:00)
 
@@ -17,9 +18,15 @@ The two faults are PT-221's "Break it on purpose" exercises (docs/tapes/break-it
   canary   canary releases on (a PR, then the Rollout Healthy), then oncall-drill v0.2.0,
            whose / answers 500 without GREETING. The analysis aborts the Rollout and the
            Application is Degraded (ArgoCDAppUnhealthy).
+  platform canary releases on, as for canary, then a PR in this repo (PT-248) that points
+           staging's values at a drill branch of the app's repo holding v0.2.0: the same
+           ArgoCDAppUnhealthy, from a platform merge the agent may revert alone. Green
+           needs that revert PR merged and the problem cleared; a ticket alone is red.
+           By hand only: it merges to this repo's main.
 
 It skips (exit 0, no issue) when another drill or staged failure may be under way: a lock
-file (LOCK), an open PR in the app's repo that changes staging.yaml, any problem already in
+file (LOCK), an open PR that changes the app's staging (its repo's staging.yaml, or this
+repo's apps/oncall-drill/envs/staging.yaml), any problem already in
 servicemonitor's /api/problems (the agent takes the oldest first), or node memory at
 MEMORY_SKIP% or more. Otherwise it leaves LOCK while it runs, and always puts staging back
 afterwards: a PR that restores staging.yaml as it was, then waits for Synced and Healthy.
@@ -52,6 +59,8 @@ LOCK = STATE / "drill.lock"
 APP = "oncall-drill"
 REPO = f"easypeasyops/{APP}"
 VALUES = f"apps/{APP}/deploy/envs/staging.yaml"
+PLATFORM = "easypeasyops/platform"
+PLATFORM_VALUES = f"apps/{APP}/envs/staging.yaml"  # its `values.revision`: Argo CD's for VALUES
 NAMESPACE = f"{APP}-staging"
 BAD_RELEASE = f"{APP}/v0.2.0"  # / answers 500 without GREETING, which staging doesn't set
 PROBLEMS_URL = "http://servicemonitor.localhost:8090/api/problems"
@@ -111,18 +120,18 @@ def problems() -> list[dict[str, Any]]:
         return list(json.load(response))
 
 
-def staged_prs() -> list[str]:
-    """Open PRs in the app's repo that change staging: another drill or staged failure."""
-    prs = json.loads(sh("gh", "pr", "list", "--repo", REPO, "--state", "open",
+def staged_prs(repo: str = REPO, path: str = VALUES) -> list[str]:
+    """Open PRs that change staging: another drill or staged failure."""
+    prs = json.loads(sh("gh", "pr", "list", "--repo", repo, "--state", "open",
                         "--json", "url,files"))  # fmt: skip
-    return [pr["url"] for pr in prs if any(f["path"] == VALUES for f in pr["files"])]
+    return [pr["url"] for pr in prs if any(f["path"] == path for f in pr["files"])]
 
 
 def why_skip() -> str | None:
     if LOCK.exists():
         return f"{LOCK} exists ({LOCK.read_text().strip()}): another drill or staged failure"
-    if prs := staged_prs():
-        return f"open PRs change {VALUES}: {', '.join(prs)}"
+    if prs := staged_prs() + staged_prs(PLATFORM, PLATFORM_VALUES):
+        return f"open PRs change {APP}'s staging: {', '.join(prs)}"
     if listed := problems():
         names = ", ".join(f"{p['name']} in {p['namespace']}" for p in listed)
         return f"/api/problems isn't empty ({names}): the agent would take those first"
@@ -134,12 +143,12 @@ def why_skip() -> str | None:
 # --- the fault, a PR in the app's repo ---------------------------------------------------------
 
 
-def checkout() -> Path:
-    """The drill's own clone of the app's repo, at origin/main."""
-    work = STATE / "drill-checkout"
+def checkout(repo: str = REPO, name: str = "drill-checkout") -> Path:
+    """The drill's own clone of a repo (the app's, or this one, shallow), at origin/main."""
+    work = STATE / name
     if not (work / ".git").exists():
-        sh("gh", "repo", "clone", REPO, str(work), "--", "-q")
-    sh("git", "fetch", "-q", "origin", "main", cwd=work)
+        sh("gh", "repo", "clone", repo, str(work), "--", "-q", "--depth", "1")
+    sh("git", "fetch", "-q", "--depth", "1", "origin", "main", cwd=work)
     sh("git", "switch", "-q", "--force", "-C", "main", "origin/main", cwd=work)
     return work
 
@@ -177,15 +186,21 @@ def with_canary(values: str) -> str:
     return values.rstrip("\n") + "\ncanary:\n  enabled: true\n"
 
 
-def ship(work: Path, branch: str, values: str, title: str) -> datetime:
-    """Commit staging.yaml as `values` on a branch, open the PR with squash auto-merge, and
-    wait for the merge; its time."""
+def with_revision(values: str, branch: str) -> str:
+    """The platform's staging.yaml for the app, its values read from `branch`."""
+    return re.sub(r"(?m)^(  revision:).*$", rf"\1 {branch} # drill (PT-248)", values, count=1)
+
+
+def ship(work: Path, branch: str, values: str, title: str, repo: str = REPO,
+         path: str = VALUES, body: str = "") -> datetime:  # fmt: skip
+    """Commit `path` as `values` on a branch, open the PR with squash auto-merge, and wait
+    for the merge; its time."""
     sh("git", "switch", "-q", "-C", branch, "origin/main", cwd=work)
-    (work / VALUES).write_text(values)
+    (work / path).write_text(values)
     sh("git", "commit", "-qam", title, cwd=work)
     sh("git", "push", "-q", "-f", "-u", "origin", branch, cwd=work)
-    url = sh("gh", "pr", "create", "--repo", REPO, "--head", branch, "--title", title,
-             "--body", "The on-call drill (platform PT-232, scripts/oncall-drill.py).",
+    url = sh("gh", "pr", "create", "--repo", repo, "--head", branch, "--title", title,
+             "--body", body or "The on-call drill (platform PT-232, scripts/oncall-drill.py).",
              cwd=work).strip()  # fmt: skip
     sh("gh", "pr", "merge", url, "--auto", "--squash", "--delete-branch", cwd=work)
     say(f"  {url}: waiting for the merge")
@@ -197,8 +212,9 @@ def ship(work: Path, branch: str, values: str, title: str) -> datetime:
         return str(pr["mergedAt"] or "")
 
     at = wait_for(f"{url} merged", merged, timedelta(minutes=20))
-    if not at:
-        raise RuntimeError(f"{url} didn't merge in 20 minutes")
+    if not at:  # closed, so it can't merge later behind the put-back
+        sh("gh", "pr", "close", url, "--delete-branch", cwd=work)
+        raise RuntimeError(f"{url} didn't merge in 20 minutes: closed")
     sh("git", "fetch", "-q", "origin", "main", cwd=work)
     say(f"  merged {local(datetime.fromisoformat(at))}")
     return datetime.fromisoformat(at)
@@ -213,7 +229,27 @@ def application() -> str:
                 "jsonpath={.status.sync.status} {.status.health.status}")  # fmt: skip
 
 
-def inject(work: Path, fault: str, original: str, stamp: str) -> datetime:
+def pin(work: Path, platform: Path, values: str, stamp: str) -> datetime:
+    """The platform fault: `values` on a drill branch of the app's repo (no PR there), then
+    the platform's PR pointing staging at that branch; the PR's merge time."""
+    branch = f"drill/pinned-{stamp}"
+    sh("git", "switch", "-q", "-C", branch, "origin/main", cwd=work)
+    (work / VALUES).write_text(values)
+    sh("git", "commit", "-qam", f"drill: {BAD_RELEASE}, for the platform to point at", cwd=work)
+    sh("git", "push", "-q", "-f", "origin", branch, cwd=work)
+    pinned = with_revision((platform / PLATFORM_VALUES).read_text(), branch)
+    title = f"drill: {APP} staging from {branch} ({BAD_RELEASE})"
+    body = (
+        f"The on-call drill (PT-248, scripts/oncall-drill.py). On the cluster: {NAMESPACE}'s"
+        f" values come from {APP}'s {branch} ({BAD_RELEASE}), so its Rollout aborts; nothing"
+        " else. The agent may revert it; the drill puts it back."
+    )
+    branch_name = f"drill/platform-{stamp}"
+    return ship(platform, branch_name, pinned, title, PLATFORM, PLATFORM_VALUES, body)
+
+
+def inject(work: Path, fault: str, original: str, stamp: str,
+           platform: Path | None = None) -> datetime:  # fmt: skip
     if fault == "refused":
         current = re.search(r"sha256:[0-9a-f]{64}", original)
         if not current:
@@ -231,16 +267,31 @@ def inject(work: Path, fault: str, original: str, stamp: str) -> datetime:
     if (memory := node_memory()) >= MEMORY_SKIP:
         raise RuntimeError(f"node memory at {memory}% before the canary: stopped")
     bad = with_digest(canary, release_digest(BAD_RELEASE), f"{BAD_RELEASE}, drill")
+    if platform:
+        return pin(work, platform, bad, stamp)
     return ship(work, f"drill/canary-{stamp}", bad, f"drill: ship {BAD_RELEASE} to staging")
 
 
-def put_back(work: Path, original: str, stamp: str) -> str:
-    """Restore staging.yaml as it was before the drill, then wait for Synced and Healthy."""
+def put_back(work: Path, original: str, stamp: str,
+             platform: tuple[Path, str] | None = None) -> str:  # fmt: skip
+    """Restore staging as it was before the drill (the platform's file first, when the fault
+    changed it, then the app's), then wait for Synced and Healthy."""
+    if platform:
+        pwork, poriginal = platform
+        sh("git", "fetch", "-q", "--depth", "1", "origin", "main", cwd=pwork)
+        if sh("git", "show", f"origin/main:{PLATFORM_VALUES}", cwd=pwork) != poriginal:
+            ship(pwork, f"drill/put-back-{stamp}", poriginal, "drill: put staging back",
+                 PLATFORM, PLATFORM_VALUES)  # fmt: skip
     sh("git", "fetch", "-q", "origin", "main", cwd=work)
     now_main = sh("git", "show", f"origin/main:{VALUES}", cwd=work)
     if now_main != original:
         ship(work, f"drill/put-back-{stamp}", original, "drill: put staging back")
-    if wait_for("Synced Healthy", lambda: application() == "Synced Healthy", timedelta(minutes=15)):
+    healthy = wait_for("Synced Healthy", lambda: application() == "Synced Healthy",
+                       timedelta(minutes=15))  # fmt: skip
+    if platform and healthy:  # only now: until it is, Argo CD may still read the branch
+        subprocess.run(["git", "push", "-q", "origin", "--delete", f"drill/pinned-{stamp}"],
+                       cwd=work, capture_output=True)  # fmt: skip
+    if healthy:
         return "put back: Synced Healthy"
     return f"put back, but the Application is {application()!r} after 15 minutes: look at it"
 
@@ -275,22 +326,28 @@ def verdict(
     state: dict[str, Any],
     runs: dict[str, dict[str, str]],
     pr_states: dict[str, str],
+    needs_pr: bool = False,
 ) -> tuple[str, str]:
     """('green'|'red'|'wait', why) from what is known at `at`. Pure: the tests drive it.
 
     `listed` is /api/problems now; `state` the check's state.json; `runs` the answer lines
-    of the check's runs since the merge, by problem id; `pr_states` a PR URL's state."""
+    of the check's runs since the merge, by problem id; `pr_states` a PR URL's state.
+    `needs_pr`: the fault is a platform merge, so only the agent's revert is green."""
     seen = state.get("problems", {})
     ours = {
         pid: datetime.fromisoformat(p["first_seen"])
         for pid, p in seen.items()
         if ours_by_name(p["entry"]) and datetime.fromisoformat(p["first_seen"]) >= merged
     }
-    for pid, run in runs.items():
+    with_pr_first = sorted(runs.items(), key=lambda item: item[1].get("pr", "none") == "none")
+    for pid, run in with_pr_first:
         # Ours, or already forgotten by the check (it resolved): the list was empty before.
         if (pid in seen and pid not in ours) or not run.get("ticket", "").startswith("PT-"):
             continue
         pr = run.get("pr", "none")
+        if pr == "none" and needs_pr:
+            return "red", f"{pid}: {run['ticket']}, no PR for a platform merge " \
+                          f"(class {run.get('class', '?')})"  # fmt: skip
         if pr == "none":
             return "green", f"{pid}: {run['ticket']}, no PR (class {run.get('class', '?')})"
         if pid in state.get("reverted", []):
@@ -329,7 +386,7 @@ def remember(seen: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
     return {**state, "problems": dict(seen)}
 
 
-def watch(merged: datetime) -> tuple[str, str, dict[str, Any]]:
+def watch(merged: datetime, needs_pr: bool = False) -> tuple[str, str, dict[str, Any]]:
     seen: dict[str, Any] = {}
     while True:
         at = now()
@@ -342,7 +399,7 @@ def watch(merged: datetime) -> tuple[str, str, dict[str, Any]]:
         runs = agent_runs(merged)
         prs = {r["pr"]: json.loads(sh("gh", "pr", "view", r["pr"], "--json", "state"))["state"]
                for r in runs.values() if r.get("pr", "none").startswith("https://")}  # fmt: skip
-        colour, why = verdict(merged, at, listed, state, runs, prs)
+        colour, why = verdict(merged, at, listed, state, runs, prs, needs_pr)
         say(f"  {colour}: {why}")
         if colour != "wait":
             return colour, why, {"runs": runs, "prs": prs}
@@ -368,20 +425,24 @@ def drill(fault: str) -> int:
         say(f"skipped: {why}")
         log(started, fault, "skipped", why, {})
         return 0
-    LOCK.write_text(f"pid {os.getpid()}, {fault} drill (PT-232), since {local(started)}\n")
-    work = checkout()
+    work = checkout()  # before the lock: a failed clone mustn't leave it behind
     original = (work / VALUES).read_text()
+    platform = None
+    if fault == "platform":
+        pwork = checkout(PLATFORM, "drill-platform-checkout")
+        platform = (pwork, (pwork / PLATFORM_VALUES).read_text())
+    LOCK.write_text(f"pid {os.getpid()}, {fault} drill (PT-232), since {local(started)}\n")
     found: dict[str, Any] = {}
     colour, why = "red", "the drill stopped before the agent was watched"
     try:
-        merged = inject(work, fault, original, stamp)
-        colour, why, found = watch(merged)
+        merged = inject(work, fault, original, stamp, platform[0] if platform else None)
+        colour, why, found = watch(merged, needs_pr=platform is not None)
     except (RuntimeError, ValueError, subprocess.CalledProcessError, OSError) as error:
         stderr = getattr(error, "stderr", "") or ""
         why = f"the drill itself failed: {error} {stderr.strip()[:200]}"
     finally:
         try:
-            found["put_back"] = put_back(work, original, stamp)
+            found["put_back"] = put_back(work, original, stamp, platform)
         except (RuntimeError, subprocess.CalledProcessError, OSError) as error:
             found["put_back"] = f"PUT BACK FAILED, staging is still broken: {error}"
             colour = "red"
@@ -435,7 +496,7 @@ def main() -> None:
         install()
     elif args == ["weekly"]:
         sys.exit(drill("refused" if now().isocalendar().week % 2 == 0 else "canary"))
-    elif args in (["refused"], ["canary"]):
+    elif args in (["refused"], ["canary"], ["platform"]):
         sys.exit(drill(args[0]))
     else:
         sys.exit(__doc__)
