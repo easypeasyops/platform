@@ -196,7 +196,8 @@ delete `agent-access` from the platform in a PR.
 ### The scheduled check (PT-227)
 
 `scripts/oncall-check.py`, a launchd job every 5 minutes, reads servicemonitor's
-`/api/problems` with no model. It starts headless Claude (the `platform-devops-engineer`
+`/api/problems` with no model deciding (its only model run of its own closes a ticket,
+PT-252, below). It starts headless Claude (the `platform-devops-engineer`
 agent, the brief `scripts/oncall/brief.md`, the tools in `scripts/oncall/allowed-tools.txt`,
 kubeconfig `~/.kube/agent.yaml`) only for a problem id it hasn't handled that has lasted
 its settle time since the later of its first sighting and the last wake (macOS's
@@ -221,7 +222,7 @@ Everything is in `~/.local/state/easypeasyops-oncall/`:
 | --- | --- |
 | `check.log` | One line per check: the problem count, the last wake, what waits and until when, and a run started |
 | `runs/<time>-<id>.json` | One Claude run's JSON result (`session_id`, `result`, `is_error`, cost) |
-| `state.json` | Problems seen, when first, and which were handled; the agent PRs it held or checked, and the problems whose fix it reverted; the app issues it will close (`app_issues`, PT-231) |
+| `state.json` | Problems seen, when first, and which were handled; the agent PRs it held or checked, and the problems whose fix it reverted; the app issues it will close (`app_issues`, PT-231); when a fix's problem was last listed (`last_listed`) and the tickets of cleared fixes it will close (`to_close`, PT-252) |
 | `paused` | While it exists, no run starts: the check logs `paused: would start for <id>`. It says when and why it was paused |
 
 ```sh
@@ -235,7 +236,8 @@ launchctl bootout gui/$(id -u)/com.easypeasyops.oncall-check   # remove the job
 ```
 
 Run `install` again after the checkout moves: the job names the script by its path. To
-stop a run under way, `pkill -f "claude -p --agent platform-devops-engineer"`; the problem
+stop a run under way, `pkill -f "claude -p --agent platform-devops-engineer"` (a ticket
+close, PT-252, is `claude -p` without `--agent`, and ends within 5 minutes); the problem
 stays handled, so it isn't retried until it resolves and comes back.
 <!-- /PT-227 -->
 
@@ -268,7 +270,8 @@ Each run leaves three things:
 - **A PT ticket per problem**: a Bug labelled `incident` (and `oncall-agent`) in the active
   sprint, titled `<name> in <namespace>: ...` (an Argo CD alert: in its Application; with
   neither, no ` in ...`), with what `/api/problems` said, the read-only evidence, the
-  allowlist's class, the PR link and the result after its own-fix check. The same alert
+  allowlist's class, the PR link and, with no PR, the likely cause (a PR's result is the
+check's, after the merge). The same alert
   firing again while that ticket is open gets a comment on it, not a new one.
   The run moves the ticket it files to In Progress, and never closes it: its PR merges
   after the run ends. The check closes it (PT-252): when the brakes below confirm the fix
@@ -314,6 +317,8 @@ Every check, for the agent's PRs:
   with squash auto-merge, pauses, and posts both links to `#platform-alerts`; it lands
   once `ci` is green. That problem is never fixed alone again (`reverted` in `state.json`).
   While servicemonitor can't be read it waits rather than revert on old data.
+- **Merged 15 minutes ago, its problem gone:** `#<n> cleared` in `check.log`; the check
+  closes the ticket in the PR's title (PT-252, Its record above).
 
 The post goes as PT-230's does (`SLACK=0` skips it); without it the check still pauses,
 and `check.log` says so. To start over

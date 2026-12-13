@@ -106,9 +106,8 @@ that namespace or Application; a problem with neither (`ArgoCDDown`, say) leaves
    - **Action class:** `alone`, `propose` or `ignore`, and the action, from the allowlist
      (no allowlist: "propose, no allowlist yet").
    - **PR:** its link, or "none".
-   - **Result:** after your own-fix check, whether the problem cleared (servicemonitor's
-     `/api/problems` no longer lists it) and when; with no PR, the likely cause and how
-     sure you are.
+   - **Result:** with a PR, "the check confirms it 15 minutes after the merge (PT-252)":
+     it merges after your run ends; with no PR, the likely cause and how sure you are.
    Add the line "This run" gives about Slack.
    Its status (`transitionJiraIssue`, PT-230): a ticket you file goes to In Progress, and
    you never close it. Your PR merges after your run ends; the check confirms the fix 15

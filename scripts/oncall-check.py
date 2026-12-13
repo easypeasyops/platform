@@ -11,12 +11,13 @@
     scripts/oncall-check.py pause [why]  # stop starting runs (PT-229); checks go on
     scripts/oncall-check.py unpause
 
-No model runs here. Each check reads servicemonitor's /api/problems (PT-226) and keeps what
-it saw in STATE/state.json. It starts headless Claude (scripts/oncall/) only for a problem
-id it hasn't handled that has lasted its settle time (SETTLE, or an alert's own `settle` in
-scripts/oncall/allowlist.yaml) since the later of its first sighting and the last wake: a
-wake restarts pods, makes rule groups miss evaluations and runs late CronJobs (PT-212,
-PT-68, PT-50, PT-104), and those clear within minutes.
+No model decides anything here; the only model run of its own is PT-252's ticket close, with
+only the two Jira tools (close_ticket). Each check reads servicemonitor's /api/problems
+(PT-226) and keeps what it saw in STATE/state.json. It starts headless Claude
+(scripts/oncall/) only for a problem id it hasn't handled that has lasted its settle time
+(SETTLE, or an alert's own `settle` in scripts/oncall/allowlist.yaml) since the later of its
+first sighting and the last wake: a wake restarts pods, makes rule groups miss evaluations
+and runs late CronJobs (PT-212, PT-68, PT-50, PT-104), and those clear within minutes.
 
 The last wake is the later of macOS's (sysctl kern.waketime, or kern.boottime after a
 restart: the Docker VM and the kind node sleep with the Mac) and the node's Ready transition
