@@ -28,7 +28,7 @@ gateway:
 """
 
 
-def _state(first_seen: datetime, namespace: str = "argocd", **more: Any) -> dict[str, Any]:
+def _state(first_seen: datetime, namespace: str | None = None, **more: Any) -> dict[str, Any]:
     entry = {"id": PID, "kind": "alert", "namespace": namespace, "name": "ArgoCDSyncFailed"}
     return {"problems": {PID: {"first_seen": first_seen.isoformat(), "entry": entry}}, **more}
 
@@ -43,7 +43,7 @@ def test_it_waits_for_the_fault_to_show_then_goes_red_if_it_never_does() -> None
     assert _verdict(MERGED + 10 * MIN, {}, listed=[])[0] == "wait"
     colour, why = _verdict(MERGED + 31 * MIN, {}, listed=[])
     assert colour == "red"
-    assert "no problem in argocd or oncall-drill-staging" in why
+    assert "no Argo CD or oncall-drill-staging problem" in why
 
 
 def test_a_ticket_with_no_pr_is_green() -> None:
@@ -69,8 +69,18 @@ def test_a_paused_agent_goes_red() -> None:
 def test_a_problem_from_before_the_merge_or_elsewhere_isnt_the_drills() -> None:
     before = _state(MERGED - MIN)
     elsewhere = _state(MERGED + MIN, namespace="shortly-staging")
-    assert "no problem" in _verdict(MERGED + 31 * MIN, before)[1]
-    assert "no problem" in _verdict(MERGED + 31 * MIN, elsewhere)[1]
+    elsewhere["problems"][PID]["entry"]["name"] = "SLOErrorBudgetBurn"
+    assert "no Argo CD" in _verdict(MERGED + 31 * MIN, before)[1]
+    assert "no Argo CD" in _verdict(MERGED + 31 * MIN, elsewhere)[1]
+
+
+def test_argo_cds_alerts_have_no_namespace_and_are_the_drills() -> None:
+    """Seen 2026-12-12: ArgoCDSyncFailed reached /api/problems with namespace None."""
+    runs = {PID: {"ticket": "PT-237 filed", "pr": "none", "class": "propose"}}
+    assert _verdict(MERGED + 30 * MIN, _state(MERGED + 12 * MIN), runs)[0] == "green"
+    in_app = _state(MERGED + 12 * MIN, namespace="oncall-drill-staging")
+    in_app["problems"][PID]["entry"]["name"] = "OncallDrillAvailabilityBudgetBurn"
+    assert _verdict(MERGED + 30 * MIN, in_app, runs)[0] == "green"
 
 
 def test_another_problems_run_doesnt_count() -> None:
