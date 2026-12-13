@@ -57,7 +57,7 @@ BAD_RELEASE = f"{APP}/v0.2.0"  # / answers 500 without GREETING, which staging d
 PROBLEMS_URL = "http://servicemonitor.localhost:8090/api/problems"
 CONTEXT = "kind-shortly"
 MEMORY_SKIP = 78  # % of the node's memory: CLAUDE.md's "near 80%"
-SETTLE = timedelta(minutes=15)  # oncall-check.py's: a problem waits this long for a run
+SETTLE = timedelta(minutes=15)  # oncall-check.py's longest: a problem waits at most this
 RESPOND = timedelta(minutes=15)  # after the settle time, the agent's run must have answered
 APPEAR = timedelta(minutes=30)  # after the merge, the fault must show in /api/problems
 FIX_CHECK = timedelta(minutes=30)  # after the run, its PR merged and the problem cleared

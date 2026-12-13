@@ -34,6 +34,10 @@ ALERT = {
     "name": "SLOErrorBudgetBurn",
     "severity": "critical", "since": "2026-12-11T17:58:00+00:00", "runbook": "slo-alerts",
 }  # fmt: skip
+ARGO_ALERT = {
+    "id": "a7d4e1c20b958f36", "kind": "alert", "namespace": None, "name": "ArgoCDSyncFailed",
+    "severity": "critical", "since": "2026-12-11T17:58:00+00:00", "runbook": "argocd",
+}  # fmt: skip
 CRONJOB = {
     "id": "8b21d07c4e9fa365", "kind": "CronJob", "namespace": "aipostit-prod", "name": "purge",
     "severity": "warning", "since": "2026-12-11T17:59:00+00:00", "runbook": None,
@@ -144,6 +148,35 @@ def test_a_new_problem_waits_the_settle_time_then_starts_one_run(laptop: Laptop)
     assert laptop.started == []
     laptop.every_5_minutes(5)
     assert laptop.started == ["3f0c9a1e5b7d2c48"]
+
+
+def test_an_alert_with_its_own_settle_time_starts_after_it_the_others_after_15(
+    laptop: Laptop,
+) -> None:
+    """PT-243: ArgoCDSyncFailed has `settle: 5` in the allowlist; it clears in about 15 minutes."""
+    laptop.problems = [ALERT, ARGO_ALERT]
+    laptop.check()
+    assert laptop.started == []
+    laptop.every_5_minutes(5)
+    assert laptop.started == ["a7d4e1c20b958f36"]
+    laptop.every_5_minutes(5)
+    assert laptop.started == ["a7d4e1c20b958f36"]
+    laptop.every_5_minutes(5)
+    assert laptop.started == ["a7d4e1c20b958f36", "3f0c9a1e5b7d2c48"]
+
+
+def test_a_wake_restarts_the_own_settle_time_of_an_alert(laptop: Laptop) -> None:
+    laptop.problems = [ARGO_ALERT]
+    laptop.check()
+    laptop.at += 4 * MIN
+    laptop.wake = laptop.at
+    laptop.check()
+    laptop.at += 4 * MIN  # 8 minutes since first seen, 4 since the wake
+    laptop.check()
+    assert laptop.started == []
+    laptop.at += 1 * MIN  # 5 since the wake
+    laptop.check()
+    assert laptop.started == ["a7d4e1c20b958f36"]
 
 
 def test_a_known_problem_starts_no_second_run(laptop: Laptop) -> None:
