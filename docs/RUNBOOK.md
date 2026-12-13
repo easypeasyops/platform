@@ -2368,6 +2368,11 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
 by hand (`gh workflow run wiki-drift.yml`), and checks each link to a file or folder in an
 easypeasyops repo (`scripts/wiki-drift.py`, PT-222): whether it still resolves, and which
 commits changed it since the page was last edited. It is a report, not a gate.
+`docs/RUNBOOK.md` and `docs/DESIGN.md` change daily, so a link to them counts only through
+its `#anchor` (PT-246): changed when that heading's section (subsections included) differs
+from the file as of the page's last edit, dead when no heading has that slug (GitHub's: the
+heading lowercased, punctuation dropped, spaces as `-`). A link to them without an anchor,
+or to a line (`#L10`), is never listed as changed.
 
 - **The report is** the issue "PLAT pages drifted from the repo" (the `report` job,
   `scripts/run-issue.sh`, the nightly's mechanism): a run that finds a stale page or a dead
@@ -2378,7 +2383,9 @@ commits changed it since the page was last edited. It is a report, not a gate.
   what is true. If not, fix it with `/platform-wiki` (one page per edit). A page whose text
   still holds needs no edit, and is listed again each week until its next edit.
 - **A "dead" link**: the file moved or was deleted. Point the link at where the content went
-  (`git log --follow --diff-filter=R -- <path>`), or drop it, with `/platform-wiki`.
+  (`git log --follow --diff-filter=R -- <path>`), or drop it, with `/platform-wiki`. A dead
+  `RUNBOOK.md#<slug>` or `DESIGN.md#<slug>` is a renamed or removed heading: find its new
+  name with `git log -S '<old heading>' -- docs/RUNBOOK.md`, and link that.
 - **No report, the check red**: the step's log names the refused request
   (`HTTP 401 from GET <endpoint>`). A 401, 403 or 404 from `api.atlassian.com` is the token
   (the gateway answers 404 to credentials it doesn't accept, as to none: the first run,

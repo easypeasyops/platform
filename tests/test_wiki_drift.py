@@ -50,21 +50,29 @@ def page(
         title=title,
         url=f"https://example.atlassian.net/wiki/{title}",
         edited=edited,
-        links=[wd.Link(repo, ref, path) for path in paths],
+        links=[wd.Link(repo, ref, *link_parts(path)) for path in paths],
     )
 
 
+def link_parts(path: str) -> tuple[str, ...]:
+    """`docs/A.md#x` -> ("docs/A.md", "x"); a path without `#` -> (path,)."""
+    return tuple(path.split("#")) if "#" in path else (path,)
+
+
 class FakeApi:
-    """GitHub's tree and commits endpoints: `trees[(repo, ref)]` is a list of paths or the HTTP
-    status to refuse with; `commits[(repo, path)]` the commits of a path, newest first."""
+    """GitHub's tree, commits and contents endpoints: `trees[(repo, ref)]` is a list of paths or
+    the HTTP status to refuse with; `commits[(repo, path)]` the commits of a path, newest first
+    (only those dated <= `until` when asked); `files[(repo, ref, path)]` a file's text."""
 
     def __init__(
         self,
         trees: dict[tuple[str, str], list[str] | int] | None = None,
         commits: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
+        files: dict[tuple[str, str, str], str] | None = None,
     ) -> None:
         self.trees = trees or {}
         self.commits = commits or {}
+        self.files = files or {}
         self.calls: list[str] = []
 
     def __call__(self, url: str, headers: dict[str, str]) -> Any:
@@ -77,7 +85,15 @@ class FakeApi:
                 raise wd.ApiError(tree, url)
             return {"tree": [{"path": p} for p in tree]}
         if m := re.fullmatch(r"/repos/easypeasyops/([^/]+)/commits", parsed.path):
-            return self.commits.get((m[1], query["path"][0]), [])
+            found = self.commits.get((m[1], query["path"][0]), [])
+            if until := query.get("until"):
+                found = [c for c in found if c["commit"]["committer"]["date"] <= until[0]]
+            return found
+        if m := re.fullmatch(r"/repos/easypeasyops/([^/]+)/contents/(.+)", parsed.path):
+            text = self.files.get((m[1], query["ref"][0], m[2]))
+            if text is None:
+                raise wd.ApiError(404, url)
+            return {"content": base64.b64encode(text.encode()).decode(), "encoding": "base64"}
         raise AssertionError(f"unexpected request {url}")
 
 
@@ -88,7 +104,7 @@ def test_links_from_a_real_shaped_page() -> None:
     storage = fixture("pages-1.json")["results"][0]["body"]["storage"]["value"]
     assert wd.links(storage) == [
         wd.Link("platform", "main", "docs/RUNBOOK.md"),  # #L anchor dropped
-        wd.Link("platform", "main", "docs/DESIGN.md"),  # #heading anchor dropped
+        wd.Link("platform", "main", "docs/DESIGN.md", "design-goals"),  # #heading anchor kept
         wd.Link("platform", "main", "deploy/policies"),  # a folder (tree) is kept
     ]  # the ?plain=1 duplicate once, no other-org, /pull/ or Confluence link
 
@@ -109,6 +125,46 @@ def test_links_keep_page_order_and_decode_paths() -> None:
         '<a href="https://github.com/easypeasyops/b/blob/main/z.md#top">z again</a>'
     )
     assert found == [wd.Link("b", "main", "z.md"), wd.Link("a", "main", "my doc.md")]
+
+
+def test_links_keep_an_anchor_to_a_sectioned_file_as_a_different_link_but_not_a_line() -> None:
+    base = "https://github.com/easypeasyops/platform/blob/main/docs/"
+    found = wd.links(
+        f'<a href="{base}RUNBOOK.md#Tear-it-all-down">a</a><a href="{base}RUNBOOK.md#L10-L20">b</a>'
+        f'<a href="{base}RUNBOOK.md#kubectl-access">c</a><a href="{base}OTHER.md#top">d</a>'
+    )
+    assert [(link.path, link.anchor) for link in found] == [
+        ("docs/RUNBOOK.md", "tear-it-all-down"),
+        ("docs/RUNBOOK.md", ""),
+        ("docs/RUNBOOK.md", "kubectl-access"),
+        ("docs/OTHER.md", ""),
+    ]
+    assert found[0].url == f"{base}RUNBOOK.md#tear-it-all-down"
+
+
+# --- sections() ----------------------------------------------------------------------------
+
+
+def test_sections_slug_headings_skip_fenced_comments_and_number_repeats() -> None:
+    found = wd.sections(
+        "# Top\n## Tear it all down\nbody\n```bash\n# comment\n```\n"
+        "### `kubectl` access (read only)\nx\n### Bootstrap\na\n### Bootstrap\nb\n"
+        "## See [the docs](https://x.invalid)\nlast\n"
+    )
+    assert list(found) == [
+        "top",
+        "tear-it-all-down",
+        "kubectl-access-read-only",
+        "bootstrap",
+        "bootstrap-1",
+        "see-the-docs",
+    ]
+    assert "# comment" in found["tear-it-all-down"]  # a subsection belongs to its parent
+    assert "### Bootstrap" in found["tear-it-all-down"]
+    assert "last" not in found["tear-it-all-down"]  # the next ## ends it
+    assert "a" in found["bootstrap"]
+    assert "b\n" not in found["bootstrap"]
+    assert "b" in found["bootstrap-1"]
 
 
 # --- confluence_pages() --------------------------------------------------------------------
@@ -149,18 +205,18 @@ def test_confluence_pages_without_the_space_exits() -> None:
 
 def test_a_file_changed_since_the_edit_is_reported_with_short_sha_and_backticked_subject() -> None:
     api = FakeApi(
-        trees={("platform", "main"): ["docs", "docs/RUNBOOK.md"]},
-        commits={("platform", "docs/RUNBOOK.md"): [commit("abcdef1234567890", "Fix the runbook")]},
+        trees={("platform", "main"): ["docs", "docs/OTHER.md"]},
+        commits={("platform", "docs/OTHER.md"): [commit("abcdef1234567890", "Fix the runbook")]},
     )
-    text, stale, dead = wd.report([page("Map", "docs/RUNBOOK.md")], api, GH_TOKEN)
+    text, stale, dead = wd.report([page("Map", "docs/OTHER.md")], api, GH_TOKEN)
 
     assert (stale, dead) == (1, 0)
     assert text.startswith("1 pages read: 1 with linked files changed since their last edit, 0")
     assert "### [Map](https://example.atlassian.net/wiki/Map)" in text
     assert "Last edited 2026-12-01." in text
     assert (
-        "- changed: [platform/docs/RUNBOOK.md]"
-        "(https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md): "
+        "- changed: [platform/docs/OTHER.md]"
+        "(https://github.com/easypeasyops/platform/blob/main/docs/OTHER.md): "
         "[abcdef1](https://github.com/easypeasyops/platform/commit/abcdef1234567890) "
         "`Fix the runbook`"
     ) in text
@@ -168,15 +224,15 @@ def test_a_file_changed_since_the_edit_is_reported_with_short_sha_and_backticked
 
 def test_commit_before_the_edit_shows_only_for_the_page_edited_earlier() -> None:
     api = FakeApi(
-        trees={("platform", "main"): ["docs/RUNBOOK.md"]},
+        trees={("platform", "main"): ["docs/OTHER.md"]},
         commits={
-            ("platform", "docs/RUNBOOK.md"): [
+            ("platform", "docs/OTHER.md"): [
                 commit("1111111", "Between the edits", "2026-11-25T10:00:00Z")
             ]
         },
     )
-    early = page("Early", "docs/RUNBOOK.md", edited="2026-11-20T09:00:00.000Z")
-    late = page("Late", "docs/RUNBOOK.md", edited="2026-12-01T09:00:00.000Z")
+    early = page("Early", "docs/OTHER.md", edited="2026-11-20T09:00:00.000Z")
+    late = page("Late", "docs/OTHER.md", edited="2026-12-01T09:00:00.000Z")
 
     text, stale, dead = wd.report([late, early], api, GH_TOKEN)
 
@@ -185,6 +241,64 @@ def test_commit_before_the_edit_shows_only_for_the_page_edited_earlier() -> None
     assert "Late" not in text
     assert len([c for c in api.calls if "/commits?" in c]) == 1  # asked once, for the earlier edit
     assert "since=2026-11-20T09%3A00%3A00.000Z" in next(c for c in api.calls if "/commits?" in c)
+
+
+def runbook_api() -> FakeApi:
+    """RUNBOOK.md edited after the page (12-03, now) and before it (11-30, `beef000`)."""
+    runbook = "docs/RUNBOOK.md"
+    return FakeApi(
+        trees={("platform", "main"): ["docs", runbook]},
+        commits={
+            ("platform", runbook): [
+                commit("abcdef1234567", "Edit the runbook"),
+                commit("beef000", "Older", "2026-11-30T00:00:00Z"),
+            ]
+        },
+        files={
+            ("platform", "main", runbook): (FIXTURES / "runbook-after.md").read_text(),
+            ("platform", "beef000", runbook): (FIXTURES / "runbook-before.md").read_text(),
+        },
+    )
+
+
+def test_a_runbook_change_outside_the_linked_section_does_not_flag_the_page() -> None:
+    api = runbook_api()
+    text, stale, dead = wd.report([page("Map", "docs/RUNBOOK.md#tear-it-all-down")], api, GH_TOKEN)
+
+    assert (stale, dead) == (0, 0)
+    assert "Map" not in text
+    assert any("until=2026-12-01T09%3A00%3A00.000Z" in c for c in api.calls)
+
+
+def test_a_runbook_change_inside_the_linked_section_flags_the_page() -> None:
+    text, stale, dead = wd.report([page("Map", "docs/RUNBOOK.md#access")], runbook_api(), GH_TOKEN)
+
+    assert (stale, dead) == (1, 0)
+    assert (
+        "- changed: [platform/docs/RUNBOOK.md#access]"
+        "(https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#access): "
+        "[abcdef1](https://github.com/easypeasyops/platform/commit/abcdef1234567) "
+        "`Edit the runbook`"
+    ) in text
+
+
+def test_a_renamed_heading_is_a_dead_anchor_without_a_commits_request() -> None:
+    api = runbook_api()
+    text, stale, dead = wd.report([page("Map", "docs/RUNBOOK.md#old-name")], api, GH_TOKEN)
+
+    assert (stale, dead) == (0, 1)
+    assert (
+        "- dead: [platform/docs/RUNBOOK.md#old-name]"
+        "(https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#old-name)"
+    ) in text
+    assert not [c for c in api.calls if "/commits?" in c]
+
+
+def test_a_runbook_link_without_an_anchor_is_never_changed() -> None:
+    text, stale, dead = wd.report([page("Map", "docs/RUNBOOK.md")], runbook_api(), GH_TOKEN)
+
+    assert (stale, dead) == (0, 0)
+    assert "Map" not in text
 
 
 def test_a_path_missing_from_the_tree_is_dead_and_not_asked_for_commits() -> None:
@@ -346,25 +460,29 @@ def test_main_exits_1_on_drift_prints_the_report_and_writes_outputs(
 ) -> None:
     github = FakeApi(
         trees={("platform", "main"): ["docs/RUNBOOK.md", "docs/DESIGN.md", "deploy/policies"]},
-        commits={("platform", "docs/RUNBOOK.md"): [commit("abcdef1234567", "Fix runbook")]},
+        commits={("platform", "deploy/policies"): [commit("abcdef1234567", "Fix policy")]},
+        files={("platform", "main", "docs/DESIGN.md"): "# Design\n\n## Design goals\n\nx\n"},
     )
     monkeypatch.setattr(wd, "fetch_json", confluence_and_github(github))
 
     assert wd.main() == 1
 
     out = capsys.readouterr().out
-    assert out.startswith("3 pages read: 2 with linked files changed since their last edit, 2 w")
+    assert out.startswith("3 pages read: 1 with linked files changed since their last edit, 2 w")
     assert "### [Alerts]" in out
     assert "- dead: [platform/docs/GONE.md]" in out
     assert "charts/service/values.yaml" in out  # a page from the second result page
-    assert env.read_text() == "stale=2\ndead=2\n"
+    assert env.read_text() == "stale=1\ndead=2\n"
 
 
 def test_main_exits_0_when_clean(
     env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     every = ["docs/RUNBOOK.md", "docs/DESIGN.md", "docs/GONE.md", "deploy/policies"]
-    github = FakeApi(trees={("platform", "main"): [*every, "charts/service/values.yaml"]})
+    github = FakeApi(
+        trees={("platform", "main"): [*every, "charts/service/values.yaml"]},
+        files={("platform", "main", "docs/DESIGN.md"): "## Design goals\n"},
+    )
     monkeypatch.setattr(wd, "fetch_json", confluence_and_github(github))
 
     assert wd.main() == 0
