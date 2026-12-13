@@ -321,7 +321,16 @@ def agent_runs(since: datetime) -> dict[str, dict[str, str]]:
     return found
 
 
+def remember(seen: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
+    """The check's state with every problem seen during the drill: the check forgets one that
+    resolves (seen 2026-12-12: ArgoCDSyncFailed clears 15 minutes after a failed sync, and a
+    wake resets the rest), and the verdict must still know the fault fired."""
+    seen.update({pid: p for pid, p in state.get("problems", {}).items() if pid not in seen})
+    return {**state, "problems": dict(seen)}
+
+
 def watch(merged: datetime) -> tuple[str, str, dict[str, Any]]:
+    seen: dict[str, Any] = {}
     while True:
         at = now()
         try:
@@ -329,7 +338,7 @@ def watch(merged: datetime) -> tuple[str, str, dict[str, Any]]:
         except OSError as error:
             listed = [{"id": "unreadable", "error": str(error)}]
         state_file = STATE / "state.json"
-        state = json.loads(state_file.read_text()) if state_file.exists() else {}
+        state = remember(seen, json.loads(state_file.read_text()) if state_file.exists() else {})
         runs = agent_runs(merged)
         prs = {r["pr"]: json.loads(sh("gh", "pr", "view", r["pr"], "--json", "state"))["state"]
                for r in runs.values() if r.get("pr", "none").startswith("https://")}  # fmt: skip
