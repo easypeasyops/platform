@@ -1721,6 +1721,63 @@ def test_precreate_crds_counts_a_crd_without_conditions_as_not_established() -> 
     assert out.splitlines() == ["new.x=", "done.x=True", "not-yet.x=False"]
 
 
+def _apply_crd_batch(tmp_path: Path, errors: list[str]) -> subprocess.CompletedProcess[str]:
+    """Runs cluster.sh's apply_crd_batch with a kubectl that fails with each of `errors` in
+    turn, then succeeds, and a sleep that doesn't wait. Each kubectl call is logged."""
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    start = script.index("\napply_crd_batch() {")
+    function = script[start : script.index("\n}\n", start) + 3]
+    for n, error in enumerate(errors, 1):
+        (tmp_path / f"error{n}").write_text(error)
+    stub = tmp_path / "kubectl"
+    stub.write_text(
+        f'#!/bin/sh\necho "$*" >>{tmp_path}/calls\nn=$(wc -l <{tmp_path}/calls | tr -d " ")\n'
+        f"[ -f {tmp_path}/error$n ] && {{ cat {tmp_path}/error$n >&2; exit 1; }}\nexit 0\n"
+    )
+    stub.chmod(0o755)
+    return subprocess.run(
+        ["bash", "-c", f"{function}sleep() {{ :; }}\napply_crd_batch {tmp_path}/batch6.json"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+    )
+
+
+OPENAPI_TIMEOUT = (
+    'error: error validating "/tmp/x/batch6.json": error validating data: Get '
+    '"https://abc.gr7.us-east-2.eks.amazonaws.com/openapi/v2?timeout=32s": net/http: '
+    "request canceled (Client.Timeout exceeded while awaiting headers)"
+)
+
+
+def test_a_crd_batch_tries_again_when_the_api_server_did_not_answer(tmp_path: Path) -> None:
+    """A new EKS control plane's /openapi/v2 timed out under kubectl's validation twice
+    (runs 48477485409, 48900122890), failing the install with the server fine (PT-236):
+    the batch is tried again and the install goes on, the retry in its log."""
+    run = _apply_crd_batch(tmp_path, [OPENAPI_TIMEOUT])
+    assert run.returncode == 0, run.stderr
+    calls = (tmp_path / "calls").read_text().splitlines()
+    apply = f"apply --server-side --field-manager=argocd-controller -f {tmp_path}/batch6.json"
+    assert calls == [apply, apply]
+    assert "crds: batch6.json try 1: the API server didn't answer, again in 5 s" in run.stderr
+
+
+def test_a_crd_batch_gives_up_after_three_more_tries(tmp_path: Path) -> None:
+    run = _apply_crd_batch(tmp_path, [OPENAPI_TIMEOUT] * 4)
+    assert run.returncode == 1
+    assert len((tmp_path / "calls").read_text().splitlines()) == 4
+    assert run.stderr.rstrip().endswith("Client.Timeout exceeded while awaiting headers)")
+
+
+def test_a_crd_batch_fails_at_once_on_any_other_error(tmp_path: Path) -> None:
+    invalid = 'CustomResourceDefinition "x.example.com" is invalid: spec.versions: Required value'
+    run = _apply_crd_batch(tmp_path, [invalid])
+    assert run.returncode == 1
+    assert len((tmp_path / "calls").read_text().splitlines()) == 1
+    assert "try 1" not in run.stderr
+    assert invalid in run.stderr
+
+
 @pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
 def test_refresh_argocd_api_list_counts_crds_not_yet_established() -> None:
     """refresh_argocd_api_list checks every CRD from one list, not `kubectl wait crd --all`
