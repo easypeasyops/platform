@@ -267,8 +267,9 @@ Each run leaves three things:
 
 - **A PT ticket per problem**: a Bug labelled `incident` (and `oncall-agent`) in the active
   sprint, titled `<name> in <namespace>: ...` (an Argo CD alert: in its Application), with
-  what `/api/problems` said, the read-only evidence, the allowlist's class, the PR link and the result after its own-fix check. The
-  same alert firing again while that ticket is open gets a comment on it, not a new one.
+  what `/api/problems` said, the read-only evidence, the allowlist's class, the PR link and
+  the result after its own-fix check. The same alert firing again while that ticket is open
+  gets a comment on it, not a new one.
   The run moves the ticket it files to In Progress, and to Done only when its own fix
   cleared the problem; anything else stays In Progress for Emrah.
   `project = PT AND labels = incident AND labels = oncall-agent` lists them.
