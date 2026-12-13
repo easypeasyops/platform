@@ -12,9 +12,15 @@ unless it is one plain command: `gh issue ...` first, exactly one `--repo`/`-R`,
 repo, and no `;`, `&`, `|`, `<`, `>` or newline outside quotes, nor `$(`, `${` or a backtick
 outside single quotes.
 
+`gh pr` (PT-242) is held to the same: `gh pr list` and `gh pr view` on that repo, and one
+`gh pr create --repo easypeasyops/platform` (the `alone:` revert's PR; the permission rules
+decide whether this run has it). Every other `gh pr` subcommand or repo is refused.
+
 A `curl` command is refused too unless it is exactly `curl -s <url>`, one plain command: the
 read rules match a prefix, so `curl -s http://prometheus.../api/v1/x -o <file>` (or `-X`,
 `-d`) would pass them and write a file or send a request (found 2026-12-12, PT-227's rules).
+So is a `git log` or `git show` (PT-242) that isn't one plain command or has `--output`
+(which writes a file), however abbreviated.
 Any other command passes through to the permission rules.
 """
 
@@ -24,9 +30,14 @@ import re
 import shlex
 import sys
 
+PLATFORM = "easypeasyops/platform"  # the alone revert's PR, from allowed-tools.txt
+PR_READS = ("list", "view")
+
 
 def shell_tricks(command: str) -> str | None:
-    """The first character that chains, redirects or substitutes, outside its quotes."""
+    """The first character that chains, redirects or substitutes, outside its quotes, or a
+    `$` or `{` outside any quotes: shlex doesn't see bash's `$'...'` or brace expansion, so
+    `git log $'--output=x'` or `{--repo,other/x}` would pass as one harmless word."""
     quote = ""
     for i, char in enumerate(command):
         if quote == "'":
@@ -37,7 +48,7 @@ def shell_tricks(command: str) -> str | None:
             quote = "" if char == '"' and command[i - 1] != "\\" else quote
         elif char in "'\"":
             quote = char
-        elif char in ";&|<>\n":
+        elif char in ";&|<>\n${":
             return char
     return None
 
@@ -56,23 +67,50 @@ def curl_refusal(command: str) -> str | None:
     return None
 
 
-def refusal(command: str, repo: str) -> str | None:
-    """Why the command is refused, or None."""
-    if re.search(r"\bcurl\b", command) and not command.lstrip().startswith("gh issue"):
-        return curl_refusal(command)  # a gh issue body may say curl: its own check follows
-    if not re.search(r"\bgh\b.*\bissue\b", command, re.S):
-        return None
-    if not repo:
-        return "this run has no app repo: no gh issue command"
+def git_read_refusal(command: str) -> str | None:
+    """Why a git log/show command is refused, or None: one plain command, no --output."""
     trick = shell_tricks(command)
     if trick:
-        return f"one plain gh issue command only: {trick!r} outside quotes"
+        return f"one plain git log/show command only: {trick!r} outside quotes"
     try:
         words = shlex.split(command)
     except ValueError as error:
         return f"unparsable: {error}"
-    if words[:2] != ["gh", "issue"]:
-        return "the command must start with `gh issue`"
+    if words[:2] not in (["git", "log"], ["git", "show"]):
+        return "the command must start with `git log` or `git show`"
+    for word in words[2:]:
+        option = word.partition("=")[0]
+        if len(option) > 2 and ("--output".startswith(option) or option.startswith("--output")):
+            return "no --output: it writes a file"
+    return None
+
+
+def gh_refusal(command: str, repo: str) -> str | None:
+    """Why a gh issue/pr command is refused, or None."""
+    trick = shell_tricks(command)
+    if trick:
+        return f"one plain gh issue/pr command only: {trick!r} outside quotes"
+    try:
+        words = shlex.split(command)
+    except ValueError as error:
+        return f"unparsable: {error}"
+    if words[:3] == ["gh", "pr", "create"]:
+        allowed = PLATFORM
+    elif words[:2] == ["gh", "pr"]:
+        if words[2:3] and words[2] not in PR_READS:
+            return f"gh pr {words[2]}: only gh pr list and view"
+        allowed = repo
+    elif words[:2] == ["gh", "issue"]:
+        allowed = repo
+    else:
+        return "the command must start with `gh issue` or `gh pr`"
+    if not allowed:
+        return "this run has no app repo: no gh issue or gh pr command"
+    for word in words[2:]:
+        if re.match(r"(https?://|github\.com/)|[\w.-]+/[\w.-]+#\d+$", word):
+            return f"{word}: name the issue or PR by its number (a URL picks its own repo)"
+        if words[2:3] == ["list"] and re.search(r"\b(repo|org|user|owner):", word):
+            return f"{word}: no repo:/org:/user:/owner: in a search (it widens the list)"
     named = []
     for i, word in enumerate(words):
         if word in ("--repo", "-R"):
@@ -83,8 +121,28 @@ def refusal(command: str, repo: str) -> str | None:
             named.append(word.removeprefix("-R").removeprefix("="))
     if len(named) != 1:
         return f"exactly one --repo/-R, not {len(named)}"
-    if named[0] != repo:
-        return f"--repo must be {repo}, not {named[0]}"
+    if named[0] != allowed:
+        return f"--repo must be {allowed}, not {named[0]}"
+    return None
+
+
+def refusal(command: str, repo: str) -> str | None:
+    """Why the command is refused, or None. A command that starts with gh issue/pr, git
+    log/show or curl gets that check (a gh body may say curl); any other that runs one of
+    them anywhere (chained, or after a prefix) gets that check too, which refuses it."""
+    first = command.split()[:2]
+    if first in (["gh", "issue"], ["gh", "pr"]):
+        return gh_refusal(command, repo)
+    if first in (["git", "log"], ["git", "show"]):
+        return git_read_refusal(command)
+    if first[:1] == ["curl"]:
+        return curl_refusal(command)
+    if re.search(r"\bgh\b.*\b(issue|pr)\b", command, re.S):
+        return gh_refusal(command, repo)
+    if re.search(r"\bgit\s+(log|show)\b", command):
+        return git_read_refusal(command)
+    if re.search(r"\bcurl\b", command):
+        return curl_refusal(command)
     return None
 
 

@@ -9,11 +9,15 @@
 # in a worktree of its own and one PR. No Edit or Write, so a PR's only change is a revert;
 # rollback-staging (an app's repo) has no tools yet, so it goes in the ticket. The check, not
 # the agent, turns on auto-merge, after checking the PR's files.
+# Every run reads the platform repo's history (PT-242): `git log` and `git show`, which
+# gh-issue-guard.py allows only as one plain command with no `--output` (it writes a file).
 # A line marked `app:` is given only to a run whose problem is in an app's namespace (PT-231),
 # with {repo} that app's easypeasyops repo (oncall-check.py's app_repo): find, open, comment on
-# or reopen its issue there. `--repo {repo}` comes right after the subcommand. No PR, no gh
-# api, no close (the check closes it when the problem clears). gh-issue-guard.py, a hook the
-# check adds, refuses a second --repo/-R, another repo and any chained command.
+# or reopen its issue there, read its PRs and link the issue in its ticket's description
+# (PT-242). `--repo {repo}` comes right after the subcommand. No PR of its own, no gh api, no
+# close (the check closes it when the problem clears). gh-issue-guard.py, a hook the check
+# adds, refuses a second --repo/-R, another repo (a URL selector or a repo: search too), any
+# other `gh pr` and any chained or expanded command.
 Read
 Grep
 Glob
@@ -27,6 +31,8 @@ Bash(curl -s http://prometheus.localhost:8090/api/v1/*)
 Bash(curl -s 'http://prometheus.localhost:8090/api/v1/*)
 Bash(curl -s http://servicemonitor.localhost:8090/api/*)
 Bash(curl -s 'http://servicemonitor.localhost:8090/api/*)
+Bash(git log *)
+Bash(git show *)
 mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql
 mcp__claude_ai_Atlassian_MCP__getJiraIssue
 mcp__claude_ai_Atlassian_MCP__listJiraIssueComments
@@ -44,3 +50,6 @@ app: Bash(gh issue view --repo {repo} *)
 app: Bash(gh issue create --repo {repo} *)
 app: Bash(gh issue comment --repo {repo} *)
 app: Bash(gh issue reopen --repo {repo} *)
+app: Bash(gh pr list --repo {repo} *)
+app: Bash(gh pr view --repo {repo} *)
+app: mcp__claude_ai_Atlassian_MCP__editJiraIssue

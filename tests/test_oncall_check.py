@@ -336,7 +336,24 @@ def test_the_command_is_headless_with_the_fixed_tool_list() -> None:
     assert command[command.index("--setting-sources") + 1] == "project"
     allowed = command[command.index("--allowedTools") + 1].split(",")
     assert allowed == oncall.allowed_tools()
-    assert not any(t.startswith(("Edit", "Write", "Bash(git", "Bash(gh")) for t in allowed)
+    assert not any(t.startswith(("Edit", "Write", "Bash(gh")) for t in allowed)
+    git = {t for t in allowed if t.startswith("Bash(git")}
+    assert git == {"Bash(git log *)", "Bash(git show *)"}
+
+
+def test_every_run_can_read_the_git_history_and_only_an_app_run_edits_a_ticket() -> None:
+    edit = "mcp__claude_ai_Atlassian_MCP__editJiraIssue"
+    for alone, repo in [(False, None), (True, None), (False, LINKS), (True, LINKS)]:
+        tools = oncall.allowed_tools(alone, repo)
+        assert "Bash(git log *)" in tools, (alone, repo)
+        assert "Bash(git show *)" in tools, (alone, repo)
+        assert (edit in tools) == bool(repo), (alone, repo)  # it links the app issue
+
+
+def test_the_git_log_rule_matches_output_so_the_guard_is_what_stops_it() -> None:
+    rules = oncall.allowed_tools()
+    command = "git log --output=apps/shortly/envs/prod.yaml"
+    assert _allows(rules, command)  # the prefix rule can't tell; gh-issue-guard.py refuses it
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="kern.waketime is macOS's")
@@ -748,8 +765,9 @@ def test_the_alone_rules_do_what_a_revert_needs_and_no_more() -> None:
     ]:
         assert _allows(rules, command), command
         assert not _allows(oncall.allowed_tools(), command), f"not alone, yet allowed: {command}"
+    reads = {"Bash(git log *)", "Bash(git show *)"}
     assert set(rules) - set(oncall.allowed_tools()) == {
-        r for r in rules if r.startswith(("Bash(git ", "Bash(gh "))
+        r for r in rules if r.startswith(("Bash(git ", "Bash(gh ")) and r not in reads
     }
     assert len(set(rules) - set(oncall.allowed_tools())) == 6
 
@@ -791,7 +809,9 @@ def test_the_app_rules_come_only_with_an_apps_repo_and_only_for_it() -> None:
     rules = oncall.allowed_tools(repo=LINKS)
     added = set(rules) - set(oncall.allowed_tools())
     assert added == {f"Bash(gh issue {verb} --repo {LINKS} *)"
-                     for verb in ("list", "view", "create", "comment", "reopen")}  # fmt: skip
+                     for verb in ("list", "view", "create", "comment", "reopen")} | {
+        f"Bash(gh pr {verb} --repo {LINKS} *)" for verb in ("list", "view")
+    } | {"mcp__claude_ai_Atlassian_MCP__editJiraIssue"}  # fmt: skip
     command = oncall.claude_command(repo=LINKS)
     assert command[command.index("--allowedTools") + 1].split(",") == rules
     for needed in [
@@ -800,6 +820,8 @@ def test_the_app_rules_come_only_with_an_apps_repo_and_only_for_it() -> None:
         f"gh issue create --repo {LINKS} --title 'x in shortly-staging: y' --body b",
         f"gh issue comment --repo {LINKS} 42 --body b",
         f"gh issue reopen --repo {LINKS} 42",
+        f"gh pr list --repo {LINKS} --state merged --limit 10 --json number,title,mergedAt,url",
+        f"gh pr view --repo {LINKS} 12 --json files",
     ]:
         assert _allows(rules, needed), needed
 
@@ -816,6 +838,7 @@ APP_REPO_WRITES = [
     "gh issue create --repo other-org/links --title x",
     f"git clone https://github.com/{LINKS}", f"git -C {WT} push origin HEAD",
     "echo x > apps/shortly/deploy/envs/staging.yaml", "tee x", "cp a b",
+    f"gh pr merge --repo {LINKS} 3", f"gh pr edit --repo {LINKS} 3 --body b",
 ]  # fmt: skip
 
 
@@ -824,7 +847,8 @@ def test_no_app_rule_can_open_a_pr_or_touch_a_file() -> None:
     for command in APP_REPO_WRITES + EDITS_TO_PROD:
         assert not _allows(added, command), command
     for rule in added:
-        assert rule.startswith("Bash(gh issue ")
+        reads = ("Bash(gh issue ", "Bash(gh pr list ", "Bash(gh pr view ")
+        assert rule == "mcp__claude_ai_Atlassian_MCP__editJiraIssue" or rule.startswith(reads)
     assert not any(t.startswith(("Edit", "Write")) for t in oncall.allowed_tools(True, LINKS))
 
 

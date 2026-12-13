@@ -42,9 +42,9 @@ to Slack; that problem is never fixed alone again.
 
 An app's problem (PT-231): a problem in an app's namespace (apps/<app>/envs/<env>.yaml, its
 values in an easypeasyops repo other than this one) gives its run the `app:` rules of
-allowed-tools.txt for that repo only: find, open, comment on or reopen one issue there, no
-PR. The check keeps the issue the run names, and closes it once its problem has left
-/api/problems.
+allowed-tools.txt for that repo only: find, open, comment on or reopen one issue there, read
+its PRs (PT-242), no PR of its own. The check keeps the issue the run names, and closes it
+once its problem has left /api/problems.
 """
 
 import json
@@ -264,8 +264,8 @@ def claude_command(alone: bool = False, repo: str | None = None) -> list[str]:
     permissions, cli-reference). --tools limits the built-in tools; dontAsk and
     --permission-prompts none refuse any other call without a prompt; --setting-sources
     project leaves out the allow rules in ~/.claude settings, which would add to the list.
-    --settings adds PT-231's guard: a `gh issue` command reaches only ONCALL_APP_REPO, and a
-    curl is only `curl -s <url>`.
+    --settings adds PT-231's guard: a `gh issue` or `gh pr` read reaches only ONCALL_APP_REPO,
+    a curl is only `curl -s <url>`, and a git log/show has no --output (PT-242).
     """
     guard = {"type": "command", "command": str(ONCALL / "gh-issue-guard.py")}
     hooks = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [guard]}]}}
