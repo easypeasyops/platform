@@ -38,7 +38,9 @@ PR open, fewer than 3 agent PRs in 24 hours and no reverted fix for its problem;
 it only tickets. The check, not the agent, turns on a PR's auto-merge, and holds (pauses,
 posts to Slack) one that changes an app's prod.yaml or is over the limit. FIX_CHECK after
 an agent PR merged, if its problem is still listed, the check reverts it, pauses and posts
-to Slack; that problem is never fixed alone again.
+to Slack; that problem is never fixed alone again. If it isn't listed, the fix cleared it:
+the check closes the ticket in the PR's title (`oncall: PT-<n>: ...`) with the evidence,
+once, through a run with only the Jira comment and transition tools (PT-252).
 
 An app's problem (PT-231): a problem in an app's namespace (apps/<app>/envs/<env>.yaml, its
 values in an easypeasyops repo other than this one), or an Argo CD alert on its Application,
@@ -87,6 +89,12 @@ REPO = "easypeasyops/platform"
 AGENT_BRANCH = "oncall/"  # PT-230's prefix for the agent's PRs
 PR_LIMIT, PR_WINDOW = 3, timedelta(hours=24)
 FIX_CHECK = timedelta(minutes=15)
+# PT-252: the check closes the ticket of a fix it confirmed, through a short run with only
+# these two tools: the Atlassian connector the agent's runs use, so no new secret.
+JIRA_CLOUD = "f13d0ce1-a12f-45b4-823d-4a4524dc8f6f"
+JIRA_TOOLS = ("mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment",
+              "mcp__claude_ai_Atlassian_MCP__transitionJiraIssue")  # fmt: skip
+TICKET_TIMEOUT = timedelta(minutes=5)
 NEVER_ALONE = ("apps/*/envs/prod.yaml",)  # Emrah merges these (.claude/rules/charts.md)
 ORG = "easypeasyops"
 
@@ -440,7 +448,7 @@ class GitHub:
     gh user."""
 
     def agent_prs(self) -> list[dict[str, Any]]:
-        fields = "number,id,url,headRefName,createdAt,mergedAt,state,autoMergeRequest"
+        fields = "number,id,url,title,headRefName,createdAt,mergedAt,state,autoMergeRequest"
         prs = []
         for pr in json.loads(gh("pr", "list", "--repo", REPO, "--state", "all", "--limit",
                                 "50", "--json", fields)):  # fmt: skip
@@ -451,7 +459,8 @@ class GitHub:
                 view = gh("pr", "view", str(pr["number"]), "--repo", REPO, "--json", "files")
                 files = [f["path"] for f in json.loads(view)["files"]]
             prs.append({"number": pr["number"], "id": pr["id"], "url": pr["url"],
-                        "state": pr["state"], "created": pr["createdAt"], "merged": pr["mergedAt"],
+                        "title": pr["title"], "state": pr["state"], "created": pr["createdAt"],
+                        "merged": pr["mergedAt"],
                         "auto_merge": bool(pr["autoMergeRequest"]), "files": files})  # fmt: skip
         return prs
 
@@ -514,6 +523,10 @@ def brakes(
     problem_of = state.get("pr_problems", {})  # PR number -> the problem whose run opened it
     listed = {p["id"] for p in current}
     monitor_read = not listed & {MONITOR_UNREACHABLE, MONITOR_DEGRADED}
+    last_listed = state.setdefault("last_listed", {})  # a PR's problem -> when last listed
+    for pid in set(problem_of.values()) & listed:
+        last_listed[pid] = at.isoformat()
+    to_close = state.setdefault("to_close", [])  # PT-252: tickets of fixes that cleared
 
     def stop(pr: dict[str, Any], why: str) -> None:
         text = (f"On-call agent paused: {why} ({pr['url']}, problem {pr['problem']}). "
@@ -560,6 +573,12 @@ def brakes(
             if pr["problem"] not in listed:
                 verified.add(n)
                 did.append(f"#{n} cleared {pr['problem']}")
+                key = re.match(r"oncall: (PT-\d+):", pr.get("title", ""))
+                if key:
+                    last = last_listed.pop(pr["problem"], None)
+                    to_close.append({"key": key[1], "url": pr["url"], "merged": pr["merged"],
+                                     "problem": pr["problem"], "last_listed": last,
+                                     "cleared": at.isoformat()})  # fmt: skip
                 continue
             why = f"#{n} didn't clear {pr['problem']} 15 minutes after its merge"
             if dry_run:
@@ -608,6 +627,69 @@ def close_cleared_issues(
     return did
 
 
+def close_ticket(key: str, comment: str) -> None:
+    """Comment the evidence on the ticket, then move it to Done, in a run that has only
+    JIRA_TOOLS. Raises RuntimeError when the run doesn't say it did both."""
+    text = (
+        f"In Jira (cloudId {JIRA_CLOUD}), on {key}: add this comment with"
+        " addOrEditJiraIssueComment, exactly as written between the lines, then move"
+        " the ticket with transitionJiraIssue, targetStatus Done. Nothing else.\n"
+        f"---\n{comment}\n---\n"
+        f"End your answer with one line: `closed {key}` when both worked, else"
+        " `failed: <what failed>`."
+    )
+    command = [
+        "claude", "-p", text,
+        "--tools", "",
+        "--allowedTools", ",".join(JIRA_TOOLS),
+        "--permission-mode", "dontAsk",
+        "--permission-prompts", "none",
+        "--setting-sources", "project",
+        "--output-format", "json",
+    ]  # fmt: skip
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, cwd=ROOT,
+                              timeout=TICKET_TIMEOUT.total_seconds())  # fmt: skip
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"run killed after {TICKET_TIMEOUT}") from error
+    try:
+        answer = str(json.loads(done.stdout).get("result", ""))
+    except ValueError:
+        answer = ""
+    last = answer.strip().splitlines()[-1].strip("` ") if answer.strip() else ""
+    if last != f"closed {key}":
+        raise RuntimeError(last or f"exit {done.returncode}, no answer")
+
+
+def close_fixed_tickets(
+    state: dict[str, Any], close: Callable[[str, str], None], dry_run: bool
+) -> list[str]:
+    """PT-252: close the ticket of each agent fix the brakes confirmed, once. A failure leaves
+    the ticket open for Emrah and says so; it isn't tried again."""
+    did = []
+    for fix in state.get("to_close", []):
+        key = fix["key"]
+        if dry_run:
+            did.append(f"would close {key}")
+            continue
+        last = local(parse_time(fix["last_listed"])) if fix["last_listed"] else "unknown"
+        comment = (
+            f"The on-call check (PT-252): the fix {fix['url']} merged at"
+            f" {local(parse_time(fix['merged']))}. Its problem {fix['problem']} was last listed"
+            f" in servicemonitor's /api/problems at {last}, and wasn't listed at"
+            f" {local(parse_time(fix['cleared']))}, {int(FIX_CHECK.total_seconds() // 60)}"
+            " minutes or more after the merge. The fix cleared it: closing."
+        )
+        try:
+            close(key, comment)
+            did.append(f"closed {key}")
+        except (RuntimeError, OSError) as error:
+            did.append(f"{key} left open, closing it failed ({str(error)[:100]})")
+    if not dry_run:
+        state["to_close"] = []
+    return did
+
+
 # --- one check -------------------------------------------------------------------------------
 
 
@@ -620,6 +702,7 @@ def check(
     problems: Callable[[], list[Problem]] = fetch_problems,
     start: Callable[[Problem, datetime, bool, str | None], tuple[str, str]] = run_claude,
     hub: GitHub | None = None,
+    close: Callable[[str, str], None] = close_ticket,
 ) -> str:
     """One check; returns its log line."""
     ready_since = node()
@@ -644,6 +727,8 @@ def check(
         new_state[key] = state.get(key, [])
     new_state["pr_problems"] = state.get("pr_problems", {})
     new_state["app_issues"] = state.get("app_issues", {})
+    new_state["last_listed"] = state.get("last_listed", {})
+    new_state["to_close"] = state.get("to_close", [])
     hub = hub or GitHub()
     try:
         prs: list[dict[str, Any]] | None = hub.agent_prs()
@@ -651,6 +736,7 @@ def check(
         prs, notes = None, [*notes, f"agent PRs unread ({str(error)[:100]})"]
     did = brakes(new_state, prs, current, at, hub, dry_run) if prs is not None else []
     did += close_cleared_issues(new_state, current, at, hub, dry_run)
+    did += close_fixed_tickets(new_state, close, dry_run)
     line = f"problems={len(current)} wake={local(last_wake) if last_wake else '-'}"
     if notes:
         line += " waiting: " + "; ".join(notes)

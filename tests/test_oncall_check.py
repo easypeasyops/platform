@@ -53,10 +53,12 @@ class FakeGitHub:
         self.reverted: list[int] = []
         self.closed: list[str] = []
 
-    def open_pr(self, at: datetime, files: list[str] | None = None) -> dict[str, Any]:
+    def open_pr(
+        self, at: datetime, files: list[str] | None = None, title: str = "oncall: PT-251: x"
+    ) -> dict[str, Any]:
         n = 900 + len(self.prs)
         pr = {"number": n, "id": f"PR_{n}", "url": f"https://github.com/x/pull/{n}",
-              "state": "OPEN", "created": at.isoformat(), "merged": None,
+              "title": title, "state": "OPEN", "created": at.isoformat(), "merged": None,
               "auto_merge": False, "files": files or ["deploy/kind/gateway/x.yaml"]}  # fmt: skip
         self.prs.append(pr)
         return pr
@@ -97,6 +99,13 @@ class Laptop:
         self.github = FakeGitHub()
         self.fix: list[str] | None = None  # a run that may fix alone opens a PR changing these
         self.answer = ""  # what each run answers
+        self.tickets: list[tuple[str, str]] = []  # PT-252: (key, comment) of each ticket closed
+        self.jira_fails = False
+
+    def close_ticket(self, key: str, comment: str) -> None:
+        if self.jira_fails:
+            raise RuntimeError("failed: transitionJiraIssue answered 503")
+        self.tickets.append((key, comment))
 
     def post(self, text: str) -> str:
         self.posts.append(text)
@@ -121,6 +130,7 @@ class Laptop:
                 problems=lambda: list(self.problems),
                 start=start,
                 hub=self.github,
+                close=self.close_ticket,
             )
         )
 
@@ -660,6 +670,82 @@ def test_a_fix_that_clears_its_problem_stays(laptop: Laptop) -> None:
     assert "#900 cleared 3f0c9a1e5b7d2c48" in laptop.check()
     assert laptop.github.reverted == []
     assert not (laptop.state / "paused").exists()
+
+
+def test_a_fix_that_clears_its_problem_closes_its_ticket_with_evidence_once(
+    laptop: Laptop,
+) -> None:
+    """PT-252: the run ends before its PR merges, so the check closes the ticket."""
+    merged = a_fix_merged(laptop)
+    laptop.every_5_minutes(5)  # still listed 5 minutes after the merge
+    last_listed = laptop.at
+    laptop.problems = []
+    laptop.every_5_minutes(5)
+    assert laptop.tickets == []  # gone, but not yet FIX_CHECK after the merge
+    laptop.at += 5 * MIN
+    line = laptop.check()
+    assert "#900 cleared 3f0c9a1e5b7d2c48" in line
+    assert "closed PT-251" in line
+    ((key, comment),) = laptop.tickets
+    assert key == "PT-251"
+    for part in ("https://github.com/x/pull/900", oncall.local(merged),
+                 oncall.local(last_listed), oncall.local(laptop.at)):  # fmt: skip
+        assert part in comment
+    laptop.every_5_minutes(60)
+    assert len(laptop.tickets) == 1
+
+
+def test_a_jira_failure_leaves_the_fix_verified_and_says_the_ticket_is_open(
+    laptop: Laptop,
+) -> None:
+    laptop.jira_fails = True
+    a_fix_merged(laptop)
+    laptop.problems = []
+    laptop.every_5_minutes(10)
+    laptop.at += 5 * MIN
+    line = laptop.check()
+    assert "#900 cleared" in line
+    assert "PT-251 left open, closing it failed (failed: transitionJiraIssue answered 503)" in line
+    state = json.loads((laptop.state / "state.json").read_text())
+    assert 900 in state["verified_prs"]
+    assert state["to_close"] == []  # not tried again
+    laptop.jira_fails = False
+    laptop.every_5_minutes(30)
+    assert laptop.tickets == []
+    assert laptop.github.reverted == []
+
+
+def test_a_cleared_pr_whose_title_names_no_ticket_closes_nothing(laptop: Laptop) -> None:
+    laptop.fix = ["deploy/kind/x.yaml"]
+    settle(laptop, ALERT)
+    (pr,) = laptop.github.prs
+    pr["title"] = "oncall: the gateway's x"
+    laptop.github.merge(pr, laptop.at)
+    laptop.problems = []
+    laptop.every_5_minutes(20)
+    assert laptop.tickets == []
+
+
+def test_closing_a_ticket_runs_claude_with_only_the_two_jira_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[list[str]] = []
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        out = json.dumps({"result": "Commented and moved it.\n`closed PT-251`"})
+        return subprocess.CompletedProcess(command, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(oncall.subprocess, "run", run)
+    oncall.close_ticket("PT-251", "evidence")
+    (command,) = calls
+    assert command[command.index("--tools") + 1] == ""
+    assert command[command.index("--allowedTools") + 1].split(",") == list(oncall.JIRA_TOOLS)
+    assert "evidence" in command[2]
+    monkeypatch.setattr(oncall.subprocess, "run", lambda c, **k: subprocess.CompletedProcess(
+        c, 0, stdout=json.dumps({"result": "failed: 404"}), stderr=""))  # fmt: skip
+    with pytest.raises(RuntimeError, match="failed: 404"):
+        oncall.close_ticket("PT-251", "evidence")
 
 
 def test_a_reverted_fix_is_never_retried_for_that_problem(laptop: Laptop) -> None:
