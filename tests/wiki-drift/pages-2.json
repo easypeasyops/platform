@@ -1,0 +1,19 @@
+{
+  "results": [
+    {
+      "id": "1003",
+      "status": "current",
+      "title": "Chart notes",
+      "spaceId": "98765",
+      "version": {"number": 1, "createdAt": "2026-12-05T09:00:00.000Z"},
+      "body": {
+        "storage": {
+          "representation": "storage",
+          "value": "<p><a href=\"https://github.com/easypeasyops/platform/blob/main/charts/service/values.yaml#L1\">values</a></p>"
+        }
+      },
+      "_links": {"webui": "/spaces/PLAT/pages/1003/Chart+notes"}
+    }
+  ],
+  "_links": {"base": "https://example.atlassian.net/wiki"}
+}
