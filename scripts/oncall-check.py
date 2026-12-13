@@ -83,7 +83,7 @@ REPO = "easypeasyops/platform"
 AGENT_BRANCH = "oncall/"  # PT-230's prefix for the agent's PRs
 PR_LIMIT, PR_WINDOW = 3, timedelta(hours=24)
 FIX_CHECK = timedelta(minutes=15)
-NEVER_ALONE = ("apps/*/envs/prod.yaml",)  # Emrah merges these (CLAUDE.md)
+NEVER_ALONE = ("apps/*/envs/prod.yaml",)  # Emrah merges these (.claude/rules/charts.md)
 ORG = "easypeasyops"
 
 Problem = dict[str, Any]
