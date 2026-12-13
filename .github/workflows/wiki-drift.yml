@@ -1,0 +1,84 @@
+name: Wiki drift
+
+# The PLAT pages whose linked repo files changed after the page was last edited, and their
+# dead links (PT-222, scripts/wiki-drift.py). A report, not a gate: nothing waits on it,
+# and fixing a page is a /platform-wiki edit (RUNBOOK, The weekly wiki drift check). A run
+# that finds any opens the issue "PLAT pages drifted from the repo", or comments on it
+# while it's open, with the report; a clean run closes it (the `report` job,
+# scripts/run-issue.sh).
+on:
+  schedule:
+    # Tuesdays 15:17 UTC: 07:17 in Los Angeles in winter, 08:17 in summer. Off the hour,
+    # away from Monday's GKE run and Wednesday's foundation plan.
+    - cron: "17 15 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: PLAT pages against the repo
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      report: ${{ steps.check.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A scoped, read-only Confluence token (read:page:confluence, read:space:confluence)
+      # and its owner's email, both secrets: the repository is public, and a variable isn't
+      # masked in its logs. Neither is printed. The cloud ID names the Atlassian site.
+      - name: Compare each page with the files it links
+        id: check
+        env:
+          CONFLUENCE_CLOUD_ID: f13d0ce1-a12f-45b4-823d-4a4524dc8f6f
+          CONFLUENCE_EMAIL: ${{ secrets.CONFLUENCE_EMAIL }}
+          CONFLUENCE_API_TOKEN: ${{ secrets.CONFLUENCE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          report="$RUNNER_TEMP/report.md"
+          status=0
+          python3 scripts/wiki-drift.py --out "$report" || status=$?
+          if [[ -f "$report" ]]; then
+            cat "$report" >>"$GITHUB_STEP_SUMMARY"
+            # An issue comment holds 65536 characters; the run's summary has it all.
+            {
+              echo "report<<EOF_REPORT"
+              if (($(wc -c <"$report") > 60000)); then
+                head -c 60000 "$report"
+                printf '\n\n... cut here: the full report is in the run'"'"'s summary.\n'
+              else
+                cat "$report"
+              fi
+              echo "EOF_REPORT"
+            } >>"$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+
+  # Drift found, or the check failed, opens the issue or comments on it with the report;
+  # a clean run closes it. A cancelled run reports nothing.
+  report:
+    needs: check
+    if: always() && (needs.check.result == 'failure' || needs.check.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read # scripts/run-issue.sh
+      actions: read # the run's jobs, for its first red step
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COLOUR: ${{ needs.check.result == 'failure' && 'red' || 'green' }}
+          REPORT: ${{ needs.check.outputs.report }}
+        run: |
+          scripts/run-issue.sh "$COLOUR" "PLAT pages drifted from the repo" \
+            "${REPORT:-No report: the check could not run. Its log names the refused request.}"

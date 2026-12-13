@@ -2362,6 +2362,31 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
   from a branch (only main is admitted) or a variable that no longer matches the
   foundation's outputs; run it again on main once fixed.
 
+## The weekly wiki drift check
+
+`wiki-drift.yml` reads every page of the Confluence space PLAT on Tuesdays at 15:17 UTC, and
+by hand (`gh workflow run wiki-drift.yml`), and checks each link to a file or folder in an
+easypeasyops repo (`scripts/wiki-drift.py`, PT-222): whether it still resolves, and which
+commits changed it since the page was last edited. It is a report, not a gate.
+
+- **The report is** the issue "PLAT pages drifted from the repo" (the `report` job,
+  `scripts/run-issue.sh`, the nightly's mechanism): a run that finds a stale page or a dead
+  link opens it, or comments on it while it's open; a clean run closes it. The run's summary
+  has the full report when the issue's is cut.
+  `gh issue list --search "PLAT pages drifted in:title"`.
+- **A page listed under "changed"**: read its commits and decide whether the page still says
+  what is true. If not, fix it with `/platform-wiki` (one page per edit). A page whose text
+  still holds needs no edit, and is listed again each week until its next edit.
+- **A "dead" link**: the file moved or was deleted. Point the link at where the content went
+  (`git log --follow --diff-filter=R -- <path>`), or drop it, with `/platform-wiki`.
+- **No report, the check red**: the step's log names the refused request
+  (`HTTP 401 from GET <endpoint>`). A 401 or 403 from `api.atlassian.com` is the token: the
+  repository secrets `CONFLUENCE_API_TOKEN` (a scoped, read-only token with
+  `read:page:confluence` and `read:space:confluence`) and `CONFLUENCE_EMAIL` (its owner).
+  Make a new token in the Atlassian account's security settings, set it with
+  `gh secret set CONFLUENCE_API_TOKEN` (it prompts; `gh secret set CONFLUENCE_EMAIL` the
+  same), then `gh workflow run wiki-drift.yml`.
+
 ## A GKE run, by hand
 
 `infra/gcp/gke/` (PT-119) makes one run's cluster in the foundation's project: a zonal GKE

@@ -190,6 +190,26 @@ def test_the_gke_run_and_reaper_report_red_and_green(workflow: str, job: str, ti
     assert step["run"] == f'scripts/run-issue.sh "$COLOUR" "{title}"'
 
 
+def test_the_wiki_drift_check_reports_what_it_found_and_keeps_its_credentials_secret() -> None:
+    """PT-222: drift or a failed check is red with the report, a clean run green; a cancelled
+    check reports nothing. The Confluence credentials come from secrets only."""
+    report = _report("wiki-drift.yml")
+    assert report["needs"] == "check"
+    assert "needs.check.result == 'failure' || needs.check.result == 'success'" in report["if"]
+    step = report["steps"][-1]
+    assert step["env"]["COLOUR"] == "${{ needs.check.result == 'failure' && 'red' || 'green' }}"
+    assert step["env"]["REPORT"] == "${{ needs.check.outputs.report }}"
+    run = " ".join(step["run"].replace("\\\n", " ").split())
+    assert run.startswith('scripts/run-issue.sh "$COLOUR" "PLAT pages drifted from the repo" ')
+    fallback = "No report: the check could not run. Its log names the refused request."
+    assert run.endswith(f'"${{REPORT:-{fallback}}}"')
+    workflow = yaml.safe_load((ROOT / ".github/workflows/wiki-drift.yml").read_text())
+    assert workflow["permissions"] == {"contents": "read"}
+    env = next(s for s in workflow["jobs"]["check"]["steps"] if s.get("id") == "check")["env"]
+    for name in ("CONFLUENCE_EMAIL", "CONFLUENCE_API_TOKEN"):
+        assert env[name] == f"${{{{ secrets.{name} }}}}"
+
+
 def test_the_terraform_plan_reports_red_and_green_with_what_each_plan_found() -> None:
     """Either plan red is red; green needs a plan that ran and none cancelled."""
     report = _report("terraform-plan.yml")
