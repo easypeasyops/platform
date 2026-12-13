@@ -6,8 +6,8 @@ description: Work a PT ticket end to end, without asking between steps. Start it
 
 # Work a PT ticket
 
-`CLAUDE.md` ("Finishing a ticket") is the rule, and lists the only reasons to stop. When
-you stop, say why in one line, comment on the ticket, and end with `wrap_up`, the
+Stop only for Emrah's calls: a `prod.yaml` PR, a breaking change for apps, a real
+trade-off, or a wrong ticket plan. When you stop, say why in one line, comment on the ticket, and end with `wrap_up`, the
 recommended option first. A wrong or uncheckable "Done when" is a reason to stop.
 
 ## 1. Start
