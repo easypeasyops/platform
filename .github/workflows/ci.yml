@@ -452,12 +452,19 @@ jobs:
           APP_REPO: ${{ github.workspace }}
 
       # The database is Ready and the write CronJob, run once now, succeeds: its pod is
-      # admitted, reaches the database through its NetworkPolicy and writes a row.
+      # admitted, reaches the database through its NetworkPolicy and writes a row. The wait
+      # ends on Complete or Failed, so a failed Job doesn't wait out the 180s (PT-224).
       - name: Database ready and the write CronJob succeeds
         run: |
           kubectl -n dbcanary-ops wait cluster.postgresql.cnpg.io/dbcanary-db --for=condition=Ready --timeout=300s
           kubectl -n dbcanary-ops create job e2e-write --from=cronjob/dbcanary-write
-          if ! kubectl -n dbcanary-ops wait job/e2e-write --for=condition=Complete --timeout=180s; then
+          for _ in $(seq 90); do
+            state=$(kubectl -n dbcanary-ops get job/e2e-write -o jsonpath='{.status.conditions[?(@.status=="True")].type}' || true)
+            [[ $state == *Complete* || $state == *Failed* ]] && break
+            sleep 2
+          done
+          echo "e2e-write: ${state:-no condition after about 180s}"
+          if [[ $state != *Complete* ]]; then
             kubectl -n dbcanary-ops describe job/e2e-write || true
             kubectl -n dbcanary-ops logs job/e2e-write || true
             exit 1
