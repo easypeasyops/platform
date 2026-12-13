@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Claude Code hooks for this repo (.claude/settings.json): CLAUDE.md's "never" rules,
-enforced rather than remembered.
+"""Claude Code hooks for this repo (.claude/settings.json): the "never" rules of CLAUDE.md and
+.claude/rules, enforced rather than remembered.
 
-    guard.py pre    PreToolUse: refuse or ask before a command or edit CLAUDE.md forbids
+    guard.py pre    PreToolUse: refuse or ask before a command or edit those rules forbid
     guard.py post   PostToolUse: after an edit, name what changes with it and lint the file
 
 Reads the hook's JSON on stdin and answers with JSON on stdout. Standard library and Python
@@ -39,14 +39,14 @@ TAG_REF = re.compile(r"(^|:)(refs/tags/|[\w.-]+/v\d|v\d+\.\d+)")
 # Paths relative to the repository root, as fnmatch patterns.
 DENY_EDIT = {
     "deploy/platform/metrics-server/components.yaml": (
-        "CLAUDE.md: components.yaml is vendored. Bump it by replacing it with the upstream "
-        "release plus SHA256SUMS, never by editing it."
+        ".claude/rules/metrics-server.md: components.yaml is vendored. Bump it by replacing "
+        "it with the upstream release plus SHA256SUMS, never by editing it."
     ),
 }
 ASK_EDIT = {
     "apps/*/envs/prod.yaml": (
-        "CLAUDE.md: a prod.yaml change is Emrah's to merge, and its pin moves only to a "
-        "released digest after staging."
+        ".claude/rules/charts.md: a prod.yaml change is Emrah's to merge, and its pin moves "
+        "only to a released digest after staging."
     ),
 }
 TOGETHER = [
@@ -96,7 +96,7 @@ def _kubectl_verb(args: list[str]) -> str | None:
 
 
 def _check_command(command: str) -> tuple[str, str] | None:
-    """("deny" | "ask", reason) for a command CLAUDE.md forbids, else None."""
+    """("deny" | "ask", reason) for a command the rules forbid, else None."""
     for words in _segments(command):
         name = Path(words[0]).name
         args = words[1:]
