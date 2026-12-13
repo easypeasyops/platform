@@ -257,6 +257,21 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
             "null",
         ),
         (["alertname=KubeJobFailed", "namespace=java-hello-prod", "severity=warning"], "apps"),
+        # An app not listed in the `apps` routes (no channels in Slack yet: PT-235) keeps
+        # its alerts in Alertmanager, so no send fails.
+        (["namespace=onboard-demo-staging", "severity=ticket"], "staging"),
+        (["namespace=onboard-demo-prod", "severity=page"], "pager"),
+        (["namespace=onboard-demo-prod", "severity=ticket"], "tickets"),
+        (
+            [
+                "alertname=ArgoCDSyncFailed",
+                "project=onboard-demo",
+                "name=onboard-demo-staging",
+                "severity=ticket",
+            ],
+            "tickets",
+        ),
+        (["alertname=KubeJobFailed", "namespace=onboard-demo-prod", "severity=warning"], "null"),
         (["alertname=KubeJobFailed", "namespace=servicemonitor-ops", "severity=warning"], "null"),
         # The ops namespaces stay out of it: placeholders, as before.
         (["namespace=servicemonitor-ops", "severity=ticket"], "tickets"),
@@ -406,6 +421,31 @@ def test_alerts_route_to_the_right_receiver(
         f"--verify.receivers={receiver}", *labels,
     )  # fmt: skip
     assert result.returncode == 0, f"{labels} -> {result.stdout.strip()}, want {receiver}"
+
+
+def test_the_apps_routes_list_the_same_apps() -> None:
+    """Only listed apps go to #<app>-alerts-<env> (PT-235): a channel Slack doesn't have
+    fails every send, and the stack's AlertmanagerClusterFailedToSendAlerts is critical.
+    The three `apps` routes list the same apps, so an app that adds itself to one route
+    and not the others fails here."""
+    values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+    routes = values["alertmanager"]["config"]["route"]["routes"]
+    lists = [
+        found[1]
+        for route in routes
+        if route["receiver"] == "apps"
+        for matcher in route["matchers"]
+        if (
+            found := re.fullmatch(
+                r'(?:namespace|name) =~ "\(([a-z0-9|-]+)\)-\(prod\|staging\)"', matcher
+            )
+        )
+    ]
+    assert len(lists) == 3, lists
+    assert len(set(lists)) == 1, lists
+    apps = lists[0].split("|")
+    assert apps == sorted(apps)
+    assert "shortly" in apps
 
 
 def test_the_stack_route_names_every_platform_namespace() -> None:

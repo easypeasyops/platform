@@ -502,6 +502,13 @@ def staging(app: str, repo: str, d: Path, env_file: Path | None, local: bool) ->
         sys.exit(f"{chart_tag}'s notes have no chart digest")
     chart = (chart_tag.removeprefix("service/v"), chart_digest[0])
     platform_pr(app, repo, d, "staging", chart, env_file, local)
+    # Alertmanager posts only for the apps its `apps` routes list (PT-235): a channel Slack
+    # doesn't have would fail every send and raise a critical alert.
+    print(
+        f"\n{app}'s alerts stay in Alertmanager until it has Slack channels: create "
+        f"#{app}-alerts-staging and #{app}-alerts-prod, then add {app} to the `apps` routes "
+        "in deploy/kind/monitoring-values.yaml (RUNBOOK, Slack alerts)"
+    )
     if not env_file:
         when = "In" if local else "Once the PR above has merged, pull it into"
         print(

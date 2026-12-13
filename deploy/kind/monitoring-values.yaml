@@ -389,16 +389,24 @@ alertmanager:
         - receiver: platform
           matchers: ['alertname =~ "FrontDoor.+"']
           group_by: [alertname]
-        # Any other app (PT-99): its rules' alerts in <app>-prod or <app>-staging, and Argo
+        # A listed app (PT-99): its rules' alerts in <app>-prod or <app>-staging, and Argo
         # CD's on its Application <app>-<env>, go to #<app>-alerts-<env>, the channel the
-        # `apps` receiver names from the namespace or the Application (apps-slack.tmpl). No
-        # change here for a new app: it creates its channels (RUNBOOK, Slack alerts). The ops
-        # namespaces (<app>-ops) stay out: they fall through to the placeholders below.
+        # `apps` receiver names from the namespace or the Application (apps-slack.tmpl).
+        # Only the apps listed in these three routes, the ones whose channels exist: a
+        # channel Slack doesn't have fails every send, and the stack's
+        # AlertmanagerClusterFailedToSendAlerts is critical (PT-235). An app not listed keeps
+        # its alerts in Alertmanager (the placeholders below). A new app creates its channels,
+        # then adds itself here, in all three (RUNBOOK, Slack alerts; tests/test_alerting.py
+        # checks they agree). The ops namespaces (<app>-ops) stay out, as before.
         - receiver: apps
-          matchers: ['namespace =~ ".+-(prod|staging)"', 'severity =~ "page|ticket"']
+          matchers:
+            - 'namespace =~ "(aipostit|java-hello|oncall-drill|rust-hello|shortly)-(prod|staging)"'
+            - 'severity =~ "page|ticket"'
           group_by: [alertname, namespace]
         - receiver: apps
-          matchers: ['alertname =~ "ArgoCD.+"', 'name =~ ".+-(prod|staging)"']
+          matchers:
+            - 'alertname =~ "ArgoCD.+"'
+            - 'name =~ "(aipostit|java-hello|oncall-drill|rust-hello|shortly)-(prod|staging)"'
           group_by: [alertname, name]
         # The stack's KubeJobFailed (warning) on an app's Job made by hand: to the app's
         # channel too. It fires until the Job is gone. On a CronJob's run it is held back
@@ -406,7 +414,9 @@ alertmanager:
         # (files/app-workloads-rules.yaml), are tickets in the app's namespace, which the
         # first route above takes.
         - receiver: apps
-          matchers: ['alertname = "KubeJobFailed"', 'namespace =~ ".+-(prod|staging)"']
+          matchers:
+            - 'alertname = "KubeJobFailed"'
+            - 'namespace =~ "(aipostit|java-hello|oncall-drill|rust-hello|shortly)-(prod|staging)"'
           group_by: [alertname, namespace]
         - receiver: staging # staging never pages anyone, whatever its severity
           # Any app's staging namespace, <app>-staging (platform plan, Phase 2).
