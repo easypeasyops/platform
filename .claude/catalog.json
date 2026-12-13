@@ -35,7 +35,7 @@
       "name": "platform-test-writer",
       "kind": "agent",
       "path": ".claude/agents/platform/platform-test-writer.md",
-      "summary": "Writes or fixes the platform's Docker-free pytest tests, RED then GREEN, editing only tests/**.",
+      "summary": "Writes or fixes the platform's Docker-free pytest tests, RED then GREEN, editing only tests/** and tools/<tool>/tests/**.",
       "triggers": [],
       "stage": "build",
       "uses": []

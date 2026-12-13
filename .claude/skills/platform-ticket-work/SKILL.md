@@ -76,7 +76,9 @@ result, so it is proven before the merge.
 
 ## 4. PR
 
-1. Run the `platform-reviewer` agent on `git diff origin/main...` and the draft description.
+1. Run the `platform-reviewer` agent on `git diff origin/main...HEAD` (three dots, after
+   committing: two dots against a moved `origin/main` shows others' merges as reverts) and
+   the draft description.
    Fix each finding, or say in the description why it stands.
 2. Title `PT-<n>: <what is true now>`. The description: what changed and why, what you
    ran, its place in a stack, and what it changes on the cluster.
