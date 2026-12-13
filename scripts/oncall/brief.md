@@ -36,7 +36,9 @@ reverts your PR, pauses the agent and posts to Slack.
 
 ## Platform or app (PT-231)
 
-"This run" says whether the problem's namespace is an app's, and names its repo. Decide
+"This run" says whether the problem's namespace (or, for an Argo CD alert, which has none,
+its `application`) is an app's, and names its repo. Below, `<where>` is that namespace or
+Application. Decide
 from your diagnosis where the cause is:
 
 - **The platform's**: a pod an admission policy refused (`/platform-pod-refused`), the
@@ -47,10 +49,10 @@ from your diagnosis where the cause is:
   request). File or comment on the PT ticket as below, then one issue in the app's repo,
   with `--repo <repo>` right after the subcommand, once, as one plain command with the body
   in single quotes (a hook refuses a second `--repo`, `;`, `|`, `$(` and the like):
-  1. `gh issue list --repo <repo> --state all --search "<name> in <namespace>" --json
+  1. `gh issue list --repo <repo> --state all --search "<name> in <where>" --json
      number,title,state,closedAt,url`. An open issue with that title: `gh issue comment`
      on it. A closed one closed in the last 7 days: `gh issue reopen`, then comment. None:
-     `gh issue create --repo <repo> --title "<name> in <namespace>: <what is wrong>"`.
+     `gh issue create --repo <repo> --title "<name> in <where>: <what is wrong>"`.
   2. Its body (or comment) has four parts: **Alert** (the problem entry, as it is),
      **Since** (its `since`, in America/Los_Angeles), **Evidence** (quoted short) and
      **The change the app needs** (in its repo; you don't make it). Add the PT ticket's key.

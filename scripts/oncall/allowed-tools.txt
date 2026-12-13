@@ -11,8 +11,9 @@
 # the agent, turns on auto-merge, after checking the PR's files.
 # Every run reads the platform repo's history (PT-242): `git log` and `git show`, which
 # gh-issue-guard.py allows only as one plain command with no `--output` (it writes a file).
-# A line marked `app:` is given only to a run whose problem is in an app's namespace (PT-231),
-# with {repo} that app's easypeasyops repo (oncall-check.py's app_repo): find, open, comment on
+# A line marked `app:` is given only to a run whose problem is in an app's namespace (PT-231)
+# or is an Argo CD alert on an app's Application (PT-242), with {repo} that app's easypeasyops
+# repo (oncall-check.py's problem_repo): find, open, comment on
 # or reopen its issue there, read its PRs and link the issue in its ticket's description
 # (PT-242). `--repo {repo}` comes right after the subcommand. No PR of its own, no gh api, no
 # close (the check closes it when the problem clears). gh-issue-guard.py, a hook the check

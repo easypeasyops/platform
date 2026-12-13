@@ -41,10 +41,10 @@ an agent PR merged, if its problem is still listed, the check reverts it, pauses
 to Slack; that problem is never fixed alone again.
 
 An app's problem (PT-231): a problem in an app's namespace (apps/<app>/envs/<env>.yaml, its
-values in an easypeasyops repo other than this one) gives its run the `app:` rules of
-allowed-tools.txt for that repo only: find, open, comment on or reopen one issue there, read
-its PRs (PT-242), no PR of its own. The check keeps the issue the run names, and closes it
-once its problem has left /api/problems.
+values in an easypeasyops repo other than this one), or an Argo CD alert on its Application,
+gives its run the `app:` rules of allowed-tools.txt for that repo only: find, open, comment
+on or reopen one issue there, read its PRs (PT-242), no PR of its own. The check keeps the
+issue the run names, and closes it once its problem has left /api/problems.
 """
 
 import json
@@ -237,12 +237,18 @@ def app_repo(namespace: str | None) -> str | None:
     return None
 
 
+def problem_repo(problem: Problem) -> str | None:
+    """`app_repo` of the problem's namespace, or, for an Argo CD alert, which has none, of
+    its Application (`application`, from servicemonitor 0.16.0 on; absent before: PT-242)."""
+    return app_repo(problem.get("namespace") or problem.get("application"))
+
+
 # --- starting Claude ------------------------------------------------------------------------
 
 
 def allowed_tools(alone: bool = False, repo: str | None = None) -> list[str]:
     """The rules in allowed-tools.txt; those marked `alone:` only for a run that may fix alone,
-    those marked `app:` only for a problem in an app's namespace, with its repo for {repo}."""
+    those marked `app:` only for an app's problem (problem_repo), with its repo for {repo}."""
     tools = []
     for line in (ONCALL / "allowed-tools.txt").read_text().splitlines():
         line = line.strip()
@@ -299,12 +305,17 @@ def prompt(problem: Problem, only_ticket: str | None = None) -> str:
         else "Slack is off (SLACK=0): nothing is posted. The ticket says"
         ' "Slack: skipped (SLACK=0)".'
     )
-    repo = app_repo(problem.get("namespace"))
+    repo = problem_repo(problem)
+    where = (
+        f"{problem['namespace']} is an app's namespace"
+        if problem.get("namespace")
+        else f"Argo CD Application {problem.get('application')} is an app's environment"
+    )
     app = (
-        f"{problem['namespace']} is an app's namespace; the app's repo is {repo}. If the cause"
+        f"{where}; the app's repo is {repo}. If the cause"
         ' is in that repo, open or update its issue there, as "Platform or app" says.'
         if repo
-        else "This namespace is no app's in the easypeasyops org: the platform's, PT only."
+        else "This problem is no app's in the easypeasyops org: the platform's, PT only."
     )
     return (
         (ONCALL / "brief.md").read_text()
@@ -328,7 +339,7 @@ def run_claude(
     problem: Problem, at: datetime, dry_run: bool, only_ticket: str | None
 ) -> tuple[str, str]:
     """Run Claude for the problem; its log line and its answer."""
-    command = claude_command(alone=not only_ticket, repo=app_repo(problem.get("namespace")))
+    command = claude_command(alone=not only_ticket, repo=problem_repo(problem))
     text = prompt(problem, only_ticket)
     if dry_run:
         print("would run, from", ROOT, "with KUBECONFIG=~/.kube/agent.yaml, the prompt on stdin:")
@@ -341,7 +352,7 @@ def run_claude(
     runs.mkdir(parents=True, exist_ok=True)
     out = runs / f"{at.astimezone():%Y%m%dT%H%M%S}-{problem['id'][:40]}.json"
     env = os.environ | {"KUBECONFIG": str(Path.home() / ".kube/agent.yaml"),
-                        "ONCALL_APP_REPO": app_repo(problem.get("namespace")) or ""}  # fmt: skip
+                        "ONCALL_APP_REPO": problem_repo(problem) or ""}  # fmt: skip
     try:
         with out.open("w") as log:
             done = subprocess.run(command, input=text, stdout=log, stderr=subprocess.STDOUT,
@@ -396,7 +407,7 @@ def app_issue(problem: Problem, answer: str) -> str | None:
     found = re.search(
         r"^issue: (https://github\.com/([\w.-]+/[\w.-]+)/issues/\d+)\s*$", answer, re.M
     )
-    repo = app_repo(problem.get("namespace"))
+    repo = problem_repo(problem)
     return found[1] if found and repo and found[2] == repo else None
 
 

@@ -902,6 +902,45 @@ def test_an_issue_outside_the_problems_app_repo_is_not_kept(laptop: Laptop) -> N
     assert state["app_issues"] == {}
 
 
+# --- PT-242: an Argo CD alert has no namespace; its Application names the app ------------------
+
+DRILL = "easypeasyops/oncall-drill"
+DRILL_ISSUE = f"https://github.com/{DRILL}/issues/5"
+ARGO_APP_ALERT = {**ARGO_ALERT, "name": "ArgoCDAppUnhealthy", "application": "oncall-drill-staging"}
+DRILL_ANSWER = APP_ANSWER.replace(LINKS_ISSUE, DRILL_ISSUE)
+
+
+def test_an_argo_alert_maps_to_its_applications_repo() -> None:
+    assert oncall.problem_repo(ARGO_APP_ALERT) == DRILL
+    text = oncall.prompt(ARGO_APP_ALERT)
+    assert f"the app's repo is {DRILL}" in text
+    (line,) = [ln for ln in text.splitlines() if "the app's repo is" in ln]
+    assert "None" not in line
+    assert "is an app's namespace" not in text.split("## This run")[1]
+    assert oncall.app_issue(ARGO_APP_ALERT, DRILL_ANSWER) == DRILL_ISSUE
+    assert oncall.app_issue(ARGO_APP_ALERT, APP_ANSWER) is None  # links' issue isn't drill's
+
+
+def test_an_argo_alert_without_an_application_stays_the_platforms() -> None:
+    for problem in (ARGO_ALERT, {**ARGO_APP_ALERT, "application": None}):
+        assert oncall.problem_repo(problem) is None
+        assert "no app's in the easypeasyops org: the platform's, PT only" in oncall.prompt(problem)
+        assert oncall.app_issue(problem, DRILL_ANSWER) is None
+
+
+def test_a_namespace_still_wins_over_an_application() -> None:
+    assert oncall.problem_repo(ALERT) == LINKS
+    assert oncall.problem_repo({**ALERT, "application": "oncall-drill-staging"}) == LINKS
+    assert oncall.problem_repo({**ALERT, "namespace": "monitoring"}) is None
+
+
+def test_the_app_issue_of_an_argo_alert_is_kept_through_the_run(laptop: Laptop) -> None:
+    laptop.answer = DRILL_ANSWER
+    settle(laptop, ARGO_APP_ALERT)
+    state = json.loads((laptop.state / "state.json").read_text())
+    assert state["app_issues"] == {DRILL_ISSUE: ARGO_APP_ALERT["id"]}
+
+
 def test_the_slack_post_links_the_app_issue() -> None:
     assert oncall.slack_text(ALERT, APP_ANSWER).endswith(f", app issue {LINKS_ISSUE}")
     assert "app issue" not in oncall.slack_text(ALERT, ANSWER)
