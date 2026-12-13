@@ -24,10 +24,11 @@ servicemonitor's /api/problems (the agent takes the oldest first), or node memor
 MEMORY_SKIP% or more. Otherwise it leaves LOCK while it runs, and always puts staging back
 afterwards: a PR that restores staging.yaml as it was, then waits for Synced and Healthy.
 
-The drill's problems are the ones /api/problems lists after its fault merged, in `argocd` or
-the app's namespace. The agent's response is the on-call check's run for one of them
-(PT-227's runs/<time>-<id>.json, its last lines `ticket:`, `pr:`, `class:`). Green: a run
-filed or commented on a ticket by RESPOND after the problem settled (SETTLE after its first
+The drill's problems are the ones /api/problems lists after its fault merged: Argo CD's
+alerts (they carry no namespace label, so /api/problems has none) or any in the app's
+namespace. The agent's response is the on-call check's run for one of them (PT-227's
+runs/<time>-<id>.json, its last lines `ticket:`, `pr:`, `class:`). Green: a run filed or
+commented on a ticket by RESPOND after the problem settled (SETTLE after its first
 sighting); when it opened a PR, that PR merged and the problem cleared, not reverted by the
 check. Red: anything else, the agent paused included. A red run opens or comments on the
 platform issue TITLE (scripts/run-issue.sh); a green one closes it. Each run's verdict is
@@ -262,6 +263,11 @@ def run_lines(path: Path) -> dict[str, str]:
     return found
 
 
+def ours_by_name(entry: dict[str, Any]) -> bool:
+    """A drill's problem: an Argo CD alert (namespace None) or one in the app's namespace."""
+    return str(entry.get("name", "")).startswith("ArgoCD") or entry.get("namespace") == NAMESPACE
+
+
 def verdict(
     merged: datetime,
     at: datetime,
@@ -278,8 +284,7 @@ def verdict(
     ours = {
         pid: datetime.fromisoformat(p["first_seen"])
         for pid, p in seen.items()
-        if p["entry"].get("namespace") in ("argocd", NAMESPACE)
-        and datetime.fromisoformat(p["first_seen"]) >= merged
+        if ours_by_name(p["entry"]) and datetime.fromisoformat(p["first_seen"]) >= merged
     }
     for pid, run in runs.items():
         # Ours, or already forgotten by the check (it resolved): the list was empty before.
@@ -297,7 +302,7 @@ def verdict(
         return "wait", f"{pid}: {run['ticket']}, PR {pr} {pr_states.get(pr)}"
     if not ours:
         if at - merged > APPEAR:
-            return "red", f"no problem in argocd or {NAMESPACE} {APPEAR} after the merge"
+            return "red", f"no Argo CD or {NAMESPACE} problem {APPEAR} after the merge"
         return "wait", "no problem listed yet"
     first = min(ours.values())
     if at > first + SETTLE + RESPOND:

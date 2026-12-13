@@ -336,8 +336,8 @@ oncall-drill changes its `staging.yaml`, `/api/problems` isn't empty, or the nod
 at 78% or more. Otherwise it holds `drill.lock` while it runs, and **always puts staging
 back**: a PR that restores `staging.yaml` as it was, then Synced and Healthy.
 
-**Green:** the check's run for one of the drill's problems (new in `argocd` or
-`oncall-drill-staging` after the fault merged) answered with a ticket within 15 minutes of
+**Green:** the check's run for one of the drill's problems (new after the fault merged: an
+Argo CD alert, which `/api/problems` shows with no namespace, or one in `oncall-drill-staging`) answered with a ticket within 15 minutes of
 the settle time; a run that opened a PR also saw it merge and the problem clear, not
 reverted. Today a fault in an app's repo gets a ticket and no PR: the agent's
 `rollback-staging` has no tools yet (Brakes, above), so it proposes it; an app cause also
@@ -346,7 +346,7 @@ gets an issue in oncall-drill's repo (PT-231, below).
 **Red** opens, or comments on, the platform issue "On-call drill is red" (`scripts/run-issue.sh`);
 a green drill closes it. The issue and `drill.log` say why. To read one:
 
-- *no problem in argocd or oncall-drill-staging 30 minutes after the merge*: the fault didn't
+- *no Argo CD or oncall-drill-staging problem 30 minutes after the merge*: the fault didn't
   fire. `kubectl -n argocd get application oncall-drill-staging`; for `refused`, the
   sync's `operationState.message` should say `denied`.
 - *no ticket from the agent by ...*: the check didn't start a run, or the run filed none. The
