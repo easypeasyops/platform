@@ -39,6 +39,16 @@ one result.
   app repo the ticket names. Open, merged or closed; CI green?
 - **Done when:** once the PR merged, does each item hold? Read only: files on
   `origin/main`, CI run times, `kubectl --context kind-shortly get ...`, Argo CD sync.
+- **Waits on:** merged but a Done when item still open: name the event its proof needs,
+  and which kind it is:
+  - **By hand now:** a dispatched cloud run, a drill (`scripts/oncall-drill.py`), a pause
+    or a check run by hand. Offer it, with its cost (cloud runs) or what it breaks (a
+    drill breaks oncall-drill's staging), one cluster load at a time.
+  - **Scheduled:** a weekly run or drill, or "a day of …". Give the date.
+  - **Not built yet:** proof that needs a fault or a tool nobody has made (PT-248 for
+    the agent's shipped and reverted fixes). Name that ticket, or offer to file one.
+  - **May never happen:** a red that needs a real failure (PT-140's red reaper). Offer
+    to reword the item to a test that shows it; rewording is Emrah's call.
 - **Blocked:** a "Waits on" that hasn't happened, the `parked` label, an open "Left for
   Emrah" comment.
 - **Claim:** `gh api repos/easypeasyops/platform/git/matching-refs/heads/claim/ --jq '.[] | .ref + " " + .object.sha'`
@@ -80,7 +90,10 @@ Lead with the answer:
    (PR, merged, Done when met, partly or not), the next step and who takes it. Link
    everything the table names: the ticket (`[PT-<n>](https://consultingcem.atlassian.net/browse/PT-<n>)`),
    each PR, CI or GKE run and GitHub issue by its full URL, and a session as
-   `[its title](#local_<id>)`. Never a bare `#123` or run ID.
+   `[its title](#local_<id>)`. Never a bare `#123` or run ID. When most of the In
+   Progress tickets are merged and waiting, group the rows by their Waits on kind
+   (being built, by hand now, scheduled, not built yet, may never happen), so the ones
+   that can close tonight stand out.
 3. **Who's on what:** each session or claim on a PT ticket: the ticket, the session
    (linked) and its state, terminal or desktop, since when, and whether the claim is stale.
    Asked only "who is working on what", give just this.
