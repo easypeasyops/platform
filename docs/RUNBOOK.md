@@ -2380,8 +2380,9 @@ commits changed it since the page was last edited. It is a report, not a gate.
 - **A "dead" link**: the file moved or was deleted. Point the link at where the content went
   (`git log --follow --diff-filter=R -- <path>`), or drop it, with `/platform-wiki`.
 - **No report, the check red**: the step's log names the refused request
-  (`HTTP 401 from GET <endpoint>`). A 401 or 403 from `api.atlassian.com` is the token: the
-  repository secrets `CONFLUENCE_API_TOKEN` (a scoped, read-only token with
+  (`HTTP 401 from GET <endpoint>`). A 401, 403 or 404 from `api.atlassian.com` is the token
+  (the gateway answers 404 to credentials it doesn't accept, as to none: the first run,
+  2026-12-12, got `HTTP 404 from GET .../wiki/api/v2/spaces`): the repository secrets `CONFLUENCE_API_TOKEN` (a scoped, read-only token with
   `read:page:confluence` and `read:space:confluence`) and `CONFLUENCE_EMAIL` (its owner).
   Make a new token in the Atlassian account's security settings, set it with
   `gh secret set CONFLUENCE_API_TOKEN` (it prompts; `gh secret set CONFLUENCE_EMAIL` the
