@@ -347,7 +347,7 @@ ls -t ~/.local/state/easypeasyops-oncall/drills | head -1  # the last drill's re
 
 It **skips** (exit 0, no issue) when `drill.lock` exists in the state folder (another drill
 or staged failure: a session staging one on oncall-drill leaves it too), an open PR in
-oncall-drill changes its `staging.yaml`, `/api/problems` isn't empty, or the node's memory is
+oncall-drill changes its `staging.yaml` (or one here changes `apps/oncall-drill/envs/staging.yaml`), `/api/problems` isn't empty, or the node's memory is
 at 78% or more. Otherwise it holds `drill.lock` while it runs, and **always puts staging
 back**: a PR that restores `staging.yaml` as it was, then Synced and Healthy.
 
@@ -375,7 +375,10 @@ a green drill closes it. The issue and `drill.log` say why. To read one:
 - *its PR didn't clear it: reverted*: the agent's fix was wrong; Brakes paused it.
 - *the drill itself failed* or *PUT BACK FAILED*: the drill's own PR or wait broke. Check
   oncall-drill's open PRs and `staging.yaml` on main, and put it back by hand with a PR if
-  needed, then remove `drill.lock` if it is left.
+  needed, then remove `drill.lock` if it is left. After a `platform` drill also check this
+  repo's open `drill/platform-*` PRs, `apps/oncall-drill/envs/staging.yaml` on main
+  (`revision: main`), and oncall-drill's `drill/pinned-*` branches (delete them once
+  staging is Synced and Healthy).
 <!-- /PT-232 -->
 
 <!-- PT-231 -->

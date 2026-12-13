@@ -25,7 +25,8 @@ The two faults are PT-221's "Break it on purpose" exercises (docs/tapes/break-it
            By hand only: it merges to this repo's main.
 
 It skips (exit 0, no issue) when another drill or staged failure may be under way: a lock
-file (LOCK), an open PR in the app's repo that changes staging.yaml, any problem already in
+file (LOCK), an open PR that changes the app's staging (its repo's staging.yaml, or this
+repo's apps/oncall-drill/envs/staging.yaml), any problem already in
 servicemonitor's /api/problems (the agent takes the oldest first), or node memory at
 MEMORY_SKIP% or more. Otherwise it leaves LOCK while it runs, and always puts staging back
 afterwards: a PR that restores staging.yaml as it was, then waits for Synced and Healthy.
@@ -191,7 +192,7 @@ def with_revision(values: str, branch: str) -> str:
 
 
 def ship(work: Path, branch: str, values: str, title: str, repo: str = REPO,
-         path: str = VALUES) -> datetime:  # fmt: skip
+         path: str = VALUES, body: str = "") -> datetime:  # fmt: skip
     """Commit `path` as `values` on a branch, open the PR with squash auto-merge, and wait
     for the merge; its time."""
     sh("git", "switch", "-q", "-C", branch, "origin/main", cwd=work)
@@ -199,7 +200,7 @@ def ship(work: Path, branch: str, values: str, title: str, repo: str = REPO,
     sh("git", "commit", "-qam", title, cwd=work)
     sh("git", "push", "-q", "-f", "-u", "origin", branch, cwd=work)
     url = sh("gh", "pr", "create", "--repo", repo, "--head", branch, "--title", title,
-             "--body", "The on-call drill (platform PT-232, scripts/oncall-drill.py).",
+             "--body", body or "The on-call drill (platform PT-232, scripts/oncall-drill.py).",
              cwd=work).strip()  # fmt: skip
     sh("gh", "pr", "merge", url, "--auto", "--squash", "--delete-branch", cwd=work)
     say(f"  {url}: waiting for the merge")
@@ -211,8 +212,9 @@ def ship(work: Path, branch: str, values: str, title: str, repo: str = REPO,
         return str(pr["mergedAt"] or "")
 
     at = wait_for(f"{url} merged", merged, timedelta(minutes=20))
-    if not at:
-        raise RuntimeError(f"{url} didn't merge in 20 minutes")
+    if not at:  # closed, so it can't merge later behind the put-back
+        sh("gh", "pr", "close", url, "--delete-branch", cwd=work)
+        raise RuntimeError(f"{url} didn't merge in 20 minutes: closed")
     sh("git", "fetch", "-q", "origin", "main", cwd=work)
     say(f"  merged {local(datetime.fromisoformat(at))}")
     return datetime.fromisoformat(at)
@@ -237,7 +239,13 @@ def pin(work: Path, platform: Path, values: str, stamp: str) -> datetime:
     sh("git", "push", "-q", "-f", "origin", branch, cwd=work)
     pinned = with_revision((platform / PLATFORM_VALUES).read_text(), branch)
     title = f"drill: {APP} staging from {branch} ({BAD_RELEASE})"
-    return ship(platform, f"drill/platform-{stamp}", pinned, title, PLATFORM, PLATFORM_VALUES)
+    body = (
+        f"The on-call drill (PT-248, scripts/oncall-drill.py). On the cluster: {NAMESPACE}'s"
+        f" values come from {APP}'s {branch} ({BAD_RELEASE}), so its Rollout aborts; nothing"
+        " else. The agent may revert it; the drill puts it back."
+    )
+    branch_name = f"drill/platform-{stamp}"
+    return ship(platform, branch_name, pinned, title, PLATFORM, PLATFORM_VALUES, body)
 
 
 def inject(work: Path, fault: str, original: str, stamp: str,
@@ -274,13 +282,16 @@ def put_back(work: Path, original: str, stamp: str,
         if sh("git", "show", f"origin/main:{PLATFORM_VALUES}", cwd=pwork) != poriginal:
             ship(pwork, f"drill/put-back-{stamp}", poriginal, "drill: put staging back",
                  PLATFORM, PLATFORM_VALUES)  # fmt: skip
-        subprocess.run(["git", "push", "-q", "origin", "--delete", f"drill/pinned-{stamp}"],
-                       cwd=work, capture_output=True)  # fmt: skip
     sh("git", "fetch", "-q", "origin", "main", cwd=work)
     now_main = sh("git", "show", f"origin/main:{VALUES}", cwd=work)
     if now_main != original:
         ship(work, f"drill/put-back-{stamp}", original, "drill: put staging back")
-    if wait_for("Synced Healthy", lambda: application() == "Synced Healthy", timedelta(minutes=15)):
+    healthy = wait_for("Synced Healthy", lambda: application() == "Synced Healthy",
+                       timedelta(minutes=15))  # fmt: skip
+    if platform and healthy:  # only now: until it is, Argo CD may still read the branch
+        subprocess.run(["git", "push", "-q", "origin", "--delete", f"drill/pinned-{stamp}"],
+                       cwd=work, capture_output=True)  # fmt: skip
+    if healthy:
         return "put back: Synced Healthy"
     return f"put back, but the Application is {application()!r} after 15 minutes: look at it"
 
@@ -328,7 +339,8 @@ def verdict(
         for pid, p in seen.items()
         if ours_by_name(p["entry"]) and datetime.fromisoformat(p["first_seen"]) >= merged
     }
-    for pid, run in runs.items():
+    with_pr_first = sorted(runs.items(), key=lambda item: item[1].get("pr", "none") == "none")
+    for pid, run in with_pr_first:
         # Ours, or already forgotten by the check (it resolved): the list was empty before.
         if (pid in seen and pid not in ours) or not run.get("ticket", "").startswith("PT-"):
             continue
@@ -413,13 +425,13 @@ def drill(fault: str) -> int:
         say(f"skipped: {why}")
         log(started, fault, "skipped", why, {})
         return 0
-    LOCK.write_text(f"pid {os.getpid()}, {fault} drill (PT-232), since {local(started)}\n")
-    work = checkout()
+    work = checkout()  # before the lock: a failed clone mustn't leave it behind
     original = (work / VALUES).read_text()
     platform = None
     if fault == "platform":
         pwork = checkout(PLATFORM, "drill-platform-checkout")
         platform = (pwork, (pwork / PLATFORM_VALUES).read_text())
+    LOCK.write_text(f"pid {os.getpid()}, {fault} drill (PT-232), since {local(started)}\n")
     found: dict[str, Any] = {}
     colour, why = "red", "the drill stopped before the agent was watched"
     try:

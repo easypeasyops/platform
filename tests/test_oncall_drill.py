@@ -165,3 +165,17 @@ def test_a_platform_fault_is_green_only_when_the_agents_revert_clears_it() -> No
     reverted = {PID: {"ticket": "PT-300 filed", "pr": PR, "class": "alone"}}
     at = MERGED + 40 * MIN
     assert drill.verdict(MERGED, at, [], state, reverted, {PR: "MERGED"}, True)[0] == "green"
+
+
+def test_a_platform_faults_revert_counts_whichever_run_opened_it() -> None:
+    """Two of the fault's problems: one run tickets only, another reverts; the revert decides."""
+    other = "ffffffffffffffff"
+    state = _state(MERGED + 2 * MIN)
+    entry = {"id": other, "namespace": "oncall-drill-staging"}
+    state["problems"][other] = {"first_seen": (MERGED + 3 * MIN).isoformat(), "entry": entry}
+    runs = {
+        PID: {"ticket": "PT-300 commented", "pr": "none"},
+        other: {"ticket": "PT-300 filed", "pr": PR, "class": "alone"},
+    }
+    at = MERGED + 40 * MIN
+    assert drill.verdict(MERGED, at, [], state, runs, {PR: "MERGED"}, True)[0] == "green"
