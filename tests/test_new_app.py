@@ -432,6 +432,8 @@ def test_staging_adds_the_apps_store_and_says_how_to_load_its_keys(world: World)
     assert selector == {"matchLabels": {"easypeasyops.github.io/app": "shop"}}
     assert _store(world, "main", "deploybot")  # the other apps' stay
     assert "scripts/load-app-env.sh shop <dotenv file>" in result.stdout.splitlines()[-1]
+    # Its alerts reach Slack only once its channels exist and it is listed (PT-235).
+    assert "create #shop-alerts-staging and #shop-alerts-prod, then add shop" in result.stdout
     assert not world.calls("kubectl")
     world.new_app("prod", "shop")
     docs = world.show(f"{ORG}/platform", "apps-shop-prod", "deploy/secrets/app-stores.yaml")

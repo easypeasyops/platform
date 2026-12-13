@@ -1000,8 +1000,10 @@ A replaced token reaches Alertmanager within the hour (the ExternalSecret's refr
 with `kubectl -n monitoring get externalsecret alertmanager-slack` (Ready `True`). If the
 token leaks, revoke it in Slack first (OAuth & Permissions, **Revoke All OAuth Tokens**, then
 reinstall), then save the new one with `scripts/load-slack.sh` (it asks for it). **A new
-app's channels** need no change here: create the public channels #<app>-alerts-prod and
-#<app>-alerts-staging in Slack, and the `apps` receiver posts there (below). Any other new
+app's channels:** create the public channels #<app>-alerts-prod and #<app>-alerts-staging
+in Slack, then add the app to the list in the three `apps` routes of
+`deploy/kind/monitoring-values.yaml` (`tests/test_alerting.py` checks they agree), and the
+`apps` receiver posts there (below). `new-app.py staging` prints this step. Any other new
 channel is a receiver in `deploy/kind/monitoring-values.yaml` naming it: no new secret, and
 no step in Slack for a public channel.
 
@@ -1016,7 +1018,7 @@ unset token
 ```
 
 **Where alerts go** (`deploy/kind/monitoring-values.yaml`, checked by
-`tests/test_alerting.py`). **Every app** (PT-99): its rules' alerts (severity `page` or
+`tests/test_alerting.py`). **Every listed app** (PT-99, PT-235): its rules' alerts (severity `page` or
 `ticket`) in `<app>-prod` or `<app>-staging`, and Argo CD's alerts on its Application
 `<app>-<env>`, go to the `apps` receiver, which picks the channel #<app>-alerts-<env> from
 the namespace or the Application's name. Grouped by alert and environment, repeated every 4
@@ -1024,9 +1026,14 @@ hours while firing, and a message when it resolves. Titled "<alert> in <namespac
 is red and, in prod, notifies the channel (`@channel`); a ticket is yellow and doesn't.
 While a page fires for an SLO in a namespace, its ticket there is held back (inhibited). The
 stack's own warning and critical alerts on an app's pods stay on `null`: the app's rules
-cover them. The channel must exist (public, so the bot needs no invite): if it doesn't,
-Slack refuses the post (`channel_not_found` in Alertmanager's log), the alert reaches no
-one, and `AlertmanagerFailedToSendAlerts` goes to #platform-alerts. The ops namespaces
+cover them. Only the apps listed in the routes, the ones whose channels exist: an app not
+listed keeps its alerts in Alertmanager (`staging`, `pager`, `tickets`), and no send fails.
+A listed app's channel must exist (public, so the bot needs no invite): if it doesn't, or
+it is deleted later, Slack refuses every post (`channel_not_found` in Alertmanager's log),
+the alert reaches no one, and the stack raises `AlertmanagerFailedToSendAlerts` (warning) and
+`AlertmanagerClusterFailedToSendAlerts` (critical) in #platform-alerts: create the channel,
+or take the app off the list (PT-235). Alertmanager's failure metric names no receiver, so
+those alerts can't tell an app's missing channel from the platform's. The ops namespaces
 (`servicemonitor-ops`, `dbcanary-ops`, `deploybot-ops`) stay out of it: their alerts stay in Alertmanager
 (`pager`, `tickets`).
 
