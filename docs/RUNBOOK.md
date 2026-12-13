@@ -377,15 +377,25 @@ check names the app's repo in the run's brief when the namespace is an app's
 (`<app>-<env>`, from `apps/<app>/envs/<env>.yaml`'s `values.repoURL`) and that repo is in
 the easypeasyops org and isn't this one; only then does the run get the `app:` rules in
 `allowed-tools.txt`, for that repo alone: `gh issue list`, `view`, `create`, `comment` and
-`reopen`. No PR, no file change, no `gh api` there; `rollback-staging` stays proposed.
+`reopen`, and `gh pr list` and `view` to read its recent changes (PT-242). No PR of its own,
+no file change, no `gh api` there; `rollback-staging` stays proposed. An app run also gets
+`editJiraIssue`, to link its app issue in its ticket's description. Every run, app or not,
+reads the platform repo's history with `git log` and `git show`.
 A PreToolUse hook the check adds to the run (`--settings`,
 `scripts/oncall/gh-issue-guard.py`) closes what a prefix rule can't: any Bash command
-running `gh issue` is refused unless it starts `gh issue`, names `--repo`/`-R` exactly once,
+running `gh issue` or `gh pr` is refused unless it starts `gh issue` or `gh pr list`/`view`,
+names `--repo`/`-R` exactly once,
 names the repo the check set for this run (`ONCALL_APP_REPO`, from the env file, never the
-model's text), and chains nothing (`;`, `&&`, `|`, redirects, a newline, `$(`, backticks).
-A run with no app repo gets no `gh issue` at all. The same hook allows a `curl` only as
+model's text), and chains nothing (`;`, `&&`, `|`, redirects, a newline, `$(`, backticks,
+and no `$` or `{` outside quotes: bash's `$'...'` and brace expansion could hide a flag). A
+URL or `owner/repo#n` selector (it picks its own repo) and a `repo:`/`org:`/`user:` search
+qualifier on a list are refused too.
+A run with no app repo gets no `gh issue` or `gh pr` read at all; the one other `gh pr` it
+lets through is the alone revert's `gh pr create --repo easypeasyops/platform` (the
+permission rules decide whether the run has it). The same hook allows a `curl` only as
 `curl -s <url>`, one plain command: the read rules match a prefix, so a flag after the URL
-(`-o <file>`, `-X`, `-d`) would otherwise pass them.
+(`-o <file>`, `-X`, `-d`) would otherwise pass them. Likewise `git log` and `git show` only
+as one plain command without `--output` (or an abbreviation of it), which writes a file.
 
 - **A cause in the app's repo** (its release, code or config): the PT ticket as above, and
   one issue in the app's repo titled `<name> in <namespace>: ...`, with the alert, since

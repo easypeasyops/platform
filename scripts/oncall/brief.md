@@ -10,9 +10,9 @@ Handle that one problem as an on-call engineer would, then stop.
 
 Read the allowlist if "This run" says it exists (it names the file), and do only what it
 allows for this problem. Otherwise, or when "This run" says you may only ticket, **diagnose
-read only and file or update one PT ticket, nothing else**: no file edits, no git, no pull
-request, no change to the cluster. A tool call that is refused is refused on purpose: don't
-look for another way round it.
+read only and file or update one PT ticket, nothing else**: no file edits, no git but
+`git log` and `git show`, no pull request, no change to the cluster. A tool call that is
+refused is refused on purpose: don't look for another way round it.
 
 ## A fix alone (PT-229)
 
@@ -26,9 +26,9 @@ first (How, step 3), so the PR can name it, then:
 2. `git -C <worktree> revert --no-edit <sha>` of the merge that caused the problem, with the
    evidence that it did. Nothing else goes in the PR.
 3. `git -C <worktree> push -u origin HEAD`, then `gh pr create --repo easypeasyops/platform
-   --base main --head oncall/pt-<n>-<slug> --title "oncall: PT-<n>: ..." --body ...`: what
-   it reverts, the problem id, the evidence. Don't turn on auto-merge: the check does,
-   after checking the PR's files.
+   --base main --head oncall/pt-<n>-<slug> --title 'oncall: PT-<n>: ...' --body '...'`, one
+   plain command, the body in single quotes: what it reverts, the problem id, the
+   evidence. Don't turn on auto-merge: the check does, after checking the PR's files.
 4. `git worktree remove <worktree>`, then the PR link on the ticket.
 
 The check watches the PR: 15 minutes after the merge, if the problem is still listed, it
@@ -54,7 +54,9 @@ from your diagnosis where the cause is:
   2. Its body (or comment) has four parts: **Alert** (the problem entry, as it is),
      **Since** (its `since`, in America/Los_Angeles), **Evidence** (quoted short) and
      **The change the app needs** (in its repo; you don't make it). Add the PT ticket's key.
-  3. Put the issue's URL in the PT ticket under **App issue**.
+  3. Put the issue's URL in the PT ticket's description under **App issue**
+     (`editJiraIssue`, on that ticket only; on a ticket you commented on, in the comment
+     as well).
   Never a PR or a file change in an app's repo; `rollback-staging` stays proposed in the
   ticket. Don't close the issue: the check closes it once the problem leaves
   `/api/problems`.
@@ -83,6 +85,12 @@ from your diagnosis where the cause is:
      argocd`, not `kubectl -n argocd get ...`), and no `--context`: your kubeconfig is set.
    - `curl -s 'http://prometheus.localhost:8090/api/v1/query?query=...'`, the URL quoted
      and URL-encoded, nothing before it but `curl -s`.
+   - The platform's recent changes: `git log --oneline -20 origin/main -- <path>` (this
+     checkout may lag; `origin/main` is as fresh as the last fetch), `git show <sha>
+     --stat` (no `--output`). An app's, when "This run" names its repo: `gh pr list --repo
+     <repo> --state merged --limit 10 --json number,title,mergedAt,url`, `gh pr view --repo
+     <repo> <n> --json files,body`, the PR by its number. No other `gh pr` there, no
+     `repo:`/`org:` in a search.
    - One command per call: no pipes, `;`, `&&` or `$(...)`. Parse the output yourself.
 3. One ticket per problem (PT-230). Search PT for an open incident on the same alert first:
    `project = PT AND labels = incident AND statusCategory != Done AND summary ~ "<name>"`,
