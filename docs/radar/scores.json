@@ -863,6 +863,60 @@
       "evidence": "Unchanged score. New: a scheduled on-call check starts the on-call agent for a new problem that outlasts a wake, files one incident ticket and moves it to Done when its fix cleared the problem (PT-227, PT-230). An allowlist says what it may ship alone, and it has brakes: a pause switch, 3 PRs a day, and a revert of its own fix that didn't work (PT-228, PT-229). A weekly drill breaks oncall-drill's staging and is red unless the agent responds (PT-232).",
       "gaps": "Unchanged: a broken Slack token still can't reach Slack, and the Watchdog doesn't catch it while Alertmanager still pings. The on-call drill hasn't run yet. platform-bootstrap itself still lands only at the next cluster.sh up. cluster.sh wake is still manual. Tools use the admin login with no SSO.",
       "next": "Make a missing or broken Slack token visible outside Slack, so a silent alert path is noticed."
+    },
+    {
+      "week": "2026-12-13",
+      "commit": "3e91060",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "Unchanged score. New: Dependabot now bumps the root uv.lock too (the tests' and scripts' dependencies), under the same cooldown and the same review for an added package (PT-223). The provenance canary now waits for Kyverno's webhook after a wake, so a wake no longer fails it falsely (PT-212).",
+      "gaps": "Unchanged: in kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. The refusal check is proven on kind only. Dependabot's version-only minor and patch PRs still merge on a green ci with no review.",
+      "next": "Have the GKE and EKS runs try an unsigned image and fail unless it is refused, so the refusal is proven beyond kind."
+    },
+    {
+      "week": "2026-12-13",
+      "commit": "3e91060",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: cluster.sh retries a CRD batch when a new control plane doesn't answer, which failed two EKS runs (PT-236).",
+      "gaps": "Unchanged: the bucket is on the same laptop disk, and every app's database shares one bucket identity. One kind node is one failure domain, and each Argo CD component runs one replica.",
+      "next": "Give each app's database its own bucket identity, so one app's keys can't read or delete another's backups."
+    },
+    {
+      "week": "2026-12-13",
+      "commit": "3e91060",
+      "axis": "Observability",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: Alertmanager posts only for apps whose Slack channels exist, so a missing channel no longer fails every send, and a test checks the three routes agree (PT-235). ArgoCDSyncFailed now settles in 5 minutes, before it clears (PT-243). An Argo CD alert names its Application in /api/problems (PT-242).",
+      "gaps": "Unchanged: the 30-day error budget still looks back at most 10 days. The Watchdog listens only on the laptop, so in CI and the cloud runs a dead Alertmanager tells nobody. Traces are off on the laptop cluster. New: an app not listed in the routes keeps its alerts in Alertmanager, where no one is told.",
+      "next": "Give the error budget its full 30 days, for example by keeping a daily rollup of the SLO series longer than the raw data."
+    },
+    {
+      "week": "2026-12-13",
+      "commit": "3e91060",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: the on-call drill can now break oncall-drill's staging through a platform merge, and on 2026-12-13 the agent reverted that merge (#812, reverted by #815) within about 45 minutes (PT-248). The cloud runs keep oncall-drill's staging off, so a drill can't break them (PT-241).",
+      "gaps": "Unchanged: nothing checks that staging's deploy ran healthy before prod moves. The PR e2e runs only the template app. A PR can't run the GKE or EKS run.",
+      "next": "Refuse a prod pin unless staging's Application was Synced and Healthy on that chart, not only pinned to it."
+    },
+    {
+      "week": "2026-12-13",
+      "commit": "3e91060",
+      "axis": "Developer experience",
+      "score": 5.0,
+      "evidence": "Unchanged score. New: a weekly run reports PLAT wiki pages whose linked files changed or broke as an issue (PT-222, PT-246). Claude hooks enforce CLAUDE.md's never-rules, and scoped rules load only for their files.",
+      "gaps": "Unchanged: the nightly runs new-app.py with --local, so the GitHub side of onboarding is proven only by hand. New: a new app's alerts reach Slack only after a hand edit to the Alertmanager routes, which new-app.py prints but doesn't make (PT-235).",
+      "next": "Have a scheduled run onboard a throwaway app through GitHub too, and remove it after, so the whole path is proven."
+    },
+    {
+      "week": "2026-12-13",
+      "commit": "3e91060",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "Unchanged score, part of last scoring's gaps fixed: the on-call drill has now run. On 2026-12-13 a platform drill merged a bad release, and the agent's own PR reverted it (#815, PT-251). A decoy drill shows the check reverting an agent fix that didn't clear (PT-248). An app's problem now also becomes one issue in the app's repo, which the check closes when it clears (PT-231, PT-242), and a hook keeps the agent's gh and curl to that repo and to reads.",
+      "gaps": "Unchanged: a broken Slack token still can't reach Slack, and the Watchdog doesn't catch it while Alertmanager still pings. The platform and decoy drills run by hand only, and the weekly drill doesn't cover them. platform-bootstrap itself still lands only at the next cluster.sh up. cluster.sh wake is still manual. Tools use the admin login with no SSO.",
+      "next": "Make a missing or broken Slack token visible outside Slack, so a silent alert path is noticed."
     }
   ],
   "meta": [
