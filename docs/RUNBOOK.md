@@ -1871,9 +1871,10 @@ runbook may add checks of its data (shortly's restore drill in links).
 
 ## Restore drills
 
-Every day at 04:30 (America/Los_Angeles), each database with backups is restored into a
-scratch copy and checked (PT-44). The CronJob `restore-drill/drill-<namespace>` runs
-`scripts/restore-db.sh --drill <namespace>/<cluster>`: a Cluster `drill-<namespace>` in
+Every day at 16:00 (America/Los_Angeles), when the laptop is usually awake, each database
+with backups is restored into a scratch copy and checked (PT-44). The CronJob
+`restore-drill/drill-<namespace>` runs `scripts/restore-db.sh --drill <namespace>/<cluster>`:
+a Cluster `drill-<namespace>` in
 `restore-drill`, bootstrapped from the database's latest base backup and WAL, healthy within
 5 minutes, then deleted. Kyverno makes one CronJob per ScheduledBackup
 (`deploy/policies/restore-drill.yaml`), so a new app's database gets its drill with no edit
@@ -1882,7 +1883,8 @@ reads the source's Cluster and ObjectStore, and restores with the bucket keys in
 `drill-backup` (`deploy/restore-drill/drill-backup.yaml`), or, from a bucket reached by
 workload identity (a GKE run's), as the copy's own service account, with no keys. Each GKE
 run runs dbcanary's drill once (The weekly GKE run). A drill missed while the laptop slept starts on
-waking, up to 6 hours late.
+waking, up to 6 hours late. From 16:00 the drills add one ~128Mi Postgres copy per database for a
+few minutes: check `kubectl top node` before a heavy local step then.
 
 ```sh
 kubectl -n restore-drill get cronjobs,jobs              # one CronJob per database, the last runs

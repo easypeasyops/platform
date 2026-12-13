@@ -12,9 +12,10 @@
 #
 # The Job runs the service chart's default Postgres image (bash and coreutils, already on the
 # node for the databases) with kubectl mounted from its own image as a read-only image
-# volume, and the script from the ConfigMap restore-db. 04:30 in the laptop's time zone,
-# while nothing else runs; a drill missed while the laptop slept starts on waking, up to 6
-# hours late. One copy of a database at a time (about 128Mi each); all drills start
+# volume, and the script from the ConfigMap restore-db. 16:00 in the laptop's time zone,
+# when it is usually awake: at 04:30 it slept through every window after the 2026-12-10
+# rebuild, so no drill ran (PT-250). A drill missed while the laptop slept starts on
+# waking, up to 6 hours late. One copy of a database at a time (about 128Mi each); all drills start
 # together, which is fine while there are a few.
 apiVersion: policies.kyverno.io/v1
 kind: GeneratingPolicy
@@ -47,7 +48,7 @@ spec:
             labels:
               app.kubernetes.io/name: restore-drill
           spec:
-            schedule: "30 4 * * *"
+            schedule: "0 16 * * *"
             timeZone: America/Los_Angeles
             startingDeadlineSeconds: 21600
             concurrencyPolicy: Forbid
