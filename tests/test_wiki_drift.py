@@ -1,0 +1,427 @@
+"""scripts/wiki-drift.py (PT-222): the PLAT pages whose linked repo files changed after the page's
+last edit, and their dead links. Confluence v2 responses are fixtures (tests/wiki-drift/), GitHub
+is a fake; nothing reaches the network.
+"""
+
+import base64
+import importlib.util
+import json
+import re
+import sys
+import urllib.parse
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURES = ROOT / "tests/wiki-drift"
+_spec = importlib.util.spec_from_file_location("wiki_drift", ROOT / "scripts/wiki-drift.py")
+assert _spec
+assert _spec.loader
+wd = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(wd)
+Fetch = Callable[[str, dict[str, str]], Any]
+
+BASE = "https://api.atlassian.com/ex/confluence/cloud-1"
+EMAIL = "ci-bot@example.invalid"
+API_TOKEN = "fake-confluence-token-0000"  # noqa: S105 (a fake)
+GH_TOKEN = "fake-github-token-0000"  # noqa: S105 (a fake)
+EDIT = "2026-12-01T09:00:00.000Z"
+
+
+def fixture(name: str) -> Any:
+    return json.loads((FIXTURES / name).read_text())
+
+
+def commit(sha: str, message: str, date: str = "2026-12-03T10:00:00Z") -> dict[str, Any]:
+    return {
+        "sha": sha,
+        "html_url": f"https://github.com/easypeasyops/platform/commit/{sha}",
+        "commit": {"message": message, "committer": {"date": date}},
+    }
+
+
+def page(
+    title: str, *paths: str, edited: str = EDIT, repo: str = "platform", ref: str = "main"
+) -> Any:
+    return wd.Page(
+        title=title,
+        url=f"https://example.atlassian.net/wiki/{title}",
+        edited=edited,
+        links=[wd.Link(repo, ref, path) for path in paths],
+    )
+
+
+class FakeApi:
+    """GitHub's tree and commits endpoints: `trees[(repo, ref)]` is a list of paths or the HTTP
+    status to refuse with; `commits[(repo, path)]` the commits of a path, newest first."""
+
+    def __init__(
+        self,
+        trees: dict[tuple[str, str], list[str] | int] | None = None,
+        commits: dict[tuple[str, str], list[dict[str, Any]]] | None = None,
+    ) -> None:
+        self.trees = trees or {}
+        self.commits = commits or {}
+        self.calls: list[str] = []
+
+    def __call__(self, url: str, headers: dict[str, str]) -> Any:
+        self.calls.append(url)
+        parsed = urllib.parse.urlparse(url)
+        query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+        if m := re.fullmatch(r"/repos/easypeasyops/([^/]+)/git/trees/([^/]+)", parsed.path):
+            tree = self.trees.get((m[1], m[2]), 404)
+            if isinstance(tree, int):
+                raise wd.ApiError(tree, url)
+            return {"tree": [{"path": p} for p in tree]}
+        if m := re.fullmatch(r"/repos/easypeasyops/([^/]+)/commits", parsed.path):
+            return self.commits.get((m[1], query["path"][0]), [])
+        raise AssertionError(f"unexpected request {url}")
+
+
+# --- links() -------------------------------------------------------------------------------
+
+
+def test_links_from_a_real_shaped_page() -> None:
+    storage = fixture("pages-1.json")["results"][0]["body"]["storage"]["value"]
+    assert wd.links(storage) == [
+        wd.Link("platform", "main", "docs/RUNBOOK.md"),  # #L anchor dropped
+        wd.Link("platform", "main", "docs/DESIGN.md"),  # #heading anchor dropped
+        wd.Link("platform", "main", "deploy/policies"),  # a folder (tree) is kept
+    ]  # the ?plain=1 duplicate once, no other-org, /pull/ or Confluence link
+
+
+def test_link_to_a_folder_has_no_blob_kind_and_a_root_link_is_empty_path() -> None:
+    found = wd.links(
+        '<a href="https://github.com/easypeasyops/platform/tree/v1.2.0/">root</a>'
+        '<a href="https://github.com/easypeasyops/platform/tree/main/deploy/">dir</a>'
+    )
+    assert found == [wd.Link("platform", "v1.2.0", ""), wd.Link("platform", "main", "deploy")]
+    assert found[0].url.endswith("/tree/v1.2.0/")
+
+
+def test_links_keep_page_order_and_decode_paths() -> None:
+    found = wd.links(
+        '<a href="https://github.com/easypeasyops/b/blob/main/z.md">z</a>'
+        '<a href="https://github.com/easypeasyops/a/blob/main/my%20doc.md?x=1">a</a>'
+        '<a href="https://github.com/easypeasyops/b/blob/main/z.md#top">z again</a>'
+    )
+    assert found == [wd.Link("b", "main", "z.md"), wd.Link("a", "main", "my doc.md")]
+
+
+# --- confluence_pages() --------------------------------------------------------------------
+
+
+def test_confluence_pages_follow_next_cursor_with_basic_auth() -> None:
+    calls: list[tuple[str, dict[str, str]]] = []
+    next_url = "/wiki/api/v2/spaces/98765/pages?body-format=storage&limit=100&cursor=abc123"
+
+    def fetch(url: str, headers: dict[str, str]) -> Any:
+        calls.append((url, headers))
+        if url == f"{BASE}/wiki/api/v2/spaces?keys=PLAT":
+            return fixture("spaces.json")
+        if url == f"{BASE}/wiki/api/v2/spaces/98765/pages?body-format=storage&limit=100":
+            return fixture("pages-1.json")
+        if url == BASE + next_url:
+            return fixture("pages-2.json")
+        raise AssertionError(f"unexpected request {url}")
+
+    pages = wd.confluence_pages(fetch, "cloud-1", "QUJD", "PLAT")
+
+    assert [p.title for p in pages] == ["Runbook map", "Alerts", "Chart notes"]
+    assert pages[0].url == "https://example.atlassian.net/wiki/spaces/PLAT/pages/1001/Runbook+map"
+    assert pages[2].url == "https://example.atlassian.net/wiki/spaces/PLAT/pages/1003/Chart+notes"
+    assert pages[0].edited == "2026-12-01T09:00:00.000Z"
+    assert pages[2].links == [wd.Link("platform", "main", "charts/service/values.yaml")]
+    assert len(calls) == 3
+    assert all(headers == {"Authorization": "Basic QUJD"} for _, headers in calls)
+
+
+def test_confluence_pages_without_the_space_exits() -> None:
+    with pytest.raises(SystemExit, match="no space NOPE"):
+        wd.confluence_pages(lambda url, headers: {"results": []}, "cloud-1", "QUJD", "NOPE")
+
+
+# --- report() ------------------------------------------------------------------------------
+
+
+def test_a_file_changed_since_the_edit_is_reported_with_short_sha_and_backticked_subject() -> None:
+    api = FakeApi(
+        trees={("platform", "main"): ["docs", "docs/RUNBOOK.md"]},
+        commits={("platform", "docs/RUNBOOK.md"): [commit("abcdef1234567890", "Fix the runbook")]},
+    )
+    text, stale, dead = wd.report([page("Map", "docs/RUNBOOK.md")], api, GH_TOKEN)
+
+    assert (stale, dead) == (1, 0)
+    assert text.startswith("1 pages read: 1 with linked files changed since their last edit, 0")
+    assert "### [Map](https://example.atlassian.net/wiki/Map)" in text
+    assert "Last edited 2026-12-01." in text
+    assert (
+        "- changed: [platform/docs/RUNBOOK.md]"
+        "(https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md): "
+        "[abcdef1](https://github.com/easypeasyops/platform/commit/abcdef1234567890) "
+        "`Fix the runbook`"
+    ) in text
+
+
+def test_commit_before_the_edit_shows_only_for_the_page_edited_earlier() -> None:
+    api = FakeApi(
+        trees={("platform", "main"): ["docs/RUNBOOK.md"]},
+        commits={
+            ("platform", "docs/RUNBOOK.md"): [
+                commit("1111111", "Between the edits", "2026-11-25T10:00:00Z")
+            ]
+        },
+    )
+    early = page("Early", "docs/RUNBOOK.md", edited="2026-11-20T09:00:00.000Z")
+    late = page("Late", "docs/RUNBOOK.md", edited="2026-12-01T09:00:00.000Z")
+
+    text, stale, dead = wd.report([late, early], api, GH_TOKEN)
+
+    assert (stale, dead) == (1, 0)
+    assert "### [Early]" in text
+    assert "Late" not in text
+    assert len([c for c in api.calls if "/commits?" in c]) == 1  # asked once, for the earlier edit
+    assert "since=2026-11-20T09%3A00%3A00.000Z" in next(c for c in api.calls if "/commits?" in c)
+
+
+def test_a_path_missing_from_the_tree_is_dead_and_not_asked_for_commits() -> None:
+    api = FakeApi(trees={("platform", "main"): ["docs/RUNBOOK.md"]})
+    text, stale, dead = wd.report([page("Map", "docs/GONE.md")], api, GH_TOKEN)
+
+    assert (stale, dead) == (0, 1)
+    assert (
+        "- dead: [platform/docs/GONE.md]"
+        "(https://github.com/easypeasyops/platform/blob/main/docs/GONE.md)"
+    ) in text
+    assert not [c for c in api.calls if "/commits?" in c]
+
+
+def test_a_folder_in_the_tree_and_the_repo_root_are_alive() -> None:
+    api = FakeApi(trees={("platform", "main"): ["deploy", "deploy/policies"]})
+    text, stale, dead = wd.report([page("Map", "deploy", "")], api, GH_TOKEN)
+
+    assert (stale, dead) == (0, 0)
+    assert "###" not in text
+
+
+@pytest.mark.parametrize("status", [404, 409, 422])
+def test_a_gone_repo_or_ref_marks_every_link_to_it_dead_with_one_tree_request(status: int) -> None:
+    api = FakeApi(trees={("platform", "old-branch"): status})
+    p = page("Map", "a.md", "b.md", ref="old-branch")
+    text, stale, dead = wd.report([p], api, GH_TOKEN)
+
+    assert (stale, dead) == (0, 1)  # one page, two dead links
+    assert text.count("- dead:") == 2
+    assert len([c for c in api.calls if "/git/trees/" in c]) == 1
+
+
+@pytest.mark.parametrize("status", [401, 403, 500])
+def test_other_api_errors_propagate(status: int) -> None:
+    api = FakeApi(trees={("platform", "main"): status})
+    with pytest.raises(wd.ApiError) as raised:
+        wd.report([page("Map", "a.md")], api, GH_TOKEN)
+    assert raised.value.status == status
+    assert str(raised.value) == (
+        f"HTTP {status} from GET https://api.github.com/repos/easypeasyops/platform/git/trees/main"
+    )
+
+
+def test_counts_are_pages_not_links() -> None:
+    api = FakeApi(
+        trees={("platform", "main"): ["a.md", "b.md"]},
+        commits={
+            ("platform", "a.md"): [commit("aaaaaaa", "A")],
+            ("platform", "b.md"): [commit("bbbbbbb", "B")],
+        },
+    )
+    pages = [page("One", "a.md", "b.md", "x.md", "y.md"), page("Two", "a.md")]
+    text, stale, dead = wd.report(pages, api, GH_TOKEN)
+
+    assert (stale, dead) == (2, 1)
+    assert text.count("- changed:") == 3
+    assert text.count("- dead:") == 2
+    assert text.startswith("2 pages read: 2 with linked files changed since their last edit, 1 w")
+
+
+def test_a_clean_page_does_not_appear() -> None:
+    api = FakeApi(
+        trees={("platform", "main"): ["a.md", "b.md"]},
+        commits={("platform", "b.md"): [commit("bbbbbbb", "B", "2026-11-01T00:00:00Z")]},
+    )
+    text, stale, dead = wd.report([page("Clean", "a.md", "b.md")], api, GH_TOKEN)
+
+    assert (stale, dead) == (0, 0)
+    assert "Clean" not in text
+    assert text.startswith("1 pages read: 0 with linked files changed")
+
+
+def test_more_than_five_commits_say_and_n_more() -> None:
+    many = [commit(f"{i}abcdef", f"Change {i}") for i in range(8)]
+    api = FakeApi(trees={("platform", "main"): ["a.md"]}, commits={("platform", "a.md"): many})
+    text, _, _ = wd.report([page("Map", "a.md")], api, GH_TOKEN)
+
+    assert "`Change 4`" in text
+    assert "`Change 5`" not in text
+    assert text.rstrip().endswith("`Change 4` and 3 more")
+
+
+def test_five_commits_have_no_more_suffix() -> None:
+    five = [commit(f"{i}abcdef", f"Change {i}") for i in range(5)]
+    api = FakeApi(trees={("platform", "main"): ["a.md"]}, commits={("platform", "a.md"): five})
+    text, _, _ = wd.report([page("Map", "a.md")], api, GH_TOKEN)
+
+    assert "more" not in text.split("Last edited", 1)[1]
+
+
+def test_a_mention_or_issue_number_in_a_subject_ends_up_inside_backticks() -> None:
+    api = FakeApi(
+        trees={("platform", "main"): ["a.md"]},
+        commits={
+            ("platform", "a.md"): [
+                commit("1234567", "PT-1: thanks @octocat, closes #12\n\nbody @other #13"),
+                commit("2345678", "use `kubectl` here"),
+            ]
+        },
+    )
+    text, _, _ = wd.report([page("Map", "a.md")], api, GH_TOKEN)
+
+    assert "`PT-1: thanks @octocat, closes #12`" in text
+    assert "@other" not in text  # only the first line
+    assert "`use 'kubectl' here`" in text  # a backtick in a subject can't close the span
+    assert re.sub(r"`[^`]*`", "", text).count("@") == 0
+    assert "#12" not in re.sub(r"`[^`]*`", "", text)
+
+
+def test_the_token_is_sent_as_bearer_only_when_set() -> None:
+    seen: list[dict[str, str]] = []
+
+    def fetch(url: str, headers: dict[str, str]) -> Any:
+        seen.append(headers)
+        return {"tree": [{"path": "a.md"}]} if "/git/trees/" in url else []
+
+    wd.report([page("Map", "a.md")], fetch, GH_TOKEN)
+    wd.report([page("Map", "a.md")], fetch, "")
+
+    assert seen[0] == {"Authorization": f"Bearer {GH_TOKEN}"}
+    assert seen[-1] == {}
+
+
+def test_api_error_message_has_status_and_endpoint_without_query() -> None:
+    error = wd.ApiError(403, "https://api.atlassian.com/ex/confluence/c/wiki?cursor=secret")
+    assert str(error) == "HTTP 403 from GET https://api.atlassian.com/ex/confluence/c/wiki"
+
+
+# --- main() --------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """The credentials as a workflow sets them, and a GITHUB_OUTPUT file."""
+    output = tmp_path / "github_output"
+    monkeypatch.setenv("CONFLUENCE_CLOUD_ID", "cloud-1")
+    monkeypatch.setenv("CONFLUENCE_EMAIL", EMAIL)
+    monkeypatch.setenv("CONFLUENCE_API_TOKEN", API_TOKEN)
+    monkeypatch.setenv("GH_TOKEN", GH_TOKEN)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(sys, "argv", ["wiki-drift.py"])
+    return output
+
+
+def confluence_and_github(github: FakeApi) -> Fetch:
+    def fetch(url: str, headers: dict[str, str]) -> Any:
+        if url.startswith(BASE):
+            if "/spaces?keys=" in url:
+                return fixture("spaces.json")
+            return fixture("pages-2.json" if "cursor=" in url else "pages-1.json")
+        return github(url, headers)
+
+    return fetch
+
+
+def test_main_exits_1_on_drift_prints_the_report_and_writes_outputs(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    github = FakeApi(
+        trees={("platform", "main"): ["docs/RUNBOOK.md", "docs/DESIGN.md", "deploy/policies"]},
+        commits={("platform", "docs/RUNBOOK.md"): [commit("abcdef1234567", "Fix runbook")]},
+    )
+    monkeypatch.setattr(wd, "fetch_json", confluence_and_github(github))
+
+    assert wd.main() == 1
+
+    out = capsys.readouterr().out
+    assert out.startswith("3 pages read: 2 with linked files changed since their last edit, 2 w")
+    assert "### [Alerts]" in out
+    assert "- dead: [platform/docs/GONE.md]" in out
+    assert "charts/service/values.yaml" in out  # a page from the second result page
+    assert env.read_text() == "stale=2\ndead=2\n"
+
+
+def test_main_exits_0_when_clean(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    every = ["docs/RUNBOOK.md", "docs/DESIGN.md", "docs/GONE.md", "deploy/policies"]
+    github = FakeApi(trees={("platform", "main"): [*every, "charts/service/values.yaml"]})
+    monkeypatch.setattr(wd, "fetch_json", confluence_and_github(github))
+
+    assert wd.main() == 0
+
+    assert capsys.readouterr().out.startswith("3 pages read: 0 with linked files changed")
+    assert env.read_text() == "stale=0\ndead=0\n"
+
+
+def test_main_appends_to_github_output(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    env.write_text("earlier=1\n")
+    monkeypatch.setattr(wd, "fetch_json", confluence_and_github(FakeApi()))
+
+    wd.main()
+
+    assert env.read_text() == "earlier=1\nstale=0\ndead=3\n"
+
+
+def test_main_out_writes_the_report_to_the_file(
+    env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "report.md"
+    monkeypatch.setattr(sys, "argv", ["wiki-drift.py", "--out", str(target)])
+    monkeypatch.setattr(wd, "fetch_json", confluence_and_github(FakeApi()))
+
+    assert wd.main() == 1  # every link is dead: the tree 404s
+
+    assert capsys.readouterr().out == ""
+    assert target.read_text().startswith("3 pages read: 0 with linked files changed")
+    assert "- dead:" in target.read_text()
+
+
+@pytest.mark.parametrize("where", ["confluence", "github"])
+def test_main_exits_2_on_an_api_error_naming_status_and_endpoint_but_no_credential(
+    env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    where: str,
+) -> None:
+    def fetch(url: str, headers: dict[str, str]) -> Any:
+        assert "Authorization" in headers
+        if where == "confluence" or "/git/trees/" in url:
+            raise wd.ApiError(403, url + "&cursor=hidden")
+        return fixture("spaces.json") if "/spaces?keys=" in url else fixture("pages-2.json")
+
+    monkeypatch.setattr(wd, "fetch_json", fetch)
+
+    assert wd.main() == 2
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("HTTP 403 from GET https://")
+    assert "hidden" not in captured.err
+    basic = base64.b64encode(f"{EMAIL}:{API_TOKEN}".encode()).decode()
+    for secret in (EMAIL, API_TOKEN, GH_TOKEN, basic):
+        assert secret not in captured.out + captured.err

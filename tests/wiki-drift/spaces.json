@@ -1,0 +1,6 @@
+{
+  "results": [
+    {"id": "98765", "key": "PLAT", "name": "Platform", "type": "global", "status": "current"}
+  ],
+  "_links": {"base": "https://example.atlassian.net/wiki"}
+}
