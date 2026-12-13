@@ -3,6 +3,9 @@
 The platform is for learning best practices, not production: a fast loop (CI, cluster,
 deploys) ranks high; problems that only happen while the laptop sleeps rank low.
 
+Rules for one area load from `.claude/rules/` when you touch its files (policies, charts and
+pins, SLO generator, Argo CD, vendored metrics-server, skills and agents).
+
 ## This repo is an API
 
 Apps pin this repo's commit SHAs (reusable workflows, `platform.lock`) and the `service`
@@ -13,23 +16,9 @@ chart's digest; the app contract is an API.
   contract. Never in one PR. Apps catch breaks on their lock PRs, not here: after a change
   to what apps run, move their locks with `/platform-lock-move`.
 - Never rewrite `main`'s history.
-- A policy change says in the PR which images it newly admits or refuses.
 - An app's code, values and runbook live in its own repo: describe the change it needs, don't
   make it from here.
-
-## Change together, in the same PR
-
-- `deploy/policies/` and `scripts/verify-image.sh` (`tests/test_admission_policies.py`).
-- `scripts/release-chart.sh` and `release-chart.yml`.
-- `docs/RUNBOOK.md` / `docs/DESIGN.md` and what they describe.
-- Generated files (they don't count toward PR size): service chart goldens
-  (`UPDATE=1 scripts/chart-golden.sh`; a refactor leaves them byte-identical),
-  `slo-rules.values.yaml` fixtures after any `scripts/gen_slo_rules.py` output change or
-  PyYAML bump (`scripts/test-slo-generator.sh`), and `.claude/catalog.json` after a change
-  under `.claude/skills` or `.claude/agents` (`scripts/gen_skill_catalog.py`).
-
-Never edit `deploy/platform/metrics-server/components.yaml` (vendored): bump it by replacing
-it with the upstream release plus `SHA256SUMS`.
+- Change `docs/RUNBOOK.md` / `docs/DESIGN.md` in the same PR as what they describe.
 
 ## Checks
 
@@ -53,31 +42,20 @@ in every subagent's brief: subagents don't read memory.
 what you saw. A hand-run incident command: propose it, wait for Emrah's yes. Secrets never
 go into git, logs, chat or tickets: refer to them by name.
 
-The `platform` root Application syncs from git (`deploy/argocd/root/`, rendered by the
-`platform-bootstrap` Application that `cluster.sh` applies): a change to it lands on merge.
-Only a change to `deploy/argocd/platform-bootstrap.yaml` itself waits for the next `up`.
-
-## Releases and pins
-
-Chart versions are immutable: never re-tag or delete and re-push; a fix is a new version.
-Push a tag only on Emrah's go-ahead naming that tag (`/platform-release`). Move an app's
-chart pin only to a released digest, staging before prod (`/platform-chart-pin`).
+Compact after research or a milestone, never mid-implementation.
 
 ## Pull requests
 
 - **No tool attribution** (Emrah): no "Generated with Claude Code" line, session link or
   `---` separator; the description ends with its last point.
-- One problem per PR, about 200 changed lines (a guide, not a limit). Bigger changes go as a
-  stack, each PR green on its own (dormant pieces first, then the switch), its description
-  saying where it sits. Never mix a refactor and a behaviour change.
+- One problem per PR, about 200 changed lines (a guide, not a limit; generated files don't
+  count). Bigger changes go as a stack, each PR green on its own (dormant pieces first, then
+  the switch), its description saying where it sits. Never mix a refactor and a behaviour
+  change.
 - **Squash auto-merge on open** (Emrah): a merge reaches the cluster, prod included, at
-  once, so the description says what it changes there. Never auto-merge a PR touching
-  `apps/<app>/envs/prod.yaml`: Emrah merges it.
+  once, so the description says what it changes there.
 - Ticket PRs are titled `PT-<n>: ...`.
-
-## Tickets
-
-Once Emrah picks a PT ticket or fix, carry it end to end without asking between steps
-(`/platform-ticket-work`); stop only for his calls: a `prod.yaml` PR, a breaking change for
-apps, a real trade-off, or a wrong ticket plan. Jira alone is `/platform-ticket`, the board
-`/platform-board`.
+- Tickets: once Emrah picks a PT ticket or fix, carry it end to end without asking between
+  steps; `/platform-ticket-work` lists the only reasons to stop (Jira alone is
+  `/platform-ticket`, the board `/platform-board`).
+- Releases: push a tag only on Emrah's go-ahead naming that tag (`/platform-release`).
