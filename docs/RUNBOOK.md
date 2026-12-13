@@ -374,7 +374,9 @@ a green drill closes it. The issue and `drill.log` say why. To read one:
 
 The run decides "platform or app" from the problem's namespace and its diagnosis. The
 check names the app's repo in the run's brief when the namespace is an app's
-(`<app>-<env>`, from `apps/<app>/envs/<env>.yaml`'s `values.repoURL`) and that repo is in
+(`<app>-<env>`, from `apps/<app>/envs/<env>.yaml`'s `values.repoURL`), or, for an Argo CD
+alert, which has no namespace, when the problem's `application` (the alert's Argo CD
+Application, from servicemonitor 0.16.0 on) is, and that repo is in
 the easypeasyops org and isn't this one; only then does the run get the `app:` rules in
 `allowed-tools.txt`, for that repo alone: `gh issue list`, `view`, `create`, `comment` and
 `reopen`, and `gh pr list` and `view` to read its recent changes (PT-242). No PR of its own,
@@ -398,8 +400,8 @@ permission rules decide whether the run has it). The same hook allows a `curl` o
 as one plain command without `--output` (or an abbreviation of it), which writes a file.
 
 - **A cause in the app's repo** (its release, code or config): the PT ticket as above, and
-  one issue in the app's repo titled `<name> in <namespace>: ...`, with the alert, since
-  when, the evidence and the change the app needs. The same alert again comments on the
+  one issue in the app's repo titled `<name> in <namespace>: ...` (an Argo CD alert: in its
+  Application), with the alert, since when, the evidence and the change the app needs. The same alert again comments on the
   open issue, or reopens one closed in the last 7 days. The PT ticket links it, and so
   does the Slack post.
 - **A cause on the platform** (a refused pod, the chart, a platform merge, the cluster) or a
