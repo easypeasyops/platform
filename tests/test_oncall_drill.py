@@ -141,3 +141,27 @@ def test_a_problem_that_resolves_before_the_deadline_still_counts() -> None:
     assert "no ticket from the agent by" in why
     again = drill.remember(seen, _state(MERGED + 30 * MIN))  # back: the first sighting stays
     assert again["problems"][PID]["first_seen"] == (MERGED + 5 * MIN).isoformat()
+
+
+def test_the_platform_fault_points_staging_at_a_drill_branch() -> None:
+    """PT-248: only `values.revision` changes, so check-apps.py still renders it."""
+    original = (ROOT / drill.PLATFORM_VALUES).read_text()
+    pinned = drill.with_revision(original, "drill/pinned-20261213T010000")
+    assert "  revision: drill/pinned-20261213T010000 # drill (PT-248)\n" in pinned
+    lines = zip(original.splitlines(), pinned.splitlines(), strict=True)
+    changed = [(a, b) for a, b in lines if a != b]
+    assert changed == [
+        ("  revision: main", "  revision: drill/pinned-20261213T010000 # drill (PT-248)")
+    ]
+
+
+def test_a_platform_fault_is_green_only_when_the_agents_revert_clears_it() -> None:
+    """PT-248: a ticket alone doesn't answer a platform merge; its revert must ship."""
+    state = _state(MERGED + 2 * MIN)
+    ticket = {PID: {"ticket": "PT-300 filed", "pr": "none", "class": "alone"}}
+    colour, why = drill.verdict(MERGED, MERGED + 25 * MIN, [{"id": PID}], state, ticket, {}, True)
+    assert colour == "red"
+    assert "no PR for a platform merge" in why
+    reverted = {PID: {"ticket": "PT-300 filed", "pr": PR, "class": "alone"}}
+    at = MERGED + 40 * MIN
+    assert drill.verdict(MERGED, at, [], state, reverted, {PR: "MERGED"}, True)[0] == "green"
