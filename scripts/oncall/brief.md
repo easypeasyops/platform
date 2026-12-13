@@ -76,7 +76,13 @@ from your diagnosis where the cause is:
    diagnosis steps that are reads.
 2. Gather evidence read only: `kubectl get`/`describe`/`logs`/`top`/`events`, Prometheus
    (`http://prometheus.localhost:8090/api/v1/...`), servicemonitor
-   (`http://servicemonitor.localhost:8090/api/...`). Quote what you saw.
+   (`http://servicemonitor.localhost:8090/api/...`). Quote what you saw. Your permission
+   rules match only these shapes, so write each read this way or it is refused:
+   - `kubectl <verb> ...`: the verb first, flags after it (`kubectl get applications -n
+     argocd`, not `kubectl -n argocd get ...`), and no `--context`: your kubeconfig is set.
+   - `curl -s 'http://prometheus.localhost:8090/api/v1/query?query=...'`, the URL quoted
+     and URL-encoded, nothing before it but `curl -s`.
+   - One command per call: no pipes, `;`, `&&` or `$(...)`. Parse the output yourself.
 3. One ticket per problem (PT-230). Search PT for an open incident on the same alert first:
    `project = PT AND labels = incident AND statusCategory != Done AND summary ~ "<name>"`,
    then match the namespace (Jira cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`). Found:

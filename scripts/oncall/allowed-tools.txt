@@ -24,7 +24,9 @@ Bash(kubectl top *)
 Bash(kubectl events *)
 Bash(kubectl auth can-i *)
 Bash(curl -s http://prometheus.localhost:8090/api/v1/*)
+Bash(curl -s 'http://prometheus.localhost:8090/api/v1/*)
 Bash(curl -s http://servicemonitor.localhost:8090/api/*)
+Bash(curl -s 'http://servicemonitor.localhost:8090/api/*)
 mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql
 mcp__claude_ai_Atlassian_MCP__getJiraIssue
 mcp__claude_ai_Atlassian_MCP__listJiraIssueComments

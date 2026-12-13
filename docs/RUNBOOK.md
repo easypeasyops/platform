@@ -373,7 +373,9 @@ A PreToolUse hook the check adds to the run (`--settings`,
 running `gh issue` is refused unless it starts `gh issue`, names `--repo`/`-R` exactly once,
 names the repo the check set for this run (`ONCALL_APP_REPO`, from the env file, never the
 model's text), and chains nothing (`;`, `&&`, `|`, redirects, a newline, `$(`, backticks).
-A run with no app repo gets no `gh issue` at all.
+A run with no app repo gets no `gh issue` at all. The same hook allows a `curl` only as
+`curl -s <url>`, one plain command: the read rules match a prefix, so a flag after the URL
+(`-o <file>`, `-X`, `-d`) would otherwise pass them.
 
 - **A cause in the app's repo** (its release, code or config): the PT ticket as above, and
   one issue in the app's repo titled `<name> in <namespace>: ...`, with the alert, since

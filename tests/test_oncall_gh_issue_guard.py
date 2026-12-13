@@ -31,6 +31,9 @@ REPO = "easypeasyops/oncall-drill"
         f"gh issue reopen -R={REPO} 3",
         "kubectl get pods -n oncall-drill-staging",
         "kubectl get pods | head",
+        "curl -s 'http://prometheus.localhost:8090/api/v1/query?query=ALERTS%7Ba%3D%22b%22%7D'",
+        "curl -s http://servicemonitor.localhost:8090/api/problems",
+        f"gh issue comment --repo {REPO} 3 --body 'run curl -s x -o y to see it'",
     ],
 )
 def test_allowed(command: str) -> None:
@@ -56,6 +59,12 @@ def test_allowed(command: str) -> None:
         f"gh issue create --repo {REPO} --title x\ngh pr create",
         f"GH_REPO=easypeasyops/platform gh issue create --repo {REPO} --title x",
         f"/opt/homebrew/bin/gh issue create --repo {REPO} --title x",
+        "curl -s http://prometheus.localhost:8090/api/v1/x -o apps/shortly/envs/prod.yaml",
+        "curl -s 'http://prometheus.localhost:8090/api/v1/x' -X POST -d @/etc/hosts",
+        "curl -s 'http://prometheus.localhost:8090/api/v1/x' > apps/shortly/envs/prod.yaml",
+        "curl -s -o out http://servicemonitor.localhost:8090/api/problems",
+        "kubectl get pods; curl -s http://prometheus.localhost:8090/api/v1/x -o f",
+        "curl -sO http://prometheus.localhost:8090/api/v1/x",
     ],
 )
 def test_refused(command: str) -> None:
