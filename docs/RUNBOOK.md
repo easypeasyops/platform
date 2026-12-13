@@ -1883,7 +1883,8 @@ reads the source's Cluster and ObjectStore, and restores with the bucket keys in
 `drill-backup` (`deploy/restore-drill/drill-backup.yaml`), or, from a bucket reached by
 workload identity (a GKE run's), as the copy's own service account, with no keys. Each GKE
 run runs dbcanary's drill once (The weekly GKE run). A drill missed while the laptop slept starts on
-waking, up to 6 hours late.
+waking, up to 6 hours late. From 16:00 the drills add one ~128Mi Postgres copy per database for a
+few minutes: check `kubectl top node` before a heavy local step then.
 
 ```sh
 kubectl -n restore-drill get cronjobs,jobs              # one CronJob per database, the last runs
