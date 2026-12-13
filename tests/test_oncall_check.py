@@ -403,6 +403,19 @@ def test_the_slack_post_is_links_only() -> None:
     assert "PR none" in oncall.slack_text(ALERT, pasted)
 
 
+def test_the_agent_kubeconfig_is_rewritten_before_a_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 1 if len(calls) > 1 else 0, "", "no cluster")
+
+    monkeypatch.setattr(oncall.subprocess, "run", run)
+    assert oncall.refresh_kubeconfig() == ""
+    assert calls == [[str(ROOT / "scripts/agent-kubeconfig.sh")]]
+    assert "not refreshed: no cluster" in oncall.refresh_kubeconfig()
+
+
 def test_slack_off_posts_nothing_and_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SLACK", "0")
     monkeypatch.setattr(oncall.subprocess, "run", lambda *a, **k: pytest.fail("ran"))

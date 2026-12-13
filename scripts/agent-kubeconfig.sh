@@ -8,8 +8,10 @@
 #
 # The kubeconfig holds no token. Each time a client needs one it runs this script's `token`,
 # which asks the API server, through your own context, for a one-hour token for the agent;
-# on a 401 the client asks again. So nothing long-lived sits on disk, and a cluster rebuilt
-# by `cluster.sh up` works with the same file once Argo CD has synced agent-access.
+# on a 401 the client asks again. So nothing long-lived sits on disk. The file does hold the
+# API server's address and CA, which a rebuild (`cluster.sh up`) or a Docker Desktop restart
+# can change (the host port did on 2026-12-12): run this again then. The on-call check
+# (scripts/oncall-check.py) runs it before each of its runs.
 #
 # This narrows what the agent's tools can do, not what a process running as you can do: one
 # could read ~/.kube/config. Give the agent's MCP server this file, never the admin one.
