@@ -9,7 +9,10 @@ api.atlassian.com: CONFLUENCE_CLOUD_ID, CONFLUENCE_EMAIL, CONFLUENCE_API_TOKEN) 
 its links to files and folders in easypeasyops repos (github.com/easypeasyops/<repo>/blob|tree
 /<ref>/<path>). For each, from GitHub's API (GH_TOKEN): whether the path exists at <ref>
 (one recursive tree per repo and ref), and the commits to it since the page's last edit.
-A link to a commit SHA never changes; one to a branch follows it.
+A link to a commit SHA never changes; one to a branch follows it. docs/RUNBOOK.md and
+docs/DESIGN.md change daily (PT-246): a link to one of them counts as changed only when the
+section its #anchor names (GitHub's heading slug) differs from the file as of the page's last
+edit, a missing heading is a dead link, and a link to them without an anchor never changes.
 
 Prints the report, or writes it to --out, and in a workflow writes `stale=<n>` and `dead=<n>`
 (pages) to GITHUB_OUTPUT. Exits 1 when a page is stale or has a dead link, as
@@ -28,14 +31,18 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Any
+from typing import Any, Self
 
 GITHUB = "https://api.github.com"
 LINK = re.compile(
     r'href="https://github\.com/easypeasyops/([\w.-]+)/(?:blob|tree)/([^/"#?]+)/?([^"#?]*)'
+    r'(?:\?[^"#]*)?(?:#([^"]*))?'
 )
+SECTIONED = {"docs/RUNBOOK.md", "docs/DESIGN.md"}
+LINE_ANCHOR = re.compile(r"L\d+(?:-L\d+)?")
+HEADING = re.compile(r"(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 COMMITS_SHOWN = 5
 
 Fetch = Callable[[str, dict[str, str]], Any]
@@ -46,11 +53,21 @@ class Link:
     repo: str
     ref: str
     path: str  # "" is the repo's root at ref
+    anchor: str = ""  # a heading's slug, only in a SECTIONED file
+
+    @property
+    def file(self) -> Self:
+        return replace(self, anchor="")
+
+    @property
+    def name(self) -> str:
+        return f"{self.repo}/{self.path or '.'}" + (f"#{self.anchor}" if self.anchor else "")
 
     @property
     def url(self) -> str:
         kind = "blob" if self.path else "tree"
-        return f"https://github.com/easypeasyops/{self.repo}/{kind}/{self.ref}/{self.path}"
+        url = f"https://github.com/easypeasyops/{self.repo}/{kind}/{self.ref}/{self.path}"
+        return url + (f"#{self.anchor}" if self.anchor else "")
 
 
 @dataclass
@@ -74,10 +91,41 @@ def subject(commit: dict[str, Any]) -> str:
 def links(storage: str) -> list[Link]:
     """The page's links to easypeasyops files and folders, each once, in page order."""
     found: dict[Link, None] = {}
-    for repo, ref, path in LINK.findall(storage):
+    for repo, ref, path, anchor in LINK.findall(storage):
         path = urllib.parse.unquote(html.unescape(path)).rstrip("/")
-        found[Link(repo, urllib.parse.unquote(ref), path)] = None
+        anchor = urllib.parse.unquote(html.unescape(anchor))
+        if path not in SECTIONED or LINE_ANCHOR.fullmatch(anchor):
+            anchor = ""
+        found[Link(repo, urllib.parse.unquote(ref), path, anchor)] = None
     return list(found)
+
+
+def slug(heading: str) -> str:
+    """GitHub's anchor for a heading: its text lowercased, punctuation dropped, spaces as -."""
+    text = re.sub(r"\[([^]]*)\]\([^)]*\)", r"\1", heading).lower()
+    return re.sub(r"[^\w\- ]", "", text).replace(" ", "-")
+
+
+def sections(markdown: str) -> dict[str, str]:
+    """Each heading's slug and its section's text, subsections included; a repeated slug gets
+    -1, -2, as on GitHub. A # line in a fenced code block is no heading."""
+    lines = markdown.splitlines()
+    heads: list[tuple[int, int, str]] = []  # line, level, slug
+    seen: dict[str, int] = {}
+    fenced = False
+    for n, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif not fenced and (m := HEADING.fullmatch(line)):
+            base = slug(m[2])
+            count = seen.get(base, 0)
+            seen[base] = count + 1
+            heads.append((n, len(m[1]), f"{base}-{count}" if count else base))
+    found = {}
+    for i, (start, level, name) in enumerate(heads):
+        end = next((n for n, lv, _ in heads[i + 1 :] if lv <= level), len(lines))
+        found[name] = "\n".join(lines[start:end])
+    return found
 
 
 class ApiError(Exception):
@@ -129,6 +177,17 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     trees: dict[tuple[str, str], set[str] | None] = {}
     commits: dict[Link, list[dict[str, Any]]] = {}
+    files: dict[tuple[str, str, str], dict[str, str]] = {}
+
+    def headings(repo: str, ref: str, path: str) -> dict[str, str]:
+        if (repo, ref, path) not in files:
+            query = urllib.parse.urlencode({"ref": ref})
+            body = fetch(
+                f"{GITHUB}/repos/easypeasyops/{repo}/contents/{urllib.parse.quote(path)}?{query}",
+                headers,
+            )
+            files[repo, ref, path] = sections(base64.b64decode(body["content"]).decode())
+        return files[repo, ref, path]
 
     def exists(link: Link) -> bool:
         key = (link.repo, link.ref)
@@ -146,20 +205,37 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
         return paths is not None and link.path in paths
 
     def changed(link: Link, since: str) -> list[dict[str, Any]]:
-        if link not in commits:
-            earliest = min((p.edited for p in pages if link in p.links), key=when)
+        if link.path in SECTIONED and not link.anchor:
+            return []
+        file = link.file
+        if file not in commits:
+            earliest = min((p.edited for p in pages if file in {x.file for x in p.links}), key=when)
             query = urllib.parse.urlencode(
                 {"sha": link.ref, "path": link.path, "since": earliest, "per_page": 100}
             )
-            commits[link] = fetch(
+            commits[file] = fetch(
                 f"{GITHUB}/repos/easypeasyops/{link.repo}/commits?{query}", headers
             )
-        return [c for c in commits[link] if when(c["commit"]["committer"]["date"]) > when(since)]
+        found = [c for c in commits[file] if when(c["commit"]["committer"]["date"]) > when(since)]
+        if found and link.anchor:
+            query = urllib.parse.urlencode(
+                {"sha": link.ref, "path": link.path, "until": since, "per_page": 1}
+            )
+            before = fetch(f"{GITHUB}/repos/easypeasyops/{link.repo}/commits?{query}", headers)
+            old = headings(link.repo, before[0]["sha"], link.path) if before else {}
+            if old.get(link.anchor) == headings(link.repo, link.ref, link.path)[link.anchor]:
+                return []
+        return found
 
-    sections: list[str] = []
+    entries: list[str] = []
     stale = dead = 0
     for page in sorted(pages, key=lambda p: p.title):
-        gone = [link for link in page.links if not exists(link)]
+        gone = [
+            link
+            for link in page.links
+            if not exists(link)
+            or (link.anchor and link.anchor not in headings(link.repo, link.ref, link.path))
+        ]
         moved = {
             link: found
             for link in page.links
@@ -175,16 +251,16 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
                 f"[{c['sha'][:7]}]({c['html_url']}) {subject(c)}" for c in found[:COMMITS_SHOWN]
             )
             more = f" and {len(found) - COMMITS_SHOWN} more" if len(found) > COMMITS_SHOWN else ""
-            lines.append(f"- changed: [{link.repo}/{link.path or '.'}]({link.url}): {shown}{more}")
-        lines += [f"- dead: [{link.repo}/{link.path or '.'}]({link.url})" for link in gone]
-        sections.append("\n".join(lines))
+            lines.append(f"- changed: [{link.name}]({link.url}): {shown}{more}")
+        lines += [f"- dead: [{link.name}]({link.url})" for link in gone]
+        entries.append("\n".join(lines))
 
     head = (
         f"{len(pages)} pages read: {stale} with linked files changed since their last edit, "
         f"{dead} with dead links. Fix a page with `/platform-wiki` (RUNBOOK, The weekly wiki "
         "drift check)."
     )
-    return "\n\n".join([head, *sections]) + "\n", stale, dead
+    return "\n\n".join([head, *entries]) + "\n", stale, dead
 
 
 def main() -> int:
