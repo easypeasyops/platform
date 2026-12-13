@@ -96,11 +96,13 @@ def test_suspended_apps_widen_the_off_condition_and_only_it() -> None:
 
 
 @pytest.mark.parametrize("profile", ["gke", "eks"])
-def test_the_cloud_profiles_suspend_deploybot(profile: str) -> None:
-    """Its keys are loaded by hand into the laptop's store only, and a second Socket Mode
-    connection would take the laptop bot's commands."""
+def test_the_cloud_profiles_suspend_deploybot_and_the_drill(profile: str) -> None:
+    """deploybot's keys are loaded by hand into the laptop's store only, and a second Socket
+    Mode connection would take the laptop bot's commands. oncall-drill's staging is broken on
+    purpose by the laptop's drill: EKS run 49057741306 deployed the fault and went red
+    (PT-241)."""
     values = yaml.safe_load((ROOT / f"deploy/profiles/{profile}/platform.yaml").read_text())
-    assert values["suspendedApps"] == ["deploybot-ops"]
+    assert values["suspendedApps"] == ["deploybot-ops", "oncall-drill-staging"]
 
 
 def test_where_traces_run_every_app_sends_to_the_collector() -> None:

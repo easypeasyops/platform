@@ -6,5 +6,7 @@ components:
   metricsServer: false
 # deploybot's keys (Slack's tokens, its GitHub App key) are loaded by hand into the laptop's
 # store, and a second Socket Mode connection would take the laptop deploybot's commands: a
-# GKE run keeps it off (PT-119, PT-177).
-suspendedApps: [deploybot-ops]
+# GKE run keeps it off (PT-119, PT-177). oncall-drill's staging is broken on purpose by the
+# laptop's drill (PT-232), through its repo's main: a run that overlaps a drill would deploy
+# the fault (PT-241).
+suspendedApps: [deploybot-ops, oncall-drill-staging]
