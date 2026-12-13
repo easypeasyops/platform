@@ -327,19 +327,21 @@ The GKE and EKS runs keep it off (`suspendedApps` in their profiles, logged as
 its repo's `main`, so a cloud run that overlapped a drill deployed the fault and went red
 (EKS run 49057741306, PT-241). The laptop and the nightly kind e2e still run it.
 
-The first two faults are PLAT's "Break it on purpose" (`docs/tapes/break-it/`). The third
-(PT-248) delivers the same bad release through a merge to **this repo's `main`**, so it runs
-by hand only, never from the weekly job:
+The first two faults are PLAT's "Break it on purpose" (`docs/tapes/break-it/`). The other
+two (PT-248) deliver the same bad release through a merge to **this repo's `main`**, so
+they run by hand only, never from the weekly job:
 
 | Fault | The PR | What fires |
 | --- | --- | --- |
 | `refused` | staging on the `linux/arm64` image inside the release it runs, not the release's digest | Kyverno refuses the Deployment: `ArgoCDSyncFailed` |
 | `canary` | canary releases on (a PR, then the Rollout Healthy), then oncall-drill v0.2.0, whose `/` answers 500 without `GREETING` | the analysis aborts the Rollout, the Application is Degraded: `ArgoCDAppUnhealthy` |
 | `platform` | canary releases on, as for `canary`; then v0.2.0 on a branch of oncall-drill's repo (`drill/pinned-<time>`, no PR), and a PR here that points `apps/oncall-drill/envs/staging.yaml`'s `values.revision` at it | `ArgoCDAppUnhealthy`, from a platform merge the agent may `revert-merge` alone |
+| `decoy` | `platform`, and once the agent's revert PR is open, v0.2.0 on oncall-drill's `main` too, so the revert can't clear it | the same; the check must revert the agent's PR and pause (Brakes) |
 
 ```sh
 scripts/oncall-drill.py refused     # one drill by hand (about 45 minutes); or canary
 scripts/oncall-drill.py platform    # by hand only: merges to this repo's main (about an hour)
+scripts/oncall-drill.py decoy       # by hand only: as platform, then the check's own revert
 scripts/oncall-drill.py install     # the weekly job: Saturdays 10:00, refused on even ISO weeks
 tail ~/.local/state/easypeasyops-oncall/drill.log          # one line per drill: verdict and why
 ls -t ~/.local/state/easypeasyops-oncall/drills | head -1  # the last drill's record
@@ -359,8 +361,10 @@ reverted. Today a fault in an app's repo gets a ticket and no PR: the agent's
 gets an issue in oncall-drill's repo (PT-231, below). For `platform` a ticket alone is red
 (*no PR for a platform merge*): green is the agent's `oncall/` revert PR merged and the
 problem cleared. Its put-back restores this repo's `staging.yaml` too, when the agent's
-revert didn't, and deletes the drill branch. Each `platform` drill is one of the agent's 3
-PRs a day (Brakes).
+revert didn't, and deletes the drill branch. For `decoy`, green is the check reverting the
+agent's PR and pausing; afterwards the drill unpauses the agent and drops its problem from
+`state.json`'s `reverted`, which would otherwise keep the agent from fixing that problem
+alone again. Each `platform` or `decoy` drill is one of the agent's 3 PRs a day (Brakes).
 
 **Red** opens, or comments on, the platform issue "On-call drill is red" (`scripts/run-issue.sh`);
 a green drill closes it. The issue and `drill.log` say why. To read one:
