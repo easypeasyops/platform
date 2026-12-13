@@ -1871,9 +1871,10 @@ runbook may add checks of its data (shortly's restore drill in links).
 
 ## Restore drills
 
-Every day at 04:30 (America/Los_Angeles), each database with backups is restored into a
-scratch copy and checked (PT-44). The CronJob `restore-drill/drill-<namespace>` runs
-`scripts/restore-db.sh --drill <namespace>/<cluster>`: a Cluster `drill-<namespace>` in
+Every day at 16:00 (America/Los_Angeles), when the laptop is usually awake, each database
+with backups is restored into a scratch copy and checked (PT-44). The CronJob
+`restore-drill/drill-<namespace>` runs `scripts/restore-db.sh --drill <namespace>/<cluster>`:
+a Cluster `drill-<namespace>` in
 `restore-drill`, bootstrapped from the database's latest base backup and WAL, healthy within
 5 minutes, then deleted. Kyverno makes one CronJob per ScheduledBackup
 (`deploy/policies/restore-drill.yaml`), so a new app's database gets its drill with no edit

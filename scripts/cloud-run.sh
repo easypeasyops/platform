@@ -47,7 +47,7 @@
 # drill (PT-137): the database canary's (dbcanary-ops, there for this) first base backup and
 # its WAL archived, both seen in the run's bucket (<bucket>/<namespace>/<cluster>/), then
 # its daily restore drill run once, now: restore-drill/drill-dbcanary-ops, the CronJob
-# Kyverno generated, as kind's runs at 04:30. A failed drill fails the run, with the drill's
+# Kyverno generated, as kind's runs at 16:00. A failed drill fails the run, with the drill's
 # log, the database's backups and what is left in restore-drill.
 #
 # drain: Terraform knows nothing of what controllers inside the cluster made in the cloud

@@ -148,7 +148,7 @@ groups:
       - alert: DatabaseRestoreDrillStale
         # A database with backups (its ScheduledBackup, the list DatabaseBackupNotWatched
         # uses) whose drill hasn't passed for 2 days: failing, not running (the laptop asleep
-        # at 04:30 past the 6-hour start deadline, admission refusing it), or never made (no
+        # at 16:00 past the 6-hour start deadline, admission refusing it), or never made (no
         # CronJob: the GeneratingPolicy or Kyverno's background controller). A new drill
         # counts from its CronJob's creation, so a new database gets a day to its first run.
         # 1 hour: a new database's CronJob is generated within seconds of its ScheduledBackup.
