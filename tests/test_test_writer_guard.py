@@ -31,6 +31,9 @@ TOOL_PYTEST = 'uv run --directory tools/servicemonitor pytest -m "not integratio
         ("Bash", {"command": PYTEST}),
         ("Edit", {"file_path": str(ROOT / "tools/servicemonitor/tests/test_problems.py")}),
         ("Bash", {"command": TOOL_PYTEST}),
+        ("Bash", {"command": "uv run ruff check --fix tests/test_platform.py"}),
+        ("Bash", {"command": "uv run ruff format tests/test_platform.py tests/test_x.py"}),
+        ("Bash", {"command": "uv run mypy tools/servicemonitor/tests/test_problems.py"}),
     ],
 )
 def test_allowed(tool: str, tool_input: dict[str, Any]) -> None:
@@ -52,6 +55,10 @@ def test_allowed(tool: str, tool_input: dict[str, Any]) -> None:
         ("Bash", {"command": "uv run --directory tools/servicemonitor pytest tests/x.py"}),
         ("Bash", {"command": TOOL_PYTEST.replace("tools/servicemonitor", "tools/../x")}),
         ("Bash", {"command": TOOL_PYTEST.replace("tools/servicemonitor", "/etc")}),
+        ("Bash", {"command": "uv run ruff format scripts/cluster.sh"}),
+        ("Bash", {"command": "uv run ruff check --fix tests/../scripts/x.py"}),
+        ("Bash", {"command": "uv run ruff check --config x.toml tests/test_platform.py"}),
+        ("Bash", {"command": "uv run mypy tests/test_platform.py && rm -rf deploy"}),
     ],
 )
 def test_refused(tool: str, tool_input: dict[str, Any]) -> None:

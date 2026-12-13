@@ -2,7 +2,7 @@
 """PreToolUse hook of the platform-test-writer agent (its frontmatter): it may edit only
 tests/** and tools/<tool>/tests/**, and run only `uv run pytest -n 0 ...` or, for a tool's
 own tests (no xdist there), `uv run --directory tools/<tool> pytest ...`, never
-Docker-backed tests. Reads the hook's
+Docker-backed tests, plus ruff and mypy on test files. Reads the hook's
 JSON on stdin and prints a deny decision, or nothing to let the call through.
 tests/test_test_writer_guard.py covers it."""
 
@@ -15,6 +15,10 @@ from typing import Any
 EDITS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 PYTEST = re.compile(r"uv run (pytest -n 0|--directory tools/[a-z0-9-]+ pytest) [^;&|<>`$()\n]+")
 TESTS = re.compile(r"(tools/[a-z0-9-]+/)?tests/")
+TEST_PATH = r"(tools/[a-z0-9-]+/)?tests/[\w./-]+"
+LINT = re.compile(
+    rf"uv run (ruff check( --fix)?|ruff format( --check)?|mypy) {TEST_PATH}( {TEST_PATH})*"
+)
 
 
 def _repo_relative(file_path: str) -> str | None:
@@ -30,10 +34,13 @@ def check(payload: dict[str, Any]) -> str | None:
     tool_input = payload.get("tool_input") or {}
     if payload.get("tool_name") == "Bash":
         command = tool_input.get("command", "").strip()
+        if LINT.fullmatch(command) and ".." not in command:
+            return None
         if not PYTEST.fullmatch(command):
             return (
-                "platform-test-writer runs only `uv run pytest -n 0 <test files>` or "
-                "`uv run --directory tools/<tool> pytest <test files>`."
+                "platform-test-writer runs only `uv run pytest -n 0 <test files>`, "
+                "`uv run --directory tools/<tool> pytest <test files>`, and "
+                "`uv run ruff check|format` or `uv run mypy` on its test files."
             )
         if "not integration" not in command:
             return 'Add -m "not integration": integration tests start Docker.'
