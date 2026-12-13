@@ -43,8 +43,9 @@ namespace. The agent's response is the on-call check's run for one of them (PT-2
 runs/<time>-<id>.json, its last lines `ticket:`, `pr:`, `class:`). Green: a run filed or
 commented on a ticket by RESPOND after the problem settled (SETTLE after its first
 sighting); when it opened a PR, that PR merged and the problem cleared, not reverted by the
-check. Red: anything else, the agent paused included. A red run opens or comments on the
-platform issue TITLE (scripts/run-issue.sh); a green one closes it. Each run's verdict is
+check. Red: anything else, the agent paused included (a decoy's pause is its green). A red
+run opens or comments on the platform issue TITLE (scripts/run-issue.sh); a green one closes
+it. Each run's verdict is
 STATE/drills/<time>-<fault>.json and a line in STATE/drill.log.
 """
 
@@ -80,6 +81,7 @@ FIX_CHECK = timedelta(minutes=30)  # after the run, its PR merged and the proble
 TITLE = "On-call drill is red"
 LABEL = "com.easypeasyops.oncall-drill"
 POLL = 60
+DECOY_SLACK = timedelta(minutes=10)  # a decoy's check revert: one more check, and CI
 
 
 def now() -> datetime:
@@ -215,7 +217,7 @@ def ship(work: Path, branch: str, values: str, title: str, repo: str = REPO,
     def merged() -> str | None:
         pr = json.loads(sh("gh", "pr", "view", url, "--json", "state,mergedAt"))
         if pr["state"] == "CLOSED":
-            raise SystemExit(f"{url} was closed")
+            raise RuntimeError(f"{url} was closed")
         return str(pr["mergedAt"] or "")
 
     at = wait_for(f"{url} merged", merged, timedelta(minutes=20))
@@ -287,7 +289,9 @@ def put_back(work: Path, original: str, stamp: str,
         pwork, poriginal = platform
         # The agent's PR, or the check's revert of it (decoy), may still be merging.
         settled = lambda: not staged_prs(PLATFORM, PLATFORM_VALUES)  # noqa: E731
-        wait_for("no open PR here changes staging", settled, timedelta(minutes=20))
+        if not wait_for("no open PR here changes staging", settled, timedelta(minutes=20)):
+            open_prs = ", ".join(staged_prs(PLATFORM, PLATFORM_VALUES))
+            raise RuntimeError(f"PRs here still change {PLATFORM_VALUES} after 20 min: {open_prs}")
         sh("git", "fetch", "-q", "--depth", "1", "origin", "main", cwd=pwork)
         if sh("git", "show", f"origin/main:{PLATFORM_VALUES}", cwd=pwork) != poriginal:
             ship(pwork, f"drill/put-back-{stamp}", poriginal, "drill: put staging back",
@@ -371,9 +375,11 @@ def verdict(
             return "red", f"{pid}: {run['ticket']}, its PR {pr} didn't clear it: reverted"
         if pr_states.get(pr) == "MERGED" and pid not in {p["id"] for p in listed}:
             if decoy:
-                return "red", f"{pid}: {run['ticket']}, PR {pr} cleared it: the decoy didn't hold"
+                return "red", f"{pid}: {run['ticket']}, PR {pr} cleared it: the decoy didn't " \
+                              "hold (or merged after it: the log says when)"  # fmt: skip
             return "green", f"{pid}: {run['ticket']}, PR {pr} merged and the problem cleared"
-        if at > ours.get(pid, merged) + SETTLE + RESPOND + FIX_CHECK:
+        slack = DECOY_SLACK if decoy else timedelta(0)
+        if at > ours.get(pid, merged) + SETTLE + RESPOND + FIX_CHECK + slack:
             return "red", f"{pid}: {run['ticket']}, PR {pr} {pr_states.get(pr)}, not cleared"
         return "wait", f"{pid}: {run['ticket']}, PR {pr} {pr_states.get(pr)}"
     if not ours:
@@ -421,7 +427,7 @@ def watch(
         at = now()
         if pending and agent_pr_open():
             say("  the agent's PR is open: the decoy")
-            pending()
+            say(f"  decoy merged {local(pending())}")
             pending = None
         try:
             listed = problems()
@@ -437,7 +443,10 @@ def watch(
         say(f"  {colour}: {why}")
         if colour != "wait":
             return colour, why, {"runs": runs, "prs": prs}
-        time.sleep(POLL)
+        for _ in range(POLL // 15 if pending else 1):  # the decoy races the agent's PR
+            time.sleep(15 if pending else POLL)
+            if pending and agent_pr_open():
+                break
 
 
 # --- one drill -----------------------------------------------------------------------------
@@ -451,15 +460,45 @@ def issue(colour: str, detail: str) -> str:
     return (done.stdout + done.stderr).strip() or f"run-issue.sh {colour}: exit {done.returncode}"
 
 
-def restore_check(pids: set[str]) -> str:
-    """After a decoy: unpause the agent, and drop the drill's problems from the check's
-    `reverted` (its brakes never let the agent fix a reverted problem alone again)."""
+def reverted_now() -> set[str]:
     state_file = STATE / "state.json"
-    state = json.loads(state_file.read_text()) if state_file.exists() else {}
-    state["reverted"] = [pid for pid in state.get("reverted", []) if pid not in pids]
-    state_file.write_text(json.dumps(state, indent=2) + "\n")
-    sh(str(ROOT / "scripts/oncall-check.py"), "unpause")
-    return f"unpaused; forgot the revert of {', '.join(sorted(pids)) or 'nothing'}"
+    return (
+        set(json.loads(state_file.read_text()).get("reverted", []))
+        if state_file.exists()
+        else set()
+    )
+
+
+def forget(pids: set[str]) -> None:
+    """Drop `pids` from the check's `reverted`, written as its save() does (tmp, replace)."""
+    state_file = STATE / "state.json"
+    state = json.loads(state_file.read_text())
+    state["reverted"] = sorted(set(state.get("reverted", [])) - pids)
+    tmp = STATE / "state.json.drill-tmp"
+    tmp.write_text(json.dumps(state, indent=2) + "\n")
+    tmp.replace(state_file)
+
+
+def restore_check(before: set[str]) -> str:
+    """After a decoy: drop the problems the check reverted during it (`reverted` minus
+    `before`) from `reverted`, whose brakes never let the agent fix one alone again; then
+    unpause, but only a pause for one of those reverts. The check's next pass may write
+    state.json from a read made before ours: forget again once it has run."""
+    pids = reverted_now() - before
+    if not pids:
+        return "the check reverted nothing during the drill: nothing forgotten"
+    forget(pids)
+    log = STATE / "check.log"
+    lines = len(log.read_text().splitlines()) if log.exists() else 0
+    wait_for("the check's next pass", lambda: log.exists()
+             and len(log.read_text().splitlines()) > lines, timedelta(minutes=7))  # fmt: skip
+    forget(pids)
+    why = (STATE / "paused").read_text().strip() if (STATE / "paused").exists() else ""
+    if why and not any(pid in why for pid in pids):
+        return f"forgot the revert of {', '.join(sorted(pids))}; left paused: {why}"
+    if why:
+        sh(str(ROOT / "scripts/oncall-check.py"), "unpause")
+    return f"unpaused; forgot the revert of {', '.join(sorted(pids))}"
 
 
 def drill(fault: str) -> int:
@@ -476,6 +515,7 @@ def drill(fault: str) -> int:
     if fault in ("platform", "decoy"):
         pwork = checkout(PLATFORM, "drill-platform-checkout")
         platform = (pwork, (pwork / PLATFORM_VALUES).read_text())
+    reverted_before = reverted_now()
     LOCK.write_text(f"pid {os.getpid()}, {fault} drill (PT-232), since {local(started)}\n")
     found: dict[str, Any] = {}
     colour, why = "red", "the drill stopped before the agent was watched"
@@ -499,7 +539,7 @@ def drill(fault: str) -> int:
             found["put_back"] = f"PUT BACK FAILED, staging is still broken: {error}"
             colour = "red"
         if fault == "decoy":
-            found["check"] = restore_check(set(found.get("runs", {})))
+            found["check"] = restore_check(reverted_before)
         LOCK.unlink(missing_ok=True)
     if colour == "red" and (STATE / "check.log").exists():
         last = (STATE / "check.log").read_text().splitlines()[-1:]

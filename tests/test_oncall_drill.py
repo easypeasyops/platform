@@ -197,21 +197,41 @@ def test_a_decoy_is_green_once_the_check_reverted_the_agents_pr_and_paused() -> 
     assert "the decoy didn't hold" in why
 
 
-def test_after_a_decoy_the_check_forgets_its_revert_and_unpauses(
-    tmp_path: Path, monkeypatch: Any
-) -> None:
+def _decoy_state(tmp_path: Path, monkeypatch: Any, paused: str) -> list[tuple[str, ...]]:
+    """The check reverted PID during the drill ("keep" was there before), and paused."""
     calls: list[tuple[str, ...]] = []
-    monkeypatch.setattr(drill, "STATE", tmp_path)
 
     def sh(*args: str, **_: Any) -> str:
         calls.append(args)
         return ""
 
+    def check_pass(what: str, test: Any, timeout: timedelta) -> bool:
+        # The check's next pass writes back a state it read before the drill's forget.
+        (tmp_path / "state.json").write_text(json.dumps({"reverted": [PID, "keep"]}))
+        return True
+
+    monkeypatch.setattr(drill, "STATE", tmp_path)
     monkeypatch.setattr(drill, "sh", sh)
+    monkeypatch.setattr(drill, "wait_for", check_pass)
     (tmp_path / "state.json").write_text(json.dumps({"reverted": [PID, "keep"], "handled": []}))
-    assert drill.restore_check({PID}) == f"unpaused; forgot the revert of {PID}"
-    assert json.loads((tmp_path / "state.json").read_text()) == {
-        "reverted": ["keep"],
-        "handled": [],
-    }
+    (tmp_path / "paused").write_text(paused)
+    return calls
+
+
+def test_after_a_decoy_the_check_forgets_its_revert_and_unpauses(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    why = f"2026-12-13T01:00:00-08:00 #812 didn't clear {PID} 15 minutes after its merge: url"
+    calls = _decoy_state(tmp_path, monkeypatch, why)
+    assert drill.restore_check({"keep"}) == f"unpaused; forgot the revert of {PID}"
+    assert json.loads((tmp_path / "state.json").read_text())["reverted"] == ["keep"]
     assert calls == [(str(drill.ROOT / "scripts/oncall-check.py"), "unpause")]
+
+
+def test_after_a_decoy_a_pause_for_something_else_stays(tmp_path: Path, monkeypatch: Any) -> None:
+    calls = _decoy_state(tmp_path, monkeypatch, "2026-12-13T01:00:00-08:00 a second agent PR open")
+    assert "left paused: 2026-12-13T01:00:00-08:00 a second agent PR open" in drill.restore_check(
+        {"keep"}
+    )
+    assert json.loads((tmp_path / "state.json").read_text())["reverted"] == ["keep"]
+    assert calls == []
