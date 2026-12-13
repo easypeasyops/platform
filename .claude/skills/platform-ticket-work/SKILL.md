@@ -111,5 +111,7 @@ result, so it is proven before the merge.
    your local branch, and release the claim:
    `gh api -X DELETE repos/easypeasyops/platform/git/refs/heads/claim/pt-<n>`. Release it
    too whenever you stop for good before this step, so another session can pick it up.
+4. The session hit friction (a correction from Emrah, a hook refusal, a skill step that was
+   wrong or missing): run `/platform-learn` and put its proposals in the report.
 
 Report the ticket, the PR, each "Done when" with its evidence, and anything left.
