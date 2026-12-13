@@ -1,0 +1,59 @@
+"""The platform-test-writer agent's hook: it edits only tests/** and runs only Docker-free
+pytest."""
+
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+GUARD = ROOT / ".claude/agents/platform/test-writer-guard.py"
+spec = importlib.util.spec_from_file_location("test_writer_guard", GUARD)
+assert spec
+assert spec.loader
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+
+PYTEST = 'uv run pytest -n 0 -m "not integration" tests/test_platform.py'
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Edit", {"file_path": str(ROOT / "tests/test_platform.py")}),
+        ("Write", {"file_path": str(ROOT / "tests/new_dir/test_new.py")}),
+        ("Read", {"file_path": str(ROOT / "scripts/cluster.sh")}),
+        ("Bash", {"command": PYTEST}),
+    ],
+)
+def test_allowed(tool: str, tool_input: dict[str, Any]) -> None:
+    assert guard.check({"tool_name": tool, "tool_input": tool_input}) is None
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Edit", {"file_path": str(ROOT / "scripts/cluster.sh")}),
+        ("Write", {"file_path": str(ROOT / "tests/../CLAUDE.md")}),
+        ("NotebookEdit", {"notebook_path": str(ROOT / "docs/x.ipynb")}),
+        ("Bash", {"command": "uv run pytest -n 0 tests/test_platform.py"}),
+        ("Bash", {"command": "uv run pytest tests/test_platform.py"}),
+        ("Bash", {"command": PYTEST + " && rm -rf deploy"}),
+        ("Bash", {"command": PYTEST + " $(kubectl delete ns x)"}),
+        ("Bash", {"command": "echo x > scripts/cluster.sh"}),
+    ],
+)
+def test_refused(tool: str, tool_input: dict[str, Any]) -> None:
+    assert guard.check({"tool_name": tool, "tool_input": tool_input})
+
+
+def test_the_hook_prints_a_deny() -> None:
+    payload = {"tool_name": "Edit", "tool_input": {"file_path": str(ROOT / "CLAUDE.md")}}
+    out = subprocess.run(
+        [sys.executable, str(GUARD)], input=json.dumps(payload), capture_output=True, text=True
+    )
+    assert json.loads(out.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"

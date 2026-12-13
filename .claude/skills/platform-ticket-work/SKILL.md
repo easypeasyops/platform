@@ -76,14 +76,16 @@ result, so it is proven before the merge.
 
 ## 4. PR
 
-1. Title `PT-<n>: <what is true now>`. The description: what changed and why, what you
+1. Run the `platform-reviewer` agent on `git diff origin/main...` and the draft description.
+   Fix each finding, or say in the description why it stands.
+2. Title `PT-<n>: <what is true now>`. The description: what changed and why, what you
    ran, its place in a stack, and what it changes on the cluster.
-2. Squash auto-merge, unless it changes an `apps/<app>/envs/prod.yaml`: then say it's
+3. Squash auto-merge, unless it changes an `apps/<app>/envs/prod.yaml`: then say it's
    ready for Emrah and stop.
-3. Comment the PR link on the ticket, and bind the PR (`mcp__ccd_pr__get_status`, then
+4. Comment the PR link on the ticket, and bind the PR (`mcp__ccd_pr__get_status`, then
    `bind_pr` if needed). Without the `ccd_pr` tools (a terminal session), say so in one
    line and suggest `/steward` on the branch.
-4. Watch for the merge yourself; never ask Emrah whether it merged. Start a background
+5. Watch for the merge yourself; never ask Emrah whether it merged. Start a background
    wait on the PR's state (`gh pr view <n> --json state` about once a minute,
    `run_in_background`; `gh event listen` gets HTTP 403 for this account) and go to step 5
    when it says `MERGED`. A `CLOSED` PR: say so and stop. CI isn't polled: Auto-fix brings
