@@ -266,10 +266,10 @@ disagree, and while any action could change a `prod.yaml`.
 Each run leaves three things:
 
 - **A PT ticket per problem**: a Bug labelled `incident` (and `oncall-agent`) in the active
-  sprint, titled `<name> in <namespace>: ...` (an Argo CD alert: in its Application), with
-  what `/api/problems` said, the read-only evidence, the allowlist's class, the PR link and
-  the result after its own-fix check. The same alert firing again while that ticket is open
-  gets a comment on it, not a new one.
+  sprint, titled `<name> in <namespace>: ...` (an Argo CD alert: in its Application; with
+  neither, no ` in ...`), with what `/api/problems` said, the read-only evidence, the
+  allowlist's class, the PR link and the result after its own-fix check. The same alert
+  firing again while that ticket is open gets a comment on it, not a new one.
   The run moves the ticket it files to In Progress, and to Done only when its own fix
   cleared the problem; anything else stays In Progress for Emrah.
   `project = PT AND labels = incident AND labels = oncall-agent` lists them.
@@ -402,9 +402,9 @@ as one plain command without `--output` (or an abbreviation of it), which writes
 
 - **A cause in the app's repo** (its release, code or config): the PT ticket as above, and
   one issue in the app's repo titled `<name> in <namespace>: ...` (an Argo CD alert: in its
-  Application), with the alert, since when, the evidence and the change the app needs. The same alert again comments on the
-  open issue, or reopens one closed in the last 7 days. The PT ticket links it, and so
-  does the Slack post.
+  Application; with neither, no ` in ...`), with the alert, since when, the evidence and
+  the change the app needs. The same alert again comments on the open issue, or reopens
+  one closed in the last 7 days. The PT ticket links it, and so does the Slack post.
 - **A cause on the platform** (a refused pod, the chart, a platform merge, the cluster) or a
   namespace that is no app's: PT only.
 
