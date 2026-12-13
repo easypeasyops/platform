@@ -423,6 +423,12 @@ def test_the_brief_files_one_incident_with_five_parts_and_a_pr_prefix() -> None:
     assert "title `oncall: `" in brief
 
 
+def test_the_brief_titles_the_ticket_by_where_not_namespace() -> None:
+    brief = (ROOT / "scripts/oncall/brief.md").read_text()
+    assert "summary `<name> in <where>: <what is wrong>`" in brief
+    assert "in <namespace>" not in brief  # an Argo CD alert has no namespace: "in None"
+
+
 def test_the_prompt_tells_the_run_whether_slack_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SLACK", raising=False)
     assert "Slack is on" in oncall.prompt(ALERT)
