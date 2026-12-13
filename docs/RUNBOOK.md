@@ -317,6 +317,10 @@ goes red unless the agent responds. Its target is **oncall-drill**
 ([easypeasyops/oncall-drill](https://github.com/easypeasyops/oncall-drill)), a permanent
 app kept for it: staging only (`http://staging.oncall-drill.localhost:8080`, alerts in
 #oncall-drill-alerts-staging), never prod. Keep it; don't remove it like a throwaway app.
+The GKE and EKS runs keep it off (`suspendedApps` in their profiles, logged as
+`== oncall-drill-staging: off (suspended), not checked`): Argo CD deploys its staging from
+its repo's `main`, so a cloud run that overlapped a drill deployed the fault and went red
+(EKS run 49057741306, PT-241). The laptop and the nightly kind e2e still run it.
 
 The two faults are PLAT's "Break it on purpose" (`docs/tapes/break-it/`):
 

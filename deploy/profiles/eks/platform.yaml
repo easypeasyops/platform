@@ -7,4 +7,6 @@
 # (cluster contract, resource metrics).
 # deploybot's keys are loaded by hand into the laptop's store, and a second Socket Mode
 # connection would take the laptop deploybot's commands: a cloud run keeps it off (PT-119).
-suspendedApps: [deploybot-ops]
+# oncall-drill's staging is broken on purpose by the laptop's drill (PT-232), through its
+# repo's main: a cloud run that overlaps a drill would deploy the fault (PT-241).
+suspendedApps: [deploybot-ops, oncall-drill-staging]
