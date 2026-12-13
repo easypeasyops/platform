@@ -61,6 +61,10 @@ def test_every_entry_follows_the_schema() -> None:
     for name, alert in ALLOWLIST["alerts"].items():
         assert alert["class"] in {"alone", "propose", "ignore"}, name
         assert alert["reason"].strip(), f"{name}: no reason"
+        if "settle" in alert:
+            settle = alert["settle"]
+            assert type(settle) is int, f"{name}: settle is minutes, an int"
+            assert settle > 0, f"{name}: settle must be positive"
         if alert["class"] == "alone":
             assert alert["actions"], f"{name}: alone with no action"
             assert set(alert["actions"]) <= set(ALLOWLIST["actions"]), name
@@ -70,6 +74,11 @@ def test_every_entry_follows_the_schema() -> None:
     for name, action in ALLOWLIST["actions"].items():
         assert action["does"].strip(), name
         assert isinstance(action["writes"], list), name
+
+
+def test_argo_cd_sync_failed_settles_in_5_minutes() -> None:
+    """PT-243: it clears in about 15 minutes, the default settle, so the check could miss it."""
+    assert ALLOWLIST["alerts"]["ArgoCDSyncFailed"]["settle"] == 5
 
 
 def test_no_action_can_touch_a_prod_yaml() -> None:

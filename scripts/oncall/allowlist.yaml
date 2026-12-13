@@ -24,6 +24,8 @@
 #         label: <label>     label matches the glob; otherwise propose
 #         matches: <glob>
 #       reason: <text>       one line: why this class
+#       settle: <minutes>    optional: how long it waits for a run, from the later of its
+#                            first sighting and the last wake; absent: 15 (oncall-check.py)
 #
 # An alert not listed here is `propose`. An `alone` alert whose cause none of its actions
 # undoes (no merge to revert, not a staging release) is `propose` too.
@@ -71,6 +73,7 @@ alerts:
     actions: [revert-merge, rollback-staging]
     alone_if: {label: name, matches: "*-staging"} # an app's staging only; prod and the platform's own: propose
     reason: On an app's staging, a change that can't apply (invalid manifest, refused by a policy); undoing it is the fix
+    settle: 5 # it clears about 15 minutes after one failed sync: a 15-minute settle can miss it (PT-243)
   ArgoCDDown:
     class: propose
     reason: Memory, a crash or the node; the fix is a restart or a limit, a judgment

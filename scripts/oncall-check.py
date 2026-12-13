@@ -1,6 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
+# dependencies = ["pyyaml"]
 # ///
 """Start the on-call agent only for a new problem that outlasts a laptop wake (PT-227).
 
@@ -12,9 +13,10 @@
 
 No model runs here. Each check reads servicemonitor's /api/problems (PT-226) and keeps what
 it saw in STATE/state.json. It starts headless Claude (scripts/oncall/) only for a problem
-id it hasn't handled that has lasted SETTLE since the later of its first sighting and the
-last wake: a wake restarts pods, makes rule groups miss evaluations and runs late CronJobs
-(PT-212, PT-68, PT-50, PT-104), and those clear within minutes.
+id it hasn't handled that has lasted its settle time (SETTLE, or an alert's own `settle` in
+scripts/oncall/allowlist.yaml) since the later of its first sighting and the last wake: a
+wake restarts pods, makes rule groups miss evaluations and runs late CronJobs (PT-212,
+PT-68, PT-50, PT-104), and those clear within minutes.
 
 The last wake is the later of macOS's (sysctl kern.waketime, or kern.boottime after a
 restart: the Docker VM and the kind node sleep with the Mac) and the node's Ready transition
@@ -58,6 +60,8 @@ from datetime import UTC, datetime, timedelta
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 ONCALL = ROOT / "scripts/oncall"
@@ -175,6 +179,17 @@ def monitor_problem(problem_id: str, detail: str) -> Problem:
 # --- the decision: pure, so the tests drive it with a fake clock ---------------------------
 
 
+def settle(problem: Problem) -> timedelta:
+    """How long a problem waits for a run: its alert's `settle` minutes in the allowlist,
+    else SETTLE. ArgoCDSyncFailed clears about 15 minutes after a failed sync (PT-243)."""
+    allowlist = ONCALL / "allowlist.yaml"
+    if problem.get("kind") == "alert" and allowlist.exists():
+        entry = yaml.safe_load(allowlist.read_text())["alerts"].get(problem.get("name"), {})
+        if "settle" in entry:
+            return timedelta(minutes=entry["settle"])
+    return SETTLE
+
+
 def decide(
     state: dict[str, Any], current: list[Problem], at: datetime, wake: datetime | None
 ) -> tuple[dict[str, Any], Problem | None, list[str]]:
@@ -193,7 +208,7 @@ def decide(
 
     def settled_at(pid: str) -> datetime:
         first = parse_time(problems[pid]["first_seen"])
-        return max(first, wake or first) + SETTLE
+        return max(first, wake or first) + settle(problems[pid]["entry"])
 
     waiting = sorted((p for p in problems if p not in handled), key=settled_at)
     ready = [p for p in waiting if settled_at(p) <= at]

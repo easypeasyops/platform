@@ -199,9 +199,12 @@ delete `agent-access` from the platform in a PR.
 `/api/problems` with no model. It starts headless Claude (the `platform-devops-engineer`
 agent, the brief `scripts/oncall/brief.md`, the tools in `scripts/oncall/allowed-tools.txt`,
 kubeconfig `~/.kube/agent.yaml`) only for a problem id it hasn't handled that has lasted
-15 minutes since the later of its first sighting and the last wake (macOS's
+its settle time since the later of its first sighting and the last wake (macOS's
 `kern.waketime` or, after a restart, `kern.boottime`, or the kind node's Ready transition). One run at a time, the oldest
 problem first; a problem that resolves is forgotten, so if it comes back it is new.
+The settle time is 15 minutes, or an alert's own `settle` (minutes) in
+`scripts/oncall/allowlist.yaml`: 5 for `ArgoCDSyncFailed`, which clears about 15 minutes
+after one failed sync and so could clear before a 15-minute settle (PT-243).
 servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so is its 503
 when a source didn't answer (`servicemonitor-degraded`); while it can't be read, the problems
 it last listed stand, so its restart doesn't make them new. PT-14's watcher state
