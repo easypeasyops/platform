@@ -128,3 +128,16 @@ def test_the_runs_last_lines_are_read_from_its_json(tmp_path: Path) -> None:
     assert drill.run_lines(out) == {
         "problem": PID, "ticket": "PT-300 filed", "pr": "none", "class": "alone",
     }  # fmt: skip
+
+
+def test_a_problem_that_resolves_before_the_deadline_still_counts() -> None:
+    """Seen 2026-12-12 19:03-19:48: the paused drill's ArgoCDSyncFailed cleared at 19:18 and the
+    check forgot it, so the drill said "no problem" instead of "no ticket"."""
+    seen: dict[str, Any] = {}
+    drill.remember(seen, _state(MERGED + 5 * MIN))
+    later = drill.remember(seen, {"problems": {}, "handled": []})
+    colour, why = _verdict(MERGED + 40 * MIN, later, listed=[])
+    assert colour == "red"
+    assert "no ticket from the agent by" in why
+    again = drill.remember(seen, _state(MERGED + 30 * MIN))  # back: the first sighting stays
+    assert again["problems"][PID]["first_seen"] == (MERGED + 5 * MIN).isoformat()
