@@ -18,7 +18,7 @@ from tests.test_status import FIXTURES, Cluster
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
 client = TestClient(app)
-FIELDS = {"id", "kind", "namespace", "name", "severity", "since", "runbook"}
+FIELDS = {"id", "kind", "namespace", "name", "application", "severity", "since", "runbook"}
 
 
 @pytest.fixture(autouse=True)
@@ -65,6 +65,53 @@ def test_an_alert_s_runbook_is_its_anchor_in_the_platform_s_runbook(cluster: Clu
         "KubeJobFailed": "app-cronjob-and-job-alerts",
         "PrometheusDuplicateTimestamps": None,  # its runbook is upstream's, not the platform's
     }
+
+
+def test_an_argo_cd_alert_names_its_application(cluster: Cluster) -> None:
+    """An Argo CD alert has no namespace; its `name` label is the Application
+    (`<app>-<env>`), so the on-call check can find the app's repo (PT-242). `name` stays
+    the alertname."""
+    cluster.alerts.append(
+        {
+            "labels": {
+                "alertname": "ArgoCDAppUnhealthy",
+                "name": "oncall-drill-staging",
+                "project": "apps",
+                "severity": "ticket",
+            },
+            "annotations": {"summary": "oncall-drill-staging has been unhealthy for 10 minutes"},
+            "state": "firing",
+            "activeAt": "2026-12-12T20:00:00Z",
+        }
+    )
+    (argo,) = [p for p in problems() if p["name"] == "ArgoCDAppUnhealthy"]
+    assert (argo["kind"], argo["namespace"], argo["application"]) == (
+        "alert",
+        None,
+        "oncall-drill-staging",
+    )
+
+
+def test_only_an_argo_cd_alert_has_an_application(cluster: Cluster) -> None:
+    """Other alerts group by a `name` label too (a Certificate's, an ExternalSecret's, a
+    Rollout's): that isn't an Application."""
+    cluster.alerts.append(
+        {
+            "labels": {
+                "alertname": "CertificateNotReady",
+                "name": "shortly-tls",
+                "namespace": "cert-manager",
+                "severity": "ticket",
+            },
+            "annotations": {},
+            "state": "firing",
+            "activeAt": "2026-12-12T20:00:00Z",
+        }
+    )
+    next(t for t in cluster.targets if t["labels"]["job"] == "kyverno-svc-metrics")["health"] = (
+        "down"
+    )
+    assert {p["application"] for p in problems()} == {None}
 
 
 def test_a_target_down(cluster: Cluster) -> None:
