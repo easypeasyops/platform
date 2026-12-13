@@ -159,6 +159,21 @@
       ]
     },
     {
+      "name": "platform-learn",
+      "kind": "skill",
+      "path": ".claude/skills/platform-learn/SKILL.md",
+      "summary": "Turn what went wrong or got repeated in a platform session into exact changes to the setup that would have prevented it (a skill step, a path-scoped rule, a hook, a memory, or a new skill), and apply them on Emrah's yes.",
+      "triggers": [
+        "what did we learn",
+        "learn from this session",
+        "improve the skills from this",
+        "retro this ticket",
+        "/platform-learn"
+      ],
+      "stage": "document",
+      "uses": []
+    },
+    {
       "name": "platform-lock-move",
       "kind": "skill",
       "path": ".claude/skills/platform-lock-move/SKILL.md",
@@ -287,6 +302,7 @@
         "platform-board",
         "platform-ci-failure",
         "platform-ideas",
+        "platform-learn",
         "platform-lock-move",
         "platform-release",
         "platform-reviewer",
