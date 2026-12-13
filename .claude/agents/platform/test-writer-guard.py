@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse hook of the platform-test-writer agent (its frontmatter): it may edit only
-tests/** and run only `uv run pytest -n 0 ...`, never Docker-backed tests. Reads the hook's
+tests/** and tools/<tool>/tests/**, and run only `uv run pytest -n 0 ...` or, for a tool's
+own tests (no xdist there), `uv run --directory tools/<tool> pytest ...`, never
+Docker-backed tests. Reads the hook's
 JSON on stdin and prints a deny decision, or nothing to let the call through.
 tests/test_test_writer_guard.py covers it."""
 
@@ -11,7 +13,8 @@ from pathlib import Path
 from typing import Any
 
 EDITS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-PYTEST = re.compile(r"uv run pytest -n 0 [^;&|<>`$()\n]+")
+PYTEST = re.compile(r"uv run (pytest -n 0|--directory tools/[a-z0-9-]+ pytest) [^;&|<>`$()\n]+")
+TESTS = re.compile(r"(tools/[a-z0-9-]+/)?tests/")
 
 
 def _repo_relative(file_path: str) -> str | None:
@@ -28,15 +31,18 @@ def check(payload: dict[str, Any]) -> str | None:
     if payload.get("tool_name") == "Bash":
         command = tool_input.get("command", "").strip()
         if not PYTEST.fullmatch(command):
-            return "platform-test-writer runs only `uv run pytest -n 0 <test files>`."
+            return (
+                "platform-test-writer runs only `uv run pytest -n 0 <test files>` or "
+                "`uv run --directory tools/<tool> pytest <test files>`."
+            )
         if "not integration" not in command:
             return 'Add -m "not integration": integration tests start Docker.'
         return None
     path = tool_input.get("file_path") or tool_input.get("notebook_path")
     if payload.get("tool_name") in EDITS and path is not None:
         rel = _repo_relative(path)
-        if rel is None or not rel.startswith("tests/"):
-            return f"platform-test-writer edits only tests/**, not {path}."
+        if rel is None or not TESTS.match(rel):
+            return f"platform-test-writer edits only tests/**, tools/<tool>/tests/**; not {path}."
     return None
 
 

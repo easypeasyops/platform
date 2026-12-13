@@ -83,7 +83,9 @@ is a new patch.
    and to, the digest and its release run, and that on merge servicemonitor-ops rolls to
    the new image. Squash auto-merge (ops isn't prod).
 3. After the merge, `scripts/app-status.sh servicemonitor-ops --expect <digest>` exits 0
-   (recheck for a minute or two) and http://servicemonitor.localhost:8090/ answers. Then
+   (recheck for a minute or two) and http://servicemonitor.localhost:8090/ answers. A new
+   field in `/api/problems` may not show live: an empty `[]` is a healthy answer, and the
+   digest built from the tagged commit carries its tests. Then
    check each ticket's "Done when" on the live page, close it (`/platform-ticket`), and
    delete both branches.
 

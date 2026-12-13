@@ -19,6 +19,7 @@ guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
 
 PYTEST = 'uv run pytest -n 0 -m "not integration" tests/test_platform.py'
+TOOL_PYTEST = 'uv run --directory tools/servicemonitor pytest -m "not integration" tests/x.py'
 
 
 @pytest.mark.parametrize(
@@ -28,6 +29,8 @@ PYTEST = 'uv run pytest -n 0 -m "not integration" tests/test_platform.py'
         ("Write", {"file_path": str(ROOT / "tests/new_dir/test_new.py")}),
         ("Read", {"file_path": str(ROOT / "scripts/cluster.sh")}),
         ("Bash", {"command": PYTEST}),
+        ("Edit", {"file_path": str(ROOT / "tools/servicemonitor/tests/test_problems.py")}),
+        ("Bash", {"command": TOOL_PYTEST}),
     ],
 )
 def test_allowed(tool: str, tool_input: dict[str, Any]) -> None:
@@ -45,6 +48,10 @@ def test_allowed(tool: str, tool_input: dict[str, Any]) -> None:
         ("Bash", {"command": PYTEST + " && rm -rf deploy"}),
         ("Bash", {"command": PYTEST + " $(kubectl delete ns x)"}),
         ("Bash", {"command": "echo x > scripts/cluster.sh"}),
+        ("Edit", {"file_path": str(ROOT / "tools/servicemonitor/app.py")}),
+        ("Bash", {"command": "uv run --directory tools/servicemonitor pytest tests/x.py"}),
+        ("Bash", {"command": TOOL_PYTEST.replace("tools/servicemonitor", "tools/../x")}),
+        ("Bash", {"command": TOOL_PYTEST.replace("tools/servicemonitor", "/etc")}),
     ],
 )
 def test_refused(tool: str, tool_input: dict[str, Any]) -> None:
