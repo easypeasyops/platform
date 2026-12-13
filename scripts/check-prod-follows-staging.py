@@ -57,7 +57,7 @@ def ran_healthy(sha: str, app: str) -> bool:
         ["gh", "api", f"repos/{REPO}/commits/{sha}/status",
          "--jq", '.statuses[] | select(.state == "success") | .context'],
         capture_output=True, text=True, check=True,
-    ).stdout.split()  # fmt: skip
+    ).stdout.splitlines()  # fmt: skip
     return f"deploy/{app}-staging" in contexts
 
 
@@ -91,7 +91,8 @@ def problems() -> list[str]:
         try:
             ran = any(ran_healthy(sha, app) for sha in pins)
         except subprocess.CalledProcessError as error:
-            found.append(f"{prod_file}: can't read the pin commits' statuses: {error.stderr}")
+            reason = " ".join(error.stderr.split())  # one line: an ::error:: ends at a newline
+            found.append(f"{prod_file}: can't read the pin commits' statuses: {reason}")
             continue
         if not ran:
             found.append(

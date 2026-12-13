@@ -173,8 +173,8 @@ staging has not had on main, so staging and prod can't move in one PR (PT-175). 
 isn't having run: a chart new to prod also needs staging's Application to have been Synced
 and Healthy on it, which a laptop job (`scripts/staging-status.py`) posts as a commit status
 on staging's pin commit, since CI can't reach the laptop cluster. A digest prod ran before
-needs no status, so a rollback is never held up (PT-189). The app's image digest is checked the same way in its own repo
-(links' `test_prod_runs_only_what_staging_ran`).
+needs no status, so a rollback is never held up (PT-189). The app's image digest is checked
+the same way in its own repo (links' `test_prod_runs_only_what_staging_ran`).
 
 **SLO rules.** `scripts/gen_slo_rules.py` turns an app's SLO spec into recording rules and
 multi-window burn-rate alerts (each needing a minimum of bad events, so a quiet hour can't

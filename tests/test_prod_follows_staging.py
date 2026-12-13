@@ -44,7 +44,8 @@ def repo(tmp_path: Path) -> Path:
     (tmp_path / "bin").mkdir()
     gh = tmp_path / "bin/gh"  # gh api repos/<repo>/commits/<sha>/status ...
     gh.write_text(
-        '#!/bin/sh\nsha=$(echo "$2" | cut -d/ -f5)\ncat "$STATUSES/$sha" 2>/dev/null\nexit 0\n'
+        '#!/bin/sh\n[ -e "$STATUSES/FAIL" ] && { echo "HTTP 401: Bad credentials" >&2; exit 1; }\n'
+        'sha=$(echo "$2" | cut -d/ -f5)\ncat "$STATUSES/$sha" 2>/dev/null\nexit 0\n'
     )
     gh.chmod(0o755)
     tmp_path = tmp_path / "repo"
@@ -127,3 +128,11 @@ def test_staging_and_prod_in_one_pull_request_is_refused(repo: Path) -> None:
 
 def test_a_change_that_leaves_prod_alone_passes(repo: Path) -> None:
     assert _pull_request(repo, staging=OTHER) == ""
+
+
+def test_unreadable_statuses_refuse_with_the_reason(repo: Path) -> None:
+    _pin(repo, "staging", NEW)
+    _commit(repo, "staging on NEW")
+    (repo.parent / "statuses" / "FAIL").touch()
+    out = _pull_request(repo, refused=True, prod=NEW)
+    assert "can't read the pin commits' statuses: HTTP 401: Bad credentials" in out

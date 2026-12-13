@@ -471,6 +471,9 @@ When the status is missing:
   `tail ~/.local/state/easypeasyops-staging/status.log` says why (`no cluster`, `no fetch`,
   `not posted`); `scripts/staging-status.py --dry-run` shows what it would post. Then rerun
   the PR's `apps` job.
+- **A Renovate prod PR, opened as soon as staging's pin merged:** red by design until
+  staging is Healthy and the job posts (up to 5 minutes, while the laptop is awake). Rerun
+  its `apps` job once the status shows.
 
 ## A platform PR's app e2e
 
