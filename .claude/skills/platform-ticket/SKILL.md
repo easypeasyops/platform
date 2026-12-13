@@ -31,6 +31,10 @@ through the Atlassian connector; without it, say so and stop. Emrah's accountId 
 4. **Sprint:** "move to sprint", "file and start" or "then fix it" adds
    `assignToSprint: "active"` (the upcoming sprint's id when none is started); otherwise
    the backlog. "Start" or "file and start" then goes on to `/platform-ticket-work`.
+   A bug found while working (Emrah, 2026-12-12; no separate bug sprint): it goes in the
+   active sprint only when a sprint ticket's "Done when" can't be shown without its fix,
+   and the ticket says which; otherwise the backlog with a priority, for `/platform-board`
+   to plan. A bug in an app's code is an issue in the app's repo, not a PT ticket.
 
 ## 2. Starting one, and its trail
 
