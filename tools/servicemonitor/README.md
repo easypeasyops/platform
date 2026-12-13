@@ -218,6 +218,7 @@ curl -s http://servicemonitor.localhost:8090/api/problems
     "kind": "alert",
     "namespace": "aipostit-prod",
     "name": "KubeJobFailed",
+    "application": null,
     "severity": "warning",
     "since": "2026-11-16T21:35:28+00:00",
     "runbook": "app-cronjob-and-job-alerts"
@@ -231,6 +232,7 @@ curl -s http://servicemonitor.localhost:8090/api/problems
 | `kind` | `alert` (firing, Watchdog left out), `target down` (a scrape target that isn't up), `replicas` (a namespace's pods: a workload short for over a minute, or with none ready), `CronJob` (late, or its latest Job failed). |
 | `namespace` | Where it is: an alert's `namespace` label (`null` without one), a target's monitor's namespace, the namespace of the pods or the CronJob. |
 | `name` | An alert's name, a target's monitor, `pods` for `replicas` (the read model counts a namespace's workloads, it doesn't name them), a CronJob's name. |
+| `application` | The Argo CD Application an alert is about (`<app>-<env>`): the `name` label of an `ArgoCD*` alert, which says where it is, as it has no `namespace`. `null` for every other alert (another alert's `name` label, a Certificate's or a Rollout's, isn't an Application) and for the other kinds (PT-242). |
 | `severity` | An alert's `severity` label; otherwise the Overview's tone: `critical` for Down (a target down, no pod ready, a failed Job), `warning` for Alert (pods short, a CronJob late). |
 | `since` | When it started, UTC: an alert's `activeAt`; for the other kinds, which have no start time of their own, when this servicemonitor first saw it (so a restart resets it). |
 | `runbook` | The anchor in the platform's `docs/RUNBOOK.md` that the alert's `runbook_url` points to (`log-alerts`); `null` for any other runbook and the other kinds. |
