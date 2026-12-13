@@ -454,6 +454,27 @@ gh api repos/easypeasyops/platform/commits/<sha>/statuses --jq '.[] | .context +
 
 To stop it: `launchctl bootout gui/$(id -u)/com.easypeasyops.staging-status`.
 
+## Prod chart pins
+
+A PR that moves `apps/<app>/envs/prod.yaml` to a service chart digest is refused by the
+`apps` job (`scripts/check-prod-follows-staging.py`) unless staging has had that digest on
+`main` (PT-175) and `<app>-staging` ran it Synced and Healthy: the commit status
+`deploy/<app>-staging: success` on a commit that pinned it in `staging.yaml` (PT-189,
+Staging's deploy status above). A digest prod itself ran before needs no status, so a
+rollback is never held up. `/platform-chart-pin` waits for the status before it opens prod's PR.
+
+When the status is missing:
+
+- **Staging isn't Synced and Healthy on it:** that is the finding. Fix staging first
+  (`scripts/app-status.sh <app>-staging`); prod waits.
+- **Staging is Healthy but nothing posted:** the job isn't running or can't post.
+  `tail ~/.local/state/easypeasyops-staging/status.log` says why (`no cluster`, `no fetch`,
+  `not posted`); `scripts/staging-status.py --dry-run` shows what it would post. Then rerun
+  the PR's `apps` job.
+- **A Renovate prod PR, opened as soon as staging's pin merged:** red by design until
+  staging is Healthy and the job posts (up to 5 minutes, while the laptop is awake). Rerun
+  its `apps` job once the status shows.
+
 ## A platform PR's app e2e
 
 `ci.yml`'s `app-e2e` runs app-template's python-template in staging through
