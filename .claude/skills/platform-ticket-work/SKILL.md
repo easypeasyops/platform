@@ -87,7 +87,8 @@ result, so it is proven before the merge.
    line and suggest `/steward` on the branch.
 5. Watch for the merge yourself; never ask Emrah whether it merged. Start a background
    wait on the PR's state (`gh pr view <n> --json state` about once a minute,
-   `run_in_background`; `gh event listen` gets HTTP 403 for this account) and go to step 5
+   `run_in_background`; `gh event listen` gets HTTP 403 for this account, so ignore the
+   hint `gh` prints suggesting it) and go to step 5
    when it says `MERGED`. A `CLOSED` PR: say so and stop. CI isn't polled: Auto-fix brings
    failures to the session. Without Auto-fix (no `ccd_pr` tools), the same wait checks CI
    too: `gh pr checks <n>`, a failed check spotted with `awk -F'\t' '$2 == "fail"'` (the
