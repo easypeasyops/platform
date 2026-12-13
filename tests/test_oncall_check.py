@@ -436,6 +436,24 @@ def test_the_slack_post_is_links_only() -> None:
     assert "PR none" in oncall.slack_text(ALERT, pasted)
 
 
+def test_the_slack_post_leaves_out_a_missing_namespace() -> None:
+    """PT-242: an Argo CD alert has `"namespace": None`; the post never says "in None"."""
+    argo = {**ALERT, "namespace": None, "name": "ArgoCDAppUnhealthy"}
+    no_namespace = {k: v for k, v in argo.items() if k != "namespace"}
+    for problem in (argo, no_namespace):
+        ticketed = oncall.slack_text(problem, ANSWER)
+        assert ticketed.startswith(
+            "On-call agent: ArgoCDAppUnhealthy: filed"
+            " https://consultingcem.atlassian.net/browse/PT-301,"
+        )
+        no_ticket = oncall.slack_text(problem, "it crashed")
+        assert no_ticket.startswith(
+            "On-call agent: ArgoCDAppUnhealthy (3f0c9a1e5b7d2c48): no ticket;"
+        )
+        for text in (ticketed, no_ticket):
+            assert "in None" not in text
+
+
 def test_the_agent_kubeconfig_is_rewritten_before_a_run(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[list[str]] = []
 
