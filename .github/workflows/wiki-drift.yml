@@ -58,8 +58,9 @@ jobs:
               echo "EOF_REPORT"
             } >>"$GITHUB_OUTPUT"
           fi
-          # 1 is drift found: the report job files it, and the run stays green.
-          if ((status == 1)); then
+          # 1 with a report is drift found: the report job files it, and the run stays green.
+          # 1 without one is Python failing (an uncaught error, "no space PLAT"): red.
+          if ((status == 1)) && [[ -f "$report" ]]; then
             echo "found=true" >>"$GITHUB_OUTPUT"
             status=0
           fi

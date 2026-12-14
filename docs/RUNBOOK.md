@@ -2455,8 +2455,8 @@ or to a line (`#L10`), is never listed as changed.
   link opens it, or comments on it while it's open; a clean run closes it. The run's summary
   has the full report when the issue's is cut. **Green** is a check that ran, whatever it
   found: drift is the weekly finding, and the issue carries it. **Red** is a check that
-  couldn't run (exit 2: Confluence refused the token, a script error) or an issue that
-  couldn't be filed (PT-260).
+  couldn't run (Confluence refused the token or can't show it the space, a script error: any
+  exit but 1 with a report) or an issue that couldn't be filed (PT-260).
   `gh issue list --search "PLAT pages drifted in:title"`.
 - **A page listed under "changed"**: read its commits and decide whether the page still says
   what is true. If not, fix it with `/platform-wiki` (one page per edit). A page whose text

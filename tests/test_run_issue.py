@@ -233,7 +233,7 @@ def test_the_wiki_drift_check_reports_what_it_found_and_keeps_its_credentials_se
     workflow = yaml.safe_load((ROOT / ".github/workflows/wiki-drift.yml").read_text())
     assert workflow["permissions"] == {"contents": "read"}
     check = next(s for s in workflow["jobs"]["check"]["steps"] if s.get("id") == "check")
-    assert "if ((status == 1)); then" in check["run"]
+    assert 'if ((status == 1)) && [[ -f "$report" ]]; then' in check["run"]
     assert 'echo "found=true" >>"$GITHUB_OUTPUT"' in check["run"]
     assert workflow["jobs"]["check"]["outputs"]["found"] == "${{ steps.check.outputs.found }}"
     env = check["env"]
