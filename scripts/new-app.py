@@ -31,7 +31,9 @@ origin/main, so the checkout you run it from is left alone.
            keys in deploy/secrets/app-stores.yaml. That PR auto-merges, and Argo CD
            deploys staging. Before all that, it creates the app's alert channels,
            #<app>-alerts-staging and #<app>-alerts-prod, with the Slack bot (Keychain's
-           token; a channel that exists is kept), and the platform PR adds the app to
+           token; a channel that exists is kept) and invites the platform's list
+           (deploy/slack/alerts.yaml) and the app's (apps/<app>/deploy/alerts.yaml in its
+           checkout, if there is one) into both. The platform PR adds the app to
            Alertmanager's `apps` routes, so its alerts post there. Without a token it
            prints that step instead. With --env-file, it waits for that merge and loads the file's
            keys into the store (scripts/load-app-env.sh, which also saves them in Keychain);
@@ -72,6 +74,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -285,29 +288,74 @@ def slack_token() -> str | None:
     return found.stdout.strip() or None
 
 
-def create_channels(app: str) -> bool:
+def slack(token: str, method: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Slack's answer to a method: POSTed with a JSON body, or a GET of the query in it."""
+    url, data = f"{SLACK_API}/{method}", None
+    if method == "conversations.list":  # a read method: Slack takes no JSON body for it
+        url += "?" + urllib.parse.urlencode(body or {})
+    else:
+        data = json.dumps(body).encode()
+    request = urllib.request.Request(  # noqa: S310 # SLACK_API: Slack's https, or a test's
+        url,
+        data=data,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json; charset=utf-8",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+        answer: dict[str, Any] = json.load(response)
+    return answer
+
+
+def invitees(path: Path) -> list[str]:
+    """The Slack member IDs in an alerts.yaml's slack.invite; none without the file."""
+    if not path.is_file():
+        return []
+    return list((yaml.safe_load(path.read_text()) or {}).get("slack", {}).get("invite") or [])
+
+
+def channel_id(token: str, name: str) -> str:
+    """A public, unarchived channel's ID, by its name (scope channels:read)."""
+    query = {"types": "public_channel", "exclude_archived": "true", "limit": "1000"}
+    while True:
+        answer = slack(token, "conversations.list", query)
+        if not answer["ok"]:
+            sys.exit(f"Slack refused to list channels: {answer.get('error')}")
+        for channel in answer["channels"]:
+            if channel["name"] == name:
+                return str(channel["id"])
+        if not (cursor := answer.get("response_metadata", {}).get("next_cursor")):
+            sys.exit(
+                f"Slack has #{name}, but archived or private: unarchive it or make it public "
+                "(RUNBOOK, Slack alerts), or every send to it fails"
+            )
+        query["cursor"] = cursor
+
+
+def create_channels(app: str, d: Path) -> bool:
     """Create #<app>-alerts-staging and -prod with the alerts bot (PT-259; its scope
-    channels:manage); one that exists is kept. False, and nothing done, without a token.
-    Slack says name_taken for an archived or private channel too: the routes would then
-    fail every send (RUNBOOK, Slack alerts)."""
+    channels:manage); one that exists is kept. Then invite the platform's list and the app's
+    (PT-270): already in counts as done, so a rerun invites only who is new. False, and
+    nothing done, without a token. Slack says name_taken for an archived or private channel
+    too: that stops it, as the routes would fail every send (RUNBOOK, Slack alerts)."""
     token = slack_token()
     if not token:
         return False
+    people = invitees(PLATFORM / "deploy/slack/alerts.yaml")
+    people += [p for p in invitees(d / f"apps/{app}/deploy/alerts.yaml") if p not in people]
     for env in ("staging", "prod"):
         name = f"{app}-alerts-{env}"
-        request = urllib.request.Request(  # noqa: S310 # SLACK_API: Slack's https, or a test's
-            f"{SLACK_API}/conversations.create",
-            data=json.dumps({"name": name}).encode(),
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Content-Type": "application/json; charset=utf-8",
-            },
-        )
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-            answer = json.load(response)
+        answer = slack(token, "conversations.create", {"name": name})
         if not answer["ok"] and answer.get("error") != "name_taken":
             sys.exit(f"Slack refused #{name}: {answer.get('error')}")
         print(f"#{name}: {'created' if answer['ok'] else 'already there'}")
+        channel = answer["channel"]["id"] if answer["ok"] else channel_id(token, name)
+        for person in people:  # one at a time: Slack's already_in_channel names no one
+            answer = slack(token, "conversations.invite", {"channel": channel, "users": person})
+            if not answer["ok"] and answer.get("error") != "already_in_channel":
+                sys.exit(f"Slack refused to invite {person} to #{name}: {answer.get('error')}")
+            print(f"#{name}: {person} {'invited' if answer['ok'] else 'already in'}")
     return True
 
 
@@ -565,7 +613,7 @@ def staging(app: str, repo: str, d: Path, env_file: Path | None, local: bool) ->
     # Alertmanager posts only for the apps its `apps` routes list (PT-235): a channel Slack
     # doesn't have would fail every send and raise a critical alert. So the channels come
     # first, and the routes only once they exist.
-    channels = not local and create_channels(app)
+    channels = not local and create_channels(app, d)
     if not local:  # local: no release; the image is a local build
         release(app, repo, d)
     tags = json.loads(
@@ -583,7 +631,7 @@ def staging(app: str, repo: str, d: Path, env_file: Path | None, local: bool) ->
     if channels:
         print(
             f"\n{app}'s alerts post to #{app}-alerts-staging and #{app}-alerts-prod once the "
-            "platform PR has merged: join them in Slack to see them"
+            "platform PR has merged"
         )
     else:
         print(

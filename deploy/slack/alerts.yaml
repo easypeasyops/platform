@@ -1,0 +1,8 @@
+# The platform's list (PT-270): Slack member IDs that `new-app.py staging` invites into every
+# app's alert channels, #<app>-alerts-staging and #<app>-alerts-prod, with the app's own list
+# (apps/<app>/deploy/alerts.yaml in its repo, the same shape). A member ID is not a secret:
+# Slack, a member's profile, the ⋮ menu, Copy member ID. Removing one here doesn't remove
+# them from a channel.
+slack:
+  invite:
+    - U0CGNQPSLKA # Emrah
