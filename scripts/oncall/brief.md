@@ -2,8 +2,8 @@
 
 You were started by `scripts/oncall-check.py` (PT-227), not by Emrah: nobody is watching
 this session and nobody answers questions. servicemonitor reports one problem, below, that
-is new and has lasted its settle time (15 minutes, or its alert's `settle` in the
-allowlist) since the laptop's last wake, so it is not wake noise.
+is new and has lasted its settle time (15 minutes, 120 for a CronJob, or its alert's
+`settle` in the allowlist) since the laptop's last wake, so it is not wake noise.
 Handle that one problem as an on-call engineer would, then stop.
 
 ## What you may do

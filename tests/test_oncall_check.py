@@ -38,6 +38,12 @@ ARGO_ALERT = {
     "id": "a7d4e1c20b958f36", "kind": "alert", "namespace": None, "name": "ArgoCDSyncFailed",
     "severity": "critical", "since": "2026-12-11T17:58:00+00:00", "runbook": "argocd",
 }  # fmt: skip
+CRONJOB_ALERT = {
+    "id": "c5e8f1a2d4b60973", "kind": "alert", "namespace": "shortly-prod",
+    "name": "CronJobRunMissed",
+    "severity": "ticket", "since": "2026-12-11T17:58:00+00:00",
+    "runbook": "app-cronjob-and-job-alerts",
+}  # fmt: skip
 CRONJOB = {
     "id": "8b21d07c4e9fa365", "kind": "CronJob", "namespace": "aipostit-prod", "name": "purge",
     "severity": "warning", "since": "2026-12-11T17:59:00+00:00", "runbook": None,
@@ -189,6 +195,23 @@ def test_a_wake_restarts_the_own_settle_time_of_an_alert(laptop: Laptop) -> None
     assert laptop.started == ["a7d4e1c20b958f36"]
 
 
+def test_a_cronjob_problem_after_a_wake_waits_2_hours_the_others_15(laptop: Laptop) -> None:
+    """PT-264: an hourly CronJob that missed runs while the laptop slept clears only at its
+    next run, an hour or two after the wake; 15 minutes filed four tickets on 2026-12-13."""
+    laptop.wake = laptop.at
+    laptop.problems = [ALERT, CRONJOB_ALERT, CRONJOB]
+    laptop.check()
+    laptop.every_5_minutes(15)
+    assert laptop.started == ["3f0c9a1e5b7d2c48"]
+    laptop.every_5_minutes(100)
+    assert laptop.started == ["3f0c9a1e5b7d2c48"]
+    assert "c5e8f1a2d4b60973 settles" in laptop.check()
+    laptop.every_5_minutes(5)  # 120 minutes since the wake
+    assert laptop.started == ["3f0c9a1e5b7d2c48", "c5e8f1a2d4b60973"]
+    laptop.every_5_minutes(5)
+    assert laptop.started == ["3f0c9a1e5b7d2c48", "c5e8f1a2d4b60973", "8b21d07c4e9fa365"]
+
+
 def test_a_known_problem_starts_no_second_run(laptop: Laptop) -> None:
     laptop.problems = [ALERT]
     laptop.check()
@@ -253,7 +276,7 @@ def test_one_problem_at_a_time_the_oldest_first(laptop: Laptop) -> None:
     laptop.problems = [ALERT]
     laptop.check()
     laptop.every_5_minutes(5)
-    laptop.problems = [CRONJOB, ALERT]
+    laptop.problems = [{**CRONJOB, "kind": "Deployment"}, ALERT]  # a CronJob waits 2 hours
     laptop.every_5_minutes(10)
     assert laptop.started == ["3f0c9a1e5b7d2c48"]
     assert "8b21d07c4e9fa365 settles" in laptop.check()
@@ -610,7 +633,7 @@ def test_a_fourth_pr_in_a_day_is_a_ticket(laptop: Laptop) -> None:
     laptop.problems = []
     laptop.every_5_minutes(5)
     laptop.at += timedelta(hours=4)  # the first of the three is now over 24 hours old
-    settle(laptop, CRONJOB)
+    settle(laptop, ARGO_ALERT)
     assert laptop.modes[1] is None
 
 

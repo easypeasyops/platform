@@ -15,9 +15,11 @@ No model decides anything here; the only model run of its own is PT-252's ticket
 only the two Jira tools (close_ticket). Each check reads servicemonitor's /api/problems
 (PT-226) and keeps what it saw in STATE/state.json. It starts headless Claude
 (scripts/oncall/) only for a problem id it hasn't handled that has lasted its settle time
-(SETTLE, or an alert's own `settle` in scripts/oncall/allowlist.yaml) since the later of its
-first sighting and the last wake: a wake restarts pods, makes rule groups miss evaluations
-and runs late CronJobs (PT-212, PT-68, PT-50, PT-104), and those clear within minutes.
+(SETTLE, or an alert's own `settle` in scripts/oncall/allowlist.yaml, or CRONJOB_SETTLE for
+servicemonitor's CronJob problems) since the later of its first sighting and the last wake: a
+wake restarts pods, makes rule groups miss evaluations and runs late CronJobs (PT-212, PT-68,
+PT-50, PT-104), and those clear within minutes. A run missed while the laptop slept clears
+only at the CronJob's next run, an hour or two after the wake (PT-264).
 
 The last wake is the later of macOS's (sysctl kern.waketime, or kern.boottime after a
 restart: the Docker VM and the kind node sleep with the Mac) and the node's Ready transition
@@ -72,6 +74,7 @@ STATE = Path(os.environ.get("ONCALL_STATE", Path.home() / ".local/state/easypeas
 PROBLEMS_URL = "http://servicemonitor.localhost:8090/api/problems"
 CONTEXT = "kind-shortly"
 SETTLE = timedelta(minutes=15)
+CRONJOB_SETTLE = timedelta(minutes=120)  # PT-264; CronJobRunMissed's `settle` in the allowlist
 RUN_TIMEOUT = timedelta(minutes=30)
 # PT-14's laptop watcher state (RUNBOOK, "When alerting itself is down"): `alarm` is its own
 # verdict, which already allows for sleep and a stopped cluster; `checked` goes stale when the
@@ -190,7 +193,10 @@ def monitor_problem(problem_id: str, detail: str) -> Problem:
 
 def settle(problem: Problem) -> timedelta:
     """How long a problem waits for a run: its alert's `settle` minutes in the allowlist,
-    else SETTLE. ArgoCDSyncFailed clears about 15 minutes after a failed sync (PT-243)."""
+    CRONJOB_SETTLE for a CronJob, else SETTLE. ArgoCDSyncFailed clears about 15 minutes after a
+    failed sync (PT-243); a CronJob's missed run, at its next run (PT-264)."""
+    if problem.get("kind") == "CronJob":
+        return CRONJOB_SETTLE
     allowlist = ONCALL / "allowlist.yaml"
     if problem.get("kind") == "alert" and allowlist.exists():
         entry = yaml.safe_load(allowlist.read_text())["alerts"].get(problem.get("name"), {})

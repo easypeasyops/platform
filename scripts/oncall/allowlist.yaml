@@ -125,6 +125,7 @@ alerts:
   CronJobRunMissed:
     class: propose
     reason: Mostly a laptop sleep, but a refused Job looks the same; a rerun is a hand-run command in the app's namespace
+    settle: 120 # a run missed while the laptop slept clears at the next run, 1-2 hours after the wake (PT-264)
   CronJobLastRunFailed:
     class: propose
     reason: The app's job; its fix is in the app's repo
