@@ -653,8 +653,9 @@ json.dump(app, sys.stdout)' \
   # The root as this run's values render it, before the root's own wait: on a re-run that
   # changes them, the root's last comparison would otherwise pass for the new one.
   # Synced is what this wait is for. Its health is the root's, so Progressing will do: the
-  # root's own wait below gives the whole tree 900 s. Waiting for Healthy here held that
-  # tree, apps included, to 300 s (EKS run 49169044230: shortly-staging still starting).
+  # root's own wait below gives the platform's tree 900 s. Waiting for Healthy here held
+  # that tree to 300 s when this wait caught the root mid-sync (EKS run 49169044230: the
+  # root Healthy at 234 s, the bootstrap still showing Progressing at 300 s).
   wait_synced platform-bootstrap 300 Synced/Progressing || exit 1
   # The root is Healthy once every wave is: Argo CD reports each child's health
   # (argocd-cm, deploy/kind/argocd-values.yaml) and syncs wave 1 only after wave 0.
