@@ -56,6 +56,13 @@ def job(
         series(cluster, "failed").append({"metric": metric, "value": [NOW, "1"]})
 
 
+def slept(cluster: Cluster, asleep: bool) -> None:
+    """Edit the recording: the platform's sleep signal (PT-266) reads 1 or 0."""
+    series(cluster, "slept")[:] = [
+        {"metric": {"__name__": "platform:slept_last_3h"}, "value": [NOW, "1" if asleep else "0"]}
+    ]
+
+
 def states(namespace: str) -> dict[str, str]:
     return {c["name"]: c["state"] for c in read()["cronjobs"][namespace]}
 
@@ -91,6 +98,16 @@ def test_on_time_within_two_intervals(cluster: Cluster) -> None:
 def test_late_past_two_intervals(cluster: Cluster) -> None:
     answer(cluster, "success", SYNC, NOW - 2 * 3600 - 60)
     assert states("aipostit-prod")["aipostit-sync-buffer"] == "late"
+
+
+def test_late_after_a_sleep_is_neither_late_nor_on_time(cluster: Cluster) -> None:
+    """PT-267: the laptop slept 45 minutes or more in the last 3 hours: the run after the
+    wake clears it. Not a warning, not on time either. The recording's signal is 0, so
+    test_the_recording_two_on_time_and_two_late shows them late without a sleep."""
+    slept(cluster, True)
+    assert states("aipostit-prod")["aipostit-purge-invites"] == "late, the laptop slept"
+    assert states("aipostit-prod")["aipostit-sync-buffer"] == "on time"
+    assert "cron 2/4 on time" in tiles(page())["aipostit-prod"][2]
 
 
 def test_the_latest_job_failed_turns_the_tile_alert_until_a_newer_one_succeeds(

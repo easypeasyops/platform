@@ -7,7 +7,9 @@ when its latest Job (the newest one it owns) has failed pods and no succeeded on
 created within two schedule intervals, so a failure kept in the Job history stops counting
 once the schedule has moved on (a CronJob that then didn't run again is late instead);
 never run, while it has no successful run (unknown, never on time); late, when its last
-success is older than two schedule intervals; else on time.
+success is older than two schedule intervals; else on time. Late while the laptop slept 45
+minutes or more in the last 3 hours (the platform's platform:slept_last_3h, PT-266) is no
+warning: the run after the wake clears it (PT-267).
 
 The interval is the gap between kube-state-metrics' next run and the run before it, which
 this module works out from the schedule, in the CronJob's time zone. "Now" is when
@@ -29,6 +31,7 @@ QUERIES = {
     ' kube_job_owner{owner_kind="CronJob"}',
     "failed": "kube_job_status_failed > 0"
     " unless on (namespace, job_name) kube_job_status_succeeded > 0",
+    "slept": "platform:slept_last_3h",  # 1: the laptop slept (PT-266); absent: it didn't
 }
 MACROS = {
     "@yearly": "0 0 1 1 *",
@@ -124,6 +127,7 @@ def shape(answers: dict[str, dict[str, Any]]) -> dict[str, list[dict[str, Any]]]
     failed = {
         (s["metric"]["namespace"], s["metric"]["job_name"]) for s in answers["failed"]["result"]
     }
+    slept = any(float(s["value"][1]) == 1 for s in answers["slept"]["result"])
     latest: dict[tuple[str, str], tuple[float, str]] = {}  # (created, Job) per CronJob
     for s in answers["jobs"]["result"]:
         owner = (s["metric"]["namespace"], s["metric"]["owner_name"])
@@ -153,6 +157,8 @@ def shape(answers: dict[str, dict[str, Any]]) -> dict[str, list[dict[str, Any]]]
             state, tone = "never run", "unknown"
         elif interval is None:
             state, tone = "schedule not understood", "unknown"  # or its time zone
+        elif now - success > window and slept:
+            state, tone = "late, the laptop slept", "unknown"
         elif now - success > window:
             state, tone = "late", "warn"
         else:

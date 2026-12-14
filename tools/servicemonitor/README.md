@@ -88,11 +88,13 @@ it, so restarts are counted from 10 minutes after the node's boot (node-exporter
 
 A namespace with CronJobs also says "cron S/N on time", and its group on the Monitors tab
 lists each one: its state, last success, next run and schedule (`app/cronjobs.py`, six
-kube-state-metrics queries; no Kubernetes API call). One is late when its last success is
+kube-state-metrics queries and the platform's sleep signal; no Kubernetes API call). One is late when its last success is
 older than two schedule intervals (worked out from its schedule), and failed when its
 latest Job has failed pods and no succeeded one and was created within two intervals; either
-makes its row Alert. One that has never succeeded is Unknown, never on time; a suspended
-one is named, not counted. A next run in the past means the run before it was missed.
+makes its row Alert. While the laptop slept 45 minutes or more in the last 3 hours
+(`platform:slept_last_3h`, PT-266), a late one is "late, the laptop slept" and Unknown, not
+a problem: the run after the wake clears it (PT-267). One that has never succeeded is
+Unknown, never on time; a suspended one is named, not counted. A next run in the past means the run before it was missed.
 
 The Overview's platform components panel has a line per component (Argo CD, the front
 door, Kyverno, ...): its monitors' targets up, its alerts firing, a dashboard link and one
@@ -229,7 +231,7 @@ curl -s http://servicemonitor.localhost:8090/api/problems
 | Field | What it is |
 |---|---|
 | `id` | 16 hex characters, the same on every call while the problem lasts: a hash of its kind and what it is about (an alert's labels; a target's monitor and endpoint; a namespace; a CronJob's namespace and name). |
-| `kind` | `alert` (firing, Watchdog left out), `target down` (a scrape target that isn't up), `replicas` (a namespace's pods: a workload short for over a minute, or with none ready), `CronJob` (late, or its latest Job failed). |
+| `kind` | `alert` (firing, Watchdog left out), `target down` (a scrape target that isn't up), `replicas` (a namespace's pods: a workload short for over a minute, or with none ready), `CronJob` (late while the laptop didn't sleep, or its latest Job failed). |
 | `namespace` | Where it is: an alert's `namespace` label (`null` without one), a target's monitor's namespace, the namespace of the pods or the CronJob. |
 | `name` | An alert's name, a target's monitor, `pods` for `replicas` (the read model counts a namespace's workloads, it doesn't name them), a CronJob's name. |
 | `application` | The Argo CD Application an alert is about (`<app>-<env>`): the `name` label of an `ArgoCD*` alert, which says where it is, as it has no `namespace`. `null` for every other alert (another alert's `name` label, a Certificate's or a Rollout's, isn't an Application) and for the other kinds (PT-242). |

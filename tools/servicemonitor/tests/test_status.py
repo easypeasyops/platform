@@ -379,7 +379,7 @@ def test_the_queries_are_cached(cluster: Cluster) -> None:
     read()
     read()
     paths = [r.url.path for r in cluster.requests]
-    assert len(paths) == 21
+    assert len(paths) == 22
     queries = [r.url.params["query"] for r in cluster.requests if r.url.path == "/api/v1/query"]
     assert sorted(queries) == sorted(  # each once; read at once, so in no set order
         [
