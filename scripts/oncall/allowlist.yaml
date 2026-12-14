@@ -121,6 +121,14 @@ alerts:
     class: propose
     reason: A listener on the shared Gateway serves prod too; reverting the merge that changed it changes prod, so Emrah decides (2026-12-11)
 
+  # Slack alerts (PT-258)
+  AlertmanagerFailedToSendAlerts:
+    class: propose
+    reason: A refused Slack token or a missing channel; a new token and channels are Emrah's
+  AlertmanagerClusterFailedToSendAlerts:
+    class: propose
+    reason: The same, nothing reaches Slack; a new token and channels are Emrah's
+
   # App CronJob and Job alerts
   CronJobRunMissed:
     class: propose
