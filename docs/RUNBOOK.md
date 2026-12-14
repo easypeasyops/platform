@@ -1936,7 +1936,8 @@ reads the source's Cluster and ObjectStore, and restores with the bucket keys in
 workload identity (a GKE run's), as the copy's own service account, with no keys. Each GKE
 run runs dbcanary's drill once (The weekly GKE run). A drill missed while the laptop slept starts on
 waking, up to 6 hours late, and one the laptop slept through mid-run finishes after waking
-(the Job's deadline is 6 hours too: PT-250). From 16:00 the drills add one ~128Mi Postgres
+(the Job's deadline is 6 hours too, and a copy whose removal timed out goes at the next run:
+PT-250). From 16:00 the drills add one ~128Mi Postgres
 copy per database for a few minutes: check `kubectl top node` before a heavy local step then.
 
 ```sh

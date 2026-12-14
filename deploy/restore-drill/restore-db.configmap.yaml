@@ -108,7 +108,9 @@ data:
         echo "kept:  kubectl -n $NS exec -it $COPY-1 -c postgres -- psql -d $db"
         echo "then:  kubectl -n $NS delete cluster/$COPY objectstore/$COPY-source secret/$KEYS"
       else
-        remove_copy
+        # Not fatal: its delete waits 120 s of wall clock, which a laptop sleep can use up after
+        # the restore passed (PT-250). A copy left behind goes at the next run's clean slate.
+        remove_copy || echo "restore-db: the copy isn't removed yet; the next run removes it" >&2
       fi
     }
 
