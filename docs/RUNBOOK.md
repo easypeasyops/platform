@@ -1120,7 +1120,7 @@ they are also listed in `/api/problems`, so the on-call check sees them (PT-258)
 
 | Alert | Means | First look |
 | --- | --- | --- |
-| `AlertmanagerFailedToSendAlerts` (warning) | Over 1% of one integration's sends (`integration="slack"`) failed over 15 minutes, for 5 minutes. Slack's refusals (`ok: false`) count. The metric names no receiver or channel, so this can't tell a revoked token from a missing channel | `kubectl -n monitoring logs alertmanager-kps-alertmanager-0 -c alertmanager \| grep -i slack`. `invalid_auth` or `token_revoked`: a new token, `scripts/load-slack.sh` (Set up the Slack app, above). `channel_not_found` or `not_in_channel`: the channel (A new app's channels, above) |
+| `AlertmanagerFailedToSendAlerts` (warning) | Over 1% of one integration's sends (`integration="slack"`) failed over 15 minutes, for 5 minutes. Slack's refusals (`ok: false`) count. The metric names no receiver or channel, so this can't tell a revoked token from a missing channel | `kubectl -n monitoring logs alertmanager-kps-alertmanager-0 -c alertmanager \| grep -i slack`. `invalid_auth` or `token_revoked`: a new token, `scripts/load-slack.sh` (Set up the Slack app, once, above). `channel_not_found` or `not_in_channel`: the channel (A new app's channels, above) |
 | `AlertmanagerClusterFailedToSendAlerts` (critical) | The same, across every Alertmanager replica (one here): nothing reaches Slack | The same |
 
 The platform's own alerts go to #platform-alerts: `ArgoCDDown`, and Argo CD's alerts on the
