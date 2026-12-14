@@ -1113,6 +1113,16 @@ those alerts can't tell an app's missing channel from the platform's. The ops na
 (`servicemonitor-ops`, `dbcanary-ops`, `deploybot-ops`) stay out of it: their alerts stay in Alertmanager
 (`pager`, `tickets`).
 
+**When Slack refuses Alertmanager's posts**, the stack's own alerts say so. They go to
+#platform-alerts too, which is no help when the token is broken. Like every firing alert,
+they are also listed in `/api/problems`, so the on-call check sees them (PT-258).
+`tests/test_alerting.py` checks that `defaultRules` keeps them on.
+
+| Alert | Means | First look |
+| --- | --- | --- |
+| `AlertmanagerFailedToSendAlerts` (warning) | Over 1% of one integration's sends (`integration="slack"`) failed over 15 minutes, for 5 minutes. Slack's refusals (`ok: false`) count. The metric names no receiver or channel, so this can't tell a revoked token from a missing channel | `kubectl -n monitoring logs alertmanager-kps-alertmanager-0 -c alertmanager \| grep -i slack`. `invalid_auth` or `token_revoked`: a new token, `scripts/load-slack.sh` (Set up the Slack app, above). `channel_not_found` or `not_in_channel`: the channel (A new app's channels, above) |
+| `AlertmanagerClusterFailedToSendAlerts` (critical) | The same, across every Alertmanager replica (one here): nothing reaches Slack | The same |
+
 The platform's own alerts go to #platform-alerts: `ArgoCDDown`, and Argo CD's alerts on the
 platform's Applications (projects `platform` and `apps`), titled "on <Application>". All
 tickets: yellow, never `@channel`. So does the front door's `FrontDoorRouteWithoutBackend`
@@ -1177,10 +1187,11 @@ back". It reads Slack's token from Keychain (`easypeasyops-slack-bot-token`, as
   container, `shortly-control-plane`, runs. When it doesn't (`scripts/cluster.sh down`
   deletes it; Docker stopped) the watch disarms, and the first ping after the cluster is
   back arms it again, however long `up` takes. The receiver starts disarmed too.
-- **Not caught**: a cluster that comes up and never pings once, Docker itself stopping, and
-  Alertmanager failing to reach Slack while it still pings (a broken token: Platform
-  secrets). With the receiver stopped, Alertmanager's own `AlertmanagerFailedToSendAlerts`
-  fires for the failed pings and goes to #platform-alerts. In CI and on a cloud nothing
+- **Not caught**: a cluster that comes up and never pings once, and Docker itself stopping.
+  Alertmanager failing to reach Slack while it still pings (a broken token) isn't this
+  watch's to catch: `AlertmanagerFailedToSendAlerts` fires and is listed in `/api/problems`
+  (When Slack refuses Alertmanager's posts, above). With the receiver stopped, the same
+  alert fires for the failed pings and goes to #platform-alerts. In CI and on a cloud nothing
   listens and the name doesn't resolve: the pings fail there, and nobody is told.
 
 **Is alerting alive?** The state file, for people and for the on-call check (PT-227):
