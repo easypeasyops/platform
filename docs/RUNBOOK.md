@@ -209,8 +209,9 @@ after one failed sync and so could clear before a 15-minute settle (PT-243). Cro
 wait 120 minutes (PT-264): `CronJobRunMissed`'s `settle`, and servicemonitor's own CronJob
 problems in the script. A run missed while the laptop slept clears only at the CronJob's next
 run, an hour or two after the wake: on 2026-12-13 a 15-minute settle filed four tickets for
-one sleep. An app's own CronJob alerts aren't in the allowlist: their `for:`, in the app's
-repo, is their wait.
+one sleep. Since PT-266 a sleep holds `CronJobRunMissed` back for 2h15m (below), so the
+settle is a second guard. An app's own CronJob alerts aren't in the allowlist: their `for:`,
+in the app's repo, is their wait.
 servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so is its 503
 when a source didn't answer (`servicemonitor-degraded`); while it can't be read, the problems
 it last listed stand, so its restart doesn't make them new. PT-14's watcher state
@@ -1283,7 +1284,7 @@ To the app's own channel, #<app>-alerts-<env> (Slack alerts, above), for every a
 
 | Alert | Means | First look |
 | --- | --- | --- |
-| `CronJobRunMissed` (ticket) | A scheduled run was never started, and its starting deadline (the service chart's: 50 minutes) has passed: the controller skipped it for good. Resolves when a run starts again. Quiet while the laptop slept 30 minutes or more in the last 3 hours (below): a CronJob still stuck fires 2.5 hours after the wake | `kubectl -n <ns> get cronjob <name>` (LAST SCHEDULE); its events in the logs (Logs, Kubernetes events: a `FailedCreate` is a refused Job); none at all is a laptop that slept, or a long wait the controller overslept (below) |
+| `CronJobRunMissed` (ticket) | A scheduled run was never started, and its starting deadline (the service chart's: 50 minutes) has passed: the controller skipped it for good. Resolves when a run starts again. Quiet while the laptop slept 45 minutes or more in the last 3 hours (below): a CronJob still stuck fires about 2.5 hours after the wake | `kubectl -n <ns> get cronjob <name>` (LAST SCHEDULE); its events in the logs (Logs, Kubernetes events: a `FailedCreate` is a refused Job); none at all is a laptop that slept, or a long wait the controller overslept (below) |
 | `CronJobLastRunFailed` (ticket) | A CronJob's latest run failed: no run of it has succeeded since that one started. Resolves when a later run succeeds, or when the failed Job is gone (the chart keeps it a day) | `kubectl -n <ns> logs job/<job_name>` while its pod is kept; after, its lines in the logs (Logs) and its events (Logs, Kubernetes events: `DeadlineExceeded` is a run longer than the job's `activeDeadlineSeconds`) |
 | `KubeJobFailed` (warning) | A Job no CronJob owns failed (one made by hand). Fires until the Job is gone | `kubectl -n <ns> logs job/<name>`; once understood, `kubectl -n <ns> delete job <name>` clears it |
 
@@ -1297,10 +1298,11 @@ wait of hours that the laptop half-sleeps through can end past the 50-minute dea
 
 **A run missed while the laptop slept** raises nothing (PT-266): the run after the wake
 clears it. The signal is `platform:slept_last_3h` (`deploy/argocd/platform/files/prometheus-rules.yaml`),
-1 when the laptop slept 30 minutes or more in the last 3 hours: a sleep leaves a hole in
+1 when the laptop slept 45 minutes or more in the last 3 hours: a sleep leaves a hole in
 Prometheus's scrapes of itself. An app's own alert on a job that didn't run can use it too:
 add `unless on () platform:slept_last_3h == 1` to its expression. A Prometheus restart or a
-new cluster counts as a sleep for 2.5 hours.
+new cluster counts as a sleep for 2h15m. A CronJob stuck before the sleep resolves on the
+wake and fires again about 2.5 hours later.
 
 ## External Secrets alerts
 

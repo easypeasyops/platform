@@ -35,14 +35,15 @@ groups:
           runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#prometheus-misses-rule-evaluations
   - name: platform-sleep
     rules:
-      # 1 when the laptop slept 30 minutes or more in the last 3 hours, else 0 (PT-266): for
+      # 1 when the laptop slept 45 minutes or more in the last 3 hours, else 0 (PT-266): for
       # an alert on a job that didn't run, which a sleep explains (`unless on ()
       # platform:slept_last_3h == 1`). A sleep freezes the cluster's VM, so it leaves a hole
-      # in Prometheus's scrapes of itself: 720 in 3 hours at the 15s scrapeInterval, 600 is
-      # 30 minutes short. An hourly CronJob that missed its runs in a sleep runs again within
-      # about 1h20 of the wake (2026-12-13), and the signal stays 1 until 2.5 hours after it.
-      # Idle sleeps of a minute or two while in use add up (counts of 560 to 700 seen); a
-      # Prometheus restart or a new cluster counts as a sleep too. sum(): a restarted pod is
-      # a new series.
+      # in Prometheus's scrapes of itself: 720 in 3 hours at the 15s scrapeInterval, 540 is
+      # 45 minutes short. A run is skipped only past its 50-minute starting deadline. An
+      # hourly CronJob that missed its runs in a sleep runs again within about 1h20 of the
+      # wake (2026-12-13), and the signal stays 1 until 2h15m after it. Idle sleeps of a
+      # minute or two while in use add up (counts of 560 to 720 seen) and stay under the
+      # line. A Prometheus restart or a new cluster counts as a sleep too. sum(): a restarted
+      # pod is a new series.
       - record: platform:slept_last_3h
-        expr: sum(count_over_time(up{job="kps-prometheus",container="prometheus"}[3h])) < bool 600
+        expr: sum(count_over_time(up{job="kps-prometheus",container="prometheus"}[3h])) < bool 540

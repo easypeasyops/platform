@@ -32,7 +32,7 @@ tests:
         exp_alerts: []
 
   # The same sleep, and the CronJob never runs again: it is stuck, not asleep. The signal
-  # drops 2.5 hours after the wake (420m), and the alert fires 10 minutes later.
+  # drops 2h15m after the wake (405m), and the alert fires 10 minutes later.
   - name: a CronJob still stuck 2.5 hours after the wake is a ticket
     interval: 15s
     input_series:
@@ -45,15 +45,15 @@ tests:
       - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",namespace="shortly-prod",cronjob="shortly-cleanup"}'
         values: '0x119 _x960 0x1319'
     alert_rule_test:
-      - eval_time: 415m
+      - eval_time: 400m
         alertname: CronJobRunMissed
         exp_alerts: []
-      - eval_time: 440m
+      - eval_time: 425m
         alertname: CronJobRunMissed
         exp_alerts:
           - exp_labels: {namespace: shortly-prod, cronjob: shortly-cleanup, severity: ticket}
             exp_annotations:
-              summary: CronJob shortly-cleanup in shortly-prod skipped the run due 6h 20m 0s ago
+              summary: CronJob shortly-cleanup in shortly-prod skipped the run due 6h 5m 0s ago
               runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
 
   # The run due at 10m never starts. With the chart's 50-minute starting deadline the

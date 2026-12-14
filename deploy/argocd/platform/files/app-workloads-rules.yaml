@@ -15,7 +15,8 @@ groups:
       # says so. It resolves when a run starts again. A suspended CronJob runs nothing on
       # purpose. A run missed while the laptop slept is no news: the next run, after the
       # wake, clears it (platform:slept_last_3h, PT-266); a CronJob that stays stuck fires
-      # 2.5 hours after the wake. max(): two kube-state-metrics pods during its rollout are
+      # about 2.5 hours after the wake, and one that fired before the sleep resolves on the
+      # wake and fires again then. max(): two kube-state-metrics pods during its rollout are
       # one CronJob.
       - alert: CronJobRunMissed
         expr: |
