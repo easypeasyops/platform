@@ -9,7 +9,8 @@ once the schedule has moved on (a CronJob that then didn't run again is late ins
 never run, while it has no successful run (unknown, never on time); late, when its last
 success is older than two schedule intervals; else on time. Late while the laptop slept 45
 minutes or more in the last 3 hours (the platform's platform:slept_last_3h, PT-266) is no
-warning: the run after the wake clears it (PT-267).
+warning (PT-267), for about 2h15m after the wake: a job whose next run comes later shows
+late again until it runs.
 
 The interval is the gap between kube-state-metrics' next run and the run before it, which
 this module works out from the schedule, in the CronJob's time zone. "Now" is when

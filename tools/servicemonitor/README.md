@@ -93,7 +93,8 @@ older than two schedule intervals (worked out from its schedule), and failed whe
 latest Job has failed pods and no succeeded one and was created within two intervals; either
 makes its row Alert. While the laptop slept 45 minutes or more in the last 3 hours
 (`platform:slept_last_3h`, PT-266), a late one is "late, the laptop slept" and Unknown, not
-a problem: the run after the wake clears it (PT-267). One that has never succeeded is
+a problem (PT-267). That lasts about 2h15m after the wake, and also after a Prometheus
+restart: a job whose next run comes later shows late again until it runs. One that has never succeeded is
 Unknown, never on time; a suspended one is named, not counted. A next run in the past means the run before it was missed.
 
 The Overview's platform components panel has a line per component (Argo CD, the front
