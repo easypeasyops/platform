@@ -1,5 +1,5 @@
 """scripts/sbom-diff.py (PT-261): what changed between two releases' bills of materials, as
-the PR comment an app's promotion PR carries. Fixtures are the shape `docker buildx
+Markdown for a PR comment. Fixtures are the shape `docker buildx
 imagetools inspect --format '{{ json .SBOM }}'` prints: SPDX 2.3, one document per platform.
 """
 
@@ -25,7 +25,7 @@ def _pkg(name: str, version: str | None, purl: str | None) -> dict[str, Any]:
     return {"name": name, "versionInfo": version, "externalRefs": refs}
 
 
-def _sbom(*packages: dict[str, Any], platform: str = "linux/amd64") -> dict[str, Any]:
+def _sbom(*packages: dict[str, Any], platform: str = "linux/arm64") -> dict[str, Any]:
     return {platform: {"SPDX": {"spdxVersion": "SPDX-2.3", "packages": list(packages)}}}
 
 
@@ -76,6 +76,24 @@ def test_the_comment_has_its_marker_counts_and_sections() -> None:
     assert "| `pypi/urllib3` | 2.5.0 |" in text
     assert "| `pypi/protobuf` | 6.31.1 | 7.36.2 |" in text
     assert "requests" not in text  # other changes are counted, not listed
+
+
+def test_a_name_listed_twice_keeps_both_versions() -> None:
+    """pip from the base image and again from the venv: neither hides the other."""
+    twice = _sbom(
+        _pkg("pip", "25.1", "pkg:pypi/pip@25.1"),
+        _pkg("pip", "24.0", "pkg:pypi/pip@24.0"),
+    )
+    once = _sbom(_pkg("pip", "25.1", "pkg:pypi/pip@25.1"))
+    assert sd.packages(twice) == {"pypi/pip": "24.0, 25.1"}
+    assert sd.diff(sd.packages(once), sd.packages(twice)).major == [
+        ("pypi/pip", "25.1", "24.0, 25.1")
+    ]
+
+
+def test_a_percent_encoded_name_is_decoded() -> None:
+    document = _sbom(_pkg("@types/node", "20.1.0", "pkg:npm/%40types/node@20.1.0"))
+    assert sd.packages(document) == {"npm/@types/node": "20.1.0"}
 
 
 def test_no_change_says_so() -> None:

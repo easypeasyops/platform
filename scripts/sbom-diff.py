@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""What changed between two releases' bills of materials, as a PR comment (PT-261).
+"""What changed between two releases' bills of materials, as Markdown for a PR comment (PT-261).
 
     scripts/sbom-diff.py <old.json> <new.json> --old-digest <d> --new-digest <d> \\
-        [--platform linux/amd64] [--out <file>]
+        [--platform linux/arm64] [--out <file>]
 
 Each file is what `docker buildx imagetools inspect <image>@<digest> --format '{{ json .SBOM
-}}'` prints for a release of the platform's release workflow (BuildKit's `sbom: true`): an
-SPDX 2.3 document per platform. A package is its purl without version or qualifiers
-(`pypi/protobuf`, `deb/debian/login`), so the same name in two ecosystems stays two packages
-and a qualifier alone changing (Debian's point release) is no change. The comment lists
-packages added, removed and major-bumped (the version's first number, after any epoch, went
-up or down) and counts the other version changes. A report only: it fails nothing.
+}}'` prints for an app release built with BuildKit's `sbom: true` (links' release.yml): an
+SPDX 2.3 document per platform. It reads linux/arm64, the laptop's kind node, by default.
+A package is its purl without version or qualifiers (`pypi/protobuf`, `deb/debian/login`),
+so the same name in two ecosystems stays two packages and a qualifier alone changing
+(Debian's point release) is no change. A name listed more than once (pip in the base image
+and in the venv) keeps all its versions. The comment lists packages added, removed and
+major-bumped (the version's first number, after any epoch, went up or down) and counts the
+other version changes. A report only: it fails nothing.
 """
 
 import argparse
@@ -25,12 +27,12 @@ from typing import Any
 MARKER = "<!-- sbom-diff (PT-261): this comment is replaced on each push -->"
 
 
-def packages(document: dict[str, Any], platform: str = "linux/amd64") -> dict[str, str]:
+def packages(document: dict[str, Any], platform: str = "linux/arm64") -> dict[str, str]:
     """{package: version} for one platform's SPDX document. Entries without a purl (the
     document's own) are left out."""
     if platform not in document:
         raise SystemExit(f"sbom-diff: no {platform} in the bill of materials: {sorted(document)}")
-    found: dict[str, str] = {}
+    found: dict[str, set[str]] = {}
     for package in document[platform]["SPDX"]["packages"]:
         purls = [
             ref["referenceLocator"]
@@ -41,8 +43,8 @@ def packages(document: dict[str, Any], platform: str = "linux/amd64") -> dict[st
             continue
         # pkg:<type>/<namespace>/<name>@<version>?<qualifiers>
         name = urllib.parse.unquote(purls[0].removeprefix("pkg:").split("@")[0].split("?")[0])
-        found[name] = package.get("versionInfo") or ""
-    return found
+        found.setdefault(name, set()).add(package.get("versionInfo") or "")
+    return {name: ", ".join(sorted(versions)) for name, versions in found.items()}
 
 
 def _major(version: str) -> str:
@@ -102,7 +104,7 @@ def main() -> int:
     parser.add_argument("new", type=Path)
     parser.add_argument("--old-digest", required=True)
     parser.add_argument("--new-digest", required=True)
-    parser.add_argument("--platform", default="linux/amd64")
+    parser.add_argument("--platform", default="linux/arm64")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     change = diff(

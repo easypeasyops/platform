@@ -493,14 +493,19 @@ When the status is missing:
 
 ## Bills of materials
 
-Each release the platform's `release.yml` builds carries a bill of materials: BuildKit's
-SPDX 2.3 document, one per platform, attached to the image in the registry (`sbom: true`).
-`scripts/sbom-diff.py` compares two releases' documents and writes a PR comment listing what
-changed (PT-261): packages added, removed and major-bumped, and a count of the other version
-changes. A package is its purl without version or qualifiers (`pypi/protobuf`,
+Each app release carries a bill of materials: BuildKit's SPDX 2.3 document, one per
+platform, attached to the image in the registry by the app's release workflow (`sbom: true`
+in links' `release.yml`). `scripts/sbom-diff.py` compares two releases' documents and writes
+Markdown for a PR comment listing what changed (PT-261): packages added, removed and
+major-bumped, and a count of the other version changes. It reads `linux/arm64` (the laptop's
+kind node) unless given `--platform`. A package is its purl without version or qualifiers (`pypi/protobuf`,
 `deb/debian/login`). A major bump is the version's first number changing, after any epoch.
+A name listed more than once (pip in the base image and the venv) shows all its versions.
 It is a report only: nothing fails on it. Read it for a package nobody expected (a new
-transitive dependency) and for a major bump the release notes don't mention.
+transitive dependency) and for a major bump the release notes don't mention. A
+date-versioned package (`tzdata 2025b`, `ca-certificates 20250419`) is a major bump on
+every update: expected. Lockfile changes in this repo's own PRs are
+`scripts/dependency-diff.py`'s (PT-211).
 
 By hand, for any two releases of an image:
 
