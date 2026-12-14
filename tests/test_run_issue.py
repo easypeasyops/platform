@@ -114,6 +114,29 @@ def test_a_green_run_closes_the_open_issue(tmp_path: Path) -> None:
     assert "(run ID 123) passed on abc123: closing." in calls[-1]
 
 
+def test_a_found_run_files_its_report_without_calling_it_a_failure(tmp_path: Path) -> None:
+    """PT-260: drift is the weekly wiki check's finding, not a failure: no red step looked up."""
+    for open_issue, call in (
+        ("", f"issue create --title {TITLE} --body "),
+        ("7", "issue comment 7 --body "),
+    ):
+        code, calls = _run_issue(tmp_path, "found", TITLE, "2 pages changed", open_issue=open_issue)
+        assert code == 0
+        body = "\n".join(calls[-3:])
+        assert body.startswith(call)
+        assert "(run ID 123) found, on abc123:\n\n2 pages changed" in body
+        assert "failed" not in body
+        assert not any(c.startswith("api ") for c in calls)
+        (tmp_path / "calls").unlink()
+
+
+def test_a_found_run_from_the_laptop_says_found(tmp_path: Path) -> None:
+    code, calls = _run_issue(tmp_path, "found", TITLE, "2 pages changed", context={})
+    assert code == 0
+    assert calls[-1].startswith(f"issue create --title {TITLE} --body ")
+    assert calls[-1].endswith("found. 2 pages changed")
+
+
 def test_a_green_run_with_no_open_issue_does_nothing(tmp_path: Path) -> None:
     code, calls = _run_issue(tmp_path, "green", TITLE)
     assert code == 0
@@ -191,13 +214,17 @@ def test_the_gke_run_and_reaper_report_red_and_green(workflow: str, job: str, ti
 
 
 def test_the_wiki_drift_check_reports_what_it_found_and_keeps_its_credentials_secret() -> None:
-    """PT-222: drift or a failed check is red with the report, a clean run green; a cancelled
-    check reports nothing. The Confluence credentials come from secrets only."""
+    """PT-222: drift or a failed check files the report, a clean run closes it; a cancelled
+    check reports nothing. PT-260: drift (exit 1) is found and the run green; only a check
+    that broke is red. The Confluence credentials come from secrets only."""
     report = _report("wiki-drift.yml")
     assert report["needs"] == "check"
     assert "needs.check.result == 'failure' || needs.check.result == 'success'" in report["if"]
     step = report["steps"][-1]
-    assert step["env"]["COLOUR"] == "${{ needs.check.result == 'failure' && 'red' || 'green' }}"
+    assert step["env"]["COLOUR"] == (
+        "${{ needs.check.result == 'failure' && 'red'"
+        " || needs.check.outputs.found == 'true' && 'found' || 'green' }}"
+    )
     assert step["env"]["REPORT"] == "${{ needs.check.outputs.report }}"
     run = " ".join(step["run"].replace("\\\n", " ").split())
     assert run.startswith('scripts/run-issue.sh "$COLOUR" "PLAT pages drifted from the repo" ')
@@ -205,7 +232,11 @@ def test_the_wiki_drift_check_reports_what_it_found_and_keeps_its_credentials_se
     assert run.endswith(f'"${{REPORT:-{fallback}}}"')
     workflow = yaml.safe_load((ROOT / ".github/workflows/wiki-drift.yml").read_text())
     assert workflow["permissions"] == {"contents": "read"}
-    env = next(s for s in workflow["jobs"]["check"]["steps"] if s.get("id") == "check")["env"]
+    check = next(s for s in workflow["jobs"]["check"]["steps"] if s.get("id") == "check")
+    assert "if ((status == 1)); then" in check["run"]
+    assert 'echo "found=true" >>"$GITHUB_OUTPUT"' in check["run"]
+    assert workflow["jobs"]["check"]["outputs"]["found"] == "${{ steps.check.outputs.found }}"
+    env = check["env"]
     for name in ("CONFLUENCE_EMAIL", "CONFLUENCE_API_TOKEN"):
         assert env[name] == f"${{{{ secrets.{name} }}}}"
 

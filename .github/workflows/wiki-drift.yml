@@ -5,7 +5,8 @@ name: Wiki drift
 # and fixing a page is a /platform-wiki edit (RUNBOOK, The weekly wiki drift check). A run
 # that finds any opens the issue "PLAT pages drifted from the repo", or comments on it
 # while it's open, with the report; a clean run closes it (the `report` job,
-# scripts/run-issue.sh).
+# scripts/run-issue.sh). Drift is the weekly finding, so it stays green: red is a check
+# that couldn't run, or an issue that couldn't be filed (PT-260).
 on:
   schedule:
     # Tuesdays 15:17 UTC: 07:17 in Los Angeles in winter, 08:17 in summer. Off the hour,
@@ -23,6 +24,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       report: ${{ steps.check.outputs.report }}
+      found: ${{ steps.check.outputs.found }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,10 +58,15 @@ jobs:
               echo "EOF_REPORT"
             } >>"$GITHUB_OUTPUT"
           fi
+          # 1 is drift found: the report job files it, and the run stays green.
+          if ((status == 1)); then
+            echo "found=true" >>"$GITHUB_OUTPUT"
+            status=0
+          fi
           exit "$status"
 
-  # Drift found, or the check failed, opens the issue or comments on it with the report;
-  # a clean run closes it. A cancelled run reports nothing.
+  # Drift found (found), or the check failed (red), opens the issue or comments on it with
+  # the report; a clean run closes it. A cancelled run reports nothing.
   report:
     needs: check
     if: always() && (needs.check.result == 'failure' || needs.check.result == 'success')
@@ -77,7 +84,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          COLOUR: ${{ needs.check.result == 'failure' && 'red' || 'green' }}
+          COLOUR: >-
+            ${{ needs.check.result == 'failure' && 'red'
+            || needs.check.outputs.found == 'true' && 'found' || 'green' }}
           REPORT: ${{ needs.check.outputs.report }}
         run: |
           scripts/run-issue.sh "$COLOUR" "PLAT pages drifted from the repo" \
