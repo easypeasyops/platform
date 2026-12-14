@@ -284,7 +284,7 @@
       "commit": "3e2c0cd",
       "axis": "Reliability and recovery",
       "score": 3.5,
-      "evidence": "The last next step is done: a Kyverno GeneratingPolicy makes a daily restore-drill CronJob for every database with backups, with no edit for a new one (PT-44). DatabaseRestoreDrillFailed and DatabaseRestoreDrillStale (none passed for 2 days) alert, with promtool tests, and RUNBOOK says what to do. Kyverno's controllers now read ScheduledBackups, so the policy is Ready. The chart can give a database's backups a workload identity instead of keys (1.8.0, PT-119).",
+      "evidence": "The last next step is done: a Kyverno GeneratingPolicy makes a daily restore-drill CronJob for every database with backups, with no edit for a new one (PT-44). DatabaseRestoreDrillFailed and DatabaseRestoreDrillMissing (no drill CronJob; PT-269 dropped the 2-day clock a closed laptop tripped) alert, with promtool tests, and RUNBOOK says what to do. Kyverno's controllers now read ScheduledBackups, so the policy is Ready. The chart can give a database's backups a workload identity instead of keys (1.8.0, PT-119).",
       "gaps": "No CI run proves a drill passes: the kind e2e doesn't back up a database and run its drill, so a broken drill shows only the next morning on the laptop. One kind node is still one failure domain for every replica, database and the backup bucket, and each Argo CD component runs one replica. The GKE run that would give a second cluster is dormant.",
       "next": "Run the generated restore drill in the kind e2e: back up the template app's database, run its drill, and fail unless it passes."
     },

@@ -196,9 +196,9 @@ alerts:
   DatabaseRestoreDrillFailed:
     class: propose
     reason: A backup that may not restore; a finding, not a fix
-  DatabaseRestoreDrillStale:
+  DatabaseRestoreDrillMissing:
     class: propose
-    reason: No drill passed for 2 days; a rerun is a hand-run command
+    reason: No drill CronJob for a database; Kyverno's generating is a finding, not a fix
 
   # Argo Rollouts alerts
   ArgoRolloutsControllerDown:

@@ -145,22 +145,18 @@ groups:
           summary: "The restore drill of {{ $labels.exported_namespace }}'s database failed"
           description: "The latest restore drill of the database in {{ $labels.exported_namespace }} (Job restore-drill/{{ $labels.job_name }}) failed: its backups didn't restore into a healthy copy, or the drill itself broke. Until a drill passes, a restore of that database is unproven. The Job's log says which step failed."
           runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#restore-drills
-      - alert: DatabaseRestoreDrillStale
+      - alert: DatabaseRestoreDrillMissing
         # A database with backups (its ScheduledBackup, the list DatabaseBackupNotWatched
-        # uses) whose drill hasn't passed for 2 days: failing, not running (the laptop asleep
-        # at 16:00 past the 6-hour start deadline, admission refusing it), or never made (no
-        # CronJob: the GeneratingPolicy or Kyverno's background controller). A new drill
-        # counts from its CronJob's creation, so a new database gets a day to its first run.
+        # uses) with no drill CronJob: the GeneratingPolicy or Kyverno's background
+        # controller didn't make one. No clock on the last pass (PT-269): a drill the laptop
+        # slept through, a weekend included, is no alert. A drill that ran and failed is
+        # DatabaseRestoreDrillFailed's, and CronJobs not starting at all ProvenanceCanaryFailing's.
         # 1 hour: a new database's CronJob is generated within seconds of its ScheduledBackup.
         expr: |-
           max by (exported_namespace, cluster) (cnpg_scheduledbackup_info{job="kube-state-metrics"})
           unless on (exported_namespace)
           label_replace(
-            time() - max by (cronjob) (
-              kube_cronjob_status_last_successful_time{namespace="restore-drill", cronjob=~"drill-.+"}
-              or
-              kube_cronjob_created{namespace="restore-drill", cronjob=~"drill-.+"}
-            ) < 2 * 86400,
+            max by (cronjob) (kube_cronjob_created{namespace="restore-drill", cronjob=~"drill-.+"}),
             "exported_namespace", "$1", "cronjob", "drill-(.+)"
           )
         for: 1h
@@ -168,6 +164,6 @@ groups:
           severity: warning
           namespace: cnpg-system
         annotations:
-          summary: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has had no passing restore drill for 2 days"
-          description: "No restore drill of database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has passed in 2 days, or it has no drill at all (no CronJob restore-drill/drill-{{ $labels.exported_namespace }}). Its backups are taken but not proven to restore."
+          summary: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has no restore drill"
+          description: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has backups but no restore drill (no CronJob restore-drill/drill-{{ $labels.exported_namespace }}) for an hour: its backups are taken but never proven to restore."
           runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#restore-drills
