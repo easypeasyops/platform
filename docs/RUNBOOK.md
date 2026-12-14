@@ -1115,7 +1115,7 @@ scripts/setup-slack-app.sh
 ```
 
 It copies the app's manifest (`deploy/slack/app-manifest.yaml`: its name, the scopes
-`chat:write` and `chat:write.public`, token rotation off) to the clipboard and opens Slack's
+`chat:write`, `chat:write.public` and `channels:manage`, token rotation off) to the clipboard and opens Slack's
 **Create New App** page. There: From an app manifest, the workspace, paste it in the YAML tab,
 Create, **Install to Workspace**, Allow. Then copy the **Bot User OAuth Token** (`xoxb-…`, on
 OAuth & Permissions) and paste it at the script's prompt (not shown). Slack lets no script do
@@ -1123,16 +1123,25 @@ those two clicks or read the token. The script hands it to `scripts/load-slack.s
 asks Slack whose token it is (`auth.test`), saves it in Keychain and copies it into the
 cluster if one is up. With `chat:write.public` the bot posts in a public channel without
 being added to it; a private channel needs the app added (the channel's name, Integrations,
-Add apps).
+Add apps). `channels:manage` lets `new-app.py` create a new app's channels; it also lets the
+token rename and archive public channels, one more reason it stays a secret. A scope added
+to the manifest reaches the app by pasting it on the app's **App Manifest** page, then
+**Reinstall to Workspace**; the token stays the same. Its scopes, without printing it:
+`security find-generic-password -s easypeasyops-slack-bot-token -w | sed 's/^/Authorization: Bearer /' | curl -s -D - -o /dev/null -X POST -H @- https://slack.com/api/auth.test | grep -i x-oauth-scopes`.
 
 A replaced token reaches Alertmanager within the hour (the ExternalSecret's refresh); check
 with `kubectl -n monitoring get externalsecret alertmanager-slack` (Ready `True`). If the
 token leaks, revoke it in Slack first (OAuth & Permissions, **Revoke All OAuth Tokens**, then
 reinstall), then save the new one with `scripts/load-slack.sh` (it asks for it). **A new
-app's channels:** create the public channels #<app>-alerts-prod and #<app>-alerts-staging
-in Slack, then add the app to the list in the three `apps` routes of
-`deploy/kind/monitoring-values.yaml` (`tests/test_alerting.py` checks they agree), and the
-`apps` receiver posts there (below). `new-app.py staging` prints this step. Any other new
+app's channels:** `new-app.py staging` creates the public channels #<app>-alerts-staging and
+#<app>-alerts-prod with the bot's token from Keychain (one that exists is kept), and its
+platform PR adds the app to the three `apps` routes of `deploy/kind/monitoring-values.yaml`
+(`tests/test_alerting.py` checks they agree), so the `apps` receiver posts there (below)
+once it merges. Join the channels in Slack to see them: the bot is their only member. With
+`--local`, or with no token, it prints the step instead: create both channels, then add the
+app to the three routes by hand. A Slack refusal (`missing_scope`: the scope above) stops it
+before anything else. A name Slack has taken is kept as it is, so an archived or private
+channel of that name must be unarchived or made public, or every send fails. Any other new
 channel is a receiver in `deploy/kind/monitoring-values.yaml` naming it: no new secret, and
 no step in Slack for a public channel.
 

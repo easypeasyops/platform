@@ -4,6 +4,8 @@
 #   chat:write         post messages as the bot
 #   chat:write.public  post in public channels without being added to them (a private channel
 #                      still needs the app added: the channel's Integrations, Add apps)
+#   channels:manage    create a new app's public alert channels (new-app.py, PT-259). It also
+#                      lets the token rename and archive public channels: the token is a secret
 # Token rotation stays off: a rotating token expires within 12 hours, and nothing here would
 # refresh it.
 display_information:
@@ -18,6 +20,7 @@ oauth_config:
     bot:
       - chat:write
       - chat:write.public
+      - channels:manage
 settings:
   org_deploy_enabled: false
   socket_mode_enabled: false

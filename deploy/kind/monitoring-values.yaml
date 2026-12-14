@@ -395,9 +395,9 @@ alertmanager:
         # Only the apps listed in these three routes, the ones whose channels exist: a
         # channel Slack doesn't have fails every send, and the stack's
         # AlertmanagerClusterFailedToSendAlerts is critical (PT-235). An app not listed keeps
-        # its alerts in Alertmanager (the placeholders below). A new app creates its channels,
-        # then adds itself here, in all three (RUNBOOK, Slack alerts; tests/test_alerting.py
-        # checks they agree). The ops namespaces (<app>-ops) stay out, as before.
+        # its alerts in Alertmanager (the placeholders below). new-app.py creates a new app's
+        # channels, then adds it here, in all three (PT-259; RUNBOOK, Slack alerts;
+        # tests/test_alerting.py checks they agree). The ops namespaces (<app>-ops) stay out.
         - receiver: apps
           matchers:
             - 'namespace =~ "(aipostit|java-hello|oncall-drill|rust-hello|shortly)-(prod|staging)"'
