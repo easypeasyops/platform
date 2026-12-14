@@ -17,8 +17,11 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import urllib.request
+from collections.abc import Iterator
 from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +29,7 @@ import pytest
 import yaml
 
 from tests.fake_github import digest
+from tests.test_alerting import apps_routes_apps
 
 ROOT = Path(__file__).resolve().parent.parent
 FAKE = Path(__file__).resolve().parent / "fake_github.py"
@@ -41,6 +45,7 @@ PLATFORM_FILES = [
     "scripts/lib/app-env.sh",
     "deploy/secrets/app-stores.yaml",
     "deploy/argocd/platform/values.yaml",
+    "deploy/kind/monitoring-values.yaml",
     *(str(p.relative_to(ROOT)) for p in sorted((ROOT / "deploy/kind/tools").glob("*.yaml"))),
 ]
 CHART_TAGS = ("service/v1.7.0", "service/v1.7.1")  # the platform's chart releases
@@ -247,7 +252,8 @@ def world(tmp_path: Path) -> World:
         (bin_dir / tool).write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" {tool} "$@"\n')
         (bin_dir / tool).chmod(0o755)
     env = os.environ | GIT_ENV | {"FAKE_GH_DIR": str(gh), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
-    env["KEYCHAIN"] = "0"  # load-app-env.sh leaves the developer's Keychain alone
+    env["KEYCHAIN"] = "0"  # load-app-env.sh and new-app.py leave the developer's Keychain alone
+    env.pop("SLACK_BOT_TOKEN", None)  # no Slack unless a test's fake (the slack fixture)
     w = World(tmp_path, env)
 
     files = {f: (ROOT / f).read_text() for f in PLATFORM_FILES}
@@ -438,6 +444,69 @@ def test_staging_adds_the_apps_store_and_says_how_to_load_its_keys(world: World)
     world.new_app("prod", "shop")
     docs = world.show(f"{ORG}/platform", "apps-shop-prod", "deploy/secrets/app-stores.yaml")
     assert docs.count("name: shop-reader\n") == 3  # still one store: its SA, Role, binding
+
+
+@pytest.fixture
+def slack(world: World) -> Iterator[list[dict[str, Any]]]:
+    """A fake Slack API for new-app.py: each request's path, token and JSON body. It has
+    #shop-alerts-prod already (name_taken)."""
+    requests: list[dict[str, Any]] = []
+
+    class Slack(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append({"path": self.path, "auth": self.headers["Authorization"], **body})
+            taken = body["name"] == "shop-alerts-prod"
+            answer = {"ok": False, "error": "name_taken"} if taken else {"ok": True}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(answer).encode())
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Slack)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    world.env["SLACK_API"] = f"http://127.0.0.1:{server.server_port}"
+    world.env["SLACK_BOT_TOKEN"] = "xoxb-fake"  # noqa: S105 # the fake's
+    yield requests
+    server.shutdown()
+    server.server_close()
+
+
+def test_staging_creates_the_alert_channels_and_routes_the_app_to_them(
+    world: World, slack: list[dict[str, Any]]
+) -> None:
+    """PT-259: with the bot's token, the channels are made (an existing one kept) and the
+    platform PR lists the app in the three `apps` routes, so its alerts reach Slack."""
+    world.new_app("create", "shop", "--lang", "python")
+    result = world.new_app("staging", "shop")
+    assert [(r["path"], r["name"]) for r in slack] == [
+        ("/conversations.create", "shop-alerts-staging"),
+        ("/conversations.create", "shop-alerts-prod"),
+    ]
+    assert {r["auth"] for r in slack} == {"Bearer xoxb-fake"}
+    assert "#shop-alerts-staging: created" in result.stdout
+    assert "#shop-alerts-prod: already there" in result.stdout
+    values = world.show(
+        f"{ORG}/platform", "apps-shop-staging", "deploy/kind/monitoring-values.yaml"
+    )
+    assert "shop" in apps_routes_apps(values)  # all three, sorted
+    assert "`apps` routes" in _platform_pr(world, "staging")["body"]
+    assert "then add shop" not in result.stdout
+
+
+def test_staging_without_a_slack_token_leaves_the_routes_and_says_what_to_do(
+    world: World,
+) -> None:
+    world.new_app("create", "shop", "--lang", "python")
+    result = world.new_app("staging", "shop")
+    values = world.show(
+        f"{ORG}/platform", "apps-shop-staging", "deploy/kind/monitoring-values.yaml"
+    )
+    assert "shop" not in apps_routes_apps(values)
+    assert "create #shop-alerts-staging and #shop-alerts-prod, then add shop" in result.stdout
 
 
 def test_env_file_loads_the_keys_once_the_store_has_merged(world: World) -> None:

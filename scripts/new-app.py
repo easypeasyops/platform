@@ -29,7 +29,11 @@ origin/main, so the checkout you run it from is left alone.
            that adds apps/<app>/ with staging: the project, envs/staging.yaml at the latest
            service chart release, and the front-door probe, and the app's own store for its
            keys in deploy/secrets/app-stores.yaml. That PR auto-merges, and Argo CD
-           deploys staging. With --env-file, it waits for that merge and loads the file's
+           deploys staging. Before all that, it creates the app's alert channels,
+           #<app>-alerts-staging and #<app>-alerts-prod, with the Slack bot (Keychain's
+           token; a channel that exists is kept), and the platform PR adds the app to
+           Alertmanager's `apps` routes, so its alerts post there. Without a token it
+           prints that step instead. With --env-file, it waits for that merge and loads the file's
            keys into the store (scripts/load-app-env.sh, which also saves them in Keychain);
            without, its last line is the load-app-env.sh command to run once it has merged.
   prod     promotes the digest staging runs to deploy/envs/prod.yaml (a PR that
@@ -61,11 +65,13 @@ The lockfile refresh is the only step that depends on the language (LOCKFILES).
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +85,10 @@ STORES = PLATFORM / "deploy/secrets/app-stores.yaml"  # each app's own store for
 # as Cargo.lock, name the app only as text, and the rename already changed it.
 LOCKFILES = {"uv.lock": ["uv", "lock"]}
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+ROUTES = PLATFORM / "deploy/kind/monitoring-values.yaml"  # Alertmanager's three `apps` routes
+APPS_LIST = re.compile(r'(=~ "\()([a-z0-9|-]+)(\)-\(prod\|staging\)")')  # their app lists
+SLACK_API = os.environ.get("SLACK_API", "https://slack.com/api")  # the tests' is a fake
+SLACK_KEYCHAIN_SERVICE = "easypeasyops-slack-bot-token"  # scripts/lib/slack.sh's
 
 
 def run(*cmd: str, cwd: Path | None = None) -> str:
@@ -258,6 +268,55 @@ spec:
         )
 
 
+def slack_token() -> str | None:
+    """The alerts bot's token: $SLACK_BOT_TOKEN, else Keychain's (none with KEYCHAIN=0)."""
+    if token := os.environ.get("SLACK_BOT_TOKEN"):
+        return token
+    if os.environ.get("KEYCHAIN") == "0":
+        return None
+    found = subprocess.run(
+        ["security", "find-generic-password", "-s", SLACK_KEYCHAIN_SERVICE, "-w"],
+        capture_output=True,
+        text=True,
+    )
+    return found.stdout.strip() or None
+
+
+def create_channels(app: str) -> bool:
+    """Create #<app>-alerts-staging and -prod with the alerts bot (PT-259; its scope
+    channels:manage); one that exists is kept. False, and nothing done, without a token."""
+    token = slack_token()
+    if not token:
+        return False
+    for env in ("staging", "prod"):
+        name = f"{app}-alerts-{env}"
+        request = urllib.request.Request(  # noqa: S310 # SLACK_API: Slack's https, or a test's
+            f"{SLACK_API}/conversations.create",
+            data=json.dumps({"name": name}).encode(),
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json; charset=utf-8",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+            answer = json.load(response)
+        if not answer["ok"] and answer.get("error") != "name_taken":
+            sys.exit(f"Slack refused #{name}: {answer.get('error')}")
+        print(f"#{name}: {'created' if answer['ok'] else 'already there'}")
+    return True
+
+
+def add_routes(values: Path, app: str) -> None:
+    """Add app to the `apps` routes' three lists, sorted (tests/test_alerting.py: they agree)."""
+    text, found = APPS_LIST.subn(
+        lambda m: m[1] + "|".join(sorted(set(m[2].split("|")) | {app})) + m[3],
+        values.read_text(),
+    )
+    if found != 3:
+        sys.exit(f"{values} has {found} `apps` route lists, not 3")
+    values.write_text(text)
+
+
 def add_env(
     root: Path, app: str, repo: str, env: str, chart: tuple[str, str], hosts: list[str]
 ) -> None:
@@ -280,11 +339,13 @@ def platform_pr(
     chart: tuple[str, str],
     env_file: Path | None = None,
     local: bool = False,
+    routes: bool = False,
 ) -> None:
     """The platform PR that adds <env> to apps/<app>/; auto-merges unless it is prod.
 
-    Staging's also adds the app's store. With env_file, it waits for that merge and loads
-    the file's keys, with load-app-env.sh from the PR's own worktree: it has the store.
+    Staging's also adds the app's store, and with routes, the app to the `apps` routes.
+    With env_file, it waits for that merge and loads the file's keys, with load-app-env.sh
+    from the PR's own worktree: it has the store.
     Local: the files go into this checkout, uncommitted, and the keys load at once.
     """
     hosts = yaml.safe_load((d / f"apps/{app}/deploy/envs/{env}.yaml").read_text())["gateway"][
@@ -304,6 +365,8 @@ def platform_pr(
         run("git", "worktree", "add", "-b", branch, str(wt), "origin/main", cwd=PLATFORM)
         try:
             add_env(wt, app, repo, env, chart, hosts)
+            if routes:
+                add_routes(wt / ROUTES.relative_to(PLATFORM), app)
             run(
                 "uv",
                 "run",
@@ -328,6 +391,12 @@ def platform_pr(
                 body += (
                     f" It also adds {app}'s own store for its keys "
                     "(`deploy/secrets/app-stores.yaml`), which only its namespaces may use."
+                )
+            if routes:
+                body += (
+                    f" And it adds {app} to Alertmanager's `apps` routes "
+                    "(`deploy/kind/monitoring-values.yaml`): its alerts post to "
+                    f"#{app}-alerts-staging and #{app}-alerts-prod, which new-app.py created."
                 )
             if env == "prod":
                 body += "\n\nChanges an `envs/prod.yaml`: no auto-merge, Emrah merges it."
@@ -488,6 +557,10 @@ def create(
 
 
 def staging(app: str, repo: str, d: Path, env_file: Path | None, local: bool) -> None:
+    # Alertmanager posts only for the apps its `apps` routes list (PT-235): a channel Slack
+    # doesn't have would fail every send and raise a critical alert. So the channels come
+    # first, and the routes only once they exist.
+    channels = not local and create_channels(app)
     if not local:  # local: no release; the image is a local build
         release(app, repo, d)
     tags = json.loads(
@@ -501,14 +574,18 @@ def staging(app: str, repo: str, d: Path, env_file: Path | None, local: bool) ->
     if not chart_digest:
         sys.exit(f"{chart_tag}'s notes have no chart digest")
     chart = (chart_tag.removeprefix("service/v"), chart_digest[0])
-    platform_pr(app, repo, d, "staging", chart, env_file, local)
-    # Alertmanager posts only for the apps its `apps` routes list (PT-235): a channel Slack
-    # doesn't have would fail every send and raise a critical alert.
-    print(
-        f"\n{app}'s alerts stay in Alertmanager until it has Slack channels: create "
-        f"#{app}-alerts-staging and #{app}-alerts-prod, then add {app} to the `apps` routes "
-        "in deploy/kind/monitoring-values.yaml (RUNBOOK, Slack alerts)"
-    )
+    platform_pr(app, repo, d, "staging", chart, env_file, local, routes=channels)
+    if channels:
+        print(
+            f"\n{app}'s alerts post to #{app}-alerts-staging and #{app}-alerts-prod once the "
+            "platform PR has merged: join them in Slack to see them"
+        )
+    else:
+        print(
+            f"\n{app}'s alerts stay in Alertmanager until it has Slack channels: create "
+            f"#{app}-alerts-staging and #{app}-alerts-prod, then add {app} to the `apps` "
+            "routes in deploy/kind/monitoring-values.yaml (RUNBOOK, Slack alerts)"
+        )
     if not env_file:
         when = "In" if local else "Once the PR above has merged, pull it into"
         print(

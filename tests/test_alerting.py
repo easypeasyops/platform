@@ -438,12 +438,10 @@ def test_alerts_route_to_the_right_receiver(
     assert result.returncode == 0, f"{labels} -> {result.stdout.strip()}, want {receiver}"
 
 
-def test_the_apps_routes_list_the_same_apps() -> None:
-    """Only listed apps go to #<app>-alerts-<env> (PT-235): a channel Slack doesn't have
-    fails every send, and the stack's AlertmanagerClusterFailedToSendAlerts is critical.
-    The three `apps` routes list the same apps, so an app that adds itself to one route
-    and not the others fails here."""
-    values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+def apps_routes_apps(values_text: str) -> list[str]:
+    """The apps the three `apps` routes list, checked to agree and be sorted (PT-235); also
+    run on the routes new-app.py writes (tests/test_new_app.py)."""
+    values = yaml.safe_load(values_text)
     routes = values["alertmanager"]["config"]["route"]["routes"]
     lists = [
         found[1]
@@ -460,7 +458,16 @@ def test_the_apps_routes_list_the_same_apps() -> None:
     assert len(set(lists)) == 1, lists
     apps = lists[0].split("|")
     assert apps == sorted(apps)
-    assert "shortly" in apps
+    return apps
+
+
+def test_the_apps_routes_list_the_same_apps() -> None:
+    """Only listed apps go to #<app>-alerts-<env> (PT-235): a channel Slack doesn't have
+    fails every send, and the stack's AlertmanagerClusterFailedToSendAlerts is critical.
+    The three `apps` routes list the same apps, so an app that adds itself to one route
+    and not the others fails here."""
+    values = (ROOT / "deploy/kind/monitoring-values.yaml").read_text()
+    assert "shortly" in apps_routes_apps(values)
 
 
 def test_the_stack_route_names_every_platform_namespace() -> None:
