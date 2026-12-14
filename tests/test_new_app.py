@@ -452,8 +452,9 @@ def test_staging_adds_the_apps_store_and_says_how_to_load_its_keys(world: World)
 def slack(world: World) -> Iterator[list[dict[str, Any]]]:
     """A fake Slack API for new-app.py: each request's path, token and JSON body or query.
     It has #shop-alerts-prod already (name_taken), on the second page of conversations.list;
-    a channel name in $FAKE_SLACK_REFUSE gets missing_scope, and a member ID in
-    $FAKE_SLACK_ALREADY_IN already_in_channel."""
+    a channel name in $FAKE_SLACK_REFUSE gets missing_scope, one in $FAKE_SLACK_HIDDEN is
+    left out of the list (archived or private), and a member ID in $FAKE_SLACK_ALREADY_IN gets
+    already_in_channel."""
     requests: list[dict[str, Any]] = []
     pages: dict[str, dict[str, Any]] = {
         "": {"channels": [{"id": "C-general", "name": "general"}], "next_cursor": "page2"},
@@ -466,7 +467,9 @@ def slack(world: World) -> Iterator[list[dict[str, Any]]]:
             if path == "/conversations.list":
                 page = pages[body.get("cursor", "")]
                 meta = {"next_cursor": page.get("next_cursor", "")}
-                return {"ok": True, "channels": page["channels"], "response_metadata": meta}
+                hidden = world.env.get("FAKE_SLACK_HIDDEN")
+                channels = [c for c in page["channels"] if c["name"] != hidden]
+                return {"ok": True, "channels": channels, "response_metadata": meta}
             if path == "/conversations.invite":
                 if body["users"] == world.env.get("FAKE_SLACK_ALREADY_IN"):
                     return {"ok": False, "error": "already_in_channel"}
@@ -565,6 +568,18 @@ def test_staging_without_the_apps_list_invites_the_platforms_and_already_in_is_f
     result = world.new_app("staging", "shop")
     assert _invites(slack) == [("C-shop-alerts-staging", EMRAH), ("C-shop-alerts-prod", EMRAH)]
     assert f"#shop-alerts-staging: {EMRAH} already in" in result.stdout
+
+
+def test_a_taken_name_slack_lists_no_public_channel_for_stops_staging(
+    world: World, slack: list[dict[str, Any]]
+) -> None:
+    """name_taken, but conversations.list has no such public, unarchived channel: archived or
+    private, so the routes would fail every send, and there is nothing to invite into."""
+    world.new_app("create", "shop", "--lang", "python")
+    world.env["FAKE_SLACK_HIDDEN"] = "shop-alerts-prod"
+    result = world.new_app("staging", "shop", ok=False)
+    assert "Slack has #shop-alerts-prod, but archived or private" in result.stderr
+    assert not world.calls("gh", "pr", "create")
 
 
 def test_a_slack_refusal_stops_staging_before_anything_else(

@@ -31,7 +31,7 @@ origin/main, so the checkout you run it from is left alone.
            keys in deploy/secrets/app-stores.yaml. That PR auto-merges, and Argo CD
            deploys staging. Before all that, it creates the app's alert channels,
            #<app>-alerts-staging and #<app>-alerts-prod, with the Slack bot (Keychain's
-           token; a channel that exists is kept) and invites the platform's list
+           token; a public one that exists is kept) and invites the platform's list
            (deploy/slack/alerts.yaml) and the app's (apps/<app>/deploy/alerts.yaml in its
            checkout, if there is one) into both. The platform PR adds the app to
            Alertmanager's `apps` routes, so its alerts post there. Without a token it
@@ -353,6 +353,8 @@ def create_channels(app: str, d: Path) -> bool:
         channel = answer["channel"]["id"] if answer["ok"] else channel_id(token, name)
         for person in people:  # one at a time: Slack's already_in_channel names no one
             answer = slack(token, "conversations.invite", {"channel": channel, "users": person})
+            if answer.get("error") == "not_in_channel":  # a channel made by hand
+                sys.exit(f"#{name}: the bot is not in it: /invite @easypeasyops-alerts there")
             if not answer["ok"] and answer.get("error") != "already_in_channel":
                 sys.exit(f"Slack refused to invite {person} to #{name}: {answer.get('error')}")
             print(f"#{name}: {person} {'invited' if answer['ok'] else 'already in'}")

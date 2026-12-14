@@ -1115,8 +1115,8 @@ scripts/setup-slack-app.sh
 ```
 
 It copies the app's manifest (`deploy/slack/app-manifest.yaml`: its name, the scopes
-`chat:write`, `chat:write.public`, `channels:manage` and `channels:read`, token rotation off) to the clipboard and opens Slack's
-**Create New App** page. There: From an app manifest, the workspace, paste it in the YAML tab,
+`chat:write`, `chat:write.public`, `channels:manage` and `channels:read`, token rotation off)
+to the clipboard and opens Slack's **Create New App** page. There: From an app manifest, the workspace, paste it in the YAML tab,
 Create, **Install to Workspace**, Allow. Then copy the **Bot User OAuth Token** (`xoxb-…`, on
 OAuth & Permissions) and paste it at the script's prompt (not shown). Slack lets no script do
 those two clicks or read the token. The script hands it to `scripts/load-slack.sh`, which
@@ -1143,7 +1143,10 @@ member IDs (`slack.invite`), merged: the platform's, `deploy/slack/alerts.yaml`,
 every app's channels, and the app's own, `apps/<app>/deploy/alerts.yaml` in the app's checkout
 (none without the file). So the channels are in those people's sidebars with no click.
 Someone already in counts as done, so rerunning `staging` invites whoever was added to a
-list; removing someone from a list doesn't remove them from a channel. A member ID: Slack,
+list: the invites come first, so they happen even when the rerun then stops at an unchanged
+digest. Removing someone from a list doesn't remove them from a channel. The bot can invite
+only into a channel it is in, as it is in those it created: a channel made by hand stops it
+until the bot is invited there (`/invite @easypeasyops-alerts`). A member ID: Slack,
 the member's profile, ⋮, Copy member ID. With `--local`, or with no token, it prints the step
 instead: create both channels, then add the app to the three routes by hand. A Slack refusal
 (`missing_scope`: the scopes above) stops it before anything else. A name Slack has taken
