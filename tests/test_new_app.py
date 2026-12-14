@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import threading
+import urllib.parse
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -46,6 +47,7 @@ PLATFORM_FILES = [
     "deploy/secrets/app-stores.yaml",
     "deploy/argocd/platform/values.yaml",
     "deploy/kind/monitoring-values.yaml",
+    "deploy/slack/alerts.yaml",
     *(str(p.relative_to(ROOT)) for p in sorted((ROOT / "deploy/kind/tools").glob("*.yaml"))),
 ]
 CHART_TAGS = ("service/v1.7.0", "service/v1.7.1")  # the platform's chart releases
@@ -448,23 +450,49 @@ def test_staging_adds_the_apps_store_and_says_how_to_load_its_keys(world: World)
 
 @pytest.fixture
 def slack(world: World) -> Iterator[list[dict[str, Any]]]:
-    """A fake Slack API for new-app.py: each request's path, token and JSON body. It has
-    #shop-alerts-prod already (name_taken); a name in $FAKE_SLACK_REFUSE gets missing_scope."""
+    """A fake Slack API for new-app.py: each request's path, token and JSON body or query.
+    It has #shop-alerts-prod already (name_taken), on the second page of conversations.list;
+    a channel name in $FAKE_SLACK_REFUSE gets missing_scope, one in $FAKE_SLACK_HIDDEN is
+    left out of the list (archived or private), and a member ID in $FAKE_SLACK_ALREADY_IN gets
+    already_in_channel."""
     requests: list[dict[str, Any]] = []
+    pages: dict[str, dict[str, Any]] = {
+        "": {"channels": [{"id": "C-general", "name": "general"}], "next_cursor": "page2"},
+        "page2": {"channels": [{"id": "C-shop-alerts-prod", "name": "shop-alerts-prod"}]},
+    }
 
     class Slack(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            requests.append({"path": self.path, "auth": self.headers["Authorization"], **body})
-            answer: dict[str, Any] = {"ok": True}
-            if body["name"] == "shop-alerts-prod":
-                answer = {"ok": False, "error": "name_taken"}
+        def answer(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+            requests.append({"path": path, "auth": self.headers["Authorization"], **body})
+            if path == "/conversations.list":
+                page = pages[body.get("cursor", "")]
+                meta = {"next_cursor": page.get("next_cursor", "")}
+                hidden = world.env.get("FAKE_SLACK_HIDDEN")
+                channels = [c for c in page["channels"] if c["name"] != hidden]
+                return {"ok": True, "channels": channels, "response_metadata": meta}
+            if path == "/conversations.invite":
+                if body["users"] == world.env.get("FAKE_SLACK_ALREADY_IN"):
+                    return {"ok": False, "error": "already_in_channel"}
+                return {"ok": True}
             if body["name"] == world.env.get("FAKE_SLACK_REFUSE"):
-                answer = {"ok": False, "error": "missing_scope"}
+                return {"ok": False, "error": "missing_scope"}
+            if body["name"] == "shop-alerts-prod":
+                return {"ok": False, "error": "name_taken"}
+            return {"ok": True, "channel": {"id": f"C-{body['name']}", "name": body["name"]}}
+
+        def reply(self, answer: dict[str, Any]) -> None:
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(json.dumps(answer).encode())
+
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.reply(self.answer(self.path, body))
+
+        def do_GET(self) -> None:
+            url = urllib.parse.urlsplit(self.path)
+            self.reply(self.answer(url.path, dict(urllib.parse.parse_qsl(url.query))))
 
         def log_message(self, *args: Any) -> None:
             pass
@@ -478,6 +506,13 @@ def slack(world: World) -> Iterator[list[dict[str, Any]]]:
     server.server_close()
 
 
+def _invites(slack: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    return [(r["channel"], r["users"]) for r in slack if r["path"] == "/conversations.invite"]
+
+
+EMRAH = "U0CGNQPSLKA"  # deploy/slack/alerts.yaml, the platform's list
+
+
 def test_staging_creates_the_alert_channels_and_routes_the_app_to_them(
     world: World, slack: list[dict[str, Any]]
 ) -> None:
@@ -485,9 +520,11 @@ def test_staging_creates_the_alert_channels_and_routes_the_app_to_them(
     platform PR lists the app in the three `apps` routes, so its alerts reach Slack."""
     world.new_app("create", "shop", "--lang", "python")
     result = world.new_app("staging", "shop")
-    assert [(r["path"], r["name"]) for r in slack] == [
+    assert [(r["path"], r.get("name")) for r in slack if "list" not in r["path"]] == [
         ("/conversations.create", "shop-alerts-staging"),
+        ("/conversations.invite", None),
         ("/conversations.create", "shop-alerts-prod"),
+        ("/conversations.invite", None),
     ]
     assert {r["auth"] for r in slack} == {"Bearer xoxb-fake"}
     assert "#shop-alerts-staging: created" in result.stdout
@@ -498,6 +535,51 @@ def test_staging_creates_the_alert_channels_and_routes_the_app_to_them(
     assert "shop" in apps_routes_apps(values)  # all three, sorted
     assert "`apps` routes" in _platform_pr(world, "staging")["body"]
     assert "then add shop" not in result.stdout
+
+
+def test_staging_invites_the_platforms_list_and_the_apps_into_both_channels(
+    world: World, slack: list[dict[str, Any]]
+) -> None:
+    """PT-270: the platform's list and the app's apps/<app>/deploy/alerts.yaml, merged, into
+    each channel: a new one by the ID create gives, an existing one by its name's ID."""
+    world.new_app("create", "shop", "--lang", "python")
+    alerts = world.work / "shop/apps/shop/deploy/alerts.yaml"
+    alerts.write_text(f"slack:\n  invite: [U0TEAM1, {EMRAH}, U0TEAM2]\n")  # Emrah once
+    result = world.new_app("staging", "shop")
+    people = [EMRAH, "U0TEAM1", "U0TEAM2"]
+    assert _invites(slack) == [
+        *(("C-shop-alerts-staging", p) for p in people),
+        *(("C-shop-alerts-prod", p) for p in people),  # found on list's second page
+    ]
+    assert [r.get("cursor") for r in slack if r["path"] == "/conversations.list"] == [
+        None,
+        "page2",
+    ]
+    assert f"#shop-alerts-prod: {EMRAH} invited" in result.stdout
+
+
+def test_staging_without_the_apps_list_invites_the_platforms_and_already_in_is_fine(
+    world: World, slack: list[dict[str, Any]]
+) -> None:
+    """No apps/<app>/deploy/alerts.yaml is an empty list; already_in_channel is success, so a
+    rerun goes through."""
+    world.new_app("create", "shop", "--lang", "python")
+    world.env["FAKE_SLACK_ALREADY_IN"] = EMRAH
+    result = world.new_app("staging", "shop")
+    assert _invites(slack) == [("C-shop-alerts-staging", EMRAH), ("C-shop-alerts-prod", EMRAH)]
+    assert f"#shop-alerts-staging: {EMRAH} already in" in result.stdout
+
+
+def test_a_taken_name_slack_lists_no_public_channel_for_stops_staging(
+    world: World, slack: list[dict[str, Any]]
+) -> None:
+    """name_taken, but conversations.list has no such public, unarchived channel: archived or
+    private, so the routes would fail every send, and there is nothing to invite into."""
+    world.new_app("create", "shop", "--lang", "python")
+    world.env["FAKE_SLACK_HIDDEN"] = "shop-alerts-prod"
+    result = world.new_app("staging", "shop", ok=False)
+    assert "Slack has #shop-alerts-prod, but archived or private" in result.stderr
+    assert not world.calls("gh", "pr", "create")
 
 
 def test_a_slack_refusal_stops_staging_before_anything_else(

@@ -6,6 +6,8 @@
 #                      still needs the app added: the channel's Integrations, Add apps)
 #   channels:manage    create a new app's public alert channels (new-app.py, PT-259). It also
 #                      lets the token rename and archive public channels: the token is a secret
+#   channels:read      find an existing alert channel's ID by its name, to invite people into it
+#                      (new-app.py, PT-270)
 # Token rotation stays off: a rotating token expires within 12 hours, and nothing here would
 # refresh it.
 display_information:
@@ -21,6 +23,7 @@ oauth_config:
       - chat:write
       - chat:write.public
       - channels:manage
+      - channels:read
 settings:
   org_deploy_enabled: false
   socket_mode_enabled: false
