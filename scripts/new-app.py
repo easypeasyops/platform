@@ -67,6 +67,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -88,6 +89,8 @@ DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 ROUTES = PLATFORM / "deploy/kind/monitoring-values.yaml"  # Alertmanager's three `apps` routes
 APPS_LIST = re.compile(r'(=~ "\()([a-z0-9|-]+)(\)-\(prod\|staging\)")')  # their app lists
 SLACK_API = os.environ.get("SLACK_API", "https://slack.com/api")  # the tests' is a fake
+if not re.fullmatch(r"https://slack\.com/api|http://127\.0\.0\.1:\d+", SLACK_API):
+    sys.exit(f"SLACK_API is Slack's or a local fake's, not {SLACK_API}: it gets the bot's token")
 SLACK_KEYCHAIN_SERVICE = "easypeasyops-slack-bot-token"  # scripts/lib/slack.sh's
 
 
@@ -272,7 +275,7 @@ def slack_token() -> str | None:
     """The alerts bot's token: $SLACK_BOT_TOKEN, else Keychain's (none with KEYCHAIN=0)."""
     if token := os.environ.get("SLACK_BOT_TOKEN"):
         return token
-    if os.environ.get("KEYCHAIN") == "0":
+    if os.environ.get("KEYCHAIN") == "0" or not shutil.which("security"):  # no Keychain
         return None
     found = subprocess.run(
         ["security", "find-generic-password", "-s", SLACK_KEYCHAIN_SERVICE, "-w"],
@@ -284,7 +287,9 @@ def slack_token() -> str | None:
 
 def create_channels(app: str) -> bool:
     """Create #<app>-alerts-staging and -prod with the alerts bot (PT-259; its scope
-    channels:manage); one that exists is kept. False, and nothing done, without a token."""
+    channels:manage); one that exists is kept. False, and nothing done, without a token.
+    Slack says name_taken for an archived or private channel too: the routes would then
+    fail every send (RUNBOOK, Slack alerts)."""
     token = slack_token()
     if not token:
         return False

@@ -1140,7 +1140,8 @@ platform PR adds the app to the three `apps` routes of `deploy/kind/monitoring-v
 once it merges. Join the channels in Slack to see them: the bot is their only member. With
 `--local`, or with no token, it prints the step instead: create both channels, then add the
 app to the three routes by hand. A Slack refusal (`missing_scope`: the scope above) stops it
-before anything else. Any other new
+before anything else. A name Slack has taken is kept as it is, so an archived or private
+channel of that name must be unarchived or made public, or every send fails. Any other new
 channel is a receiver in `deploy/kind/monitoring-values.yaml` naming it: no new secret, and
 no step in Slack for a public channel.
 

@@ -449,15 +449,18 @@ def test_staging_adds_the_apps_store_and_says_how_to_load_its_keys(world: World)
 @pytest.fixture
 def slack(world: World) -> Iterator[list[dict[str, Any]]]:
     """A fake Slack API for new-app.py: each request's path, token and JSON body. It has
-    #shop-alerts-prod already (name_taken)."""
+    #shop-alerts-prod already (name_taken); a name in $FAKE_SLACK_REFUSE gets missing_scope."""
     requests: list[dict[str, Any]] = []
 
     class Slack(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append({"path": self.path, "auth": self.headers["Authorization"], **body})
-            taken = body["name"] == "shop-alerts-prod"
-            answer = {"ok": False, "error": "name_taken"} if taken else {"ok": True}
+            answer: dict[str, Any] = {"ok": True}
+            if body["name"] == "shop-alerts-prod":
+                answer = {"ok": False, "error": "name_taken"}
+            if body["name"] == world.env.get("FAKE_SLACK_REFUSE"):
+                answer = {"ok": False, "error": "missing_scope"}
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -495,6 +498,16 @@ def test_staging_creates_the_alert_channels_and_routes_the_app_to_them(
     assert "shop" in apps_routes_apps(values)  # all three, sorted
     assert "`apps` routes" in _platform_pr(world, "staging")["body"]
     assert "then add shop" not in result.stdout
+
+
+def test_a_slack_refusal_stops_staging_before_anything_else(
+    world: World, slack: list[dict[str, Any]]
+) -> None:
+    world.new_app("create", "shop", "--lang", "python")
+    world.env["FAKE_SLACK_REFUSE"] = "shop-alerts-staging"
+    result = world.new_app("staging", "shop", ok=False)
+    assert "Slack refused #shop-alerts-staging: missing_scope" in result.stderr
+    assert not world.calls("gh", "pr", "create")  # no digest PR, no platform PR
 
 
 def test_staging_without_a_slack_token_leaves_the_routes_and_says_what_to_do(
