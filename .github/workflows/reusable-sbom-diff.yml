@@ -77,7 +77,8 @@ jobs:
             repo=$(yq '.image.repository // ""' "$file" 2>/dev/null || true)
             repo=${repo:-$REPOSITORY}
             [[ -n "$old" && -n "$new" && -n "$repo" && "$old" != "$new" ]] || continue
-            echo "### \`$file\`" >>"$sections"
+            # shellcheck disable=SC2016 # the backticks are Markdown's
+            printf '### `%s`\n\n' "$file" >>"$sections"
             ok=1
             for digest in "$old" "$new"; do
               docker buildx imagetools inspect "$repo@$digest" --format '{{ json .SBOM }}' \
