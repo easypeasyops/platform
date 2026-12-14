@@ -491,6 +491,29 @@ When the status is missing:
   staging is Healthy and the job posts (up to 5 minutes, while the laptop is awake). Rerun
   its `apps` job once the status shows.
 
+## Bills of materials
+
+Each release the platform's `release.yml` builds carries a bill of materials: BuildKit's
+SPDX 2.3 document, one per platform, attached to the image in the registry (`sbom: true`).
+`scripts/sbom-diff.py` compares two releases' documents and writes a PR comment listing what
+changed (PT-261): packages added, removed and major-bumped, and a count of the other version
+changes. A package is its purl without version or qualifiers (`pypi/protobuf`,
+`deb/debian/login`). A major bump is the version's first number changing, after any epoch.
+It is a report only: nothing fails on it. Read it for a package nobody expected (a new
+transitive dependency) and for a major bump the release notes don't mention.
+
+By hand, for any two releases of an image:
+
+```sh
+for d in <old digest> <new digest>; do
+  docker buildx imagetools inspect "ghcr.io/easypeasyops/<repo>/<app>@$d" \
+    --format '{{ json .SBOM }}' >"${d#sha256:}.json"
+done
+scripts/sbom-diff.py <old>.json <new>.json --old-digest <old digest> --new-digest <new digest>
+```
+
+`imagetools inspect` only reads the registry: it starts no container.
+
 ## A platform PR's app e2e
 
 `ci.yml`'s `app-e2e` runs app-template's python-template in staging through
