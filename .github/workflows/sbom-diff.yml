@@ -1,0 +1,23 @@
+name: Bill of materials diff
+
+# servicemonitor's deploy PRs (a new digest in its env file) carry a comment listing what
+# changed in the image's bill of materials (PT-261, reusable-sbom-diff.yml, the same one apps
+# call). A report only: not in `ci`'s needs, and it fails nothing.
+on:
+  pull_request:
+    paths:
+      - tools/servicemonitor/deploy/envs/**
+
+permissions:
+  contents: read
+  pull-requests: write # the comment
+
+jobs:
+  servicemonitor:
+    uses: ./.github/workflows/reusable-sbom-diff.yml
+    with:
+      files: tools/servicemonitor/deploy/envs/ops.yaml
+      # servicemonitor's env file names only the digest; its values name the image.
+      repository: ghcr.io/easypeasyops/platform/servicemonitor
+      # This repo has no platform.lock: the PR's own commit.
+      platform-ref: ${{ github.event.pull_request.head.sha }}

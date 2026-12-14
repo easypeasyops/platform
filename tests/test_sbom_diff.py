@@ -5,6 +5,7 @@ imagetools inspect --format '{{ json .SBOM }}'` prints: SPDX 2.3, one document p
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -117,3 +118,13 @@ def test_the_command_line_writes_the_comment(tmp_path: Path) -> None:
     )  # fmt: skip
     assert run.returncode == 0, run.stderr
     assert out.read_text().startswith(sd.MARKER)
+
+
+def test_the_reusable_workflow_finds_the_comment_by_the_scripts_marker() -> None:
+    """reusable-sbom-diff.yml matches its own comment by MARKER's fixed start: the two stay
+    in step, or every push would add a comment."""
+    workflow = (ROOT / ".github/workflows/reusable-sbom-diff.yml").read_text()
+    match = re.search(r'startswith\("([^"]+)"\)', workflow)
+    assert match
+    assert sd.MARKER.startswith(match.group(1))
+    assert ".platform/scripts/sbom-diff.py" in workflow

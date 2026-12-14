@@ -1,0 +1,119 @@
+name: Bill of materials diff (reusable)
+
+# On a PR that moves an app's release (PT-261): for each env file the caller names whose
+# `image.digest` the PR changes, what changed between the two releases' bills of materials
+# (scripts/sbom-diff.py at the caller's platform.lock commit), as one PR comment the job
+# replaces on each push. The images are public: `imagetools inspect` reads the registry with
+# no login and starts no container. A report only: it fails nothing, and a step that can't
+# read a bill of materials says so in the comment. A push that no longer moves a digest
+# replaces the comment with that. Other events skip the job.
+on:
+  workflow_call:
+    inputs:
+      files:
+        description: "The env files whose image.digest a promotion moves, one per line"
+        type: string
+        required: true
+      repository:
+        description: "The image (ghcr.io/<owner>/<repo>/<app>) when an env file names only the digest"
+        type: string
+        default: ""
+      platform-ref:
+        description: "The platform commit to run (a SHA); empty: the caller's platform.lock"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: write # the comment
+
+jobs:
+  diff:
+    name: bill of materials diff
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the base's env files
+          persist-credentials: false
+
+      - name: Which platform (platform-ref, else platform.lock)
+        id: platform
+        env:
+          PLATFORM_REF: ${{ inputs.platform-ref }}
+        run: |
+          if [[ -n "$PLATFORM_REF" ]]; then
+            [[ "$PLATFORM_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::platform-ref is not a commit SHA: $PLATFORM_REF"; exit 1; }
+            echo "sha=$PLATFORM_REF" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sha=$(sed -nE 's/^easypeasyops\/platform@([0-9a-f]{40})$/\1/p' platform.lock)
+          [[ -n "$sha" ]] || { echo "::error::platform.lock names no easypeasyops/platform@<sha>"; exit 1; }
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: easypeasyops/platform
+          ref: ${{ steps.platform.outputs.sha }}
+          path: .platform
+          persist-credentials: false
+
+      - name: Diff each moved release
+        id: diff
+        env:
+          FILES: ${{ inputs.files }}
+          REPOSITORY: ${{ inputs.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          body="$RUNNER_TEMP/comment.md"
+          sections="$RUNNER_TEMP/sections.md"
+          : >"$sections"
+          while read -r file; do
+            [[ -n "$file" ]] || continue
+            new=$(yq '.image.digest // ""' "$file" 2>/dev/null || true)
+            old=$(git show "$BASE:$file" 2>/dev/null | yq '.image.digest // ""' || true)
+            repo=$(yq '.image.repository // ""' "$file" 2>/dev/null || true)
+            repo=${repo:-$REPOSITORY}
+            [[ -n "$old" && -n "$new" && -n "$repo" && "$old" != "$new" ]] || continue
+            echo "### \`$file\`" >>"$sections"
+            ok=1
+            for digest in "$old" "$new"; do
+              docker buildx imagetools inspect "$repo@$digest" --format '{{ json .SBOM }}' \
+                >"$RUNNER_TEMP/${digest#sha256:}.json" || ok=0
+            done
+            if ((ok)); then
+              python3 .platform/scripts/sbom-diff.py \
+                "$RUNNER_TEMP/${old#sha256:}.json" "$RUNNER_TEMP/${new#sha256:}.json" \
+                --old-digest "$old" --new-digest "$new" | tail -n +2 >>"$sections" || ok=0
+            fi
+            # shellcheck disable=SC2016 # the backticks are Markdown's
+            ((ok)) || printf '\nCould not read the bills of materials of `%s`: see the run.\n' "$repo" >>"$sections"
+            echo >>"$sections"
+          done <<<"$FILES"
+          # The comment's first line, which finds it again on the next push.
+          marker=$(python3 -c 'import runpy; print(runpy.run_path(".platform/scripts/sbom-diff.py")["MARKER"])')
+          {
+            echo "$marker"
+            if [[ -s "$sections" ]]; then cat "$sections"; else echo "No image digest moved in this PR's latest push."; fi
+          } >"$body"
+          cat "$body" >>"$GITHUB_STEP_SUMMARY"
+          [[ -s "$sections" ]] && echo "moved=true" >>"$GITHUB_OUTPUT" || true
+
+      # One comment per PR: replaced on each push, made only once a digest moves.
+      - name: Post or replace the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          MOVED: ${{ steps.diff.outputs.moved }}
+        run: |
+          # The marker's fixed start (scripts/sbom-diff.py's MARKER).
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- sbom-diff (PT-261)")) | .id' | head -1)
+          if [[ -n "$id" ]]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$RUNNER_TEMP/comment.md" >/dev/null
+          elif [[ "$MOVED" == true ]]; then
+            gh pr comment "$PR" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"
+          fi
