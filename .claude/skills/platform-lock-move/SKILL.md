@@ -2,7 +2,7 @@
 name: platform-lock-move
 stage: build
 description: >-
-  Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template, hotel_social_posts and links, and open links' lock PR by hand when Renovate can't. Use when Emrah says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
+  Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template, hotel_social_posts, links, rust-hello and oncall-drill, and open links' lock PR by hand when Renovate can't. Use when Emrah says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
 ---
 
 # Move the apps' platform lock
@@ -17,10 +17,12 @@ doesn't touch the cluster.
 | hotel_social_posts | Renovate, early Monday | GitHub squash auto-merge, once green |
 | links | Renovate, weekly (Claude by hand when links has no Dependency Dashboard) | GitHub squash auto-merge, once `ci` is green |
 | rust-hello | Renovate, weekly | Renovate, once green |
+| oncall-drill | Renovate, weekly | Renovate, once green |
 
 Every app's lock PR auto-merges once green (Emrah, 2026-12-09); a new app gets it from
-app-template. rust-hello has no Dependency Dashboard and Renovate has never opened its
-lock PR: check its open PRs, and say so if there are none.
+app-template. Each has a Dependency Dashboard (rust-hello's since 2026-12). Renovate's PR
+may name a commit a few behind `main` when opened, and may move to `main` before it
+merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
 
 ## 1. The target
 
