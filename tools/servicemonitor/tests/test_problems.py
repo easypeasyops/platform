@@ -152,6 +152,19 @@ def test_a_cronjob_late_or_failed(cluster: Cluster) -> None:
     ]
 
 
+def test_a_cronjob_late_because_the_laptop_slept_is_no_problem(cluster: Cluster) -> None:
+    """PT-267: the platform's sleep signal (platform:slept_last_3h, PT-266) is 1: a run
+    missed in a sleep is no news, its next run clears it. A failed run still is one."""
+    cluster.bodies["cronjobs"] = json.loads((FIXTURES / "cronjobs.json").read_text())
+    test_cronjobs.slept(cluster, True)
+    test_cronjobs.job(
+        cluster, test_cronjobs.CANARY, "canary-manual", test_cronjobs.NOW - 60, failed=True
+    )
+    assert sorted((p["namespace"], p["name"], p["severity"]) for p in by_kind("CronJob")) == [
+        ("monitoring", "provenance-canary", "critical"),  # failed
+    ]
+
+
 def test_a_problem_keeps_its_id_and_since_and_a_resolved_one_is_gone(
     cluster: Cluster, uncached: None
 ) -> None:

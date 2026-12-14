@@ -209,8 +209,8 @@ after one failed sync and so could clear before a 15-minute settle (PT-243). Cro
 wait 120 minutes (PT-264): `CronJobRunMissed`'s `settle`, and servicemonitor's own CronJob
 problems in the script. A run missed while the laptop slept clears only at the CronJob's next
 run, an hour or two after the wake: on 2026-12-13 a 15-minute settle filed four tickets for
-one sleep. Since PT-266 a sleep holds `CronJobRunMissed` back for 2h15m (below), so the
-settle is a second guard. An app's own CronJob alerts aren't in the allowlist: their `for:`,
+one sleep. Since PT-266 (the alert) and PT-267 (servicemonitor's late CronJobs) a sleep
+holds them back for 2h15m (below), so the settle is a second guard. An app's own CronJob alerts aren't in the allowlist: their `for:`,
 in the app's repo, is their wait.
 servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so is its 503
 when a source didn't answer (`servicemonitor-degraded`); while it can't be read, the problems
