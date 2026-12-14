@@ -12,7 +12,8 @@ its links to files and folders in easypeasyops repos (github.com/easypeasyops/<r
 A link to a commit SHA never changes; one to a branch follows it. docs/RUNBOOK.md and
 docs/DESIGN.md change daily (PT-246): a link to one of them counts as changed only when the
 section its #anchor names (GitHub's heading slug) differs from the file as of the page's last
-edit, a missing heading is a dead link, and a link to them without an anchor never changes.
+edit, and then only the commits after which that section reads differently are listed
+(PT-249); a missing heading is a dead link, and a link to them without an anchor never changes.
 
 Prints the report, or writes it to --out, and in a workflow writes `stale=<n>` and `dead=<n>`
 (pages) to GITHUB_OUTPUT. Exits 1 when a page is stale or has a dead link, as
@@ -44,6 +45,7 @@ SECTIONED = {"docs/RUNBOOK.md", "docs/DESIGN.md"}
 LINE_ANCHOR = re.compile(r"L\d+(?:-L\d+)?")
 HEADING = re.compile(r"(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 COMMITS_SHOWN = 5
+PER_PAGE = 100  # one page of a path's commits; older ones aren't fetched
 
 Fetch = Callable[[str, dict[str, str]], Any]
 
@@ -182,10 +184,17 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
     def headings(repo: str, ref: str, path: str) -> dict[str, str]:
         if (repo, ref, path) not in files:
             query = urllib.parse.urlencode({"ref": ref})
-            body = fetch(
-                f"{GITHUB}/repos/easypeasyops/{repo}/contents/{urllib.parse.quote(path)}?{query}",
-                headers,
-            )
+            try:
+                body = fetch(
+                    f"{GITHUB}/repos/easypeasyops/{repo}/contents/{urllib.parse.quote(path)}"
+                    f"?{query}",
+                    headers,
+                )
+            except ApiError as error:
+                if error.status != 404:
+                    raise
+                files[repo, ref, path] = {}  # the file isn't there at that commit
+                return files[repo, ref, path]
             files[repo, ref, path] = sections(base64.b64decode(body["content"]).decode())
         return files[repo, ref, path]
 
@@ -211,7 +220,7 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
         if file not in commits:
             earliest = min((p.edited for p in pages if file in {x.file for x in p.links}), key=when)
             query = urllib.parse.urlencode(
-                {"sha": link.ref, "path": link.path, "since": earliest, "per_page": 100}
+                {"sha": link.ref, "path": link.path, "since": earliest, "per_page": PER_PAGE}
             )
             commits[file] = fetch(
                 f"{GITHUB}/repos/easypeasyops/{link.repo}/commits?{query}", headers
@@ -225,6 +234,19 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
             old = headings(link.repo, before[0]["sha"], link.path) if before else {}
             if old.get(link.anchor) == headings(link.repo, link.ref, link.path)[link.anchor]:
                 return []
+            # Only the commits after which the section reads differently (PT-249). With the
+            # page full, the oldest fetched commit's parent is unknown: start from it instead.
+            walk, previous = found, old.get(link.anchor)
+            if len(commits[file]) == PER_PAGE and found[-1] is commits[file][-1]:
+                walk = found[:-1]
+                previous = headings(link.repo, found[-1]["sha"], link.path).get(link.anchor)
+            kept = []
+            for commit in reversed(walk):  # GitHub lists them newest first
+                text = headings(link.repo, commit["sha"], link.path).get(link.anchor)
+                if text != previous:
+                    kept.append(commit)
+                previous = text
+            return kept[::-1]
         return found
 
     entries: list[str] = []

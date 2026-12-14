@@ -2445,7 +2445,8 @@ easypeasyops repo (`scripts/wiki-drift.py`, PT-222): whether it still resolves, 
 commits changed it since the page was last edited. It is a report, not a gate.
 `docs/RUNBOOK.md` and `docs/DESIGN.md` change daily, so a link to them counts only through
 its `#anchor` (PT-246): changed when that heading's section (subsections included) differs
-from the file as of the page's last edit, dead when no heading has that slug (GitHub's: the
+from the file as of the page's last edit, and then listed with only the commits after which
+that section read differently (PT-249); dead when no heading has that slug (GitHub's: the
 heading lowercased, punctuation dropped, spaces as `-`). A link to them without an anchor,
 or to a line (`#L10`), is never listed as changed.
 
