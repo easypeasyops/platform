@@ -2050,10 +2050,12 @@ kubectl -n restore-drill create job --from=cronjob/drill-<ns> drill-<ns>-manual-
 kubectl -n restore-drill logs -f job/drill-<ns>-manual-<...>
 ```
 
-`DatabaseRestoreDrillStale` means no drill of a database has passed for 2 days, or it has no
-CronJob at all. Missing CronJob: `kubectl get generatingpolicy restore-drill` and
-`kubectl -n kyverno get pods` (its background controller does the generating). Present
-but not passing: read its last Job as above.
+`DatabaseRestoreDrillMissing` means a database with backups has had no drill CronJob for an
+hour: `kubectl get generatingpolicy restore-drill` and `kubectl -n kyverno get pods` (its
+background controller does the generating). No alert counts days since the last pass
+(PT-269): a drill the laptop slept through, a weekend included, is no alert. A drill that
+ran and failed is `DatabaseRestoreDrillFailed`; CronJobs not starting at all show as
+`ProvenanceCanaryFailing`.
 
 ## The database canary
 
@@ -2110,7 +2112,7 @@ database's namespace and `cluster` its Cluster (`<release>-db`). Rules:
 | `BarmanCloudPluginDown` | The plugin's Deployment has had no available replica for 10 minutes: no database archives WAL or takes a base backup | `kubectl -n cnpg-system get deploy,pods`; `kubectl -n cnpg-system logs deploy/plugin-barman-cloud --tail=50` (add `--previous` after a crash); `kubectl -n cnpg-system describe pod -l app.kubernetes.io/name=plugin-barman-cloud` (OOMKilled, image pull, certificate volume) |
 | `DatabaseArchivingFailing` | A database's last failed WAL archive has been newer than its last successful one for 15 minutes: nothing since can be restored, and no base backup is taken | `kubectl -n <ns> get cluster <release>-db -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")]}'`; `kubectl -n <ns> logs <release>-db-1 -c plugin-barman-cloud --tail=20`. "Expected empty archive" (or "WAL archive not empty"): the folder holds another Cluster's WAL, The backup bucket, A lost database; errors on access: the bucket's keys, the table there |
 | `DatabaseRestoreDrillFailed` | The latest daily restore drill of the database in `exported_namespace` failed | Restore drills, above: `kubectl -n restore-drill logs job/<job_name>` |
-| `DatabaseRestoreDrillStale` | No restore drill of the database has passed for 2 days, or it has no drill CronJob | Restore drills, above |
+| `DatabaseRestoreDrillMissing` | The database has backups but no restore-drill CronJob | Restore drills, above |
 
 | What you find | Cause | Fix |
 | --- | --- | --- |

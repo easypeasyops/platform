@@ -184,10 +184,10 @@ tests:
           - exp_labels: {namespace: cnpg-system, severity: warning, exported_namespace: dbcanary-ops, cronjob: drill-dbcanary-ops, job_name: drill-dbcanary-ops-29920010}
             exp_annotations: *drill_failed
 
-  # Three databases with backups. The canary's drill was created at 0 and never passes:
-  # quiet for 2 days, then a warning an hour later. Shortly's has no drill at all: a warning
-  # after an hour. Notes' passes every day. A 5-minute interval (within the query lookback): the test runs 3 days.
-  - name: a database with no passing drill for 2 days warns, one with no drill after an hour
+  # Three databases with backups. The canary's drill was created at 0 and never runs in
+  # 3 days (the laptop asleep, PT-269): quiet throughout. Shortly's has no drill at all: a
+  # warning after an hour. Notes' passes every day. A 5-minute interval (within the query lookback): the test runs 3 days.
+  - name: a database with no drill warns after an hour, a drill that hasn't run for 3 days doesn't
     interval: 5m
     input_series:
       - series: 'cnpg_scheduledbackup_info{job="kube-state-metrics",namespace="monitoring",exported_namespace="dbcanary-ops",cluster="dbcanary-db"}'
@@ -204,31 +204,21 @@ tests:
         values: '0x287 86400x287 172800x288'
     alert_rule_test:
       - eval_time: 50m
-        alertname: DatabaseRestoreDrillStale
+        alertname: DatabaseRestoreDrillMissing
         exp_alerts: []
       - eval_time: 1h10m
-        alertname: DatabaseRestoreDrillStale
+        alertname: DatabaseRestoreDrillMissing
         exp_alerts:
           - exp_labels: {namespace: cnpg-system, severity: warning, exported_namespace: shortly-prod, cluster: shortly-db}
-            exp_annotations: &stale_shortly
-              summary: Database shortly-prod/shortly-db has had no passing restore drill for 2 days
-              description: "No restore drill of database shortly-prod/shortly-db has passed in 2 days, or it has no drill at all (no CronJob restore-drill/drill-shortly-prod). Its backups are taken but not proven to restore."
+            exp_annotations: &missing_shortly
+              summary: Database shortly-prod/shortly-db has no restore drill
+              description: "Database shortly-prod/shortly-db has backups but no restore drill (no CronJob restore-drill/drill-shortly-prod) for an hour: its backups are taken but never proven to restore."
               runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#restore-drills
-      - eval_time: 2d50m
-        alertname: DatabaseRestoreDrillStale
+      - eval_time: 2d23h50m
+        alertname: DatabaseRestoreDrillMissing
         exp_alerts:
           - exp_labels: {namespace: cnpg-system, severity: warning, exported_namespace: shortly-prod, cluster: shortly-db}
-            exp_annotations: *stale_shortly
-      - eval_time: 2d1h10m
-        alertname: DatabaseRestoreDrillStale
-        exp_alerts:
-          - exp_labels: {namespace: cnpg-system, severity: warning, exported_namespace: shortly-prod, cluster: shortly-db}
-            exp_annotations: *stale_shortly
-          - exp_labels: {namespace: cnpg-system, severity: warning, exported_namespace: dbcanary-ops, cluster: dbcanary-db}
-            exp_annotations:
-              summary: Database dbcanary-ops/dbcanary-db has had no passing restore drill for 2 days
-              description: "No restore drill of database dbcanary-ops/dbcanary-db has passed in 2 days, or it has no drill at all (no CronJob restore-drill/drill-dbcanary-ops). Its backups are taken but not proven to restore."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#restore-drills
+            exp_annotations: *missing_shortly
 
   # Prod's database was recreated into a folder holding the old one's WAL (PT-186): its
   # primary has never archived and fails every minute, until the folder is moved aside at
