@@ -6,7 +6,7 @@ chart:
   digest: sha256:2494183e6a7c882e4a0de26dee4de6e93aaeeb538c3aef7bef5d1e4f921e0dfc
 values:
   repoURL: https://github.com/easypeasyops/oncall-drill.git
-  revision: drill/pinned-20261213T212750 # drill (PT-248)
+  revision: main
   files:
     - apps/oncall-drill/deploy/service/values.yaml
     - apps/oncall-drill/deploy/envs/staging.yaml
