@@ -205,7 +205,12 @@ its settle time since the later of its first sighting and the last wake (macOS's
 problem first; a problem that resolves is forgotten, so if it comes back it is new.
 The settle time is 15 minutes, or an alert's own `settle` (minutes) in
 `scripts/oncall/allowlist.yaml`: 5 for `ArgoCDSyncFailed`, which clears about 15 minutes
-after one failed sync and so could clear before a 15-minute settle (PT-243).
+after one failed sync and so could clear before a 15-minute settle (PT-243). CronJob problems
+wait 120 minutes (PT-264): `CronJobRunMissed`'s `settle`, and servicemonitor's own CronJob
+problems in the script. A run missed while the laptop slept clears only at the CronJob's next
+run, an hour or two after the wake: on 2026-12-13 a 15-minute settle filed four tickets for
+one sleep. An app's own CronJob alerts aren't in the allowlist: their `for:`, in the app's
+repo, is their wait.
 servicemonitor unreachable is a problem (`servicemonitor-unreachable`), and so is its 503
 when a source didn't answer (`servicemonitor-degraded`); while it can't be read, the problems
 it last listed stand, so its restart doesn't make them new. PT-14's watcher state
