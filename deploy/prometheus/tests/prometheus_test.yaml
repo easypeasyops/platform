@@ -73,3 +73,67 @@ tests:
       - eval_time: 29m
         alertname: PrometheusMissingRuleEvaluations
         exp_alerts: []
+
+  # PT-266: the sleep signal. An hour asleep after three awake: 1 until the hole in the last
+  # 3 hours is under 45 minutes, 2h15m after the wake.
+  - name: an hour asleep is a sleep until 2h15m after the wake
+    interval: 15s
+    input_series:
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x719 _x240 1x959'
+    promql_expr_test:
+      - expr: platform:slept_last_3h
+        eval_time: 170m
+        exp_samples:
+          - labels: 'platform:slept_last_3h'
+            value: 0
+      - expr: platform:slept_last_3h
+        eval_time: 255m
+        exp_samples:
+          - labels: 'platform:slept_last_3h'
+            value: 1
+      # The hole from 185m to 240m is still in the window: 55 minutes.
+      - expr: platform:slept_last_3h
+        eval_time: 365m
+        exp_samples:
+          - labels: 'platform:slept_last_3h'
+            value: 1
+      # 35 minutes of it left.
+      - expr: platform:slept_last_3h
+        eval_time: 385m
+        exp_samples:
+          - labels: 'platform:slept_last_3h'
+            value: 0
+
+  # Idle sleeps of a minute or two while the laptop is in use (2026-12-12, counts down to
+  # 560): 2 minutes lost every 10, 36 minutes in 3 hours. Not a sleep that explains a
+  # missed run.
+  - name: idle sleeps while in use are not a sleep
+    interval: 15s
+    input_series:
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8 1x31 _x8'
+    promql_expr_test:
+      - expr: platform:slept_last_3h
+        eval_time: 200m
+        exp_samples:
+          - labels: 'platform:slept_last_3h'
+            value: 0
+
+  # A new cluster, or Prometheus restarted, has fewer than 2h15m of scrapes.
+  - name: a new Prometheus counts as a sleep
+    interval: 15s
+    input_series:
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x719'
+    promql_expr_test:
+      - expr: platform:slept_last_3h
+        eval_time: 60m
+        exp_samples:
+          - labels: 'platform:slept_last_3h'
+            value: 1
+      - expr: platform:slept_last_3h
+        eval_time: 170m
+        exp_samples:
+          - labels: 'platform:slept_last_3h'
+            value: 0

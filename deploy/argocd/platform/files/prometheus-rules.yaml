@@ -1,7 +1,8 @@
 # Alerts on Prometheus itself that replace the stack's where the stack's is wrong for a
 # cluster on a laptop (the stack's copy is turned off in deploy/kind/monitoring-values.yaml,
-# defaultRules.disabled). Shipped as a PrometheusRule by the platform chart
-# (templates/monitoring.yaml); tested by deploy/prometheus/tests/prometheus_test.yaml.
+# defaultRules.disabled), and the laptop's sleep signal other alerts use (PT-266). Shipped
+# as a PrometheusRule by the platform chart (templates/monitoring.yaml); tested by
+# deploy/prometheus/tests/prometheus_test.yaml.
 groups:
   - name: platform-prometheus
     rules:
@@ -32,3 +33,17 @@ groups:
           summary: Prometheus is skipping evaluations of a rule group
           description: "Prometheus {{ $labels.pod }} skipped {{ printf \"%.0f\" $value }} evaluations of {{ $labels.rule_group }} in the last 5 minutes while it was running. Its alerts, the SLO ones included, may be late."
           runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#prometheus-misses-rule-evaluations
+  - name: platform-sleep
+    rules:
+      # 1 when the laptop slept 45 minutes or more in the last 3 hours, else 0 (PT-266): for
+      # an alert on a job that didn't run, which a sleep explains (`unless on ()
+      # platform:slept_last_3h == 1`). A sleep freezes the cluster's VM, so it leaves a hole
+      # in Prometheus's scrapes of itself: 720 in 3 hours at the 15s scrapeInterval, 540 is
+      # 45 minutes short. A run is skipped only past its 50-minute starting deadline. An
+      # hourly CronJob that missed its runs in a sleep runs again within about 1h20 of the
+      # wake (2026-12-13), and the signal stays 1 until 2h15m after it. Idle sleeps of a
+      # minute or two while in use add up (counts of 560 to 720 seen) and stay under the
+      # line. A Prometheus restart or a new cluster counts as a sleep too. sum(): a restarted
+      # pod is a new series.
+      - record: platform:slept_last_3h
+        expr: sum(count_over_time(up{job="kps-prometheus",container="prometheus"}[3h])) < bool 540

@@ -1,12 +1,61 @@
 # promtool unit tests for the alerts on every app's CronJobs: synthetic series in, expected
 # alerts out, with the labels kube-state-metrics gives them. Run by tests/test_alerting.py
-# with the others.
+# with the others. The sleep signal (PT-266) comes from prometheus-rules.yaml; with no
+# `up` series, as in most scenarios here, it is absent and holds nothing back.
 rule_files:
   - ../../argocd/platform/files/app-workloads-rules.yaml
+  - ../../argocd/platform/files/prometheus-rules.yaml
 
 evaluation_interval: 1m
 
 tests:
+  # PT-266: the laptop asleep from 30m to 270m (4 hours), the cluster frozen with it: no
+  # scrapes at all. The hourly run due at 60m is past its deadline on the wake, and the run
+  # at 300m clears it. Without the sleep signal it would fire from 280m.
+  - name: a run missed while the laptop slept stays quiet
+    interval: 15s
+    input_series:
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x119 _x960 1x1319'
+      - series: 'kube_cronjob_next_schedule_time{job="kube-state-metrics",namespace="shortly-prod",cronjob="shortly-cleanup"}'
+        values: '3600x119 _x960 3600x119 21600x1199'
+      - series: 'kube_cronjob_spec_starting_deadline_seconds{job="kube-state-metrics",namespace="shortly-prod",cronjob="shortly-cleanup"}'
+        values: '3000x119 _x960 3000x1319'
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",namespace="shortly-prod",cronjob="shortly-cleanup"}'
+        values: '0x119 _x960 0x1319'
+    alert_rule_test:
+      - eval_time: 290m
+        alertname: CronJobRunMissed
+        exp_alerts: []
+      - eval_time: 310m
+        alertname: CronJobRunMissed
+        exp_alerts: []
+
+  # The same sleep, and the CronJob never runs again: it is stuck, not asleep. The signal
+  # drops 2h15m after the wake (405m), and the alert fires 10 minutes later.
+  - name: a CronJob still stuck 2.5 hours after the wake is a ticket
+    interval: 15s
+    input_series:
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x119 _x960 1x1319'
+      - series: 'kube_cronjob_next_schedule_time{job="kube-state-metrics",namespace="shortly-prod",cronjob="shortly-cleanup"}'
+        values: '3600x119 _x960 3600x1319'
+      - series: 'kube_cronjob_spec_starting_deadline_seconds{job="kube-state-metrics",namespace="shortly-prod",cronjob="shortly-cleanup"}'
+        values: '3000x119 _x960 3000x1319'
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",namespace="shortly-prod",cronjob="shortly-cleanup"}'
+        values: '0x119 _x960 0x1319'
+    alert_rule_test:
+      - eval_time: 400m
+        alertname: CronJobRunMissed
+        exp_alerts: []
+      - eval_time: 425m
+        alertname: CronJobRunMissed
+        exp_alerts:
+          - exp_labels: {namespace: shortly-prod, cronjob: shortly-cleanup, severity: ticket}
+            exp_annotations:
+              summary: CronJob shortly-cleanup in shortly-prod skipped the run due 6h 5m 0s ago
+              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
+
   # The run due at 10m never starts. With the chart's 50-minute starting deadline the
   # controller skips it from 60m, and the alert fires 10 minutes later. A run started at
   # 100m moves the next schedule time on, and the alert resolves.
