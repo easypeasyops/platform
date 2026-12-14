@@ -574,3 +574,54 @@ def test_main_exits_2_on_an_api_error_naming_status_and_endpoint_but_no_credenti
     basic = base64.b64encode(f"{EMAIL}:{API_TOKEN}".encode()).decode()
     for secret in (EMAIL, API_TOKEN, GH_TOKEN, basic):
         assert secret not in captured.out + captured.err
+
+
+def test_a_full_page_of_commits_starts_from_its_oldest_not_the_edit() -> None:
+    """PT-249: 100 commits fetched, older ones not; the oldest fetched has no known parent."""
+    runbook = "docs/RUNBOOK.md"
+    shas = [f"c{n:06d}" for n in range(wd.PER_PAGE)]  # c000000 oldest
+    text = dict.fromkeys(shas, "## Access\n\nSame.\n")
+    text["c000099"] = "## Access\n\nChanged.\n"
+    api = FakeApi(
+        trees={("platform", "main"): ["docs", runbook]},
+        commits={
+            ("platform", runbook): [
+                commit(
+                    sha, f"edit {sha}", f"2026-12-{3 + n // 50:02d}T{n % 24:02d}:{n % 60:02d}:00Z"
+                )
+                for n, sha in reversed(list(enumerate(shas)))
+            ]
+        },
+        files={("platform", "main", runbook): text["c000099"]}
+        | {("platform", sha, runbook): t for sha, t in text.items()},
+    )
+    out, stale, _ = wd.report([page("Map", "docs/RUNBOOK.md#access")], api, GH_TOKEN)
+
+    assert stale == 1
+    assert "c000099" in out
+    assert "c000000" not in out  # it changed nothing after its own text; its parent is unknown
+
+
+def test_a_commit_where_the_file_is_gone_is_listed_not_fatal() -> None:
+    """PT-249: the contents call 404s at a commit that removed the file; it's a change."""
+    runbook = "docs/RUNBOOK.md"
+    api = FakeApi(
+        trees={("platform", "main"): ["docs", runbook]},
+        commits={
+            ("platform", runbook): [
+                commit("back003", "Restored", "2026-12-05T00:00:00Z"),
+                commit("gone002", "Removed", "2026-12-04T00:00:00Z"),
+                commit("old0000", "Before the edit", "2026-11-30T00:00:00Z"),
+            ]
+        },
+        files={
+            ("platform", "main", runbook): "## Access\n\nNew.\n",
+            ("platform", "back003", runbook): "## Access\n\nNew.\n",
+            ("platform", "old0000", runbook): "## Access\n\nOld.\n",
+        },
+    )
+    out, stale, dead = wd.report([page("Map", "docs/RUNBOOK.md#access")], api, GH_TOKEN)
+
+    assert (stale, dead) == (1, 0)
+    assert "gone002" in out
+    assert "back003" in out

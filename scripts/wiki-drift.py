@@ -45,6 +45,7 @@ SECTIONED = {"docs/RUNBOOK.md", "docs/DESIGN.md"}
 LINE_ANCHOR = re.compile(r"L\d+(?:-L\d+)?")
 HEADING = re.compile(r"(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 COMMITS_SHOWN = 5
+PER_PAGE = 100  # one page of a path's commits; older ones aren't fetched
 
 Fetch = Callable[[str, dict[str, str]], Any]
 
@@ -183,10 +184,17 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
     def headings(repo: str, ref: str, path: str) -> dict[str, str]:
         if (repo, ref, path) not in files:
             query = urllib.parse.urlencode({"ref": ref})
-            body = fetch(
-                f"{GITHUB}/repos/easypeasyops/{repo}/contents/{urllib.parse.quote(path)}?{query}",
-                headers,
-            )
+            try:
+                body = fetch(
+                    f"{GITHUB}/repos/easypeasyops/{repo}/contents/{urllib.parse.quote(path)}"
+                    f"?{query}",
+                    headers,
+                )
+            except ApiError as error:
+                if error.status != 404:
+                    raise
+                files[repo, ref, path] = {}  # the file isn't there at that commit
+                return files[repo, ref, path]
             files[repo, ref, path] = sections(base64.b64decode(body["content"]).decode())
         return files[repo, ref, path]
 
@@ -212,7 +220,7 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
         if file not in commits:
             earliest = min((p.edited for p in pages if file in {x.file for x in p.links}), key=when)
             query = urllib.parse.urlencode(
-                {"sha": link.ref, "path": link.path, "since": earliest, "per_page": 100}
+                {"sha": link.ref, "path": link.path, "since": earliest, "per_page": PER_PAGE}
             )
             commits[file] = fetch(
                 f"{GITHUB}/repos/easypeasyops/{link.repo}/commits?{query}", headers
@@ -226,9 +234,14 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
             old = headings(link.repo, before[0]["sha"], link.path) if before else {}
             if old.get(link.anchor) == headings(link.repo, link.ref, link.path)[link.anchor]:
                 return []
-            # Only the commits after which the section reads differently (PT-249).
-            kept, previous = [], old.get(link.anchor)
-            for commit in reversed(found):  # GitHub lists them newest first
+            # Only the commits after which the section reads differently (PT-249). With the
+            # page full, the oldest fetched commit's parent is unknown: start from it instead.
+            walk, previous = found, old.get(link.anchor)
+            if len(commits[file]) == PER_PAGE and found[-1] is commits[file][-1]:
+                walk = found[:-1]
+                previous = headings(link.repo, found[-1]["sha"], link.path).get(link.anchor)
+            kept = []
+            for commit in reversed(walk):  # GitHub lists them newest first
                 text = headings(link.repo, commit["sha"], link.path).get(link.anchor)
                 if text != previous:
                     kept.append(commit)
