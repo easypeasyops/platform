@@ -5,6 +5,8 @@
 #
 #   scripts/run-issue.sh red "<title>" ["<detail>"]  # opens the issue <title>, or comments on it while open
 #   scripts/run-issue.sh green "<title>"             # closes the open issue <title> with a comment
+#   scripts/run-issue.sh found "<title>" "<detail>"  # like red, for a report that isn't a failure:
+#                                                    # the run found something and stays green (PT-260)
 #
 # A red run's entry names the run, its ID and its first red step (job / step), read from
 # the run's jobs, then the detail if given (PT-173: what a Terraform plan found). Run from
@@ -14,8 +16,8 @@
 # GH_REPO set), the entry is the date, the host and the detail: there is no run to link.
 set -euo pipefail
 
-usage() { echo "usage: $0 red|green <title> [<detail>]" >&2; exit 2; }
-[[ ($# -eq 2 || $# -eq 3) && "$1" =~ ^(red|green)$ ]] || usage
+usage() { echo "usage: $0 red|green|found <title> [<detail>]" >&2; exit 2; }
+[[ ($# -eq 2 || $# -eq 3) && "$1" =~ ^(red|green|found)$ ]] || usage
 colour=$1 title=$2 detail=${3:-}
 
 number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
@@ -27,10 +29,14 @@ if [[ -z "${GITHUB_RUN_ID:-}" ]]; then
     if [[ -n "$number" ]]; then
       gh issue close "$number" --comment "$run passed${detail:+: $detail}. Closing."
     fi
-  elif [[ -n "$number" ]]; then
-    gh issue comment "$number" --body "$run failed. $detail"
   else
-    gh issue create --title "$title" --body "$run failed. $detail"
+    outcome=failed
+    [[ "$colour" == found ]] && outcome=found
+    if [[ -n "$number" ]]; then
+      gh issue comment "$number" --body "$run $outcome. $detail"
+    else
+      gh issue create --title "$title" --body "$run $outcome. $detail"
+    fi
   fi
   exit 0
 fi
@@ -44,13 +50,17 @@ if [[ "$colour" == green ]]; then
   exit 0
 fi
 
-# The run's jobs in the order they ran; a lookup that fails still reports the run.
-# shellcheck disable=SC2016 # $job is jq's
-step=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/${GITHUB_RUN_ATTEMPT:-1}/jobs" \
-  --jq '[.jobs[] | select(.conclusion == "failure") | .name as $job
-         | .steps[] | select(.conclusion == "failure") | "\($job) / \(.name)"][0] // empty' \
-  || true)
-body="$run failed on $GITHUB_SHA. First red step: ${step:-none found, see the run}."
+if [[ "$colour" == found ]]; then
+  body="$run found, on $GITHUB_SHA:"
+else
+  # The run's jobs in the order they ran; a lookup that fails still reports the run.
+  # shellcheck disable=SC2016 # $job is jq's
+  step=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/${GITHUB_RUN_ATTEMPT:-1}/jobs" \
+    --jq '[.jobs[] | select(.conclusion == "failure") | .name as $job
+           | .steps[] | select(.conclusion == "failure") | "\($job) / \(.name)"][0] // empty' \
+    || true)
+  body="$run failed on $GITHUB_SHA. First red step: ${step:-none found, see the run}."
+fi
 if [[ -n "$detail" ]]; then
   body+=$'\n\n'"$detail"
 fi
