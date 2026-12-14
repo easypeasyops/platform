@@ -12,7 +12,8 @@ its links to files and folders in easypeasyops repos (github.com/easypeasyops/<r
 A link to a commit SHA never changes; one to a branch follows it. docs/RUNBOOK.md and
 docs/DESIGN.md change daily (PT-246): a link to one of them counts as changed only when the
 section its #anchor names (GitHub's heading slug) differs from the file as of the page's last
-edit, a missing heading is a dead link, and a link to them without an anchor never changes.
+edit, and then only the commits after which that section reads differently are listed
+(PT-249); a missing heading is a dead link, and a link to them without an anchor never changes.
 
 Prints the report, or writes it to --out, and in a workflow writes `stale=<n>` and `dead=<n>`
 (pages) to GITHUB_OUTPUT. Exits 1 when a page is stale or has a dead link, as
@@ -225,6 +226,14 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
             old = headings(link.repo, before[0]["sha"], link.path) if before else {}
             if old.get(link.anchor) == headings(link.repo, link.ref, link.path)[link.anchor]:
                 return []
+            # Only the commits after which the section reads differently (PT-249).
+            kept, previous = [], old.get(link.anchor)
+            for commit in reversed(found):  # GitHub lists them newest first
+                text = headings(link.repo, commit["sha"], link.path).get(link.anchor)
+                if text != previous:
+                    kept.append(commit)
+                previous = text
+            return kept[::-1]
         return found
 
     entries: list[str] = []

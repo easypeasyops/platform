@@ -256,9 +256,40 @@ def runbook_api() -> FakeApi:
         },
         files={
             ("platform", "main", runbook): (FIXTURES / "runbook-after.md").read_text(),
+            ("platform", "abcdef1234567", runbook): (FIXTURES / "runbook-after.md").read_text(),
             ("platform", "beef000", runbook): (FIXTURES / "runbook-before.md").read_text(),
         },
     )
+
+
+def test_only_the_commits_that_changed_the_linked_section_are_listed() -> None:
+    """PT-249: of three commits since the edit, the middle one changed another section."""
+    runbook = "docs/RUNBOOK.md"
+    text_at = {
+        "old0000": "## Access\n\nOld.\n\n## Other\n\nA.\n",
+        "in00001": "## Access\n\nNew.\n\n## Other\n\nA.\n",
+        "out0002": "## Access\n\nNew.\n\n## Other\n\nB.\n",
+        "in00003": "## Access\n\nNewer.\n\n## Other\n\nB.\n",
+    }
+    api = FakeApi(
+        trees={("platform", "main"): ["docs", runbook]},
+        commits={
+            ("platform", runbook): [
+                commit("in00003", "Access again", "2026-12-05T00:00:00Z"),
+                commit("out0002", "Only Other", "2026-12-04T00:00:00Z"),
+                commit("in00001", "Access", "2026-12-03T00:00:00Z"),
+                commit("old0000", "Before the edit", "2026-11-30T00:00:00Z"),
+            ]
+        },
+        files={("platform", "main", runbook): text_at["in00003"]}
+        | {("platform", sha, runbook): text for sha, text in text_at.items()},
+    )
+    text, stale, _ = wd.report([page("Map", "docs/RUNBOOK.md#access")], api, GH_TOKEN)
+
+    assert stale == 1
+    assert "in00003" in text
+    assert "in00001" in text
+    assert "out0002" not in text
 
 
 def test_a_runbook_change_outside_the_linked_section_does_not_flag_the_page() -> None:
