@@ -1,8 +1,5 @@
 # Working on the platform
 
-The platform is for learning best practices, not production: a fast loop (CI, cluster,
-deploys) ranks high; problems that only happen while the laptop sleeps rank low.
-
 Rules for one area load from `.claude/rules/` when you touch its files (policies, charts and
 pins, SLO generator, Argo CD, vendored metrics-server, skills and agents).
 
