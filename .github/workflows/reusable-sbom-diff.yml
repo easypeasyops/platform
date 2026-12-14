@@ -30,9 +30,15 @@ permissions:
 jobs:
   diff:
     name: bill of materials diff
-    if: github.event_name == 'pull_request'
+    # A fork's token can't comment: its PRs are skipped.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash # -eo pipefail: a failing sbom-diff.py isn't hidden by the tail after it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,7 +82,9 @@ jobs:
             old=$(git show "$BASE:$file" 2>/dev/null | yq '.image.digest // ""' || true)
             repo=$(yq '.image.repository // ""' "$file" 2>/dev/null || true)
             repo=${repo:-$REPOSITORY}
-            [[ -n "$old" && -n "$new" && -n "$repo" && "$old" != "$new" ]] || continue
+            [[ -n "$repo" && "$old" != "$new" ]] || continue
+            # From the PR's own file: only a real digest reaches a path or the registry.
+            [[ "$old" =~ ^sha256:[0-9a-f]{64}$ && "$new" =~ ^sha256:[0-9a-f]{64}$ ]] || continue
             # shellcheck disable=SC2016 # the backticks are Markdown's
             printf '### `%s`\n\n' "$file" >>"$sections"
             ok=1
@@ -112,7 +120,8 @@ jobs:
         run: |
           # The marker's fixed start (scripts/sbom-diff.py's MARKER).
           id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
-            --jq '.[] | select(.body | startswith("<!-- sbom-diff (PT-261)")) | .id' | head -1)
+            --jq '.[] | select(.user.login == "github-actions[bot]")
+              | select(.body | startswith("<!-- sbom-diff (PT-261)")) | .id' | sed -n 1p)
           if [[ -n "$id" ]]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$RUNNER_TEMP/comment.md" >/dev/null
           elif [[ "$MOVED" == true ]]; then
