@@ -283,7 +283,7 @@ check's, after the merge). The same alert
   with no fix (`propose`), or whose fix was reverted, stays In Progress for Emrah.
   `project = PT AND labels = incident AND labels = oncall-agent` lists them.
 - **A Slack post** in `#platform-alerts`, made by the check after the run: the ticket and
-  PR links, the problem's name, namespace (none for an Argo CD alert, which has none) and
+  PR links, the problem's name, namespace (an Argo CD alert's: its Application, PT-244) and
   class, nothing the run wrote in prose.
   `SLACK=0 scripts/oncall-check.py install` turns it off (`install` again without it turns
   it back on); the run's ticket then says "Slack: skipped (SLACK=0)". A post that fails is

@@ -487,6 +487,20 @@ def test_the_slack_post_leaves_out_a_missing_namespace() -> None:
             assert "in None" not in text
 
 
+def test_the_slack_post_names_an_argo_alerts_application() -> None:
+    """PT-244: no namespace, so the post says the Application /api/problems gives (PT-242)."""
+    argo = {**ALERT, "namespace": None, "name": "ArgoCDAppUnhealthy"}
+    argo["application"] = "oncall-drill-staging"
+    assert oncall.slack_text(argo, ANSWER).startswith(
+        "On-call agent: ArgoCDAppUnhealthy in oncall-drill-staging: filed"
+    )
+    assert oncall.slack_text(argo, "it crashed").startswith(
+        "On-call agent: ArgoCDAppUnhealthy in oncall-drill-staging (3f0c9a1e5b7d2c48): no ticket;"
+    )
+    in_namespace = oncall.slack_text({**argo, "namespace": "shortly-staging"}, ANSWER)
+    assert in_namespace.startswith("On-call agent: ArgoCDAppUnhealthy in shortly-staging:")
+
+
 def test_the_agent_kubeconfig_is_rewritten_before_a_run(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[list[str]] = []
 
