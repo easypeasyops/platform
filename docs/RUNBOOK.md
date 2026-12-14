@@ -520,6 +520,25 @@ scripts/sbom-diff.py <old>.json <new>.json --old-digest <old digest> --new-diges
 
 `imagetools inspect` only reads the registry: it starts no container.
 
+**The PR comment** comes from `reusable-sbom-diff.yml`, on a PR that changes an env file's
+`image.digest`: one comment, replaced on each push (a push that no longer moves a digest
+says so). Here, servicemonitor's deploy PRs call it (`sbom-diff.yml`). An app calls it from
+its own CI on PRs to its env files:
+
+```yaml
+  sbom-diff:
+    if: github.event_name == 'pull_request'
+    uses: easypeasyops/platform/.github/workflows/reusable-sbom-diff.yml@<platform.lock's SHA>
+    permissions: { contents: read, pull-requests: write }
+    with:
+      files: |
+        apps/<app>/deploy/envs/staging.yaml
+        apps/<app>/deploy/envs/prod.yaml
+```
+
+"Could not read the bills of materials" in the comment: the release has none (built without
+`sbom: true`) or the registry refused the read; the run's log has `imagetools`' error.
+
 ## A platform PR's app e2e
 
 `ci.yml`'s `app-e2e` runs app-template's python-template in staging through
