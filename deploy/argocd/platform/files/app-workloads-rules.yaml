@@ -13,7 +13,10 @@ groups:
       # good (a laptop that slept long enough, the controller down, admission refusing the
       # Job, or the run before still going under concurrencyPolicy Forbid), and nothing else
       # says so. It resolves when a run starts again. A suspended CronJob runs nothing on
-      # purpose. max(): two kube-state-metrics pods during its rollout are one CronJob.
+      # purpose. A run missed while the laptop slept is no news: the next run, after the
+      # wake, clears it (platform:slept_last_3h, PT-266); a CronJob that stays stuck fires
+      # 2.5 hours after the wake. max(): two kube-state-metrics pods during its rollout are
+      # one CronJob.
       - alert: CronJobRunMissed
         expr: |
           (
@@ -23,6 +26,8 @@ groups:
           )
           unless on (namespace, cronjob)
           max by (namespace, cronjob) (kube_cronjob_spec_suspend{namespace=~".+-(prod|staging)"}) == 1
+          unless on ()
+          platform:slept_last_3h == 1
         for: 10m
         labels:
           severity: ticket

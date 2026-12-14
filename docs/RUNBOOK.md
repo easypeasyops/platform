@@ -1283,7 +1283,7 @@ To the app's own channel, #<app>-alerts-<env> (Slack alerts, above), for every a
 
 | Alert | Means | First look |
 | --- | --- | --- |
-| `CronJobRunMissed` (ticket) | A scheduled run was never started, and its starting deadline (the service chart's: 50 minutes) has passed: the controller skipped it for good. Resolves when a run starts again | `kubectl -n <ns> get cronjob <name>` (LAST SCHEDULE); its events in the logs (Logs, Kubernetes events: a `FailedCreate` is a refused Job); none at all is a laptop that slept, or a long wait the controller overslept (below) |
+| `CronJobRunMissed` (ticket) | A scheduled run was never started, and its starting deadline (the service chart's: 50 minutes) has passed: the controller skipped it for good. Resolves when a run starts again. Quiet while the laptop slept 30 minutes or more in the last 3 hours (below): a CronJob still stuck fires 2.5 hours after the wake | `kubectl -n <ns> get cronjob <name>` (LAST SCHEDULE); its events in the logs (Logs, Kubernetes events: a `FailedCreate` is a refused Job); none at all is a laptop that slept, or a long wait the controller overslept (below) |
 | `CronJobLastRunFailed` (ticket) | A CronJob's latest run failed: no run of it has succeeded since that one started. Resolves when a later run succeeds, or when the failed Job is gone (the chart keeps it a day) | `kubectl -n <ns> logs job/<job_name>` while its pod is kept; after, its lines in the logs (Logs) and its events (Logs, Kubernetes events: `DeadlineExceeded` is a run longer than the job's `activeDeadlineSeconds`) |
 | `KubeJobFailed` (warning) | A Job no CronJob owns failed (one made by hand). Fires until the Job is gone | `kubectl -n <ns> logs job/<name>`; once understood, `kubectl -n <ns> delete job <name>` clears it |
 
@@ -1294,6 +1294,13 @@ for the next run on the VM's monotonic clock, which stops while the Docker VM is
 wait of hours that the laptop half-sleeps through can end past the 50-minute deadline
 (PT-99: aipostit's daily purges, 2026-11-17 and 18). Run it by hand if it matters
 (`kubectl -n <ns> create job <name>-now --from=cronjob/<cronjob>`).
+
+**A run missed while the laptop slept** raises nothing (PT-266): the run after the wake
+clears it. The signal is `platform:slept_last_3h` (`deploy/argocd/platform/files/prometheus-rules.yaml`),
+1 when the laptop slept 30 minutes or more in the last 3 hours: a sleep leaves a hole in
+Prometheus's scrapes of itself. An app's own alert on a job that didn't run can use it too:
+add `unless on () platform:slept_last_3h == 1` to its expression. A Prometheus restart or a
+new cluster counts as a sleep for 2.5 hours.
 
 ## External Secrets alerts
 
