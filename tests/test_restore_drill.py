@@ -82,3 +82,9 @@ def test_the_drill_runs_the_service_charts_database_image() -> None:
     values = yaml.safe_load((ROOT / "charts/service/values.yaml").read_text())
     (container,) = _drill_cronjob()["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
     assert container["image"] == values["database"]["cluster"]["imageName"]
+
+
+def test_a_drill_the_laptop_slept_through_may_finish_after_waking() -> None:
+    """PT-250: activeDeadlineSeconds counts sleep; 900 failed drills that slept mid-run."""
+    spec = _drill_cronjob()["spec"]
+    assert spec["jobTemplate"]["spec"]["activeDeadlineSeconds"] >= spec["startingDeadlineSeconds"]

@@ -57,7 +57,10 @@ spec:
             jobTemplate:
               spec:
                 backoffLimit: 0 # a failed drill is a finding, not something to retry
-                activeDeadlineSeconds: 900
+                # As long as the start deadline: the clock runs while the laptop sleeps, and
+                # 900 killed drills that slept mid-run (PT-250). The script bounds itself
+                # (its waits count tries, not time) and removes the copy on exit.
+                activeDeadlineSeconds: 21600
                 template:
                   metadata:
                     labels:
