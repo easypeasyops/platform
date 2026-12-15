@@ -1,0 +1,246 @@
+"""scripts/ztest-reap.py against a stateful fake gh on PATH and a fake Slack on 127.0.0.1 (PT-291).
+
+The script runs from a temporary platform copy whose platform.yaml names a fake org. The fakes
+remove what the script deletes, so its second look comes back clean. No network, no Docker.
+"""
+
+import json
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+ORG = "fake-org"  # not the real org: the script reads platform.yaml's
+NOW = time.time()
+HOUR = 3600
+
+FAKE_GH = f"""#!{sys.executable}
+import json, sys
+from pathlib import Path
+state_file = Path(sys.argv[0]).parent / "state.json"
+s = json.loads(state_file.read_text())
+a = sys.argv[1:]
+Path(sys.argv[0]).parent.joinpath("calls").open("a").write(" ".join(a) + "\\n")
+if a[:2] == ["repo", "list"]:
+    print(json.dumps(s["repos"]))
+elif a[:2] == ["pr", "list"]:
+    print(json.dumps(s["prs"]))
+elif a[0] == "api" and "matching-refs" in a[1]:
+    print("\\n".join(s["refs"]))
+elif a[0] == "api" and a[1] == "-X":
+    ref = "refs/" + a[3].split("/git/refs/")[1]
+    s["refs"] = [r for r in s["refs"] if r != ref]
+elif a[:2] == ["repo", "view"]:
+    name = a[2].split("/")[1]
+    print(next(r["template"] for r in s["repos"] if r["name"] == name))
+elif a[:2] == ["repo", "delete"] and not s["ignore_deletes"]:
+    name = a[2].split("/")[1]
+    s["repos"] = [r for r in s["repos"] if r["name"] != name]
+elif a[:2] == ["pr", "close"]:
+    pr = next(p for p in s["prs"] if str(p["number"]) == a[2])
+    s["prs"].remove(pr)
+    s["refs"] = [r for r in s["refs"] if r != "refs/heads/" + pr["headRefName"]]
+state_file.write_text(json.dumps(s))
+"""
+
+
+class World:
+    def __init__(self, tmp: Path) -> None:
+        self.tmp = tmp
+        self.bin = tmp / "bin"
+        self.bin.mkdir()
+        (self.bin / "gh").write_text(FAKE_GH)
+        (self.bin / "gh").chmod(0o755)
+        (tmp / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts/ztest-reap.py", tmp / "scripts/ztest-reap.py")
+        (tmp / "platform.yaml").write_text(f"github:\n  org: {ORG}\n  repo: platform\n")
+        self.state: dict[str, Any] = {"repos": [], "prs": [], "refs": [], "ignore_deletes": False}
+        self.channels: list[dict[str, Any]] = []
+        self.slack_calls: list[tuple[str, dict[str, Any]]] = []
+        self.server = HTTPServer(("127.0.0.1", 0), self.handler())
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def handler(self) -> type[BaseHTTPRequestHandler]:
+        world = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args: Any) -> None:
+                pass
+
+            def do_POST(self) -> None:
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                method = self.path.removeprefix("/")
+                assert self.headers["Authorization"] == "Bearer fake-token"
+                world.slack_calls.append((method, body))
+                out: dict[str, Any] = {"ok": True}
+                if method == "conversations.list":  # one channel a page
+                    live = [c for c in world.channels if not c["archived"]]
+                    i = int(body.get("cursor") or 0)
+                    out["channels"] = live[i : i + 1]
+                    more = i + 1 < len(live)
+                    out["response_metadata"] = {"next_cursor": str(i + 1) if more else ""}
+                else:
+                    channel = next(c for c in world.channels if c["id"] == body["channel"])
+                    if method == "conversations.join":
+                        channel["is_member"] = True
+                    elif method == "conversations.archive":
+                        assert channel["is_member"], "a bot archives only a channel it is in"
+                        channel["archived"] = True
+                data = json.dumps(out).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        return Handler
+
+    def repo(self, name: str, hours: float, template: str = f"{ORG}/app-template") -> None:
+        created = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - hours * HOUR))
+        self.state["repos"].append({"name": name, "createdAt": created, "template": template})
+
+    def pr(self, number: int, head: str, hours: float) -> None:
+        created = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - hours * HOUR))
+        self.state["prs"].append({"number": number, "headRefName": head, "createdAt": created})
+        self.state["refs"].append(f"refs/heads/{head}")
+
+    def channel(self, name: str, hours: float, member: bool = True) -> None:
+        created = int(NOW - hours * HOUR)
+        cid = f"C{len(self.channels)}"
+        self.channels.append(
+            {"id": cid, "name": name, "created": created, "is_member": member, "archived": False}
+        )
+
+    def run(self, *args: str) -> subprocess.CompletedProcess[str]:
+        (self.bin / "state.json").write_text(json.dumps(self.state))
+        env = {
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "SLACK_BOT_TOKEN": "fake-token",
+            "SLACK_API": f"http://127.0.0.1:{self.server.server_port}",
+        }
+        done = subprocess.run(
+            [sys.executable, str(self.tmp / "scripts/ztest-reap.py"), *args],
+            env=env, capture_output=True, text=True, check=False,
+        )  # fmt: skip
+        self.state = json.loads((self.bin / "state.json").read_text())
+        return done
+
+    def gh_calls(self) -> list[str]:
+        calls = self.bin / "calls"
+        return calls.read_text().splitlines() if calls.exists() else []
+
+    def archived(self) -> set[str]:
+        return {c["name"] for c in self.channels if c["archived"]}
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> Iterator[World]:
+    w = World(tmp_path)
+    yield w
+    w.server.shutdown()
+    w.server.server_close()
+
+
+def standing(w: World, app: str, hours: float) -> None:
+    """An app's repo, platform PR, stray branch and both channels, all `hours` old."""
+    w.repo(app, hours)
+    w.pr(11, f"apps-{app}-staging", hours)
+    w.state["refs"].append(f"refs/heads/apps-{app}-prod")
+    w.channel(f"{app}-alerts-staging", hours)
+    w.channel(f"{app}-alerts-prod", hours, member=False)
+
+
+def bystanders(w: World) -> None:
+    w.repo("shop", 50)
+    w.pr(12, "apps-shop-staging", 50)
+    w.channel("shop-alerts-staging", 50)
+
+
+def test_app_removes_all_its_things_and_only_its_own(world: World) -> None:
+    standing(world, "ztest-20261220-7", 0.1)
+    standing(world, "ztest-20261220-8", 0.1)
+    world.state["prs"][1]["number"] = 21  # the other app's PR
+    bystanders(world)
+    done = world.run("--app", "ztest-20261220-7")
+    assert done.returncode == 0, done.stderr
+    assert {r["name"] for r in world.state["repos"]} == {"ztest-20261220-8", "shop"}
+    assert {p["number"] for p in world.state["prs"]} == {21, 12}
+    assert "pr close 11 -R fake-org/platform --delete-branch" in world.gh_calls()
+    deleted = [c for c in world.gh_calls() if "-X DELETE" in c]
+    stray = "apps-ztest-20261220-7-prod"
+    assert deleted == [f"api -X DELETE repos/{ORG}/platform/git/refs/heads/{stray}"]
+    assert world.archived() == {"ztest-20261220-7-alerts-staging", "ztest-20261220-7-alerts-prod"}
+    assert ("conversations.join", {"channel": "C1"}) in world.slack_calls  # prod: not a member
+
+
+def test_app_refuses_a_name_that_is_not_ztest(world: World) -> None:
+    done = world.run("--app", "shop")
+    assert done.returncode != 0
+    assert "only a ztest- app" in done.stderr
+    assert world.gh_calls() == []
+
+
+def test_reaper_removes_an_app_with_anything_old_and_exits_1(world: World) -> None:
+    world.repo("ztest-old", 5)
+    world.channel("ztest-old-alerts-staging", 0.1)  # young, but its app is old
+    standing(world, "ztest-young", 1)
+    done = world.run("--hours", "3")
+    assert done.returncode == 1
+    assert "teardown didn't happen" in done.stderr
+    assert [r["name"] for r in world.state["repos"]] == ["ztest-young"]
+    assert world.archived() == {"ztest-old-alerts-staging"}
+    assert len(world.state["prs"]) == 1
+
+
+def test_reaper_with_nothing_old_removes_nothing(world: World) -> None:
+    standing(world, "ztest-young", 1)
+    bystanders(world)
+    done = world.run()
+    assert done.returncode == 0, done.stderr
+    assert not any(" delete" in c or "pr close" in c or "-X" in c for c in world.gh_calls())
+    assert world.archived() == set()
+
+
+def test_dry_run_says_what_it_would_remove_and_removes_nothing(world: World) -> None:
+    standing(world, "ztest-old", 5)
+    done = world.run("--dry-run")
+    assert done.returncode == 0, done.stderr
+    assert "would remove ztest-old: repo ztest-old" in done.stdout
+    assert "would remove ztest-old: channel ztest-old-alerts-prod" in done.stdout
+    assert not any(" delete" in c or "pr close" in c or "-X" in c for c in world.gh_calls())
+    assert world.archived() == set()
+    assert not [m for m, _ in world.slack_calls if m != "conversations.list"]
+
+
+def test_a_repo_not_made_from_the_template_is_not_deleted(world: World) -> None:
+    world.repo("ztest-odd", 5, template=f"{ORG}/something-else")
+    done = world.run("--app", "ztest-odd")
+    assert done.returncode != 0
+    assert "wasn't made from" in done.stderr
+    assert not any("repo delete" in c for c in world.gh_calls())
+    assert [r["name"] for r in world.state["repos"]] == ["ztest-odd"]
+
+
+def test_something_still_there_after_removal_is_an_error(world: World) -> None:
+    standing(world, "ztest-stuck", 0.1)
+    world.state["ignore_deletes"] = True
+    done = world.run("--app", "ztest-stuck")
+    assert done.returncode != 0
+    assert "still there" in done.stderr
+
+
+def test_a_channel_on_the_second_slack_page_is_found(world: World) -> None:
+    world.channel("random", 50)
+    world.channel("ztest-paged-alerts-prod", 0.1)
+    done = world.run("--app", "ztest-paged")
+    assert done.returncode == 0, done.stderr
+    assert world.archived() == {"ztest-paged-alerts-prod"}
+    lists = [b.get("cursor") for m, b in world.slack_calls if m == "conversations.list"]
+    assert lists[:2] == [None, "1"]
