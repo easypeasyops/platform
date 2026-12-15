@@ -460,7 +460,9 @@ went (PT-189). Every 5 minutes `scripts/staging-status.py` reads the Argo CD App
 (read only). For each `<app>-staging` that is Synced and Healthy, it takes the service chart
 digest Argo CD synced and posts the commit status `deploy/<app>-staging: success` on the
 platform commit that pinned that digest in `apps/<app>/envs/staging.yaml`. It posts as the
-`gh` login of whoever installed it, and each status only once (`posted.json`). A pin that
+GitHub App `stagingStatus` in `platform.yaml` names (PT-290; DESIGN, Who posts staging's
+status), with the App's key from Keychain; without `stagingStatus`, as the `gh` login of
+whoever installed it. Each status only once (`posted.json`). A pin that
 never got Synced and Healthy gets no status. The job runs only while the laptop is awake,
 as the cluster does.
 
@@ -473,13 +475,30 @@ gh api repos/easypeasyops/platform/commits/<sha>/statuses --jq '.[] | .context +
 
 To stop it: `launchctl bootout gui/$(id -u)/com.easypeasyops.staging-status`.
 
+The App's key (rotate it the same way, when it may have leaked):
+
+1. The App's settings (github.com/organizations/easypeasyops/settings/apps/<slug>),
+   Private keys, Generate a private key: a `.pem` downloads.
+2. `scripts/staging-status.py load-key ~/Downloads/<file>.pem` (from the main checkout): it
+   goes into Keychain as `easypeasyops-staging-status-key.0`, `.1`, ... through stdin only.
+   Delete the `.pem`.
+3. Check the next pass in `status.log` posts (a new pin), or that it says nothing about the
+   App; `not posted ... App ...` names what failed (no key, or GitHub refused it).
+4. Back in Private keys, delete the old key. A key never leaves Keychain: lost with the
+   laptop, delete it there first.
+
+A status the check doesn't count: `gh api repos/easypeasyops/platform/commits/<sha>/statuses
+--jq '.[] | .context + " " + .creator.login + " " + .state'` shows who posted it; only the
+App's `<slug>[bot]` (and, until the switch is proven, the owner) counts.
+
 ## Prod chart pins
 
 A PR that moves `apps/<app>/envs/prod.yaml` to a service chart digest is refused by the
 `apps` job (`scripts/check-prod-follows-staging.py`) unless staging has had that digest on
 `main` (PT-175) and `<app>-staging` ran it Synced and Healthy: the commit status
-`deploy/<app>-staging: success` on a commit that pinned it in `staging.yaml` (PT-189,
-Staging's deploy status above). A digest prod itself ran before needs no status, so a
+`deploy/<app>-staging: success` on a commit that pinned it in `staging.yaml`, posted by the
+status job's identity (PT-189, PT-290; Staging's deploy status above). A status anyone else
+posted with that context doesn't count. A digest prod itself ran before needs no status, so a
 rollback is never held up. `/platform-chart-pin` waits for the status before it opens prod's PR.
 
 When the status is missing:
