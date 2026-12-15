@@ -353,6 +353,9 @@ alertmanager:
   # slack_configs.
   # tests/test_alerting.py checks these routes and the Slack messages with amtool.
   config:
+    # PT-287 demo, do not merge: every notification through a proxy that isn't there.
+    global:
+      http_config: { proxy_url: http://127.0.0.1:1 }
     templates: [/etc/alertmanager/config/*.tmpl] # templateFiles below
     route:
       receiver: "null"
