@@ -39,7 +39,8 @@ Brakes (PT-229): the agent's PRs are those on an `oncall/` branch, each tied to 
 whose run opened it. A run may open one (alone) only with the allowlist in place, no agent
 PR open, fewer than 3 agent PRs in 24 hours and no reverted fix for its problem; otherwise
 it only tickets. The check, not the agent, turns on a PR's auto-merge, and holds (pauses,
-posts to Slack) one that changes an app's prod.yaml or is over the limit. FIX_CHECK after
+posts to Slack) one that changes a path on the allowlist's `never` lists, is a second one
+open, or is over the limit. FIX_CHECK after
 an agent PR merged, if its problem is still listed, the check reverts it, pauses and posts
 to Slack; that problem is never fixed alone again. If it isn't listed, the fix cleared it:
 the check closes the ticket in the PR's title (`oncall: PT-<n>: ...`) with the evidence,
@@ -575,9 +576,9 @@ def brakes(
             others_open = [
                 p for p in by_age if p["state"] == "OPEN" and p["created"] < pr["created"]
             ]
-            prod = [f for f in pr["files"] if any(fnmatch(f, g) for g in never)]
+            hit = [f for f in pr["files"] if any(fnmatch(f, g) for g in never)]
             why = (
-                f"its PR changes {', '.join(prod)}, {OWNER['name']}'s to merge" if prod
+                f"its PR changes {', '.join(hit)}, {OWNER['name']}'s to merge" if hit
                 else "a second agent PR open" if others_open
                 else f"more than {PR_LIMIT} agent PRs in 24 hours"
                 if n in over else None
