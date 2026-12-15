@@ -380,7 +380,14 @@ service chart's registry (`oci://ghcr.io/<org>/charts/service`) for the chart's.
 CD applies before the root renders anything (`platform-bootstrap.yaml`, `apps-root.yaml` and
 the two AppProjects) and the charts' defaults, kept for a root that predates these
 parameters, are copies: `test_platform_config.py` checks they name `platform.yaml`'s repo.
-The runbook links in the alert rules and dashboards are the rest of PT-275's stack. Where the
+The alert rules, their promtool tests and the dashboards link `docs/RUNBOOK.md#<heading>`
+relative to this repo; the chart's `platform.file` makes each link absolute on `repoURL`'s
+`main`, so the on-call opens the adopter's RUNBOOK. `test_platform_config.py` fails when a
+file under `deploy/` names the org as a GitHub owner, but for the copies it lists, and shows
+the chart rendered for another org naming ours only in the label domain. One copy is data an
+adopter replaces: the provenance canary's image (`deploy/kind/provenance-canary.yaml`), a
+release of one of the apps, which must be of `platform.yaml`'s org or the policy wouldn't
+check it and the canary would pass while testing nothing; the test says so. Where the
 chart doesn't render the ApplicationSet (`components.apps` off, the laptop), the apps root
 applies `apps/applicationset.yaml` as it is, and each `apps/<app>/project.yaml` allows only
 our registry: app data that `new-app.py` writes, outside this ticket.

@@ -53,7 +53,7 @@ tests:
             exp_annotations:
               summary: Prometheus is skipping evaluations of a rule group
               description: "Prometheus prometheus-kps-prometheus-0 skipped 10 evaluations of general.rules in the last 5 minutes while it was running. Its alerts, the SLO ones included, may be late."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#prometheus-misses-rule-evaluations
+              runbook_url: docs/RUNBOOK.md#prometheus-misses-rule-evaluations
 
   # What three groups loaded after a wake did on 2026-11-13: a miss counted every two
   # minutes while every evaluation ran on time (the total moves by the miss as well).

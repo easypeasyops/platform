@@ -29,7 +29,7 @@ tests:
             exp_annotations:
               summary: The CloudNativePG operator isn't running (or isn't scraped)
               description: The CloudNativePG operator hasn't been scraped for 10 minutes. The databases keep serving, but nothing fails over, no scheduled backup starts and no change to a Cluster is applied while it is down.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+              runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
 
   # Prod's database, two instances, took its last base backup an hour before the test
   # starts and none since (the test's clock starts at 0, so that is -3600). Staging's is
@@ -62,7 +62,7 @@ tests:
             exp_annotations:
               summary: Database aipostit-prod/aipostit-db has no base backup from the last 24 hours
               description: "Database aipostit-prod/aipostit-db has no successful base backup from the last 24 hours (or none at all). A restore would have to replay every WAL file since the last one, and can't reach any moment once that backup passes its retention."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+              runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
       - eval_time: 24h10m
         alertname: CloudNativePGOperatorDown
         exp_alerts: []
@@ -88,7 +88,7 @@ tests:
             exp_annotations:
               summary: Database shortly-prod/shortly-db has no base backup from the last 24 hours
               description: "Database shortly-prod/shortly-db has no successful base backup from the last 24 hours (or none at all). A restore would have to replay every WAL file since the last one, and can't reach any moment once that backup passes its retention."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+              runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
 
   # Prod's database has backups on and isn't scraped (monitoring off): no backup series ever.
   # Staging's is scraped from minute 10, as a new database's first scrape comes in.
@@ -112,7 +112,7 @@ tests:
             exp_annotations:
               summary: Database shortly-prod/shortly-db has backups on and no backup metrics
               description: "Database shortly-prod/shortly-db has scheduled backups, but Prometheus has no backup metrics from it for 30 minutes: DatabaseBackupTooOld can't see it, so a backup that stops goes unnoticed. Its instances aren't scraped (the app's monitoring.enabled off, or the scrape failing)."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+              runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
 
   - name: the plugin with no available replica for 10 minutes warns, a restart doesn't
     interval: 1m
@@ -133,7 +133,7 @@ tests:
             exp_annotations:
               summary: The Barman Cloud plugin isn't running
               description: The Barman Cloud plugin (cnpg-system/plugin-barman-cloud) has had no available replica for 10 minutes. No database archives WAL or takes a base backup while it is down, so a restore can't reach anything after it stopped.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+              runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
 
   # The canary's drill: its run starting at minute 10 fails at minute 13 (an earlier one
   # passed at minute 2), and warns 5 minutes later. Shortly's failed the same way, but a run
@@ -172,12 +172,12 @@ tests:
             exp_annotations: &drill_failed
               summary: The restore drill of dbcanary-ops's database failed
               description: "The latest restore drill of the database in dbcanary-ops (Job restore-drill/drill-dbcanary-ops-29920010) failed: its backups didn't restore into a healthy copy, or the drill itself broke. Until a drill passes, a restore of that database is unproven. The Job's log says which step failed."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#restore-drills
+              runbook_url: docs/RUNBOOK.md#restore-drills
           - exp_labels: {namespace: cnpg-system, severity: warning, exported_namespace: shortly-prod, cronjob: drill-shortly-prod, job_name: drill-shortly-prod-29920010}
             exp_annotations:
               summary: The restore drill of shortly-prod's database failed
               description: "The latest restore drill of the database in shortly-prod (Job restore-drill/drill-shortly-prod-29920010) failed: its backups didn't restore into a healthy copy, or the drill itself broke. Until a drill passes, a restore of that database is unproven. The Job's log says which step failed."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#restore-drills
+              runbook_url: docs/RUNBOOK.md#restore-drills
       - eval_time: 30m
         alertname: DatabaseRestoreDrillFailed
         exp_alerts:
@@ -213,7 +213,7 @@ tests:
             exp_annotations: &missing_shortly
               summary: Database shortly-prod/shortly-db has no restore drill
               description: "Database shortly-prod/shortly-db has backups but no restore drill (no CronJob restore-drill/drill-shortly-prod) for an hour: its backups are taken but never proven to restore."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#restore-drills
+              runbook_url: docs/RUNBOOK.md#restore-drills
       - eval_time: 2d23h50m
         alertname: DatabaseRestoreDrillMissing
         exp_alerts:
@@ -251,7 +251,7 @@ tests:
             exp_annotations:
               summary: Database shortly-prod/shortly-db can't archive its WAL
               description: "Database shortly-prod/shortly-db has failed to archive WAL for 15 minutes: nothing it wrote since its last archived file can be restored, and it takes no base backup. After a rebuild or a recreated Cluster, its folder in the bucket likely holds another Cluster's WAL."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+              runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
       # The folder moved aside: the next file goes through and the alert clears.
       - eval_time: 32m
         alertname: DatabaseArchivingFailing

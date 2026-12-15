@@ -37,7 +37,7 @@ tests:
             exp_annotations:
               summary: Certificate cnpg-system/barman-cloud-client hasn't been Ready for 15 minutes
               description: "Certificate cnpg-system/barman-cloud-client hasn't been Ready for 15 minutes: it was never issued, or it has expired. What mounts its Secret can't start or can't connect."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cert-manager-alerts
+              runbook_url: docs/RUNBOOK.md#cert-manager-alerts
       - eval_time: 30m
         alertname: CertificateExpiresSoon
         exp_alerts: []
@@ -76,7 +76,7 @@ tests:
             exp_annotations:
               summary: Certificate cnpg-system/barman-cloud-client expires in less than 7 days
               description: "Certificate cnpg-system/barman-cloud-client expires in less than 7 days and hasn't been renewed. cert-manager renews long before that, so renewal is failing; when the certificate expires, what uses it stops connecting."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cert-manager-alerts
+              runbook_url: docs/RUNBOOK.md#cert-manager-alerts
       - eval_time: 1h35m
         alertname: CertificateNotReady
         exp_alerts: []
@@ -101,4 +101,4 @@ tests:
             exp_annotations:
               summary: The cert-manager controller isn't running (or isn't scraped)
               description: The cert-manager controller hasn't been scraped for 10 minutes. No certificate is issued or renewed while it is down; issued certificates keep working until they expire.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cert-manager-alerts
+              runbook_url: docs/RUNBOOK.md#cert-manager-alerts

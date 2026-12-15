@@ -93,3 +93,13 @@ sources:
     directory: { include: {{ base . | quote }} }
   {{- end }}
 {{- end }}
+
+{{- /*
+A file from files/ with its runbook links made absolute: the alert rules and dashboards link
+docs/RUNBOOK.md#<heading> relative to this repo (so the files and their promtool tests name no
+org), and the on-call opens it on this repo's main, from repoURL (platform.yaml's, PT-275).
+*/}}
+{{- define "platform.file" -}}
+{{- $runbook := printf "%s/blob/main/docs/RUNBOOK.md#" (trimSuffix ".git" .root.Values.repoURL) -}}
+{{- .root.Files.Get .name | replace ": docs/RUNBOOK.md#" (printf ": %s" $runbook) | replace "\"docs/RUNBOOK.md#" (printf "\"%s" $runbook) -}}
+{{- end }}

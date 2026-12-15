@@ -241,6 +241,15 @@ def test_the_controllers_service_has_the_port_the_monitor_scrapes() -> None:
     assert endpoint["port"] in {port["name"] for port in service["spec"]["ports"]}
 
 
+def _as_shipped(name: str) -> str:
+    """A file from files/ as the chart ships it: its runbook links absolute on the chart's
+    repoURL (templates/_helpers.tpl, platform.file, which rewrites only the `: ` and `"` forms
+    the files use; PT-275)."""
+    repo = yaml.safe_load((CHART / "values.yaml").read_text())["repoURL"].removesuffix(".git")
+    text = (CHART / f"files/{name}").read_text()
+    return text.replace("docs/RUNBOOK.md#", f"{repo}/blob/main/docs/RUNBOOK.md#")
+
+
 def test_the_dashboard_ships_with_monitoring_and_the_runbook_links_it() -> None:
     def dashboards(*sets: str) -> list[dict[str, Any]]:
         return [
@@ -254,8 +263,8 @@ def test_the_dashboard_ships_with_monitoring_and_the_runbook_links_it() -> None:
     values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
     for name, config_map in shipped.items():
         (text,) = config_map["data"].values()
-        dashboard = json.loads(text)  # the chart must hand Grafana the file as it is
-        assert dashboard == json.loads((CHART / f"files/{name}.json").read_text())
+        dashboard = json.loads(text)  # the chart hands Grafana the file, links made absolute
+        assert dashboard == json.loads(_as_shipped(f"{name}.json"))
         link = f"{values['grafana']['grafana.ini']['server']['root_url']}/d/{dashboard['uid']}"
         assert link in (ROOT / "docs/RUNBOOK.md").read_text()
     assert not dashboards("components.monitoring=false")
@@ -451,7 +460,7 @@ def test_the_front_door_alerts_ship_as_the_rules_file_says() -> None:
         for d in _platform()
         if d["kind"] == "PrometheusRule" and d["metadata"]["name"] == "front-door"
     ]
-    assert rule["spec"] == yaml.safe_load((CHART / "files/front-door-rules.yaml").read_text())
+    assert rule["spec"] == yaml.safe_load(_as_shipped("front-door-rules.yaml"))
     alerts = {a["alert"]: a for group in rule["spec"]["groups"] for a in group["rules"]}
     # The proxies and the controller: absent from the jobs their monitors give them, so a
     # pod that is gone (no target left to be down) counts as down.
@@ -566,7 +575,7 @@ def test_the_probe_alert_ships_as_the_rules_file_says() -> None:
         for d in _platform()
         if d["kind"] == "PrometheusRule" and d["metadata"]["name"] == "front-door-probes"
     ]
-    rules = yaml.safe_load((CHART / "files/front-door-probes-rules.yaml").read_text())
+    rules = yaml.safe_load(_as_shipped("front-door-probes-rules.yaml"))
     assert rule["spec"] == rules
     ((alert,),) = [group["rules"] for group in rules["groups"]]
     assert alert["alert"].startswith("FrontDoor")

@@ -20,7 +20,7 @@ groups:
         annotations:
           summary: VictoriaLogs has taken in no log lines for 15 minutes
           description: VictoriaLogs has taken in no log lines for 15 minutes (or isn't scraped). The collector buffers up to 1 GiB per node, then drops the oldest lines.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+          runbook_url: docs/RUNBOOK.md#log-alerts
       - alert: LogCollectorNotSending
         # Every failed or refused send is retried and counted. A restart of the store is a
         # few minutes of these (seen: 5); 10 minutes is the store away or refusing.
@@ -31,7 +31,7 @@ groups:
         annotations:
           summary: "{{ $labels.pod }} has failed to send log lines for 10 minutes"
           description: "The log collector {{ $labels.namespace }}/{{ $labels.pod }} has failed to send lines to VictoriaLogs for 10 minutes. They wait in its buffer on the node, up to 1 GiB."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+          runbook_url: docs/RUNBOOK.md#log-alerts
       - alert: LogCollectorBufferNearlyFull
         # 80% of remoteWrite.maxDiskUsagePerURL, 1GiB (tests/test_alerting.py checks the two
         # agree). Past the cap the oldest lines are dropped for good: critical, and at once.
@@ -41,7 +41,7 @@ groups:
         annotations:
           summary: "{{ $labels.pod }}'s buffer of unsent log lines is over 80% full"
           description: "The log collector {{ $labels.namespace }}/{{ $labels.pod }} holds {{ $value | humanize1024 }}B of unsent lines; at 1 GiB it drops the oldest."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+          runbook_url: docs/RUNBOOK.md#log-alerts
       - alert: LogCollectorPodMissing
         # One collector per node: a node without a ready one has its pods' logs read late, or
         # (a pod deleted meanwhile) never. A rollout replaces a pod within a minute.
@@ -56,7 +56,7 @@ groups:
         annotations:
           summary: "{{ $value }} node(s) have had no ready log collector for 15 minutes"
           description: "The DaemonSet {{ $labels.namespace }}/{{ $labels.daemonset }} has had {{ $value }} node(s) without a ready pod for 15 minutes. Logs of pods on them aren't collected, and are lost for a pod deleted meanwhile."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+          runbook_url: docs/RUNBOOK.md#log-alerts
       - alert: LogStoreNearItsSizeCap
         # vl_max_disk_space_usage_bytes is retentionDiskSpaceUsage. The volume doesn't fill:
         # at the cap the store deletes its oldest day, so the logs go back less than 30 days.
@@ -70,4 +70,4 @@ groups:
         annotations:
           summary: VictoriaLogs holds over 80% of its size cap
           description: "VictoriaLogs ({{ $labels.namespace }}/{{ $labels.pod }}) holds {{ $value | humanizePercentage }} of retentionDiskSpaceUsage. At the cap it deletes the oldest day's logs, whatever their age."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+          runbook_url: docs/RUNBOOK.md#log-alerts

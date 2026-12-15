@@ -54,7 +54,7 @@ tests:
           - exp_labels: {namespace: shortly-prod, cronjob: shortly-cleanup, severity: ticket}
             exp_annotations:
               summary: CronJob shortly-cleanup in shortly-prod skipped the run due 6h 5m 0s ago
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
+              runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
 
   # The run due at 10m never starts. With the chart's 50-minute starting deadline the
   # controller skips it from 60m, and the alert fires 10 minutes later. A run started at
@@ -83,7 +83,7 @@ tests:
           - exp_labels: {namespace: shortly-prod, cronjob: shortly-purge, severity: ticket}
             exp_annotations:
               summary: CronJob shortly-purge in shortly-prod skipped the run due 1h 5m 0s ago
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
+              runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
       - eval_time: 105m
         alertname: CronJobRunMissed
         exp_alerts: []
@@ -149,7 +149,7 @@ tests:
           - exp_labels: {namespace: shortly-prod, cronjob: shortly-sync, job_name: shortly-sync-1, severity: ticket}
             exp_annotations:
               summary: "CronJob shortly-sync in shortly-prod: its last run, shortly-sync-1, failed"
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
+              runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
       - eval_time: 61m
         alertname: CronJobLastRunFailed
         exp_alerts: []
@@ -159,7 +159,7 @@ tests:
           - exp_labels: {namespace: shortly-prod, job_name: shortly-sync-1, severity: none}
             exp_annotations:
               summary: "Holds back KubeJobFailed on shortly-prod/shortly-sync-1, a CronJob's run"
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
+              runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
 
   # The last run failed and none succeeded since: a ticket for as long as that holds. One
   # CronJob last succeeded before the failed run; the other never has.
@@ -192,11 +192,11 @@ tests:
           - exp_labels: {namespace: shortly-staging, cronjob: shortly-purge, job_name: shortly-purge-1, severity: ticket}
             exp_annotations:
               summary: "CronJob shortly-purge in shortly-staging: its last run, shortly-purge-1, failed"
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
+              runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
           - exp_labels: {namespace: shortly-prod, cronjob: shortly-new, job_name: shortly-new-1, severity: ticket}
             exp_annotations:
               summary: "CronJob shortly-new in shortly-prod: its last run, shortly-new-1, failed"
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
+              runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
 
   # A failed Job no CronJob owns (kube-state-metrics gives it no owner_kind) stays the
   # stack's KubeJobFailed, not held back; an ops namespace's CronJob is no app's prod or

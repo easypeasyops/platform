@@ -30,7 +30,7 @@ tests:
             exp_annotations:
               summary: VictoriaLogs has taken in no log lines for 15 minutes
               description: VictoriaLogs has taken in no log lines for 15 minutes (or isn't scraped). The collector buffers up to 1 GiB per node, then drops the oldest lines.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+              runbook_url: docs/RUNBOOK.md#log-alerts
 
   # No series at all (the store down, or its ServiceMonitor gone) is nothing arriving too. A
   # restart, a few minutes without samples, is not.
@@ -50,7 +50,7 @@ tests:
             exp_annotations:
               summary: VictoriaLogs has taken in no log lines for 15 minutes
               description: VictoriaLogs has taken in no log lines for 15 minutes (or isn't scraped). The collector buffers up to 1 GiB per node, then drops the oldest lines.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+              runbook_url: docs/RUNBOOK.md#log-alerts
 
   # One collector retries for 5 minutes while the store restarts and recovers; another
   # keeps failing.
@@ -72,7 +72,7 @@ tests:
             exp_annotations:
               summary: log-collector-bbbbb has failed to send log lines for 10 minutes
               description: The log collector log-collector/log-collector-bbbbb has failed to send lines to VictoriaLogs for 10 minutes. They wait in its buffer on the node, up to 1 GiB.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+              runbook_url: docs/RUNBOOK.md#log-alerts
 
   # 900 MiB of 1 GiB waiting on one node, 100 MiB on another.
   - name: a buffer over 80% of its cap is critical at once
@@ -93,7 +93,7 @@ tests:
             exp_annotations:
               summary: log-collector-bbbbb's buffer of unsent log lines is over 80% full
               description: The log collector log-collector/log-collector-bbbbb holds 900MiB of unsent lines; at 1 GiB it drops the oldest.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+              runbook_url: docs/RUNBOOK.md#log-alerts
 
   # Three nodes, two ready collectors. A rollout (one pod away for 2 minutes) stays quiet.
   - name: a node without a ready collector for 15 minutes is a warning, a rollout isn't
@@ -117,7 +117,7 @@ tests:
             exp_annotations:
               summary: 1 node(s) have had no ready log collector for 15 minutes
               description: The DaemonSet log-collector/log-collector has had 1 node(s) without a ready pod for 15 minutes. Logs of pods on them aren't collected, and are lost for a pod deleted meanwhile.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+              runbook_url: docs/RUNBOOK.md#log-alerts
 
   # A 4 GiB cap: 2 GiB of data is quiet, 3.6 GiB (storage and index together) is not.
   - name: a store over 80% of its size cap for 30 minutes is a warning
@@ -143,4 +143,4 @@ tests:
             exp_annotations:
               summary: VictoriaLogs holds over 80% of its size cap
               description: VictoriaLogs (monitoring/victoria-logs-0) holds 90% of retentionDiskSpaceUsage. At the cap it deletes the oldest day's logs, whatever their age.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#log-alerts
+              runbook_url: docs/RUNBOOK.md#log-alerts

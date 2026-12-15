@@ -21,7 +21,7 @@ groups:
         annotations:
           summary: "The front door is down: no Envoy proxy is running (or scraped)"
           description: No Envoy proxy has been scraped for 3 minutes. Every request to every app and tool goes through it, so nothing is reachable from outside; the apps' own alerts stay quiet, as their pods are fine.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-front-door-is-down
+          runbook_url: docs/RUNBOOK.md#the-front-door-is-down
       - alert: FrontDoorControllerDown
         # No Envoy Gateway controller scraped: Gateway and route changes stop reaching the
         # proxies, and a proxy that goes is not replaced. What runs keeps serving.
@@ -33,7 +33,7 @@ groups:
         annotations:
           summary: Envoy Gateway's controller isn't running (or isn't scraped)
           description: Envoy Gateway's controller hasn't been scraped for 10 minutes. The proxies keep serving the routes they have, but no route or Gateway change reaches them, and a proxy that goes away is not replaced.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-front-door-is-down
+          runbook_url: docs/RUNBOOK.md#the-front-door-is-down
       - alert: FrontDoorRouteWithoutBackend
         # Envoy Gateway gives a route whose Service has no ready pod (503), or doesn't exist
         # (500), no Envoy cluster: the proxy answers itself, and counts that per listener
@@ -52,7 +52,7 @@ groups:
         annotations:
           summary: "Route {{ $labels.route_namespace }}/{{ $labels.route }} has no backend to send to ({{ $labels.reason }}): the front door answers 5xx itself"
           description: Requests to a route whose Service has no ready pod, or doesn't exist, get a 503 or 500 from the proxy. They never reach the app, so its own metrics and alerts don't show them.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#a-route-with-no-backend
+          runbook_url: docs/RUNBOOK.md#a-route-with-no-backend
           dashboard_url: /d/front-door # a path under Grafana's root_url: the Slack message links it
       - alert: FrontDoorGatewayNotProgrammed
         # The Gateway's own status, which no proxy metric shows: not Accepted (its class or
@@ -70,7 +70,7 @@ groups:
         annotations:
           summary: "Gateway {{ $labels.gateway_namespace }}/{{ $labels.gateway }} isn't {{ $labels.type }} ({{ $labels.reason }})"
           description: "Gateway {{ $labels.gateway_namespace }}/{{ $labels.gateway }} has not been {{ $labels.type }} for 5 minutes ({{ $labels.reason }}): its routes' changes don't reach the proxies, or no proxy serves it."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-front-door-is-down
+          runbook_url: docs/RUNBOOK.md#the-front-door-is-down
       - alert: FrontDoorListenerNotAccepted
         # A listener the controller refused (a port or protocol it can't serve, a conflict
         # with another listener): nothing that attaches to it is served, while the Gateway's
@@ -85,4 +85,4 @@ groups:
         annotations:
           summary: "Listener {{ $labels.listener }} of Gateway {{ $labels.gateway_namespace }}/{{ $labels.gateway }} isn't Accepted ({{ $labels.reason }})"
           description: "Listener {{ $labels.listener }} of Gateway {{ $labels.gateway_namespace }}/{{ $labels.gateway }} has not been Accepted for 5 minutes ({{ $labels.reason }}): no route attached to it is served."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-front-door-is-down
+          runbook_url: docs/RUNBOOK.md#the-front-door-is-down

@@ -1,10 +1,13 @@
 """platform.yaml (PT-274, PT-279): the Atlassian values and the GitHub org live there and
 nowhere else. A copy elsewhere goes stale, and an adopter would have to hunt it down."""
 
+import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -305,3 +308,69 @@ def test_a_skill_renders_only_a_fake_org(tmp_path: Path) -> None:
         assert "org: fake-org" in rendered, skill.parent.name
         assert not ORG_USE.search(rendered), skill.parent.name
     assert users, "no skill writes <org>: the test lost its subject"
+
+
+# Under deploy/, what still names the org (PT-275), each a copy for a reason: what Argo CD
+# applies before the root renders anything and the charts' defaults for a root that predates
+# cluster.sh passing org and repoURL (test_bootstrap_copies_of_the_repo_name_platform_yaml_s
+# checks them); the ApplicationSet's file, byte for byte the apps root's, which the chart swaps
+# (test_another_org_s_repo_and_chart_registry_replace_ours); and the provenance canary's image,
+# a release of one of the apps, which an adopter replaces with one of theirs
+# (test_the_canary_s_image_is_one_the_policies_check). How many times each names it, so a new
+# one in a listed file is caught too.
+DEPLOY_COPIES = {
+    "deploy/argocd/apps-project.yaml": 1,
+    "deploy/argocd/apps-root.yaml": 1,
+    "deploy/argocd/platform-bootstrap.yaml": 1,
+    "deploy/argocd/platform-project.yaml": 1,
+    "deploy/argocd/platform/files/applicationset.yaml": 3,
+    "deploy/argocd/platform/values.yaml": 2,
+    "deploy/argocd/root/values.yaml": 1,
+    "deploy/kind/provenance-canary.yaml": 1,
+}
+
+
+def test_nothing_under_deploy_names_the_org_but_its_copies() -> None:
+    """The cluster takes the org from platform.yaml through cluster.sh (PT-275): a file under
+    deploy/ that names it as a GitHub owner is a copy an adopter would have to find."""
+    found = {
+        name: len(ORG_USE.findall(text))
+        for name, text in tracked().items()
+        if name.startswith("deploy/") and ORG_USE.search(text)
+    }
+    assert found == DEPLOY_COPIES, "take the org from the chart's org or repoURL"
+
+
+def test_the_canary_s_image_is_one_the_policies_check() -> None:
+    """The provenance canary asks admission for a released image of platform.yaml's org: one
+    of another org's would fall outside require-release-provenance's glob and be admitted
+    unchecked, so the canary would pass while testing nothing (PT-275). An adopter replaces it
+    with a release of theirs."""
+    docs = yaml.safe_load_all((ROOT / "deploy/kind/provenance-canary.yaml").read_text())
+    pods = [yaml.safe_load(d["data"]["pod.yaml"]) for d in docs if d and d["kind"] == "ConfigMap"]
+    images = [c["image"] for pod in pods for c in pod["spec"]["containers"]]
+    assert images
+    assert all(i.startswith(f"ghcr.io/{GITHUB['org']}/") and "@sha256:" in i for i in images)
+
+
+def test_another_org_s_platform_names_ours_nowhere() -> None:
+    """With the org and repo URL cluster.sh passes for another org, the platform chart, every
+    component on, names ours only in the label domain, and its runbook links open the other
+    org's RUNBOOK (PT-275)."""
+    if shutil.which("helm") is None:
+        if os.environ.get("CI"):
+            pytest.fail("helm is required in CI")
+        pytest.skip("helm not installed")
+    other = "acme-co"
+    repo = f"https://github.com/{other}/{GITHUB['repo']}"
+    sets = ("arch=amd64", "components.argocd=true", "components.apps=true",
+            "components.traces=true", f"org={other}", f"repoURL={repo}.git")  # fmt: skip
+    out = subprocess.run(
+        ["helm", "template", "platform", str(ROOT / "deploy/argocd/platform"),
+         *(arg for s in sets for arg in ("--set", s))],
+        capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    assert [line for line in out.splitlines() if ORG_USE.search(line)] == []
+    links = re.findall(r"(?:runbook_url: |\"url\": \")(\S+RUNBOOK\.md#[\w-]+)", out)
+    assert len(links) > 40
+    assert {link.split("#")[0] for link in links} == {f"{repo}/blob/main/docs/RUNBOOK.md"}

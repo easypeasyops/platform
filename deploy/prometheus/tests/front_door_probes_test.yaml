@@ -28,7 +28,7 @@ tests:
             exp_annotations:
               summary: "http://staging.aipostit.localhost doesn't answer through the front door (listener http)"
               description: A request for the hostname, through the Gateway's proxies as a user's, has got no 2xx for 5 minutes. The app's own probes and metrics go around the Gateway, so they may not show it. The Front door dashboard's "Probes failing now" has the status it got.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#a-hostname-the-front-door-doesnt-serve
+              runbook_url: docs/RUNBOOK.md#a-hostname-the-front-door-doesnt-serve
               dashboard_url: /d/front-door
 
   - name: a tool's hostname opens one too, naming its listener
@@ -44,7 +44,7 @@ tests:
             exp_annotations:
               summary: "http://grafana.localhost doesn't answer through the front door (listener tools)"
               description: A request for the hostname, through the Gateway's proxies as a user's, has got no 2xx for 5 minutes. The app's own probes and metrics go around the Gateway, so they may not show it. The Front door dashboard's "Probes failing now" has the status it got.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#a-hostname-the-front-door-doesnt-serve
+              runbook_url: docs/RUNBOOK.md#a-hostname-the-front-door-doesnt-serve
               dashboard_url: /d/front-door
 
   # What must not open one: a few failed probes while a single pod restarts, and another

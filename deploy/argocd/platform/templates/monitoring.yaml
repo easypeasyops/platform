@@ -166,7 +166,7 @@ metadata:
     grafana_dashboard: "1"
 data:
   front-door.json: |-
-    {{- .Files.Get "files/front-door-dashboard.json" | trim | nindent 4 }}
+    {{- include "platform.file" (dict "root" $ "name" "files/front-door-dashboard.json") | trim | nindent 4 }}
 ---
 # One request's lines (files/request-trace-dashboard.json, uid request-trace): the access
 # log's requests by hostname and path, and on a click on a request_id every line that
@@ -180,7 +180,7 @@ metadata:
     grafana_dashboard: "1"
 data:
   request-trace.json: |-
-    {{- .Files.Get "files/request-trace-dashboard.json" | trim | nindent 4 }}
+    {{- include "platform.file" (dict "root" $ "name" "files/request-trace-dashboard.json") | trim | nindent 4 }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -194,7 +194,7 @@ metadata:
     # whole sync (seen in CI): skip it for this one.
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
-  {{- .Files.Get "files/argocd-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/argocd-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 ---
 # Alerts on Prometheus itself that replace the stack's (files/prometheus-rules.yaml).
 apiVersion: monitoring.coreos.com/v1
@@ -207,7 +207,7 @@ metadata:
     # As above: the CRD comes in wave 0.
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
-  {{- .Files.Get "files/prometheus-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/prometheus-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 ---
 # Alerts on the log pipeline (files/logs-rules.yaml): the collector and VictoriaLogs, which
 # the `log-collector` and `logs` Applications install and their charts have scraped. In
@@ -222,7 +222,7 @@ metadata:
     # As above: the CRD comes with kube-prometheus-stack in wave 0.
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
-  {{- .Files.Get "files/logs-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/logs-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 ---
 # Alerts from the front door's metrics (files/front-door-rules.yaml).
 apiVersion: monitoring.coreos.com/v1
@@ -234,7 +234,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
 spec:
-  {{- .Files.Get "files/front-door-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/front-door-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 ---
 # Alerts from the front door's probes (files/front-door-probes-rules.yaml).
 apiVersion: monitoring.coreos.com/v1
@@ -246,7 +246,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
 spec:
-  {{- .Files.Get "files/front-door-probes-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/front-door-probes-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 ---
 # Alerts on every app's CronJobs (files/app-workloads-rules.yaml), to the app's channel.
 apiVersion: monitoring.coreos.com/v1
@@ -258,7 +258,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
 spec:
-  {{- .Files.Get "files/app-workloads-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/app-workloads-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 ---
 # The alerts on External Secrets (files/external-secrets-rules.yaml). Its ServiceMonitors
 # come from its own chart (deploy/kind/external-secrets-values.yaml); its namespace exists
@@ -273,7 +273,7 @@ metadata:
     # As above: the CRD comes with kube-prometheus-stack in wave 0.
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
-  {{- .Files.Get "files/external-secrets-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/external-secrets-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 ---
 # cert-manager's controller scraped, and the alerts on its certificates
 # (files/cert-manager-rules.yaml). The ServiceMonitor is the platform's, not the chart's:
@@ -307,7 +307,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
 spec:
-  {{- .Files.Get "files/cert-manager-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/cert-manager-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 {{- if .Values.components.policies }}
 ---
 # Kyverno's controllers scraped, and the alerts on them (files/kyverno-rules.yaml). The
@@ -346,7 +346,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
 spec:
-  {{- .Files.Get "files/kyverno-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/kyverno-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 {{- end }}
 ---
 # The CloudNativePG operator scraped, and the alerts on it and on the databases' backups
@@ -385,7 +385,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
 spec:
-  {{- .Files.Get "files/cloudnative-pg-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/cloudnative-pg-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 ---
 # The Argo Rollouts controller scraped: its Rollouts' and AnalysisRuns' phases, for the
 # alerts on prod's canaries. The ServiceMonitor is the platform's, not the chart's
@@ -424,5 +424,5 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
 spec:
-  {{- .Files.Get "files/argo-rollouts-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+  {{- include "platform.file" (dict "root" $ "name" "files/argo-rollouts-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 {{- end }}

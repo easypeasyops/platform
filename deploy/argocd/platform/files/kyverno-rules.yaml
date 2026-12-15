@@ -25,7 +25,7 @@ groups:
         annotations:
           summary: Kyverno's admission controller isn't running (or isn't scraped)
           description: Kyverno's admission controller hasn't been scraped for 5 minutes. While it is down no Pod can be created in an app's namespace (deploys, scale-ups, a replacement for a crashed pod); pods that already run are not affected.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
+          runbook_url: docs/RUNBOOK.md#kyverno-alerts
       - alert: KyvernoReportsControllerDown
         # Nothing is refused or admitted by this one: 15 minutes is soon enough.
         expr: absent(up{job="kyverno-reports-controller-metrics"} == 1)
@@ -36,7 +36,7 @@ groups:
         annotations:
           summary: Kyverno's reports controller isn't running (or isn't scraped)
           description: Kyverno's reports controller hasn't been scraped for 15 minutes. PolicyReports are no longer updated, so a pod admitted before a policy change runs without being reported; admission is not affected.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
+          runbook_url: docs/RUNBOOK.md#kyverno-alerts
       # Kyverno up, but the provenance policy couldn't decide: its evaluation errored (the
       # registry unreachable, a digest that isn't there), so the Pod is refused as if it
       # were unreleased. An unreleased image correctly refused is result="fail", not this.
@@ -64,7 +64,7 @@ groups:
         annotations:
           summary: "Kyverno couldn't check an image's provenance in {{ $labels.resource_namespace }}"
           description: In the last 15 minutes the provenance policy failed to run (not refused an image) for a request in {{ $labels.resource_namespace }}, so that Pod or rollout was refused. If the registry is unreachable, every new Pod in the apps' namespaces is.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
+          runbook_url: docs/RUNBOOK.md#kyverno-alerts
       # The API server couldn't get an answer from the provenance policy's webhook (a
       # timeout at 30s, Kyverno unreachable) and, failing closed, refused the request. Only
       # this policy's webhook: its namespaceSelector is the apps' namespaces. A refusal
@@ -92,7 +92,7 @@ groups:
         annotations:
           summary: The API server couldn't call Kyverno's provenance webhook
           description: In the last 15 minutes the API server refused a request in an app's namespace because Kyverno's provenance webhook didn't answer (a timeout, or Kyverno unreachable). While that lasts no Pod can be created there.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
+          runbook_url: docs/RUNBOOK.md#kyverno-alerts
       # The provenance canary (deploy/kind/provenance-canary.yaml): a CronJob that asks every
       # 15 minutes, as a dry-run, for a Pod with a released image to be admitted. What the two
       # alerts above can't see: Kyverno counts a signature it couldn't check (Sigstore
@@ -118,7 +118,7 @@ groups:
         annotations:
           summary: A released image hasn't been admitted for 50 minutes (the provenance canary)
           description: "For 50 minutes no run of CronJob monitoring/provenance-canary has succeeded: it asks the API server every 15 minutes, as a dry-run, to admit a Pod with a released image. Either the provenance policy refuses releases (Kyverno can't reach Sigstore or the registry, or doesn't answer), and then every new Pod in the apps' namespaces is refused too; or the canary itself is broken. Its last run's log has the API server's answer."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
+          runbook_url: docs/RUNBOOK.md#kyverno-alerts
       # A running pod a policy now refuses: the policies decide at admission (Deny), so after
       # a change that narrows the allowlist what was admitted before keeps running. The
       # reports controller re-checks it in the background and writes a PolicyReport per
@@ -154,4 +154,4 @@ groups:
         annotations:
           summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} runs though {{ $labels.policy }} now refuses it"
           description: "Kyverno's background check says pod {{ $labels.pod }} in {{ $labels.namespace }} fails policy {{ $labels.policy }}: it was admitted before the policy changed, or before its image's provenance stopped verifying, and keeps running, but a replacement would be refused. Its PolicyReport has the reason."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#kyverno-alerts
+          runbook_url: docs/RUNBOOK.md#kyverno-alerts

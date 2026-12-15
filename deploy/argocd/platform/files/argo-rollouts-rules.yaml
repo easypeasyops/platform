@@ -26,7 +26,7 @@ groups:
         annotations:
           summary: The Argo Rollouts controller isn't running (or isn't scraped)
           description: The Argo Rollouts controller hasn't been scraped for 10 minutes. While it is down no release to prod starts, and a canary in flight neither moves on nor aborts.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-rollouts-alerts
+          runbook_url: docs/RUNBOOK.md#argo-rollouts-alerts
       - alert: CanaryAnalysisErrored
         # An AnalysisRun in Error, while its Rollout is aborted (rollout_info's phase "Abort";
         # a retry or a new release ends it). Its runs are kept after the abort, so the
@@ -52,7 +52,7 @@ groups:
         annotations:
           summary: "Canary of {{ $labels.exported_namespace }}/{{ $labels.rollout }} aborted: its analysis errored"
           description: "Rollout {{ $labels.exported_namespace }}/{{ $labels.rollout }} is aborted, and its AnalysisRun {{ $labels.analysisrun }} ended in Error: it couldn't take its measurements (Prometheus didn't answer, or the k6 Job didn't run). That is the platform's to fix, not a verdict on the release. It stays aborted until it is retried or a new release starts."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-rollouts-alerts
+          runbook_url: docs/RUNBOOK.md#argo-rollouts-alerts
       - alert: CanaryPausedTooLong
         # rollout_info's phase is the Progressing condition's reason (the controller's
         # calculatePhase): "Paused" while the Rollout has any pause condition. A timed pause
@@ -74,7 +74,7 @@ groups:
         annotations:
           summary: "Canary of {{ $labels.exported_namespace }}/{{ $labels.rollout }} has been paused for 30 minutes"
           description: "Rollout {{ $labels.exported_namespace }}/{{ $labels.rollout }} has been paused for 30 minutes, longer than its timed steps take: an analysis ended Inconclusive, or it was paused by hand. The release is part-way: some traffic on the new version, and it neither moves on nor aborts until someone promotes or aborts it."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-rollouts-alerts
+          runbook_url: docs/RUNBOOK.md#argo-rollouts-alerts
       - alert: CanaryTimedOut
         # Phase "Timeout": the new pods weren't ready within progressDeadlineSeconds and the
         # Rollout stays as it is. Not the service chart's Rollouts: they set
@@ -92,7 +92,7 @@ groups:
         annotations:
           summary: "Canary of {{ $labels.exported_namespace }}/{{ $labels.rollout }} timed out: its new pods aren't ready"
           description: "Rollout {{ $labels.exported_namespace }}/{{ $labels.rollout }} passed its progress deadline: the new version's pods didn't become ready in time, and it is not set to abort by itself. The release is stuck where it stopped until the pods get ready, or someone aborts or retries it."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-rollouts-alerts
+          runbook_url: docs/RUNBOOK.md#argo-rollouts-alerts
       - alert: ArgoRolloutsReconcileFailing
         # rollout_reconcile_error counts every pass over a Rollout that returned an error (an API error, an object
         # it can't patch, the Gateway API plugin refusing a route). The controller retries
@@ -112,7 +112,7 @@ groups:
         annotations:
           summary: "Argo Rollouts keeps failing to reconcile Rollout {{ $labels.exported_namespace }}/{{ $labels.name }}"
           description: "The Argo Rollouts controller has failed every attempt to reconcile Rollout {{ $labels.exported_namespace }}/{{ $labels.name }} for 15 minutes. The controller itself is running; this Rollout's release doesn't move, and neither aborts nor finishes. Its log says why: kubectl -n argo-rollouts logs deploy/argo-rollouts | grep {{ $labels.name }}"
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-rollouts-alerts
+          runbook_url: docs/RUNBOOK.md#argo-rollouts-alerts
       - alert: ArgoRolloutsReconcileFailing
         # analysis_run_reconcile_error counts every pass over an AnalysisRun that returned an error (an API error, an object
         # it can't patch, the Gateway API plugin refusing a route). The controller retries
@@ -132,4 +132,4 @@ groups:
         annotations:
           summary: "Argo Rollouts keeps failing to reconcile AnalysisRun {{ $labels.exported_namespace }}/{{ $labels.name }}"
           description: "The Argo Rollouts controller has failed every attempt to reconcile AnalysisRun {{ $labels.exported_namespace }}/{{ $labels.name }} for 15 minutes. The controller itself is running; this run takes no measurements, so the canary waiting on it doesn't move. Its log says why: kubectl -n argo-rollouts logs deploy/argo-rollouts | grep {{ $labels.name }}"
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-rollouts-alerts
+          runbook_url: docs/RUNBOOK.md#argo-rollouts-alerts

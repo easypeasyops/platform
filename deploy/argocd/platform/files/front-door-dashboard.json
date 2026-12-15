@@ -72,7 +72,7 @@
       "type": "link",
       "icon": "doc",
       "targetBlank": true,
-      "url": "https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-front-door"
+      "url": "docs/RUNBOOK.md#the-front-door"
     }
   ],
   "panels": [
