@@ -4,7 +4,8 @@
 # ///
 """The laptop's dead man's switch (PT-14): hear about it when alerting itself is down.
 
-    uv run --script scripts/watchdog-receiver.py [--port 9095] [--timeout 600] [--state FILE]
+    uv run --script scripts/watchdog-receiver.py --repo <org>/<repo> [--port 9095] [--timeout 600]
+        [--state FILE]
 
 Run by launchd (scripts/watchdog-receiver.plist, installed by
 scripts/install-watchdog-receiver.sh). Alertmanager sends the always-firing `Watchdog` alert

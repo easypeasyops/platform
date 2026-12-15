@@ -173,7 +173,9 @@ def test_provenance_policy_matches_the_deploy_gate() -> None:
     app = [v for v in policy["validations"] if "externalParameters.workflow.ref" in v["expression"]]
     assert len(app) == 1
     assert "'refs/tags/' + image.split('@')[0].split('/')[3] + '/v'" in app[0]["expression"]
-    assert policy["matchImageReferences"] == [{"glob": "ghcr.io/easypeasyops/*"}]
+    # The gate's default owner is platform.yaml's github.org (PT-279): the policy names the same.
+    org = yaml.safe_load((ROOT / "platform.yaml").read_text())["github"]["org"]
+    assert policy["matchImageReferences"] == [{"glob": f"ghcr.io/{org}/*"}]
     verify = (ROOT / "scripts/verify-image.sh").read_text()
     assert "release.yml" in verify
     assert "https://slsa.dev/provenance/v1" in verify
