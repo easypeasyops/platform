@@ -10,6 +10,8 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
 `gke-e2e.yml` makes a GKE cluster (`infra/gcp/gke`), installs the platform with
 `PROFILE=gke`, runs kind's e2e checks on every app namespace (`scripts/cloud-run.sh gke check`),
 then tears down: `drain`, `terraform destroy`, `leftovers`. It runs Mondays 05:41 Los
@@ -26,7 +28,7 @@ time. RUNBOOK: "The weekly GKE run". It costs money while up (about 0.25 USD an 
 ## 1. Is a cluster up?
 
 ```bash
-gh run list --repo easypeasyops/platform --workflow gke-e2e.yml -L 3
+gh run list --repo <platform> --workflow gke-e2e.yml -L 3
 gcloud container clusters list --format='table(name,location,status,resourceLabels.run-id)'
 ```
 
@@ -38,22 +40,22 @@ No `in_progress` run and no cluster: nothing costs. A run's cluster is
 ## 2. Start and watch
 
 1. Nothing `in_progress`, then
-   `gh workflow run gke-e2e.yml --repo easypeasyops/platform --ref main -f apps=true`.
+   `gh workflow run gke-e2e.yml --repo <platform> --ref main -f apps=true`.
    Only from `main` (the GCP provider refuses other refs). `apps=true` deploys every app
    in `apps/` (suspended ones skipped), `false` the platform alone. `-f regional=true`
    is the regional control plane's trial (its fee is outside the free tier). A rerun is
    `gh-<id>-2`.
-2. `gh run watch <id> --repo easypeasyops/platform --exit-status` in the background.
+2. `gh run watch <id> --repo <platform> --exit-status` in the background.
    30 to 50 minutes; the jobs' limits add up to under 3 hours. The verdict is the job
    *GKE e2e / Cloud run*, 11 to 16 minutes before the run ends (*GKE e2e / Teardown*
-   follows): `gh run view <id> --repo easypeasyops/platform --json jobs -q '.jobs[] | "\(.name): \(.conclusion)"'`.
+   follows): `gh run view <id> --repo <platform> --json jobs -q '.jobs[] | "\(.name): \(.conclusion)"'`.
 
 ## 3. Read a failure
 
 1. The first red step:
-   `gh run view <id> --repo easypeasyops/platform --json jobs -q '.jobs[].steps[] | select(.conclusion=="failure") | .name'`.
+   `gh run view <id> --repo <platform> --json jobs -q '.jobs[].steps[] | select(.conclusion=="failure") | .name'`.
    The `report` job puts it on the issue "GKE e2e is red"
-   (`gh issue list --repo easypeasyops/platform --search "GKE in:title"`); a green run
+   (`gh issue list --repo <platform> --search "GKE in:title"`); a green run
    with apps closes it.
 2. Save `--log-failed` to the scratchpad and grep it, by step:
    - *Create the cluster:* Terraform's error (quota; a lost Spot node: run it again).
@@ -79,14 +81,14 @@ deletes what is older than 3 hours; a red reaper means a run's teardown didn't h
 find that run.
 
 ```bash
-gh run list --repo easypeasyops/platform --workflow gke-reaper.yml -L 3
-gh workflow run gke-reaper.yml --repo easypeasyops/platform -f dry-run=true   # lists, deletes nothing
+gh run list --repo <platform> --workflow gke-reaper.yml -L 3
+gh workflow run gke-reaper.yml --repo <platform> -f dry-run=true   # lists, deletes nothing
 ```
 
 ## 5. What it cost
 
 Billing lags about a day, so ask the day after:
-`gh workflow run gke-run-cost.yml --repo easypeasyops/platform -f run-id=gh-<run id>-<attempt>`
+`gh workflow run gke-run-cost.yml --repo <platform> -f run-id=gh-<run id>-<attempt>`
 (empty: the latest run in the export). Read the step "The run's cost": by service, before
 and after credits. "No … in billing_export yet": wait a day. Statements but no table: say
 so and quote it; never report a zero cost.

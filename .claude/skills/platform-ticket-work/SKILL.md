@@ -14,6 +14,8 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
 ## 1. Start
 
 1. Claim it, before anything else. The claim names this session so `/platform-board` can
@@ -23,9 +25,9 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
    briefed you, if the brief names it> (PT-<n>)`), `kind: desktop`, `terminal` or
    `subagent`, `host: <hostname -s>` and `worktree: <path>`, one per line:
    ```bash
-   sha=$(gh api repos/easypeasyops/platform/git/commits -f message="$msg" \
+   sha=$(gh api repos/<platform>/git/commits -f message="$msg" \
      -f tree="$(git rev-parse 'origin/main^{tree}')" -f "parents[]=$(git rev-parse origin/main)" --jq .sha)
-   gh api repos/easypeasyops/platform/git/refs -f ref=refs/heads/claim/pt-<n> -f sha="$sha"
+   gh api repos/<platform>/git/refs -f ref=refs/heads/claim/pt-<n> -f sha="$sha"
    ```
    The ref is create-only, so only one session can win. A 422 ("Reference already
    exists") means another session holds the ticket: stop and say so, unless the session
@@ -35,7 +37,7 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
 2. `/platform-ticket` section 2: read it and its comments, check it isn't parked, waiting
    or held by another session, then In Progress, the owner, the sprint.
    A ticket's state can go stale within minutes. Read it yourself, never from a brief. An open
-   PR (`gh pr list --repo easypeasyops/platform --state open --search "PT-<n>"`) or a
+   PR (`gh pr list --repo <platform> --state open --search "PT-<n>"`) or a
    `pt-<n>` worktree (`git worktree list`) also means it's held by another session: stop.
    Then title the session `PT-<n>: <summary>` (`set_session_title` with `"self"`), so
    session lists show the ticket. A terminal session has no such tool: its claim names it.
@@ -122,7 +124,7 @@ result, so it is proven before the merge.
    `/platform-ideas` without being asked. Filing what it proposes still waits for the owner's pick.
 3. Remove the worktree you created (not the session's own: leave it on `origin/main`) and
    your local branch, and release the claim:
-   `gh api -X DELETE repos/easypeasyops/platform/git/refs/heads/claim/pt-<n>`. Release it
+   `gh api -X DELETE repos/<platform>/git/refs/heads/claim/pt-<n>`. Release it
    too whenever you stop for good before this step, so another session can pick it up.
 4. The session hit friction (a correction from the owner, a hook refusal, a skill step that was
    wrong or missing): run `/platform-learn` and put its proposals in the report.

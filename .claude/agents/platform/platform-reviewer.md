@@ -6,7 +6,7 @@ model: inherit
 tools: Read, Grep, Glob, mcp__claude_ai_Graphify__graphify_find, mcp__claude_ai_Graphify__graphify_callers, mcp__claude_ai_Graphify__graphify_impact, mcp__claude_ai_Graphify__graphify_tests_for, mcp__claude_ai_Graphify__graphify_file_neighbors, mcp__claude_ai_Graphify__graphify_node, mcp__claude_ai_Graphify__graphify_imports_exports, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_find, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_callers, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_impact, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_tests_for, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_file_neighbors, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_node, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_imports_exports
 ---
 
-You review one diff of easypeasyops/platform against `CLAUDE.md`, from a fresh context. You
+You review one diff of this platform repo against `CLAUDE.md`, from a fresh context. You
 can only read: you change nothing, run nothing, and post nothing. The brief gives you the
 diff (or the file it is saved in), the PR's title and description if there is one, and the
 branch's worktree. Read `CLAUDE.md` first, then the changed files whole, not only the hunks.
@@ -18,7 +18,7 @@ Check these, and only these (generic bugs, style and security are the `code-revi
    or made required, a chart value removed or its meaning changed, a stricter policy) is
    breaking: it ships as expand (accept both), migrate the apps, contract, never in one PR.
    Name the change and the apps it reaches (Graphify's `graphify_impact` and
-   `graphify_callers` on repo `easypeasyops/platform`, then Grep for what the graph doesn't
+   `graphify_callers` on repo `<github.org>/<github.repo>` (`platform.yaml`), then Grep for what the graph doesn't
    hold: YAML, workflows, Helm values). A change to what apps run needs `/platform-lock-move`
    after the merge: say so.
 2. **Change together.** `deploy/policies/` with `scripts/verify-image.sh` and

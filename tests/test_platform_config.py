@@ -76,9 +76,9 @@ ORG_USE = re.compile(
     rf"(?:(?:github\\?\.com|ghcr\\?\.io|repos)/|:-|(?<![\w./@-])){re.escape(GITHUB['org'])}"
     r"(?![\w-]|\.\w)"
 )
-# What reads the org from platform.yaml so far (a workflow running here may use GitHub's own
-# github.repository_owner). The stack's last PR adds the skills and agents.
-GUARDED = re.compile(r"(scripts|tools/[^/]+/scripts|\.github/workflows)/")
+# What reads the org from platform.yaml: scripts, workflows (which may use GitHub's own
+# github.repository_owner), and skills and agents (the skill's injection, or by role).
+GUARDED = re.compile(r"(scripts|tools/[^/]+/scripts|\.github/workflows|\.claude)/")
 PENDING: set[str] = set()
 
 
@@ -98,7 +98,7 @@ def test_the_pattern_finds_the_org_as_a_github_owner_only() -> None:
     assert [x for x in local if ORG_USE.search(x)] == []
 
 
-def test_no_script_or_workflow_hard_codes_the_github_org() -> None:
+def test_no_script_workflow_skill_or_agent_hard_codes_the_github_org() -> None:
     copies = {
         name for name, text in tracked().items() if GUARDED.match(name) and ORG_USE.search(text)
     }
@@ -253,3 +253,21 @@ def test_the_nightly_fills_in_ci_ymls_org_without_actions_expanding_it() -> None
     literal = ci["jobs"]["app-e2e"]["with"]["app-repository"].removesuffix("/app-template")
     assert "owner='$''{{ github.repository_owner }}'" in step["run"]
     assert literal == "${{ github.repository_owner }}"
+
+
+def test_a_skill_renders_only_a_fake_org(tmp_path: Path) -> None:
+    """With an adopter's github.org, a rendered skill (its body, the injection run) shows
+    only theirs (PT-279)."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "platform.yaml").write_text("github:\n  org: fake-org\n  repo: platform\n")
+    command = INJECTION.removeprefix("!`").removesuffix("`")
+    for skill in sorted((ROOT / ".claude/skills").glob("*/SKILL.md")):
+        text = skill.read_text()
+        if INJECTION not in text:
+            continue
+        out = subprocess.run(
+            ["sh", "-c", command], cwd=tmp_path, capture_output=True, check=True, text=True
+        ).stdout
+        rendered = text.replace(INJECTION, out)
+        assert "org: fake-org" in rendered, skill.parent.name
+        assert not ORG_USE.search(rendered), skill.parent.name

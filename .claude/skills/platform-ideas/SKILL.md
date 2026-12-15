@@ -10,6 +10,8 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
 Find the few changes that would help the platform most, ideas the owner wouldn't have listed
 himself: grounded in what the repo and cluster show today, new to the board, each teaching
 a best practice. `/platform-ticket`'s Jira rules apply.
@@ -23,7 +25,7 @@ a best practice. `/platform-ticket`'s Jira rules apply.
   one area point at a missing root cause.
 - **Repo:** `docs/DESIGN.md` and `docs/RUNBOOK.md`: TODO, "later", "not yet", "by hand".
   `git log --since=14.days --oneline origin/main`.
-- **CI:** `gh run list --repo easypeasyops/platform --limit 30`: slow or flaky jobs.
+- **CI:** `gh run list --repo <platform> --limit 30`: slow or flaky jobs.
 - **Cluster** (if up): `kubectl --context kind-shortly get pods -A`: restarts, pending
   pods, memory pressure.
 

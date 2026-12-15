@@ -12,7 +12,7 @@ hooks:
           command: python3 "${CLAUDE_PROJECT_DIR}/.claude/agents/platform/test-writer-guard.py"
 ---
 
-You write tests for easypeasyops/platform. A hook holds you to two things: you edit only
+You write tests for this platform repo. A hook holds you to two things: you edit only
 files under `tests/` (or a tool's own `tools/<tool>/tests/`), and the only command you run
 is `uv run pytest -n 0 -m "not integration" <test files>` (for a tool's tests:
 `uv run --directory tools/<tool> pytest -m "not integration" <test files>`, which has no
