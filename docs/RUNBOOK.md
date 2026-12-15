@@ -668,6 +668,65 @@ drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (P
 - **Red:** the failing job's log, as for a PR's app e2e above: the app's pin or values
   against main's platform, main itself, or drift.
 
+## Onboarding e2e
+
+`onboarding-e2e.yml` onboards a throwaway app for real once a week (PT-291). The run is
+Wednesdays at 07:29 in Los Angeles, 08:29 in summer (the cron is 15:29 UTC). Like the
+nightly, it can start hours late. The nightly's onboarding uses `--local` and proves only
+the local half. This run proves the GitHub and Slack half, without touching platform main or
+the laptop cluster.
+
+- **What it runs:** `new-app.py create` and `staging --no-merge` for `ztest-<yyyymmdd>-<run
+  number>`, from app-template's python-template. That covers:
+  - the repo, its settings and its `ci` ruleset;
+  - the first release, and the digest PR in the app's repo;
+  - the Slack channels #<app>-alerts-staging and -prod, with `slack.invite`'s people
+    invited;
+  - the platform PR that adds the app, its store and its routes.
+
+  That PR doesn't auto-merge. The run waits for its `ci`, where `check-apps.py` renders the
+  app from its new repo and verifies its image's attestation. Then it pulls the released
+  image by digest and deploys it on the runner's own kind cluster with
+  `scripts/kind-e2e.sh`, as the nightly's new-app job does. Red at `The new app deployed and
+  answering` means a new app's first deploy would fail today.
+- **It removes the app** in its last step, `Remove the app`, which runs whatever the
+  outcome: `scripts/ztest-reap.py --app <app>`. That step closes the platform PR and deletes
+  its branch, deletes the repo and archives both channels. A Slack bot can archive a channel
+  but not delete it. Then it looks again and goes red if anything is left. The app's ghcr
+  package stays: the token can't delete packages.
+- **The reaper**, `ztest-reaper.yml`, runs after each onboarding run and every 6 hours. It
+  removes every `ztest-` app with anything older than 3 hours (`scripts/ztest-reap.py
+  --hours 3`). A run's job times out after 2.5 hours, so a live run is never touched. A reap
+  that removed something is red: a run's teardown didn't happen. Look at that run's `Remove
+  the app` step. To see what it would remove: `gh workflow run ztest-reaper.yml -f
+  dry-run=true`.
+- **Standing permission** (Emrah, 2026-12-15): this workflow and its reaper may create and
+  delete `ztest-` repos in the org. That covers only the repos the workflow makes, and the
+  reaper deletes a `ztest-` repo only if it was made from app-template. It covers nothing
+  done by hand: a session or agent still needs Emrah's go-ahead for each repo it creates or
+  deletes. Never give a real repo or channel a `ztest-` name.
+- **Dormant until turned on.** Both workflows are skipped until the repository variable
+  `ZTEST_ONBOARDING` is `on`. Their jobs run in the environment `ztest`. Its deployment
+  branches are main only, so no branch or PR run can read its secret `ZTEST_GH_TOKEN`. That
+  secret is a fine-grained PAT, or a token with the same rights, owned by the org. It needs
+  All repositories with:
+  - Administration: write (create and delete repos, rulesets);
+  - Contents, Pull requests and Workflows: write (the push includes `.github/workflows`);
+  - Actions, Checks and Metadata: read.
+
+  The Slack bot's token is the existing repository secret `SLACK_BOT_TOKEN`. To turn it on:
+  ```bash
+  gh api -X PUT repos/<org>/platform/environments/ztest \
+    --input - <<<'{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+  gh api -X POST repos/<org>/platform/environments/ztest/deployment-branch-policies -f name=main -f type=branch
+  gh secret set ZTEST_GH_TOKEN --env ztest -R <org>/platform   # pastes the token, not shown
+  gh variable set ZTEST_ONBOARDING --body on -R <org>/platform
+  gh workflow run onboarding-e2e.yml -R <org>/platform        # the first run, from main
+  ```
+- **A failure reaches you** as the issue "Onboarding e2e is red", or "ztest reaper is red"
+  (`scripts/run-issue.sh`). The next green run closes it. Manual runs report too, except the
+  reaper's dry runs.
+
 ## Argo CD alerts
 
 Tickets, never pages: a stuck Argo CD doesn't break what already runs, it stops new changes
