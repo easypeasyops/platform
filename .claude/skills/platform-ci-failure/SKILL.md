@@ -66,6 +66,12 @@ gh run view <run-id> -R easypeasyops/<repo> --log-failed | sed 's/\x1b\[[0-9;]*m
   links #182, then rebase); the app's `platform.lock` is behind what the check expects
   (links #157). In hotel_social_posts, "aipostit's SLO rules match their spec" fails when
   the platform's generator changed: regenerate at the lock's commit (`/platform-lock-move`).
+- **Already fixed:** a red run on `main` (push, schedule or dispatch) can be older than the
+  fix for its error. Before calling it open, find a merged PR or Done ticket naming that
+  error, then `git merge-base --is-ancestor <fix sha> <the run's headSha>`. If the fix isn't
+  an ancestor, the run predates it. A green run that includes the fix is the proof; quote
+  both. PT-158's three red EKS runs had two of these: PT-236's `/openapi/v2` retry and
+  PT-241's suspended oncall-drill.
 
 ## 5. Act
 
@@ -73,6 +79,7 @@ gh run view <run-id> -R easypeasyops/<repo> --log-failed | sed 's/\x1b\[[0-9;]*m
   targeted checks, commit, push. A fix that belongs elsewhere is its own PR.
 - **Flaky or infra:** `gh run rerun <run-id> -R easypeasyops/<repo> --failed`, once. The
   same failure again is real, or a ticket to propose.
+- **Already fixed:** nothing to change; say which fix and which green run show it.
 - **Stale:** `git rebase origin/main` and `git push --force-with-lease`, on the PR's own
   branch only. A pin that must move is `/platform-lock-move`.
 
