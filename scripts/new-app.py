@@ -38,6 +38,8 @@ origin/main, so the checkout you run it from is left alone.
            prints that step instead. With --env-file, it waits for that merge and loads the file's
            keys into the store (scripts/load-app-env.sh, which also saves them in Keychain);
            without, its last line is the load-app-env.sh command to run once it has merged.
+           With --no-merge, the platform PR is opened without auto-merge: the weekly
+           onboarding run (PT-291) waits for its `ci`, then closes it.
   prod     promotes the digest staging runs to deploy/envs/prod.yaml (a PR that
            auto-merges). Then it opens the platform PR that adds prod, at the chart version
            staging pins. That PR changes apps/<app>/envs/prod.yaml, so it doesn't
@@ -400,6 +402,7 @@ def platform_pr(
     env_file: Path | None = None,
     local: bool = False,
     routes: bool = False,
+    merge: bool = True,
 ) -> None:
     """The platform PR that adds <env> to apps/<app>/; auto-merges unless it is prod.
 
@@ -460,7 +463,9 @@ def platform_pr(
                 )
             if env == "prod":
                 body += f"\n\nChanges an `envs/prod.yaml`: no auto-merge, {OWNER} merges it."
-            pr = open_pr(SLUG, wt, branch, title, body, auto=env != "prod")
+            if not merge:
+                body += "\n\nOpened with `--no-merge` (PT-291's onboarding run): never merged."
+            pr = open_pr(SLUG, wt, branch, title, body, auto=env != "prod" and merge)
             if env_file:
                 wait_merged(pr, SLUG)
                 print(run("bash", str(wt / "scripts/load-app-env.sh"), app, str(env_file)), end="")
@@ -616,7 +621,9 @@ def create(
     )
 
 
-def staging(app: str, repo: str, d: Path, env_file: Path | None, local: bool) -> None:
+def staging(
+    app: str, repo: str, d: Path, env_file: Path | None, local: bool, merge: bool = True
+) -> None:
     # Alertmanager posts only for the apps its `apps` routes list (PT-235): a channel Slack
     # doesn't have would fail every send and raise a critical alert. So the channels come
     # first, and the routes only once they exist.
@@ -630,7 +637,7 @@ def staging(app: str, repo: str, d: Path, env_file: Path | None, local: bool) ->
     if not chart_digest:
         sys.exit(f"{chart_tag}'s notes have no chart digest")
     chart = (chart_tag.removeprefix("service/v"), chart_digest[0])
-    platform_pr(app, repo, d, "staging", chart, env_file, local, routes=channels)
+    platform_pr(app, repo, d, "staging", chart, env_file, local, routes=channels, merge=merge)
     if channels:
         print(
             f"\n{app}'s alerts post to #{app}-alerts-staging and #{app}-alerts-prod once the "
@@ -714,7 +721,10 @@ def main() -> None:
     p.add_argument("--env-file", type=Path, help="staging: the app's keys, a dotenv file")
     p.add_argument("--local", action="store_true", help="create, staging: change nothing on GitHub")
     p.add_argument("--template-ref", help="create --local: the template's branch, tag or commit")
+    p.add_argument("--no-merge", action="store_true", help="staging: no auto-merge for its PR")
     a = p.parse_args()
+    if a.no_merge and (a.step != "staging" or a.local or a.env_file):
+        sys.exit("--no-merge is for staging alone, without --local (no PR) or --env-file (a merge)")
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.app):
         sys.exit(f"{a.app}: an app name is lowercase letters, digits and dashes")
     repo = f"{ORG}/{a.repo or a.app}"
@@ -730,7 +740,7 @@ def main() -> None:
     elif a.step == "staging":
         if a.env_file and not a.env_file.is_file():
             sys.exit(f"--env-file: no such file: {a.env_file}")
-        staging(a.app, repo, d, a.env_file and a.env_file.resolve(), a.local)
+        staging(a.app, repo, d, a.env_file and a.env_file.resolve(), a.local, not a.no_merge)
     else:
         prod(a.app, repo, d)
 

@@ -753,3 +753,32 @@ def test_local_changes_nothing_on_github(world: World) -> None:
 )
 def test_local_refuses(world: World, args: list[str], error: str) -> None:
     assert error in world.new_app(*args, ok=False).stderr
+
+
+def test_no_merge_opens_the_platform_pr_and_leaves_it_unmerged(world: World) -> None:
+    """PT-291: staging --no-merge opens the platform PR without merging it, and says so; the
+    app's own digest PR still merges."""
+    world.new_app("create", "shop", "--lang", "python")
+    world.new_app("staging", "shop", "--no-merge")
+    pr = _platform_pr(world, "staging")
+    assert not pr["merged"]
+    assert not world.calls("gh", "pr", "merge", pr["url"])
+    assert "--no-merge" in pr["body"]
+    app_env = world.show(f"{ORG}/shop", "main", "apps/shop/deploy/envs/staging.yaml")
+    assert yaml.safe_load(app_env)["image"]["digest"] == digest("shop/v0.1.0")
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["create", "shop", "--lang", "python", "--no-merge"],
+        ["staging", "shop", "--local", "--no-merge"],
+        ["staging", "shop", "--no-merge", "--env-file", "{keys}"],
+        ["prod", "shop", "--no-merge"],
+    ],
+)
+def test_no_merge_refuses_outside_staging(world: World, args: list[str]) -> None:
+    keys = world.root / "shop.env"
+    keys.write_text("API_KEY=hunter2\n")
+    args = [a.replace("{keys}", str(keys)) for a in args]
+    assert "--no-merge is for staging alone" in world.new_app(*args, ok=False).stderr
