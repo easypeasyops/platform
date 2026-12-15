@@ -1,0 +1,12 @@
+{{- /* Each policy file in this folder, with the org value filled in (PT-275). The files
+stay at deploy/policies/<name>.yaml so the tests, hooks and docs that name them keep their paths. */}}
+{{- $org := required "org: the GitHub org whose images the policies admit (platform.yaml's github.org)" .Values.org }}
+{{- range $path, $_ := .Files.Glob "*.yaml" }}
+{{- if not (has $path (list "Chart.yaml" "values.yaml")) }}
+{{- if or $.Values.restoreDrill (ne $path "restore-drill.yaml") }}
+---
+# From deploy/policies/{{ $path }}
+{{ tpl ($.Files.Get $path) $ }}
+{{- end }}
+{{- end }}
+{{- end }}

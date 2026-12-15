@@ -12,6 +12,8 @@ from typing import Any
 
 import yaml
 
+from tests import test_admission_policies
+
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github/workflows"
 SEMVER = "v[0-9]+.[0-9]+.[0-9]+"
@@ -31,7 +33,7 @@ def test_a_tag_starts_exactly_one_release_workflow() -> None:
 
 
 def test_the_admission_policy_accepts_a_tools_release_and_not_the_charts() -> None:
-    policy = yaml.safe_load((ROOT / "deploy/policies/require-release-provenance.yaml").read_text())
+    policy = yaml.safe_load(test_admission_policies.rendered()["require-release-provenance.yaml"])
     identity = policy["spec"]["attestors"][0]["cosign"]["keyless"]["identities"][0]
     signer = re.compile(identity["subjectRegExp"])
     base = "https://github.com/easypeasyops/platform/.github/workflows"

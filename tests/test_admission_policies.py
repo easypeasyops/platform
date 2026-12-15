@@ -1,11 +1,14 @@
 """The Kyverno admission policies in deploy/policies/, evaluated by the Kyverno CLI.
 
+The folder is a chart: each policy is rendered with the GitHub org it admits (PT-275).
+
 The same engine version the cluster runs (deploy/argocd/platform/values.yaml pins the
 chart), so a policy that passes here behaves the same at admission. The provenance cases go
 to the real registry and Sigstore, using a real release. links' scripts/admission-check.sh
 (kind e2e, step 8) proves the same verdicts through the live API server.
 """
 
+import functools
 import os
 import re
 import shutil
@@ -20,6 +23,7 @@ from tests import test_verify_image
 
 ROOT = Path(__file__).resolve().parent.parent
 POLICIES = ROOT / "deploy/policies"
+ORG: str = yaml.safe_load((ROOT / "platform.yaml").read_text())["github"]["org"]
 # kyverno-cli v1.20.0: the engine of Kyverno chart 3.10.0 (deploy/argocd/platform/values.yaml).
 # test_the_cli_is_the_engine_the_chart_ships fails when a chart bump leaves it behind.
 KYVERNO_CLI = (
@@ -130,9 +134,54 @@ def _apply(
 # ---------------------------------------------------------------------- static checks
 
 
+@functools.cache
+def rendered(org: str = ORG) -> dict[str, str]:
+    """Each policy file as the policies chart renders it for `org`, by file name."""
+    if shutil.which("helm") is None:
+        if os.environ.get("CI"):
+            pytest.fail("helm is required in CI")
+        pytest.skip("helm not installed")
+    out = subprocess.run(
+        ["helm", "template", "policies", str(POLICIES), "--set", f"org={org}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    # The chart marks each file's start (deploy/policies/templates/policies.yaml).
+    parts = re.split(r"^# From deploy/policies/(\S+)\n", out, flags=re.M)
+    return {
+        name: re.sub(r"^---$", "", text, flags=re.M)
+        for name, text in zip(parts[1::2], parts[2::2], strict=True)
+    }
+
+
 def _load(name: str) -> dict[str, Any]:
-    doc: dict[str, Any] = yaml.safe_load((POLICIES / name).read_text())
+    doc: dict[str, Any] = yaml.safe_load(rendered()[name])
     return doc
+
+
+def test_the_chart_renders_every_policy_file() -> None:
+    files = {p.name for p in POLICIES.glob("*.yaml")} - {"Chart.yaml", "values.yaml"}
+    assert set(rendered()) == files
+
+
+def test_another_org_s_policies_trust_its_images_and_not_ours() -> None:
+    """With another org in platform.yaml's github.org, the policies check that org's
+    images against its release.yml, and no longer name ours but in the label key (PT-275).
+    test_another_org_s_allowlist_verdicts proves the allowlist's verdicts."""
+    other = "acme-co"
+    texts = rendered(other)
+    for name, text in texts.items():
+        assert ORG not in text.replace(f"{ORG}.github.io/", ""), name
+    spec = yaml.safe_load(texts["require-release-provenance.yaml"])["spec"]
+    assert spec["matchImageReferences"] == [{"glob": f"ghcr.io/{other}/*"}]
+    identity = spec["attestors"][0]["cosign"]["keyless"]["identities"][0]
+    signer = re.compile(identity["subjectRegExp"])
+    release = "links/.github/workflows/release.yml@refs/tags/shortly/v0.7.2"
+    assert signer.match(f"https://github.com/{other}/{release}")
+    assert not signer.match(f"https://github.com/{ORG}/{release}")
+    (own,) = [v for v in spec["variables"] if v["name"] == "ownImages"]
+    assert f"image.startsWith('ghcr.io/{other}/')" in own["expression"]
 
 
 def test_provenance_policy_matches_the_deploy_gate() -> None:
@@ -141,12 +190,12 @@ def test_provenance_policy_matches_the_deploy_gate() -> None:
     identity = policy["attestors"][0]["cosign"]["keyless"]["identities"][0]
     assert identity["issuer"] == "https://token.actions.githubusercontent.com"
     signer = re.compile(identity["subjectRegExp"])
-    base = "https://github.com/easypeasyops/links/.github/workflows"
+    base = f"https://github.com/{ORG}/links/.github/workflows"
     old = "https://github.com/statsguy/shortly/.github/workflows"
     assert signer.match(f"{base}/release.yml@refs/tags/shortly/v0.7.2")
     # Keyed by identity: another of our repos' release workflow is a valid signer too...
     assert signer.match(
-        "https://github.com/easypeasyops/oncall/.github/workflows/release.yml@refs/tags/pager/v0.1.0"
+        f"https://github.com/{ORG}/oncall/.github/workflows/release.yml@refs/tags/pager/v0.1.0"
     )
     for wrong in (
         f"{base}/release.yml@refs/heads/main",  # a branch, not a release
@@ -156,7 +205,7 @@ def test_provenance_policy_matches_the_deploy_gate() -> None:
         f"{base}/release.yml@refs/tags/v0.7.2",  # our repos release per app
         f"{old}/release.yml@refs/tags/v0.2.0",  # the old owner and form, refused since 3.5
         f"{old}/release.yml@refs/tags/shortly/v0.7.2",
-        "https://github.com/easypeasyops/a/b/.github/workflows/release.yml@refs/tags/x/v1.0.0",
+        f"https://github.com/{ORG}/a/b/.github/workflows/release.yml@refs/tags/x/v1.0.0",
     ):
         assert not signer.match(wrong), wrong
     # ...so the provenance must also name the image's own repository, and its app's tag.
@@ -174,8 +223,7 @@ def test_provenance_policy_matches_the_deploy_gate() -> None:
     assert len(app) == 1
     assert "'refs/tags/' + image.split('@')[0].split('/')[3] + '/v'" in app[0]["expression"]
     # The gate's default owner is platform.yaml's github.org (PT-279): the policy names the same.
-    org = yaml.safe_load((ROOT / "platform.yaml").read_text())["github"]["org"]
-    assert policy["matchImageReferences"] == [{"glob": f"ghcr.io/{org}/*"}]
+    assert policy["matchImageReferences"] == [{"glob": f"ghcr.io/{ORG}/*"}]
     verify = (ROOT / "scripts/verify-image.sh").read_text()
     assert "release.yml" in verify
     assert "https://slsa.dev/provenance/v1" in verify
@@ -219,7 +267,7 @@ def test_one_admission_pod_restarting_blocks_no_app_pod() -> None:
 
 def test_no_legacy_policies_so_no_legacy_check() -> None:
     """Kyverno's legacy-policy check is off only while every policy here is a CEL one."""
-    groups = {_load(p.name)["apiVersion"].split("/")[0] for p in POLICIES.glob("*.yaml")}
+    groups = {_load(name)["apiVersion"].split("/")[0] for name in rendered()}
     assert groups == {"policies.kyverno.io"}
     values = yaml.safe_load((ROOT / "deploy/kind/kyverno-values.yaml").read_text())
     assert values["upgrade"]["legacyPolicyCheck"]["enabled"] is False
@@ -335,7 +383,7 @@ def test_allowlist_verdicts(tmp_path: Path) -> None:
         _pod("local-lookalike", "shortly-evil:e2e"),
         _pod("local-and-foreign", "shortly:e2e", "busybox:1.36"),
     ]  # fmt: skip
-    verdicts = _apply(tmp_path, (POLICIES / "allowed-images.yaml").read_text(), pods)
+    verdicts = _apply(tmp_path, rendered()["allowed-images.yaml"], pods)
     allowed = ("release", "db", "db-qualified", "k6", "cnpg-instance", "app-image", "second-app",
                "redis", "local-e2e", "local-dev", "second-app-local")  # fmt: skip
     for name in allowed:
@@ -351,6 +399,21 @@ def test_allowlist_verdicts(tmp_path: Path) -> None:
     mixed = verdicts["local-and-foreign"]
     assert mixed[1].endswith(": busybox:1.36"), mixed
     assert "elsewhere" not in verdicts  # not an app namespace: not evaluated
+
+
+@pytest.mark.integration
+def test_another_org_s_allowlist_verdicts(tmp_path: Path) -> None:
+    """Rendered for another org, the allowlist admits that org's app image and refuses ours
+    (PT-275)."""
+    _docker()
+    digest = "@sha256:" + "a" * 64
+    pods = [
+        _pod("theirs", f"ghcr.io/acme-co/links/shortly{digest}"),
+        _pod("ours", f"ghcr.io/{ORG}/links/shortly{digest}"),
+    ]
+    verdicts = _apply(tmp_path, rendered("acme-co")["allowed-images.yaml"], pods)
+    assert verdicts["theirs"][0] == "pass", verdicts["theirs"]
+    assert verdicts["ours"][0] == "fail", verdicts["ours"]
 
 
 def _store(name: str, provider: dict[str, Any], ns: str = "shortly-prod") -> dict[str, Any]:
@@ -379,7 +442,7 @@ def test_app_secret_stores_may_not_act_as_external_secrets(tmp_path: Path) -> No
         _store("not-aws", {"fake": {"data": [{"key": "a", "value": "b"}]}}),
         _store("platform-ns", {"aws": aws}, ns="secret-store"),
     ]  # fmt: skip
-    verdicts = _apply(tmp_path, (POLICIES / "secret-store-identity.yaml").read_text(), stores)
+    verdicts = _apply(tmp_path, rendered()["secret-store-identity.yaml"], stores)
     for name in ("chained", "ambient"):
         assert verdicts[name][0] == "fail", (name, verdicts.get(name))
         assert "own auth" in verdicts[name][1], verdicts[name]
@@ -400,9 +463,7 @@ def test_provenance_verdicts_against_the_real_registry(tmp_path: Path) -> None:
         _pod("unattested-init", release, init=(UNATTESTED_CHILD,)),
     ]
     results: list[dict[str, Any]] = []
-    verdicts = _apply(
-        tmp_path, (POLICIES / "require-release-provenance.yaml").read_text(), pods, results
-    )
+    verdicts = _apply(tmp_path, rendered()["require-release-provenance.yaml"], pods, results)
     assert verdicts["release"][0] == "pass", verdicts["release"]
     assert verdicts["release-with-sidecar"][0] == "pass", verdicts["release-with-sidecar"]
     assert verdicts["tag"] == (
@@ -441,7 +502,7 @@ def test_provenance_policy_actually_checks(
     """A policy expecting a different signer or build type must refuse the real release:
     proof that the checks run, rather than passing everything."""
     _docker()
-    text = (POLICIES / "require-release-provenance.yaml").read_text()
+    text = rendered()["require-release-provenance.yaml"]
     assert old in text
     verdicts = _apply(tmp_path, text.replace(old, new), [_pod("release", RELEASE)])
     assert verdicts["release"][0] == "fail"

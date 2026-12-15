@@ -436,7 +436,8 @@ spec:
 {{- if $v.components.policies }}
 ---
 # The admission policies. Kyverno's webhook validates them, so they wait for wave 0. The
-# restore drill's only with the backups, which bring the namespace it generates into.
+# restore drill's only with the backups, which bring the namespace it generates into. A chart,
+# so the policies admit the org in `org` (PT-275).
 {{ include "platform.meta" (dict "name" "kyverno-policies" "wave" 1) }}
 spec:
   project: platform
@@ -444,9 +445,9 @@ spec:
     repoURL: {{ $v.repoURL }}
     targetRevision: {{ $v.revision }}
     path: deploy/policies
-    {{- if not $v.components.backups }}
-    directory: { exclude: restore-drill.yaml }
-    {{- end }}
+    helm:
+      valuesObject:
+        {{- toYaml (dict "org" $v.org "restoreDrill" $v.components.backups) | nindent 8 }}
   destination: { server: {{ $dest }}, namespace: kyverno }
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
 {{- if $v.components.monitoring }}

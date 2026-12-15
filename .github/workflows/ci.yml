@@ -50,9 +50,10 @@ jobs:
       - name: Schema-validate the policies, Argo CD objects, chart and dev routes
         run: |
           kc() { scripts/validate-manifests.sh "$@"; }
-          # The Kyverno admission policies, the secret store External Secrets reads, and the
-          # restore drills' namespace.
-          kc deploy/policies deploy/secrets deploy/restore-drill
+          # The secret store External Secrets reads, and the restore drills' namespace.
+          kc deploy/secrets deploy/restore-drill
+          # The Kyverno admission policies, a chart rendered with platform.yaml's org (PT-275).
+          helm template policies deploy/policies --set "org=$(yq .github.org platform.yaml)" | kc -
           # The platform's root Application and its AppProject, as one document stream.
           awk 'FNR == 1 { print "---" } 1' deploy/argocd/*.yaml | kc -
           # The root Application, as platform-bootstrap renders it, plain and with a profile.

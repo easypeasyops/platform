@@ -116,6 +116,13 @@ def _application(app: dict[str, Any], tmp: Path) -> list[dict[str, Any]]:
             if (path / "kustomization.yaml").exists():
                 docs += _run("kubectl", "kustomize", str(path))
                 continue
+            if (path / "Chart.yaml").exists():  # a chart in this repo (deploy/policies, PT-275)
+                own = tmp / f"{app['metadata']['name']}.yaml"
+                own.write_text(yaml.safe_dump((helm or {}).get("valuesObject") or {}))
+                release = app["metadata"]["name"]
+                docs += _run("helm", "template", release, str(path), "-n", namespace,
+                             "--values", str(own))  # fmt: skip
+                continue
             include = (source.get("directory") or {}).get("include", "*.yaml")
             for name in include.strip("{}").split(","):
                 for f in sorted(path.glob(name)):

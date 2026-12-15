@@ -44,7 +44,7 @@ spec:
       # Regexes, anchored. Postgres, Redis and k6 are pinned to their major line.
       expression: >-
         [
-          '^ghcr\\.io/easypeasyops/[A-Za-z0-9_.-]+/' + variables.app + '@sha256:[0-9a-f]{64}$',
+          '^ghcr\\.io/{{ .Values.org }}/[A-Za-z0-9_.-]+/' + variables.app + '@sha256:[0-9a-f]{64}$',
           '^(docker\\.io/(library/)?)?postgres:17-alpine(@sha256:[0-9a-f]{64})?$',
           '^(docker\\.io/)?grafana/k6:[0-9.]+(@sha256:[0-9a-f]{64})?$',
           '^(docker\\.io/(library/)?)?redis:8\\.[0-9.]+-alpine(@sha256:[0-9a-f]{64})?$',

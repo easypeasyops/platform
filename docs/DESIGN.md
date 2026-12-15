@@ -356,6 +356,16 @@ The `aws:` and `gcp:` blocks hold each cloud's one region (PT-276): the foundati
 the cloud workflows read it with `yq`, and `scripts/cloud/eks.sh` with `awk`. The test fails
 when a file under `infra/` or `.github/` names a region, but for module tests' fixtures.
 
+The cluster gets the org through the platform chart's `org` value (PT-275). The admission
+policies take it at render time: `deploy/policies` is a chart whose one template renders each
+policy file there with `{{ .Values.org }}` filled in, so the files keep their paths, and the
+`kyverno-policies` Application passes `org` (and `restoreDrill`, for the backups). The org
+can't come from a ConfigMap at admission: in `require-release-provenance` it sits in the
+image glob and the keyless signer's `subjectRegExp`, which Kyverno doesn't evaluate as CEL,
+and widening the signer to any org would leave the owner check to CEL alone. For now, the
+platform chart's `org` defaults to ours. `cluster.sh` passing it from `platform.yaml`, and
+`repoURL`, the service chart and the runbook links following it, are the rest of PT-275's stack.
+
 ## The platform chart
 
 `deploy/argocd/platform/` is a Helm chart whose templates are Argo CD Applications

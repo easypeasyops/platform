@@ -4,7 +4,7 @@
 # lists a deprecated one without failing (PT-194). ci.yml runs it on every manifest and
 # rendered chart:
 #
-#   scripts/validate-manifests.sh deploy/policies charts/service/tests/*/*.golden.yaml
+#   scripts/validate-manifests.sh deploy/secrets charts/service/tests/*/*.golden.yaml
 #   helm template ... | scripts/validate-manifests.sh -
 #
 # Arguments are files, directories or - (stdin). kustomization.yaml files are skipped (they
