@@ -316,7 +316,9 @@ in every app namespace.
 ### What names the platform's owners
 
 `platform.yaml` at the repo root holds the values that name whoever runs the platform, so an
-adopter changes one file (epic PT-273). For now that is the `atlassian:` block (PT-274):
+adopter changes one file (epic PT-273); PLAT's how-to
+[Adopt the platform](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/9338881) walks
+through it and the steps no file can do (PT-280). For now that is the `atlassian:` block (PT-274):
 site, cloudId, project, board, space and spaceId; and `owner:` (PT-277), the one engineer
 who approves what skills, hooks, scripts and the on-call agent can't do alone: `name`, `github` and
 `jiraAccountId`. Skills, agents and the on-call brief say "the owner"; every skill that does
