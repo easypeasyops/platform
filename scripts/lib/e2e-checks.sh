@@ -240,8 +240,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 http.server.HTTPServer(("", 8080), Handler).serve_forever()
 '
 watchdog_check() {
-  local ns=$WATCHDOG_PROBE_NS line=""
-  kube create namespace "$ns" --dry-run=client -o yaml | kube apply -f - >/dev/null
+  local ns=$WATCHDOG_PROBE_NS line="" manifest
+  # From a file, not stdin: kube's retry through a resizing control plane reads it again.
+  manifest=$(mktemp)
+  kubectl create namespace "$ns" --dry-run=client -o yaml >"$manifest"
+  kube apply -f "$manifest" >/dev/null
   jq -nc --arg ns "$ns" --arg image "$NETPOL_PROBE_IMAGE" --arg code "$WATCHDOG_PROBE_PY" '{apiVersion: "v1", kind: "List", items: [
     {apiVersion: "v1", kind: "Pod", metadata: {name: "watchdog-probe", namespace: $ns, labels: {app: "watchdog-probe"}},
       spec: {securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: "RuntimeDefault"}},
@@ -253,8 +256,9 @@ watchdog_check() {
       metadata: {name: "watchdog-probe", namespace: "monitoring"},
       spec: {route: {receiver: "probe", matchers: [{name: "alertname", value: "Watchdog", matchType: "="}],
           groupWait: "0s", groupInterval: "1m", repeatInterval: "1m"},
-        receivers: [{name: "probe", webhookConfigs: [{url: "http://watchdog-probe.\($ns).svc:8080/", sendResolved: false}]}]}}]}' \
-    | kube apply -f - >/dev/null
+        receivers: [{name: "probe", webhookConfigs: [{url: "http://watchdog-probe.\($ns).svc:8080/", sendResolved: false}]}]}}]}' >"$manifest"
+  kube apply -f "$manifest" >/dev/null
+  rm -f "$manifest"
   kube -n "$ns" wait pod/watchdog-probe --for=condition=Ready --timeout=180s >/dev/null
   for _ in $(seq 1 60); do # the operator's new config, Alertmanager's reload, then the send
     line=$(kube -n "$ns" logs pod/watchdog-probe | grep -m1 -E '^delivered .*\bWatchdog\b' || true)

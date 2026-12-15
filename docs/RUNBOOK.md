@@ -2647,7 +2647,7 @@ waits until GCP has, before `destroy`.
 summer: the cron is 13:41 UTC) and on a merge that changes it (below): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
 install the platform at the run's commit with `PROFILE=gke`, the checks kind's e2e runs on
 every app namespace (`scripts/cloud-run.sh gke check`, the same `scripts/lib/e2e-checks.sh`),
-dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
+Alertmanager delivering the Watchdog (as kind's e2e, PT-287), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
 then the teardown, a job of its own (the job *Cloud run* is the verdict, minutes before
 the run ends), which runs whatever happened before it: `drain`, `terraform destroy`,
 then `leftovers`, which fails the run if anything labelled `run-id=<run>` (or made by
@@ -2692,6 +2692,7 @@ It is dormant until the foundation is bootstrapped: it skips without
     shows kubectl's error above the step's end.
   - *The apps, as kind's e2e checks them*: the `FAIL:` line names the namespace and check,
     followed by the namespace's state, as kind's e2e prints it.
+  - *Alertmanager delivers the Watchdog*: as in kind's e2e (A platform PR's app e2e).
   - *The restore drill*: the `FAIL:` line names the database (`dbcanary-ops/dbcanary-db`)
     and the step. No completed base backup or `ContinuousArchiving` not True: the database
     can't write to the bucket (its workload identity grant, `backup_principals` in
