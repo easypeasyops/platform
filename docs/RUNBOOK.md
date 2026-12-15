@@ -2648,7 +2648,9 @@ waits until GCP has, before `destroy`.
 `gke-e2e.yml` (PT-120) does the run above as CI, Mondays at 05:41 in Los Angeles (06:41 in
 summer: the cron is 13:41 UTC) and on a merge that changes it (below): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
 install the platform at the run's commit with `PROFILE=gke`, the checks kind's e2e runs on
-every app namespace (`scripts/cloud-run.sh gke check`, the same `scripts/lib/e2e-checks.sh`),
+every app namespace (`scripts/cloud-run.sh gke check`, the same `scripts/lib/e2e-checks.sh`;
+its step 6 dry-runs a foreign image and an unsigned one of the app, and fails unless
+`app-allowed-images` and `require-release-provenance` refuse them by name, PT-171, PT-257),
 Alertmanager delivering the Watchdog (as kind's e2e, PT-287), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
 then the teardown, a job of its own (the job *Cloud run* is the verdict, minutes before
 the run ends), which runs whatever happened before it: `drain`, `terraform destroy`,
@@ -2694,6 +2696,9 @@ It is dormant until the foundation is bootstrapped: it skips without
     shows kubectl's error above the step's end.
   - *The apps, as kind's e2e checks them*: the `FAIL:` line names the namespace and check,
     followed by the namespace's state, as kind's e2e prints it.
+    `FAIL: admission: <ns> admitted <image>` means that policy isn't in Deny there, or
+    doesn't select the namespace (its `easypeasyops.github.io/app` label); `refused, but not
+    by <policy>` quotes the refusal it got (Admission policy refuses pods, above).
   - *Alertmanager delivers the Watchdog*: as in kind's e2e (A platform PR's app e2e).
   - *The restore drill*: the `FAIL:` line names the database (`dbcanary-ops/dbcanary-db`)
     and the step. No completed base backup or `ContinuousArchiving` not True: the database
