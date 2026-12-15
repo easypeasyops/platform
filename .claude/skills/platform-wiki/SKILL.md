@@ -10,8 +10,12 @@ The space is for app developers, sorted by what the reader is trying to do (Diá
 PT-90). The repo is the source of truth: a page summarises and links; it doesn't copy YAML
 or tables that will go stale.
 
-Site consultingcem.atlassian.net (cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`), space
-`PLAT` (spaceId `786434`). Without the Atlassian connector, say so and stop. Make its
+The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
+
+Site `atlassian.site` (cloudId `atlassian.cloudId`), space `atlassian.space` (spaceId
+`atlassian.spaceId`). Without the Atlassian connector, say so and stop. Make its
 calls one at a time: parallel ones got "Too many requests".
 
 Emrah asking is the go-ahead for the page you choose. Ask first only when it could sit in

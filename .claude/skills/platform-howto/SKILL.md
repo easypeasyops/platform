@@ -13,7 +13,11 @@ Atlassian connector, say so and stop.
 
 ## 1. Find the guide
 
-List the guides at run time (cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`):
+The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
+
+List the guides at run time (cloudId `atlassian.cloudId`):
 `searchConfluence` with `space = PLAT AND type = page AND parent = 884737 ORDER BY title`.
 Match the request to one title. None fits: say which guides there are and stop. Two fit:
 ask which.

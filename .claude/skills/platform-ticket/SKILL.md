@@ -10,10 +10,14 @@ One ticket at a time; the board is `/platform-board`, new ideas `/platform-ideas
 only the ticket you work on. Its summary, description and "Done when" are Emrah's: edit
 them only when he asks.
 
-Project `PT` on consultingcem.atlassian.net (cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`),
-through the Atlassian connector; without it, say so and stop. Emrah's accountId comes from
+The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
+
+Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
+the Atlassian connector; without it, say so and stop. Emrah's accountId comes from
 `atlassianUserInfo`. The active sprint's id: `executeRead` `listJiraBoards` with
-`projectKeyOrId: PT` gives board 2, then `listJiraBoardSprints` with `boardId: 2`,
+`projectKeyOrId: PT` gives `atlassian.board`, then `listJiraBoardSprints` with that `boardId`,
 `state: active` (`future` for the upcoming one).
 
 ## 1. Filing
@@ -75,7 +79,7 @@ wrong or too big, with the question.
 - No work done (a duplicate, no longer applies): the comment says why and names what covers
   it; then Done.
 - **"Delete PT-n":** the connector can't. Give Emrah
-  https://consultingcem.atlassian.net/browse/PT-n, **⋯**, **Delete**, and offer Done with a
+  `https://<atlassian.site>/browse/PT-n`, **⋯**, **Delete**, and offer Done with a
   one-line "won't do" instead.
 - Several tickets: each on its own evidence; close only those that hold.
 

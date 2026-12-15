@@ -96,7 +96,7 @@ that namespace or Application; a problem with neither (`ArgoCDDown`, say) leaves
    - One command per call: no pipes, `;`, `&&` or `$(...)`. Parse the output yourself.
 3. One ticket per problem (PT-230). Search PT for an open incident on the same alert first:
    `project = PT AND labels = incident AND statusCategory != Done AND summary ~ "<name>"`,
-   then match `<where>` (Jira cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`). Found:
+   then match `<where>` (Jira's cloudId is under "This run"). Found:
    add a comment with the five parts below for this firing. None: file one, type Bug,
    summary `<name> in <where>: <what is wrong>`, labels `incident`, `platform` and
    `oncall-agent`, `assignToSprint: "active"`, assignee Emrah

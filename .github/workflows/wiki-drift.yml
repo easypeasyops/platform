@@ -32,18 +32,21 @@ jobs:
 
       # A scoped, read-only Confluence token (read:page:confluence, read:space:confluence)
       # and its owner's email, both secrets: the repository is public, and a variable isn't
-      # masked in its logs. Neither is printed. The cloud ID names the Atlassian site.
+      # masked in its logs. Neither is printed. The cloud ID and space come from
+      # platform.yaml (PT-274).
       - name: Compare each page with the files it links
         id: check
         env:
-          CONFLUENCE_CLOUD_ID: f13d0ce1-a12f-45b4-823d-4a4524dc8f6f
           CONFLUENCE_EMAIL: ${{ secrets.CONFLUENCE_EMAIL }}
           CONFLUENCE_API_TOKEN: ${{ secrets.CONFLUENCE_API_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: |
           report="$RUNNER_TEMP/report.md"
           status=0
-          python3 scripts/wiki-drift.py --out "$report" || status=$?
+          CONFLUENCE_CLOUD_ID="$(yq -e '.atlassian.cloudId' platform.yaml)"
+          export CONFLUENCE_CLOUD_ID
+          space="$(yq -e '.atlassian.space' platform.yaml)"
+          python3 scripts/wiki-drift.py --space "$space" --out "$report" || status=$?
           if [[ -f "$report" ]]; then
             cat "$report" >>"$GITHUB_STEP_SUMMARY"
             # An issue comment holds 65536 characters; the run's summary has it all.

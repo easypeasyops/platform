@@ -10,6 +10,10 @@ Stop only for Emrah's calls: a `prod.yaml` PR, a breaking change for apps, a rea
 trade-off, or a wrong ticket plan. When you stop, say why in one line, comment on the ticket, and end with `wrap_up`, the
 recommended option first. A wrong or uncheckable "Done when" is a reason to stop.
 
+The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
+
 ## 1. Start
 
 1. Claim it, before anything else. The claim names this session so `/platform-board` can
