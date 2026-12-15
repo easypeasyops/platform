@@ -1446,6 +1446,7 @@ PASS
 
 | The log says | Means | First look |
 | --- | --- | --- |
+| `not starting: ...:443 still unreachable after 120s: ...` (or `:9093`) | The cluster's DNS, the API server or Alertmanager wasn't back 2 minutes into the run, mostly a laptop wake: the drill touched nothing | `kubectl -n kube-system get pods -l k8s-app=kube-dns`, `kubectl -n monitoring get pods`; once they're up, run the drill by hand (above) |
 | `not starting: ... isn't Ready` or `... is already active` | The component was already down: the drill left it alone | External Secrets alerts, above |
 | `removing NetworkPolicy ..., left ...s ago by a dead drill` | A policy left behind (above), removed; the drill goes on | Why the last drill died: its Job, if still kept |
 | `not starting: NetworkPolicy ... is ...s old: a drill may run` | A policy younger than the deadline: another drill, likely one started by hand | `kubectl -n monitoring get jobs`; let it finish |
