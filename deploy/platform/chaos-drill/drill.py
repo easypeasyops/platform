@@ -18,6 +18,11 @@ policy older than the Job's deadline, which no live drill can own, waits for the
 resolve, then drills (PT-127). A younger one may be a drill still running (one started by
 hand skips the CronJob's Forbid): the run leaves it and refuses.
 
+A Monday the laptop slept through runs on wake, before the cluster's DNS is back: the
+2026-12-14 run failed on its first call (`[Errno -3] Try again`). So the drill first waits,
+up to REACH_WITHIN, for the API server and Alertmanager to take a connection, as the canaries
+do (PT-212); after that a DNS or API failure fails the drill (PT-272).
+
 Runs in the cluster (the CronJob beside this file), with the standard library only.
 """
 
@@ -25,6 +30,7 @@ import calendar
 import json
 import os
 import signal
+import socket
 import ssl
 import sys
 import time
@@ -54,6 +60,7 @@ RESOLVE_WITHIN = 300  # scraped again (30 s), evaluated (15 s), resolved in Aler
 # group_wait (30 s), so Slack gets the firing message. Let back in at once, the alert
 # resolved before the group's first flush and nothing reached Slack (2026-11-24).
 NOTIFY_HOLD = 60
+REACH_WITHIN = 120  # DNS and the API server back after a wake (CoreDNS restarts first)
 # The Job's activeDeadlineSeconds: a drill this old has been stopped, its policy with it, so
 # a policy older than this was left by one that died.
 STALE_AFTER = 2400
@@ -104,6 +111,25 @@ def _kube(method: str, path: str, body: Any = None) -> Any:
     context = ssl.create_default_context(cafile=f"{SA}/ca.crt")
     with urllib.request.urlopen(request, timeout=30, context=context) as response:  # noqa: S310
         return json.load(response)
+
+
+def unreachable() -> str | None:
+    """Wait, up to REACH_WITHIN, for the API server and Alertmanager to take a connection.
+
+    None once both do; else what is still unreachable."""
+    deadline = time.monotonic() + REACH_WITHIN
+    for url in (API, ALERTMANAGER):
+        parts = urllib.parse.urlsplit(url)
+        address = (str(parts.hostname), parts.port or 443)
+        while True:
+            try:
+                socket.create_connection(address, timeout=5).close()
+                break
+            except OSError as e:  # socket.gaierror too: DNS not back
+                if time.monotonic() >= deadline:
+                    return f"{address[0]}:{address[1]} still unreachable after {REACH_WITHIN}s: {e}"
+                time.sleep(2)
+    return None
 
 
 def alert_active() -> bool:
@@ -197,6 +223,10 @@ def _stop(signum: int, frame: object) -> None:
 
 def main() -> int:
     signal.signal(signal.SIGTERM, _stop)  # PID 1 ignores SIGTERM unless it handles it
+    problem = unreachable()
+    if problem is not None:
+        print(f"not starting: {problem}")
+        return 1
     left = policy_age()
     if left is not None and left < STALE_AFTER:
         print(

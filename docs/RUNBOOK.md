@@ -1352,9 +1352,9 @@ To the app's own channel, #<app>-alerts-<env> (Slack alerts, above), for every a
 | --- | --- | --- |
 | `CronJobRunMissed` (ticket) | A scheduled run was never started, and its starting deadline (the service chart's: 50 minutes) has passed: the controller skipped it for good. Resolves when a run starts again. Quiet while the laptop slept 45 minutes or more in the last 3 hours (below): a CronJob still stuck fires about 2.5 hours after the wake | `kubectl -n <ns> get cronjob <name>` (LAST SCHEDULE); its events in the logs (Logs, Kubernetes events: a `FailedCreate` is a refused Job); none at all is a laptop that slept, or a long wait the controller overslept (below) |
 | `CronJobLastRunFailed` (ticket) | A CronJob's latest run failed: no run of it has succeeded since that one started. Resolves when a later run succeeds, or when the failed Job is gone (the chart keeps it a day) | `kubectl -n <ns> logs job/<job_name>` while its pod is kept; after, its lines in the logs (Logs) and its events (Logs, Kubernetes events: `DeadlineExceeded` is a run longer than the job's `activeDeadlineSeconds`) |
-| `KubeJobFailed` (warning) | A Job no CronJob owns failed (one made by hand). Fires until the Job is gone | `kubectl -n <ns> logs job/<name>`; once understood, `kubectl -n <ns> delete job <name>` clears it |
+| `KubeJobFailed` (warning) | A Job failed that no app CronJob owns: one made by hand, or a run of an ops-namespace CronJob (`monitoring/chaos-drill`, `monitoring/provenance-canary`), which the inhibit rule below doesn't cover. Fires until the Job is gone | `kubectl -n <ns> logs job/<name>`; once understood, `kubectl -n <ns> delete job <name>` clears it |
 
-On a CronJob's run the stack's `KubeJobFailed` is held back (an inhibit rule, source
+On a run of a CronJob in `<app>-prod` or `<app>-staging` the stack's `KubeJobFailed` is held back (an inhibit rule, source
 `CronJobRunFailedInhibitor`, which is never sent): it would fire for the day the failed Job
 is kept, later successes or not (PT-64). **A run skipped with no event at all:** the CronJob controller waits
 for the next run on the VM's monotonic clock, which stops while the Docker VM is paused. A
@@ -1411,7 +1411,9 @@ pod. It checks the new pod is Ready within 5 minutes, waits for the alert in Ale
 (the rule's 10 minutes, about 11 in all), holds the outage one more minute so Slack gets
 the firing message (past Alertmanager's 30 s `group_wait`), removes the policy and checks
 the alert resolves within 5 more. The controller runs throughout, unscraped; one pod restart in all. A Monday
-the laptop slept through runs on wake.
+the laptop slept through runs on wake: the drill first waits up to 2 minutes for the API
+server and Alertmanager to take a connection (DNS comes back after the wake), then touches
+nothing and fails if they still don't (PT-272).
 
 A run that passes shows in #platform-alerts as `ExternalSecretsDown` firing, then resolved,
 and the stack's `TargetDown` on `external-secrets-metrics` with it (the scrape times out).
