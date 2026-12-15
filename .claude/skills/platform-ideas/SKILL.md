@@ -1,12 +1,16 @@
 ---
 name: platform-ideas
 stage: plan
-description: Come up with new, high-value ideas for the platform and, once Emrah picks them, file them in Jira as PT epics and tickets. Use when he asks for "new ideas", "what should we build next", "what's missing", "how do we raise the radar", or "add epics and tickets for ...".
+description: Come up with new, high-value ideas for the platform and, once the owner picks them, file them in Jira as PT epics and tickets. Use when they ask for "new ideas", "what should we build next", "what's missing", "how do we raise the radar", or "add epics and tickets for ...".
 ---
 
 # Platform ideas
 
-Find the few changes that would help the platform most, ideas Emrah wouldn't have listed
+The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
+
+Find the few changes that would help the platform most, ideas the owner wouldn't have listed
 himself: grounded in what the repo and cluster show today, new to the board, each teaching
 a best practice. `/platform-ticket`'s Jira rules apply.
 
@@ -55,5 +59,5 @@ Stop. End with `wrap_up`: "File them all" first, "Let me pick" second.
 ## 4. File the picked ones
 
 In the [house format](../platform-ticket/house-format.md): a new epic first if needed, then
-each story with `parent` set and `## Problem` quoting the evidence. Backlog, unless Emrah
+each story with `parent` set and `## Problem` quoting the evidence. Backlog, unless the owner
 says sprint. Report key, link, summary and epic for each, and what you didn't file and why.

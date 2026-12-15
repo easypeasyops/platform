@@ -2,10 +2,14 @@
 name: platform-ci-failure
 stage: build
 description: >-
-  Find out why a PR's CI failed in one of easypeasyops' repos (platform, links, hotel_social_posts, app-template, rust-hello), classify it (a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report. Use when Emrah says "274 ci failed", "430 failed", "ci 181 failed", "$164 failed", "kind e2e failed on 157", "merged 174, 175 fails ci" or "check 185 and 186 CI".
+  Find out why a PR's CI failed in one of easypeasyops' repos (platform, links, hotel_social_posts, app-template, rust-hello), classify it (a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report. Use when the owner says "274 ci failed", "430 failed", "ci 181 failed", "$164 failed", "kind e2e failed on 157", "merged 174, 175 fails ci" or "check 185 and 186 CI".
 ---
 
 # A PR's CI failed
+
+The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 The argument is one or more PR numbers, sometimes mistyped (a dollar sign for `#`).
 
@@ -31,7 +35,7 @@ Take the open one with a failing check; if two fit, ask.
 
 `mcp__ccd_pr__get_status`: bound here with `monitor.auto_fix` true, carry on here. Another
 session watches it (it opened it, or Auto-fix is on there): don't fix in parallel; name
-that session, or forward Emrah's words to it with SendMessage. Without the `ccd_pr` tools,
+that session, or forward the owner's words to it with SendMessage. Without the `ccd_pr` tools,
 check the PR's recent commits and comments for another session's work instead.
 
 ## 3. Read the failure
@@ -83,7 +87,7 @@ gh run view <run-id> -R easypeasyops/<repo> --log-failed | sed 's/\x1b\[[0-9;]*m
 - **Stale:** `git rebase origin/main` and `git push --force-with-lease`, on the PR's own
   branch only. A pin that must move is `/platform-lock-move`.
 
-Emrah's call: merging a links code or CI PR (never auto-merged there), a prod env file, a
+The owner's call: merging a links code or CI PR (never auto-merged there), a prod env file, a
 failure that needs a design choice (links #157's two options), a new ticket.
 
 ## 6. Report
@@ -92,4 +96,4 @@ Lead with the class and repo#PR, then the failing job and step, the error line q
 you did (commit or rerun id) and what happens next. If you pushed or reran and Auto-fix is
 off (or the `ccd_pr` tools aren't loaded: then offer `/steward` instead), end with `wrap_up`, "Yes, turn on Auto-fix" first (`mcp__ccd_pr__set_monitor`,
 `auto_fix: true`; only for a PR in a repo matching this session's folders, one PR per
-session). A decision for him goes there instead, recommended option first.
+session). A decision for them goes there instead, recommended option first.

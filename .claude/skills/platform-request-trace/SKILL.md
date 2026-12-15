@@ -1,10 +1,14 @@
 ---
 name: platform-request-trace
 stage: run
-description: Gather everything one request logged, read only, from its request_id (the X-Request-ID the front door gives it), or find that ID first from an app, a time and a status. Queries VictoriaLogs for the front door's access line and every app line, and returns them in time order with where each came from. Use when Emrah says "trace this request", "what happened to request 6fccddce-...", "a user got a 500 on shortly staging at 14:05, find it", "why was this call slow" or "find the request_id for that error".
+description: Gather everything one request logged, read only, from its request_id (the X-Request-ID the front door gives it), or find that ID first from an app, a time and a status. Queries VictoriaLogs for the front door's access line and every app line, and returns them in time order with where each came from. Use when the owner says "trace this request", "what happened to request 6fccddce-...", "a user got a 500 on shortly staging at 14:05, find it", "why was this call slow" or "find the request_id for that error".
 ---
 
 # Trace one request
+
+The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 The how is PLAT's
 [Find everything one request logged](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/1114348),
@@ -40,7 +44,7 @@ q '_time:15m {kubernetes.pod_namespace="envoy-gateway-system", kubernetes.contai
 
 - From the app, by its namespace: `q '_time:15m {kubernetes.pod_namespace="<app>-<env>"} status:=500 | fields _time, request_id, route, _msg'`.
 
-Several match: list them (time, path, status) and ask which, unless one fits what Emrah
+Several match: list them (time, path, status) and ask which, unless one fits what the owner
 said.
 
 ## 3. Every line it left

@@ -1,10 +1,14 @@
 ---
 name: platform-gke-run
 stage: ship
-description: Start, watch and read the GKE run (gke-e2e.yml), confirm its teardown and the reaper left nothing in GCP, and read what a run cost (gke-run-cost.yml). Use when Emrah says "yes, start the GKE run now", "start the second GKE run", "why did it fail", "meanwhile, start PT-143's cost run", "is my cluster running in gce now?" or "how can I see a webpage running inside my gke cluster".
+description: Start, watch and read the GKE run (gke-e2e.yml), confirm its teardown and the reaper left nothing in GCP, and read what a run cost (gke-run-cost.yml). Use when the owner says "yes, start the GKE run now", "start the second GKE run", "why did it fail", "meanwhile, start PT-143's cost run", "is my cluster running in gce now?" or "how can I see a webpage running inside my gke cluster".
 ---
 
 # The GKE run
+
+The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 `gke-e2e.yml` makes a GKE cluster (`infra/gcp/gke`), installs the platform with
 `PROFILE=gke`, runs kind's e2e checks on every app namespace (`scripts/cloud-run.sh gke check`),
@@ -14,9 +18,9 @@ Angeles, on a merge to `main` touching `infra/gcp/**`, `deploy/profiles/gke/**`,
 `cloud-run.yml` or the workflow, and by hand; one at a
 time. RUNBOOK: "The weekly GKE run". It costs money while up (about 0.25 USD an hour).
 
-- **Emrah's call:** starting `gke-e2e.yml` (only on his yes for that run), a real reaper
-  run, any hand cleanup in GCP. If permissions refuse `gh workflow run`, give him the
-  command and watch for his run.
+- **The owner's call:** starting `gke-e2e.yml` (only on their yes for that run), a real reaper
+  run, any hand cleanup in GCP. If permissions refuse `gh workflow run`, give them the
+  command and watch for their run.
 - **Yours:** watching, logs, issues, `gke-run-cost.yml`, the reaper's dry run.
 
 ## 1. Is a cluster up?
@@ -65,11 +69,11 @@ No `in_progress` run and no cluster: nothing costs. A run's cluster is
 
 After every run, *Drain what Kubernetes made in the cloud*, *Destroy the cluster* and
 *Nothing left in the cloud* must be green (the job *GKE e2e / Teardown*). That includes a run
-Emrah asks to stop: `gh run cancel <id>` still runs the teardown (`if: always()`), so watch it
+The owner asks to stop: `gh run cancel <id>` still runs the teardown (`if: always()`), so watch it
 to the end. A cancel during *Create the cluster* kills the apply, which can leave the state
 locked and the cluster missing from it (run 48003114109): RUNBOOK's "Clean up by hand"
 then starts with `terraform force-unlock` and `gcloud container clusters delete`.
-If one is red, something may still cost money: give Emrah RUNBOOK's "Clean up by hand"
+If one is red, something may still cost money: give the owner RUNBOOK's "Clean up by hand"
 commands with the `RUN_ID` filled in, now. The reaper (`gke-reaper.yml`, every 3 hours)
 deletes what is older than 3 hours; a red reaper means a run's teardown didn't happen:
 find that run.
@@ -96,4 +100,4 @@ IP (`kubectl -n gateway get gateway front-door -o jsonpath='{.status.addresses[0
 with a `Host:` header. Afterwards `kubectl config use-context kind-shortly`.
 
 Report the run (link, commit, times), each step's result, the issue, the teardown and the
-cost. When the next step is his, end with `wrap_up`, the exact command first.
+cost. When the next step is theirs, end with `wrap_up`, the exact command first.

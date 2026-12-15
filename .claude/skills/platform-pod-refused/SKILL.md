@@ -1,10 +1,14 @@
 ---
 name: platform-pod-refused
 stage: run
-description: Diagnose a pod an admission policy refused in an app's namespace, read only. Find the denial, name the policy and rule under deploy/policies/ with its message quoted, and say who fixes it, the app (its values, in its repo) or the platform (a PR here, naming the images it newly admits). Use when Emrah says "a webhook denied the request", "my pod was refused", "no new pods in aipostit-staging", "the sync failed, denied", "why won't links-prod roll out" or "kind e2e failed with admission webhook".
+description: Diagnose a pod an admission policy refused in an app's namespace, read only. Find the denial, name the policy and rule under deploy/policies/ with its message quoted, and say who fixes it, the app (its values, in its repo) or the platform (a PR here, naming the images it newly admits). Use when the owner says "a webhook denied the request", "my pod was refused", "no new pods in aipostit-staging", "the sync failed, denied", "why won't links-prod roll out" or "kind e2e failed with admission webhook".
 ---
 
 # A refused pod
+
+The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 The steps are the PLAT guide
 [My pod was refused](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/884779),
@@ -13,7 +17,7 @@ pods". Read both from `main`; don't copy them here.
 
 Read only. Run every command with `--context kind-shortly` and quote what you see. Never
 `kubectl apply`, `edit`, `patch`, `delete` or `rollout restart`: a fix is a PR, and a
-restart or break glass is proposed and waits for Emrah's yes.
+restart or break glass is proposed and waits for the owner's yes.
 
 ## 1. Find the denial
 
@@ -63,7 +67,7 @@ provenance refusal, `scripts/verify-image.sh <ref>` says why the image fails.
   Sigstore: the RUNBOOK's restart, proposed.
 - **Suspicious:** provenance from another repo, an app image from another app's tag, a
   non-workflow build. Don't fix it: report who pushed the image (`gh api` on the
-  package's versions) and stop for Emrah.
+  package's versions) and stop for the owner.
 
 ## 4. Report
 

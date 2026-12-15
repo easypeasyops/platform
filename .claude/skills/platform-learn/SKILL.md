@@ -1,17 +1,21 @@
 ---
 name: platform-learn
 stage: document
-description: Turn what went wrong or got repeated in a platform session into exact changes to the setup that would have prevented it (a skill step, a path-scoped rule, a hook, a memory, or a new skill), and apply them on Emrah's yes. Use when he says "what did we learn", "learn from this session", "improve the skills from this", "retro this ticket" or "/platform-learn", and at the end of /platform-ticket-work when the session hit friction.
+description: Turn what went wrong or got repeated in a platform session into exact changes to the setup that would have prevented it (a skill step, a path-scoped rule, a hook, a memory, or a new skill), and apply them on the owner's yes. Use when they say "what did we learn", "learn from this session", "improve the skills from this", "retro this ticket" or "/platform-learn", and at the end of /platform-ticket-work when the session hit friction.
 ---
 
 # Learn from a session
+
+The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 The setup has layers with separate jobs, so put each lesson in the one that fits it:
 - `CLAUDE.md`: only what every session needs.
 - `.claude/rules/*.md` with `paths:`: what applies to one area of the repo.
 - A skill: a workflow.
 - A hook: a "never" that must hold without anyone remembering it.
-- A memory: a fact about Emrah or the project.
+- A memory: a fact about the owner or the project.
 
 Keep each change small: configuration is tuning, not architecture.
 
@@ -19,8 +23,8 @@ Keep each change small: configuration is tuning, not architecture.
 
 Start with this conversation. For "the last ticket" or "this week", search past sessions instead
 (`mcp__ccd_session_mgmt__search_session_transcripts`); don't read whole transcripts. Look for:
-- **A correction from Emrah:** "no", "don't", "I said", "again", a rejected tool call, or an
-  answer he had to give twice.
+- **A correction from the owner:** "no", "don't", "I said", "again", a rejected tool call, or an
+  answer they had to give twice.
 - **A hook refusal or ask** from `.claude/hooks/guard.py` or an agent's guard.
 - **A wrong skill step:** a skill step that was wrong, stale or missing, or a step you skipped
   because it no longer fit.
@@ -37,7 +41,7 @@ Quote each item: the message, the command or the failing line.
 | A rule needed only in one area | A line in `.claude/rules/<area>.md`, or a new file with `paths:` |
 | A "never" broken or nearly broken | A rule in `.claude/hooks/guard.py` plus a case in `tests/test_claude_hooks.py` |
 | The same workflow done by hand 2+ times | A new skill: name, trigger phrases, steps |
-| A fact about Emrah or the project | A memory file (global CLAUDE.md, "Memory") |
+| A fact about the owner or the project | A memory file (global CLAUDE.md, "Memory") |
 | A skill not owned here (`~/.claude/skills`, a plugin) | The exact change, proposed only |
 
 Give each item a confidence:
@@ -53,7 +57,7 @@ Present one table: the quote, where the change goes, and the confidence. Under i
 exact diff for each proposed change. Leave out anything that only restates what a skill
 already says.
 
-## 4. Apply on Emrah's yes
+## 4. Apply on the owner's yes
 
 - **Repo changes:**
   - One PR per concern, from `origin/main` in the session's own worktree.

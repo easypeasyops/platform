@@ -1,7 +1,7 @@
 ---
 name: platform-wiki
 stage: document
-description: Add what was just built or explained to the platform's Confluence space PLAT. Pick the right Diátaxis page (tutorial, how-to, reference or explanation) or a new one, write in that page's style, keep it short, and link the repo files and PRs it describes. Use when Emrah says "add these to PLAT doc", "add this info on the platform doc tutorial", "i want this in the conflunce doc", "can you add this to the confluence wiki space PLAT" or "to the platform doc, add ...".
+description: Add what was just built or explained to the platform's Confluence space PLAT. Pick the right Diátaxis page (tutorial, how-to, reference or explanation) or a new one, write in that page's style, keep it short, and link the repo files and PRs it describes. Use when the owner says "add these to PLAT doc", "add this info on the platform doc tutorial", "i want this in the conflunce doc", "can you add this to the confluence wiki space PLAT" or "to the platform doc, add ...".
 ---
 
 # Platform wiki (PLAT)
@@ -10,7 +10,7 @@ The space is for app developers, sorted by what the reader is trying to do (Diá
 PT-90). The repo is the source of truth: a page summarises and links; it doesn't copy YAML
 or tables that will go stale.
 
-The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
+The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
@@ -18,7 +18,7 @@ Site `atlassian.site` (cloudId `atlassian.cloudId`), space `atlassian.space` (sp
 `atlassian.spaceId`). Without the Atlassian connector, say so and stop. Make its
 calls one at a time: parallel ones got "Too many requests".
 
-Emrah asking is the go-ahead for the page you choose. Ask first only when it could sit in
+The owner asking is the go-ahead for the page you choose. Ask first only when it could sit in
 two sections, or would change what a page tells app developers to do.
 
 ## 1. Find the page

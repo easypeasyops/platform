@@ -1,12 +1,12 @@
 ---
 name: platform-board
 stage: plan
-description: Brief Emrah on the PT board or plan it. By default a read-only brief of the active sprint that checks each open ticket against its PR and "Done when" and recommends the next ticket; asked to plan, it also sets each open ticket's priority and puts what can start now in the sprint. Use when he says "what is next", "anything left", "go over in progress tasks", "what is the state of PT-<n>", "why is PT-<n> still open", "plan the board", "prioritise the PT board", "groom the board" or "what goes in the next sprint", "who is working on what" or "which session is on which ticket". Not for filing, starting or closing one ticket (/platform-ticket).
+description: Brief the owner on the PT board or plan it. By default a read-only brief of the active sprint that checks each open ticket against its PR and "Done when" and recommends the next ticket; asked to plan, it also sets each open ticket's priority and puts what can start now in the sprint. Use when they say "what is next", "anything left", "go over in progress tasks", "what is the state of PT-<n>", "why is PT-<n> still open", "plan the board", "prioritise the PT board", "groom the board" or "what goes in the next sprint", "who is working on what" or "which session is on which ticket". Not for filing, starting or closing one ticket (/platform-ticket).
 ---
 
 # The PT board
 
-The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
+The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
@@ -17,7 +17,7 @@ in a started sprint: a status alone doesn't put one there.
 - **Brief** (the default): read only, but for moving In Progress tickets into the sprint
   (section 1). No transitions, comments, other sprint moves or new tickets; offer them at the end.
 - **Plan** ("plan the board", "prioritise", "groom"): also changes priorities and what is
-  in the sprint. Starting, closing or renaming a sprint, and any new ticket, are Emrah's
+  in the sprint. Starting, closing or renaming a sprint, and any new ticket, are the owner's
   call: propose them.
 
 ## 1. The tickets
@@ -30,7 +30,7 @@ in a started sprint: a status alone doesn't put one there.
   to check yet.
 - Plan: `project = PT AND statusCategory != Done ORDER BY priority DESC`.
 - Both: `project = PT AND statusCategory = "In Progress" AND (sprint is EMPTY OR sprint not in openSprints())`.
-  Anything In Progress belongs in the sprint (Emrah, 2026-12-09): move each one in
+  Anything In Progress belongs in the sprint (the owner, 2026-12-09): move each one in
   (`transitionJiraIssue` with `sprint`), even in a Brief, and name them in the report.
 
 Ask only for summary, status, priority, labels and assignee: the whole sprint doesn't fit
@@ -52,9 +52,9 @@ one result.
   - **Not built yet:** proof that needs a fault or a tool nobody has made (PT-248 for
     the agent's shipped and reverted fixes). Name that ticket, or offer to file one.
   - **May never happen:** a red that needs a real failure (PT-140's red reaper). Offer
-    to reword the item to a test that shows it; rewording is Emrah's call.
+    to reword the item to a test that shows it; rewording is the owner's call.
 - **Blocked:** a "Waits on" that hasn't happened, the `parked` label, an open "Left for
-  Emrah" comment.
+  the owner" comment.
 - **Claim:** `gh api repos/easypeasyops/platform/git/matching-refs/heads/claim/ --jq '.[] | .ref + " " + .object.sha'`
   lists the `claim/pt-<n>` refs `/platform-ticket-work` holds; the holder is in the
   `session:` line of `gh api repos/easypeasyops/platform/git/commits/<sha> --jq .message`
@@ -65,7 +65,7 @@ one result.
   link it and say its state. Without those tools, use what sessions leave in git: the
   claims and `pt-<n>` worktrees (`git worktree list`); say that live sessions weren't
   checked. Flag a stale claim: its ticket is Done, its PR merged, or its session isn't
-  running and it has no open PR. Deleting it is Emrah's call.
+  running and it has no open PR. Deleting it is the owner's call.
 
 Flag a status the evidence contradicts: PR merged and Done when holds but still In
 Progress, or In Progress with no PR and no recent comment.
@@ -101,12 +101,12 @@ Lead with the answer:
 3. **Who's on what:** each session or claim on a PT ticket: the ticket, the session
    (linked) and its state, terminal or desktop, since when, and whether the claim is stale.
    Asked only "who is working on what", give just this.
-4. **Waiting on Emrah:** what only he can do (merge a prod PR, push a tag, sign in,
+4. **Waiting on the owner:** what only they can do (merge a prod PR, push a tag, sign in,
    decide), each with the exact command or click.
 
 Fewer than 10 open tickets (`project = PT AND statusCategory != Done AND issuetype != Epic`,
 sprint and backlog) means the board is running low: run `/platform-ideas` without being
-asked. Filing what it proposes still waits for Emrah's pick.
+asked. Filing what it proposes still waits for the owner's pick.
 
 Quote what you saw and name what you couldn't check. End with `wrap_up`: the recommended
 ticket first ("Start PT-93"), then closing one that is ready.

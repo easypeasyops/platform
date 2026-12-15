@@ -1,21 +1,21 @@
 ---
 name: platform-ticket
 stage: plan
-description: File, start, track and close single PT tickets in Jira outside the ideas flow: the Jira side. Search for a duplicate first, write it in the house format, assign Emrah, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done. Use when Emrah says "file a ticket for the Kyverno policy migration", "make a ticket for the CI node CPU headroom", "create a task in jira and move to sprint and then fix it", "yes, file it", "create an epic related to this", "add PT-78 to the sprint", "add it to PT-36", "close PT-39 if #167 finished it", "close it with comment", "close pt-116 and pt-121" or "delete pt-89".
+description: File, start, track and close single PT tickets in Jira outside the ideas flow: the Jira side. Search for a duplicate first, write it in the house format, assign the owner, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done. Use when the owner says "file a ticket for the Kyverno policy migration", "make a ticket for the CI node CPU headroom", "create a task in jira and move to sprint and then fix it", "yes, file it", "create an epic related to this", "add PT-78 to the sprint", "add it to PT-36", "close PT-39 if #167 finished it", "close it with comment", "close pt-116 and pt-121" or "delete pt-89".
 ---
 
 # One PT ticket
 
 One ticket at a time; the board is `/platform-board`, new ideas `/platform-ideas`. Change
-only the ticket you work on. Its summary, description and "Done when" are Emrah's: edit
-them only when he asks.
+only the ticket you work on. Its summary, description and "Done when" are the owner's: edit
+them only when they ask.
 
-The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
+The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
-the Atlassian connector; without it, say so and stop. Emrah's accountId comes from
+the Atlassian connector; without it, say so and stop. The owner's accountId comes from
 `atlassianUserInfo`. The active sprint's id: `executeRead` `listJiraBoards` with
 `projectKeyOrId: PT` gives `atlassian.board`, then `listJiraBoardSprints` with that `boardId`,
 `state: active` (`future` for the upcoming one).
@@ -24,18 +24,18 @@ the Atlassian connector; without it, say so and stop. Emrah's accountId comes fr
 
 1. **Check the premise** in the repo or cluster, read only. "File a ticket for the Kyverno
    policy migration" (2026-12-01) had nothing to migrate; the real gap became PT-134. If
-   it's wrong, name the real gap and file only on his yes.
+   it's wrong, name the real gap and file only on their yes.
 2. **Duplicates:** `project = PT AND text ~ "<key words>" ORDER BY created DESC`, with two
    or three key words. An open one nearly covers it: offer a comment there. A Done one:
    say what it shipped.
 3. **Write it** in the [house format](house-format.md), show the summary, epic and Done
-   when, and file on his yes ("yes, file it"; "create a task" or "create an epic" is the
+   when, and file on their yes ("yes, file it"; "create a task" or "create an epic" is the
    yes): `createJiraIssue` with `projectKey: PT`, `parent`, `labels`, `priority`,
    `assignee`.
 4. **Sprint:** "move to sprint", "file and start" or "then fix it" adds
    `assignToSprint: "active"` (the upcoming sprint's id when none is started); otherwise
    the backlog. "Start" or "file and start" then goes on to `/platform-ticket-work`.
-   A bug found while working (Emrah, 2026-12-12; no separate bug sprint): it goes in the
+   A bug found while working (the owner, 2026-12-12; no separate bug sprint): it goes in the
    active sprint only when a sprint ticket's "Done when" can't be shown without its fix,
    and the ticket says which; otherwise the backlog with a priority, for `/platform-board`
    to plan. A bug in an app's code is an issue in the app's repo, not a PT ticket.
@@ -45,11 +45,11 @@ the Atlassian connector; without it, say so and stop. Emrah's accountId comes fr
 Before touching a file:
 
 1. Read it and its comments (`listJiraIssueComments`: the issue gives only their count).
-   `parked`, or an unmet "Waits on": ask Emrah. In Progress or assigned by someone else:
+   `parked`, or an unmet "Waits on": ask the owner. In Progress or assigned by someone else:
    another session may have it, ask.
-2. In Progress, assigned to Emrah, in the active sprint (or the upcoming one): one
+2. In Progress, assigned to the owner, in the active sprint (or the upcoming one): one
    `transitionJiraIssue` with both `targetStatus` and `sprint`. Nothing In Progress stays in
-   the backlog (Emrah, 2026-12-09): check the result names the sprint.
+   the backlog (the owner, 2026-12-09): check the result names the sprint.
 
 While it is worked, comments carry what a later reader needs (findings, decisions, links;
 no step log, no pasted output): the PR link with a line on what it does; when you stop
@@ -78,10 +78,10 @@ wrong or too big, with the question.
 - Part landed: the comment says what is left; it stays In Progress.
 - No work done (a duplicate, no longer applies): the comment says why and names what covers
   it; then Done.
-- **"Delete PT-n":** the connector can't. Give Emrah
+- **"Delete PT-n":** the connector can't. Give the owner
   `https://<atlassian.site>/browse/PT-n`, **⋯**, **Delete**, and offer Done with a
   one-line "won't do" instead.
 - Several tickets: each on its own evidence; close only those that hold.
 
 Report each ticket's key, link, what changed, and what you didn't do and why. When the
-next step is Emrah's, end with `wrap_up`, the recommended action first ("File it").
+next step is the owner's, end with `wrap_up`, the recommended action first ("File it").
