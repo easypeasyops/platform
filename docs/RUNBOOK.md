@@ -2382,6 +2382,7 @@ laptop first.
 
 ```sh
 cd infra/gcp/foundation
+export TF_VAR_region=$(yq -r .gcp.region ../../../platform.yaml)
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
 gcloud storage rm --all-versions --recursive "gs://<project_id>-tfstate/**"
@@ -2505,6 +2506,7 @@ Block Public Access and EBS encryption by default off again.
 
 ```sh
 cd infra/aws/foundation
+export TF_VAR_region=$(yq -r .aws.region ../../../platform.yaml)
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
 terraform destroy                            # the bucket too, with every version in it (force_destroy)

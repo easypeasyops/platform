@@ -8,7 +8,8 @@
 # The foundation's one region, platform.yaml's aws.region (PT-276): infra/aws/eks's backend
 # and state read take it from here, and so do the hooks without the outputs (the front
 # door's rules, the bucket).
-# Read with awk, not yq: the laptop may not have yq, and an empty region would go unnoticed.
+# Read with awk: yq is a laptop prerequisite cluster.sh can do without, so this doesn't rely
+# on it either. An empty region stops here rather than reaching the backend.
 : "${AWS_REGION:=$(awk '/^aws:/ { a = 1; next } /^[^ #]/ { a = 0 } a && $1 == "region:" { print $2 }' \
   "$(dirname "${BASH_SOURCE[0]}")/../../platform.yaml")}"
 [[ -n "$AWS_REGION" ]] || { echo "eks.sh: platform.yaml names no aws.region" >&2; exit 1; }
