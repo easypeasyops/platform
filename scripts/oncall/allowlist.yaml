@@ -49,7 +49,7 @@ actions:
     never:
       - apps/*/envs/prod.yaml # the owner merges these (CLAUDE.md)
       - deploy/policies/* # a policy PR says which images it admits or refuses
-      - deploy/argocd/platform-root.yaml # lands only at the next `cluster.sh up`, by hand
+      - deploy/argocd/platform-bootstrap.yaml # lands only at the next `cluster.sh up`, by hand
       - charts/* # the service chart is the app contract
       - .github/workflows/reusable-* # the app contract too
   rollback-staging:

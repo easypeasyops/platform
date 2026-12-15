@@ -4,6 +4,7 @@ take alone can change an app's prod.yaml.
 """
 
 import re
+import subprocess
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
@@ -112,3 +113,20 @@ def test_argo_cd_alerts_are_alone_on_staging_only() -> None:
         assert _class(alert, {"name": "kyverno"}) == "propose"
         assert _class(alert, {}) == "propose"
     assert _class("NotInTheFile", {}) == "propose"
+
+
+def test_every_platform_path_names_a_tracked_file() -> None:
+    """A guard on a renamed file guards nothing: `never` still named platform-root.yaml after
+    PT-188 made it platform-bootstrap.yaml (PT-284). Each glob of an action on this
+    repo matches a file it tracks; an app repo's paths aren't here to check."""
+    files = subprocess.run(
+        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    dead = [
+        f"{name}: {glob}"
+        for name, action in ALLOWLIST["actions"].items()
+        if action.get("repo") == "the platform's"
+        for glob in action["writes"] + action.get("never", [])
+        if not any(fnmatch(f, glob) for f in files)
+    ]
+    assert dead == [], "these globs match no tracked file"
