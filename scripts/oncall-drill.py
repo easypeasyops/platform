@@ -40,7 +40,8 @@ file (LOCK), an open PR that changes the app's staging (its repo's staging.yaml,
 repo's apps/oncall-drill/envs/staging.yaml), any problem already in
 servicemonitor's /api/problems (the agent takes the oldest first), or node memory at
 MEMORY_SKIP% or more. Otherwise it leaves LOCK while it runs, and always puts staging back
-afterwards: a PR that restores staging.yaml as it was, then waits for Synced and Healthy.
+afterwards (the faults with a PR; slack has none): a PR that restores staging.yaml as it
+was, then waits for Synced and Healthy.
 
 The drill's problems are the ones /api/problems lists after its fault merged: Argo CD's
 alerts (they carry no namespace label, so /api/problems has none) or any in the app's
