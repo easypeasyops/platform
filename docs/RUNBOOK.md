@@ -2547,7 +2547,8 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
   - *the change in the cloud is wanted:* bring it into git (a PR to `infra/<cloud>/foundation`
     that makes the plan say "No changes"; the merge's run closes the issue), or
   - *it isn't:* apply main from the laptop, as in the foundation's Bootstrap
-    (`terraform -chdir=infra/<cloud>/foundation apply`), then
+    (`terraform -chdir=infra/<cloud>/foundation apply`, with the exports its "From then on"
+    names), then
     `gh workflow run terraform-plan.yml` to close the issue.
 - **"The ... plan failed"**, or a red step before the plan (*Who CI is*, the auth step): the
   plan couldn't run, so drift is unknown. An auth failure (`Not authorized to perform
