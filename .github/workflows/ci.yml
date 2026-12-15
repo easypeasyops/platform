@@ -294,7 +294,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      CHART: oci://ghcr.io/easypeasyops/charts/service@sha256:df51161143266cc5d10dc92148e1baae931d5c65adfa7a46ecba8e5ef866f8ff # 1.6.0
+      CHART: oci://ghcr.io/${{ github.repository_owner }}/charts/service@sha256:df51161143266cc5d10dc92148e1baae931d5c65adfa7a46ecba8e5ef866f8ff # 1.6.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -395,7 +395,7 @@ jobs:
       run: ${{ needs.app-e2e-scope.outputs.run == 'true' }}
       app: python-template
       env: staging
-      app-repository: easypeasyops/app-template
+      app-repository: ${{ github.repository_owner }}/app-template
       app-ref: 8cf2c65c615f5948511556171725946954c23bb8 # app-template's pin: move it in a PR of its own
       context: apps/python-template
       values-files: apps/python-template/deploy/service/values.yaml apps/python-template/deploy/envs/staging.yaml

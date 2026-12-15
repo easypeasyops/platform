@@ -18,6 +18,6 @@ jobs:
     with:
       files: tools/servicemonitor/deploy/envs/ops.yaml
       # servicemonitor's env file names only the digest; its values name the image.
-      repository: ghcr.io/easypeasyops/platform/servicemonitor
+      repository: ghcr.io/${{ github.repository }}/servicemonitor
       # This repo has no platform.lock: the PR's own commit.
       platform-ref: ${{ github.event.pull_request.head.sha }}

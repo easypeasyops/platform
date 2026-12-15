@@ -76,9 +76,9 @@ ORG_USE = re.compile(
     rf"(?:(?:github\\?\.com|ghcr\\?\.io|repos)/|:-|(?<![\w./@-])){re.escape(GITHUB['org'])}"
     r"(?![\w-]|\.\w)"
 )
-# What reads the org from platform.yaml so far. The rest of the stack adds the workflows and
-# skills, and empties PENDING.
-GUARDED = re.compile(r"(scripts|tools/[^/]+/scripts)/")
+# What reads the org from platform.yaml so far (a workflow running here may use GitHub's own
+# github.repository_owner). The stack's last PR adds the skills and agents.
+GUARDED = re.compile(r"(scripts|tools/[^/]+/scripts|\.github/workflows)/")
 PENDING: set[str] = set()
 
 
@@ -98,7 +98,7 @@ def test_the_pattern_finds_the_org_as_a_github_owner_only() -> None:
     assert [x for x in local if ORG_USE.search(x)] == []
 
 
-def test_no_script_hard_codes_the_github_org() -> None:
+def test_no_script_or_workflow_hard_codes_the_github_org() -> None:
     copies = {
         name for name, text in tracked().items() if GUARDED.match(name) and ORG_USE.search(text)
     }
@@ -232,3 +232,12 @@ def test_terraform_takes_the_ci_repository_from_github() -> None:
         if name.startswith(("infra/", ".github/")) and "/tests/" not in name and ids.search(text)
     ]
     assert copies == [], "derive the repository from GitHub instead (terraform-plan.yml)"
+
+
+def test_renovates_copy_of_the_org_is_platform_yamls() -> None:
+    """Renovate can't read platform.yaml, so .github/renovate.json5 keeps a copy (PT-279): each
+    place it names an org names this one."""
+    renovate = (ROOT / ".github/renovate.json5").read_text()
+    owners = re.findall(r"(?:ghcr\.io|githubusercontent\.com)/([\w-]+)/", renovate)
+    assert owners, "renovate.json5 names no org: the test lost its subject"
+    assert set(owners) == {GITHUB["org"]}

@@ -41,6 +41,8 @@ jobs:
         id: matrix
         run: |
           template=$(yq -o=json -I=0 '.jobs["app-e2e"].with | del(.run) | del(.["platform-ref"])' .github/workflows/ci.yml)
+          # ci.yml names the org as GitHub's own value (PT-279): fill it in, as Actions does there.
+          template=${template//'${{ github.repository_owner }}'/$GITHUB_REPOSITORY_OWNER}
           jq -e '."app-ref" | test("^[0-9a-f]{40}$")' <<<"$template" >/dev/null \
             || { echo "::error::ci.yml's app-e2e has no app-ref commit: $template"; exit 1; }
           jq -nc --argjson a "$template" '[$a]' \
@@ -254,7 +256,7 @@ jobs:
           yq 'select(.metadata.name == strenv(APP) or .metadata.name == strenv(APP) + "-reader")' \
             deploy/secrets/app-stores.yaml | kubectl apply -f -
           kubectl wait clustersecretstore "$APP" --for=condition=Ready --timeout=2m
-          CHART="oci://ghcr.io/easypeasyops/charts/service@$(yq .chart.digest "apps/$APP/envs/staging.yaml")" \
+          CHART="oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts/service@$(yq .chart.digest "apps/$APP/envs/staging.yaml")" \
             IMAGE="$APP:e2e" APP_REPO="$RUNNER_TEMP/$APP" scripts/kind-e2e.sh "$APP" staging
 
   # A red night opens one issue, or comments on it while it's open (PT-96,

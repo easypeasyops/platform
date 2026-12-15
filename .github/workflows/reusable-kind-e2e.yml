@@ -80,16 +80,19 @@ jobs:
           if [[ -n "$PLATFORM_REF" ]]; then
             [[ "$PLATFORM_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::platform-ref is not a commit SHA: $PLATFORM_REF"; exit 1; }
             echo "sha=$PLATFORM_REF" | tee -a "$GITHUB_OUTPUT"
+            echo "repository=$GITHUB_REPOSITORY" | tee -a "$GITHUB_OUTPUT" # only the platform passes it
             exit 0
           fi
-          sha=$(sed -nE 's/^easypeasyops\/platform@([0-9a-f]{40})$/\1/p' platform.lock)
-          [[ -n "$sha" ]] || { echo "::error::platform.lock names no easypeasyops/platform@<sha>"; exit 1; }
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+          # Any org's platform (PT-279): the lock names the repository to check out.
+          lock=$(grep -E '^[A-Za-z0-9-]+/platform@[0-9a-f]{40}$' platform.lock || true)
+          [[ -n "$lock" ]] || { echo "::error::platform.lock names no <org>/platform@<sha>"; exit 1; }
+          echo "repository=${lock%@*}" >>"$GITHUB_OUTPUT"
+          echo "sha=${lock#*@}" >>"$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: inputs.run
         with:
-          repository: easypeasyops/platform
+          repository: ${{ steps.platform.outputs.repository }}
           ref: ${{ steps.platform.outputs.sha }}
           path: .platform
           persist-credentials: false
@@ -173,7 +176,7 @@ jobs:
       # a live edit to its config is put back from git. On the platform repo's own runs
       # only: an app's e2e doesn't pay for checking the platform.
       - name: Argo CD manages itself
-        if: inputs.run && github.repository == 'easypeasyops/platform'
+        if: inputs.run && github.repository == steps.platform.outputs.repository
         run: |
           state=$(kubectl -n argocd get application argocd -o jsonpath='{.status.sync.status}/{.status.health.status}')
           echo "argocd Application: $state"
@@ -200,7 +203,7 @@ jobs:
       # apps' hostnames go through the other forwarder (8080) in the checks below. On the
       # platform repo's own runs only.
       - name: The front door is a LoadBalancer
-        if: inputs.run && github.repository == 'easypeasyops/platform'
+        if: inputs.run && github.repository == steps.platform.outputs.repository
         run: |
           kubectl -n envoy-gateway-system get svc front-door
           docker ps --filter label=io.x-k8s.cloud-provider-kind.cluster --format '{{.Names}} {{.Image}} {{.Status}}'
