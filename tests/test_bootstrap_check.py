@@ -1,4 +1,4 @@
-"""The bootstrap check (PT-286; deploy/platform/bootstrap-check/): its findings."""
+"""The bootstrap check (PT-286; deploy/platform/bootstrap-check/): its findings and its rights."""
 
 import copy
 import importlib.util
@@ -98,3 +98,26 @@ def test_an_optional_parameter_is_no_difference(name: str) -> None:
 
 def test_expected_json_is_what_the_generator_writes() -> None:
     assert (DIR / "expected.json").read_text() == gen.render(ROOT)
+
+
+def test_the_role_only_gets_the_one_application() -> None:
+    docs = list(yaml.safe_load_all((DIR / "bootstrap-check.yaml").read_text()))
+    (role,) = (d for d in docs if d["kind"] == "Role")
+    (rule,) = role["rules"]
+    assert rule["resources"] == ["applications"]
+    assert rule["resourceNames"] == ["platform-bootstrap"]
+    assert rule["verbs"] == ["get"]
+
+
+def test_the_cronjob_runs_locked_down_from_the_generated_configmap() -> None:
+    docs = list(yaml.safe_load_all((DIR / "bootstrap-check.yaml").read_text()))
+    (cron,) = (d for d in docs if d["kind"] == "CronJob")
+    pod = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    (container,) = pod["containers"]
+    assert pod["securityContext"]["runAsNonRoot"] is True
+    assert container["securityContext"]["readOnlyRootFilesystem"] is True
+    kustomization = yaml.safe_load((DIR / "kustomization.yaml").read_text())
+    (generator,) = kustomization["configMapGenerator"]
+    assert sorted(generator["files"]) == ["check.py", "expected.json"]
+    (volume,) = pod["volumes"]
+    assert volume["configMap"]["name"] == generator["name"]

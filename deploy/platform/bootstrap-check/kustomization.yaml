@@ -1,0 +1,12 @@
+# The bootstrap check (PT-286; docs/RUNBOOK.md, Platform bootstrap drift), deployed by Argo CD
+# (deploy/argocd/platform/, the `bootstrap-check` Application). check.py compares the live
+# platform-bootstrap with expected.json (scripts/gen_bootstrap_expected.py); the ConfigMap
+# generated from both gets a name with their hash, so a merge reaches the next run.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - bootstrap-check.yaml
+configMapGenerator:
+  - name: bootstrap-check
+    namespace: monitoring
+    files: [check.py, expected.json]

@@ -1397,7 +1397,7 @@ To the app's own channel, #<app>-alerts-<env> (Slack alerts, above), for every a
 | --- | --- | --- |
 | `CronJobRunMissed` (ticket) | A scheduled run was never started, and its starting deadline (the service chart's: 50 minutes) has passed: the controller skipped it for good. Resolves when a run starts again. Quiet while the laptop slept 45 minutes or more in the last 3 hours (below): a CronJob still stuck fires about 2.5 hours after the wake | `kubectl -n <ns> get cronjob <name>` (LAST SCHEDULE); its events in the logs (Logs, Kubernetes events: a `FailedCreate` is a refused Job); none at all is a laptop that slept, or a long wait the controller overslept (below) |
 | `CronJobLastRunFailed` (ticket) | A CronJob's latest run failed: no run of it has succeeded since that one started. Resolves when a later run succeeds, or when the failed Job is gone (the chart keeps it a day) | `kubectl -n <ns> logs job/<job_name>` while its pod is kept; after, its lines in the logs (Logs) and its events (Logs, Kubernetes events: `DeadlineExceeded` is a run longer than the job's `activeDeadlineSeconds`) |
-| `KubeJobFailed` (warning) | A Job failed that no app CronJob owns: one made by hand, or a run of an ops-namespace CronJob (`monitoring/chaos-drill`, `monitoring/provenance-canary`), which the inhibit rule below doesn't cover. Fires until the Job is gone | `kubectl -n <ns> logs job/<name>`; once understood, `kubectl -n <ns> delete job <name>` clears it |
+| `KubeJobFailed` (warning) | A Job failed that no app CronJob owns: one made by hand, or a run of an ops-namespace CronJob (`monitoring/chaos-drill`, `monitoring/provenance-canary`, `monitoring/bootstrap-check`), which the inhibit rule below doesn't cover. Fires until the Job is gone | `kubectl -n <ns> logs job/<name>`; once understood, `kubectl -n <ns> delete job <name>` clears it |
 
 On a run of a CronJob in `<app>-prod` or `<app>-staging` the stack's `KubeJobFailed` is held back (an inhibit rule, source
 `CronJobRunFailedInhibitor`, which is never sent): it would fire for the day the failed Job
@@ -1509,6 +1509,36 @@ kubectl -n monitoring create job chaos-drill-fail-$(date +%s) --from=cronjob/cha
   | jq '.spec.template.spec.containers[0].env += [{"name": "DRILL_FIRE_WITHIN", "value": "60"}]' \
   | kubectl create -f -
 ```
+
+## Platform bootstrap drift
+
+`scripts/cluster.sh up` applies the Application `argocd/platform-bootstrap`, and nothing
+applies it again: a merge that changes `deploy/argocd/platform-bootstrap.yaml` or
+`root_params` in `cluster.sh` reaches the cluster only at the next `up` (PT-281 waited on
+one, 2026-12-14). Every day at 09:00 (America/Los_Angeles) the CronJob
+`monitoring/bootstrap-check` (PT-286; `deploy/platform/bootstrap-check/`) compares the live
+Application with git's: its spec, less what `cluster.sh` sets per cluster (the revision and
+its values), the repo URL, every parameter `root_params` always passes (with its value where
+git fixes it: `org`, `repoURL`, `components.argocd`) and no parameter it no longer passes.
+What git says is `expected.json` beside it, which `scripts/gen_bootstrap_expected.py` writes
+(CI fails on a stale one). The check reads that one object and changes nothing.
+
+**The problem:** a failed run is servicemonitor's CronJob problem `bootstrap-check` in
+`monitoring` (`/api/problems`) and the stack's `KubeJobFailed`. Its log names each
+difference (`parameter org: missing`, `spec.syncPolicy: live ..., git ...`). The fix is a
+person's: the on-call agent proposes it and never runs it.
+
+```sh
+kubectl -n monitoring logs job/$(kubectl -n monitoring get jobs -l app.kubernetes.io/name=bootstrap-check \
+  --sort-by=.metadata.creationTimestamp -o name | tail -1 | cut -d/ -f2)   # what differs
+scripts/cluster.sh up                                                    # apply git's bootstrap
+kubectl -n monitoring create job bootstrap-check-$(date +%s) --from=cronjob/bootstrap-check   # check again now
+```
+
+A passing run clears the CronJob problem; `KubeJobFailed` stops when the failed Job is gone
+(23 hours, before the next run), or at once with `kubectl -n monitoring delete job <name>`.
+While the drift stays, the problem goes for about an hour each day (the failed Job gone at
+08:00, the next run at 09:00) and comes back with a new `since`.
 
 ## cert-manager alerts
 
