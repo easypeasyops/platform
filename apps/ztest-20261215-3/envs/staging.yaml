@@ -1,0 +1,12 @@
+# ztest-20261215-3 in staging.
+app: ztest-20261215-3
+env: staging
+chart:
+  version: 1.12.1
+  digest: sha256:2494183e6a7c882e4a0de26dee4de6e93aaeeb538c3aef7bef5d1e4f921e0dfc
+values:
+  repoURL: https://github.com/easypeasyops/ztest-20261215-3.git
+  revision: main
+  files:
+    - apps/ztest-20261215-3/deploy/service/values.yaml
+    - apps/ztest-20261215-3/deploy/envs/staging.yaml
