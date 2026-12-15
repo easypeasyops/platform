@@ -469,7 +469,12 @@ def slack(world: World) -> Iterator[list[dict[str, Any]]]:
 
     class Slack(BaseHTTPRequestHandler):
         def answer(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
-            requests.append({"path": path, "auth": self.headers["Authorization"], **body})
+            log = world.root / "gh/calls.jsonl"  # what the fake gh had been asked so far
+            seen = [json.loads(line)["cmd"] for line in log.read_text().splitlines()]
+            runs = sum(1 for c in seen if c[:3] == ["gh", "run", "list"])
+            requests.append(
+                {"path": path, "auth": self.headers["Authorization"], "run_lists": runs, **body}
+            )
             if path == "/conversations.list":
                 page = pages[body.get("cursor", "")]
                 meta = {"next_cursor": page.get("next_cursor", "")}
@@ -541,6 +546,20 @@ def test_staging_creates_the_alert_channels_and_routes_the_app_to_them(
     assert "shop" in apps_routes_apps(values)  # all three, sorted
     assert "`apps` routes" in _platform_pr(world, "staging")["body"]
     assert "then add shop" not in result.stdout
+
+
+def test_staging_waits_for_a_release_run_github_has_not_registered_yet(
+    world: World, slack: list[dict[str, Any]]
+) -> None:
+    """PT-291: create pushes the tag and the e2e runs staging ~1 s later, before GitHub lists
+    the release run. staging polls for it, and does so before it touches Slack."""
+    world.new_app("create", "shop", "--lang", "python")
+    world.env["FAKE_GH_RUN_LATE"] = "1"  # the first `gh run list` answers []
+    world.new_app("staging", "shop")  # one 5 s poll
+    assert len(world.calls("gh", "run", "list")) == 2
+    assert slack
+    assert {r["run_lists"] for r in slack} == {2}  # found before the first Slack request
+    assert _platform_pr(world, "staging")
 
 
 def test_staging_invites_the_platforms_list_and_the_apps_into_both_channels(

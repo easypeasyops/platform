@@ -629,10 +629,12 @@ def staging(
 ) -> None:
     # Alertmanager posts only for the apps its `apps` routes list (PT-235): a channel Slack
     # doesn't have would fail every send and raise a critical alert. So the channels come
-    # first, and the routes only once they exist.
+    # first, and the routes only once they exist. The release run before them: no channels
+    # for an app that was never created.
+    release_run = None if local else find_release_run(repo)  # local: the image is a local build
     channels = not local and create_channels(app, d)
-    if not local:  # local: no release; the image is a local build
-        release(app, repo, d)
+    if release_run:
+        release(app, repo, d, release_run)
     tags = json.loads(run("gh", "release", "list", "-R", SLUG, "-L", "50", "--json", "tagName"))
     chart_tag = next(t["tagName"] for t in tags if t["tagName"].startswith("service/v"))
     body = json.loads(run("gh", "release", "view", chart_tag, "-R", SLUG, "--json", "body"))["body"]
@@ -660,27 +662,21 @@ def staging(
         )
 
 
-def release(app: str, repo: str, d: Path) -> None:
+def find_release_run(repo: str) -> dict[str, Any]:
+    """The app's newest release.yml run. GitHub lists the run for the tag create pushed only
+    some seconds later, so it waits up to 2 minutes (PT-291: staging right after create)."""
+    cmd = ["gh", "run", "list", "-R", repo, "--workflow", "release.yml", "-L", "1"]
+    for _ in range(24):
+        if runs := json.loads(run(*cmd, "--json", "databaseId,status")):
+            return dict(runs[0])
+        time.sleep(5)
+    sys.exit(f"no release.yml run in {repo}: run `new-app.py create` first")
+
+
+def release(app: str, repo: str, d: Path, release_run: dict[str, Any]) -> None:
     """Wait for the app's first release and deploy its image digest to staging, with a PR."""
-    runs = json.loads(
-        run(
-            "gh",
-            "run",
-            "list",
-            "-R",
-            repo,
-            "--workflow",
-            "release.yml",
-            "-L",
-            "1",
-            "--json",
-            "databaseId,status",
-        )
-    )
-    if not runs:
-        sys.exit(f"no release.yml run in {repo}: run `new-app.py create` first")
-    if runs[0]["status"] != "completed":
-        run("gh", "run", "watch", str(runs[0]["databaseId"]), "-R", repo, "--exit-status")
+    if release_run["status"] != "completed":
+        run("gh", "run", "watch", str(release_run["databaseId"]), "-R", repo, "--exit-status")
     rel = json.loads(run("gh", "release", "view", "-R", repo, "--json", "tagName,body"))
     digest = DIGEST.search(rel["body"])
     if not digest:

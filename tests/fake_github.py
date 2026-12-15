@@ -55,6 +55,10 @@ def releases(repo: str) -> list[dict[str, str]]:
     return [{"tagName": t, "body": f"Released {t}: `{digest(t)}`"} for t in tags]
 
 
+def calls() -> list[dict[str, Any]]:
+    return [json.loads(line) for line in (DIR / "calls.jsonl").read_text().splitlines()]
+
+
 def gh(args: list[str]) -> str:
     prs_file = DIR / "prs.json"
     prs: list[dict[str, Any]] = json.loads(prs_file.read_text()) if prs_file.exists() else []
@@ -85,7 +89,11 @@ def gh(args: list[str]) -> str:
             out = "MERGED\n" if pr["merged"] else "OPEN\n"
         case ["run", "list"]:
             ran = releases(opt(args, "-R"))
-            out = json.dumps([{"databaseId": 1, "status": "completed"}] if ran else [])
+            # $FAKE_GH_RUN_LATE=<n>: GitHub hasn't registered the run yet for the first n lists
+            # (main() has logged this call already).
+            lists = [c for c in calls() if c["cmd"][:2] == ["gh", "run"] and "list" in c["cmd"]]
+            late = len(lists) <= int(os.environ.get("FAKE_GH_RUN_LATE", "0"))
+            out = json.dumps([{"databaseId": 1, "status": "completed"}] if ran and not late else [])
         case ["release", "list"]:
             out = json.dumps([{"tagName": r["tagName"]} for r in releases(opt(args, "-R"))])
         case ["release", "view"]:
