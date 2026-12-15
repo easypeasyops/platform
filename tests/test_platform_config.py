@@ -48,6 +48,14 @@ def test_no_other_file_copies_the_cloud_id() -> None:
     assert copies == [], "read the cloudId from platform.yaml instead"
 
 
+def test_no_other_file_copies_the_space_id() -> None:
+    """The space's ID, unlike its key, means nothing to an adopter's site (PT-280: the wiki
+    skill wrote ours into every new page's parent)."""
+    space_id = re.compile(rf"(?<![\w/.-]){ATLASSIAN['spaceId']}(?![\w/])")
+    copies = [name for name, text in tracked().items() if space_id.search(text)]
+    assert copies == [], "read atlassian.spaceId from platform.yaml instead"
+
+
 def test_the_site_appears_elsewhere_only_in_links_to_a_page() -> None:
     """A link to one PLAT page stays a full URL (the ticket's "not in scope"); any other
     mention of the site is a copy."""

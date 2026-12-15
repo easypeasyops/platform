@@ -316,7 +316,9 @@ in every app namespace.
 ### What names the platform's owners
 
 `platform.yaml` at the repo root holds the values that name whoever runs the platform, so an
-adopter changes one file (epic PT-273). For now that is the `atlassian:` block (PT-274):
+adopter changes one file (epic PT-273); PLAT's how-to
+[Adopt the platform](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/9338881) walks
+through it and the steps no file can do (PT-280). For now those values are the `atlassian:` block (PT-274):
 site, cloudId, project, board, space and spaceId; and `owner:` (PT-277), the one engineer
 who approves what skills, hooks, scripts and the on-call agent can't do alone: `name`, `github` and
 `jiraAccountId`. Skills, agents and the on-call brief say "the owner"; every skill that does
@@ -326,7 +328,7 @@ skill, also through the Skill tool, but only when the command needs no permissio
 (a pipe or `sed` is handed to the model to run instead). Scripts and workflows read the file
 (`scripts/oncall-check.py`, `scripts/new-app.py`, `wiki-drift.yml` with `yq`); the
 `guard.py` hook, on bare `python3`, reads `owner.name` with a regex. `tests/test_platform_config.py`
-fails when another tracked file holds the cloudId, or the site outside a link to one page,
+fails when another tracked file holds the cloudId or the spaceId, or the site outside a link to one page,
 or when a skill, agent, hook or script names the owner literally.
 
 The `github:` block (PT-279) names the org and this repo. Scripts read it (`new-app.py`,

@@ -72,7 +72,7 @@ secret, token or Keychain entry.
    whole-body write): read the published page (no `draft`) and redo the edit with its
    `v:<n>` token.
 3. **New page:** `createConfluenceContent`, `contentType: page`, an HTML body,
-   `parent: {spaceId: "786434", parentContentId: <section id>}`.
+   `parent: {spaceId: "<atlassian.spaceId>", parentContentId: <section id>}`.
    A draft page can't hold attachments (the upload is a 404): publish it before uploading
    its GIFs or images (`createConfluenceAttachment`, then embed each by its `fileId`).
 4. **Whiteboard:** a new how-to or explanation page gets one by default (PT-219): its
