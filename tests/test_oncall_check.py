@@ -671,14 +671,32 @@ def test_the_check_turns_on_auto_merge_for_the_runs_clean_pr(laptop: Laptop) -> 
     assert not (laptop.state / "paused").exists()
 
 
-def test_a_pr_that_changes_a_prod_yaml_is_held_and_pauses(laptop: Laptop) -> None:
-    laptop.fix = ["apps/shortly/envs/prod.yaml"]
+@pytest.mark.parametrize(
+    "path",
+    [
+        "apps/shortly/envs/prod.yaml",
+        "deploy/policies/x.yaml",
+        "deploy/argocd/platform-bootstrap.yaml",
+        "charts/service/values.yaml",
+        ".github/workflows/reusable-build.yml",
+    ],
+)
+def test_a_pr_that_changes_a_never_path_is_held_and_pauses(laptop: Laptop, path: str) -> None:
+    laptop.fix = [path]
     settle(laptop, ALERT)
     laptop.every_5_minutes(10)
     assert laptop.github.auto_merged == []
     assert (laptop.state / "paused").exists()
     (post,) = laptop.posts
-    assert "apps/shortly/envs/prod.yaml" in post
+    assert path in post
+
+
+def test_a_pr_that_changes_only_a_staging_yaml_still_auto_merges(laptop: Laptop) -> None:
+    laptop.fix = ["apps/shortly/envs/staging.yaml"]
+    settle(laptop, ALERT)
+    laptop.every_5_minutes(10)
+    assert laptop.github.auto_merged == [900]
+    assert not (laptop.state / "paused").exists()
 
 
 def test_a_pr_over_the_limit_is_held_and_pauses(laptop: Laptop) -> None:

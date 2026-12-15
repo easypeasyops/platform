@@ -106,7 +106,6 @@ JIRA_CLOUD = ATLASSIAN["cloudId"]
 JIRA_TOOLS = ("mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment",
               "mcp__claude_ai_Atlassian_MCP__transitionJiraIssue")  # fmt: skip
 TICKET_TIMEOUT = timedelta(minutes=5)
-NEVER_ALONE = ("apps/*/envs/prod.yaml",)  # the owner merges these (.claude/rules/charts.md)
 
 Problem = dict[str, Any]
 
@@ -529,13 +528,22 @@ def only_ticket(
     return None
 
 
+def never_alone() -> list[str]:
+    """Every action's `never` globs in the allowlist (PT-285); without it, everything."""
+    allowlist = ONCALL / "allowlist.yaml"
+    if not allowlist.exists():
+        return ["*"]
+    actions = yaml.safe_load(allowlist.read_text())["actions"].values()
+    return [glob for action in actions for glob in action.get("never", [])]
+
+
 def brakes(
     state: dict[str, Any], prs: list[dict[str, Any]], current: list[Problem], at: datetime,
     hub: GitHub, dry_run: bool,
 ) -> list[str]:  # fmt: skip
-    """Hold an open agent PR that is over the limit or changes a prod.yaml, auto-merge the
-    rest, and revert a merged one whose problem is still listed FIX_CHECK after. Updates state;
-    returns what it did."""
+    """Hold an open agent PR that is over the limit or changes a path the allowlist says is
+    never alone, auto-merge the rest, and revert a merged one whose problem is still listed
+    FIX_CHECK after. Updates state; returns what it did."""
     did: list[str] = []
     held, verified = set(state.get("held_prs", [])), set(state.get("verified_prs", []))
     reverted = set(state.get("reverted", []))
@@ -556,6 +564,7 @@ def brakes(
         pause(f"{why}: {pr['url']}", at)
         did.append(f"paused, {why} #{pr['number']}; {post_to_slack(text)}")
 
+    never = never_alone()
     by_age = sorted(prs, key=lambda pr: pr["created"])
     recent = [pr for pr in by_age if at - parse_time(pr["created"]) < PR_WINDOW]
     over = {pr["number"] for pr in recent[PR_LIMIT:]}
@@ -566,7 +575,7 @@ def brakes(
             others_open = [
                 p for p in by_age if p["state"] == "OPEN" and p["created"] < pr["created"]
             ]
-            prod = [f for f in pr["files"] if any(fnmatch(f, g) for g in NEVER_ALONE)]
+            prod = [f for f in pr["files"] if any(fnmatch(f, g) for g in never)]
             why = (
                 f"its PR changes {', '.join(prod)}, {OWNER['name']}'s to merge" if prod
                 else "a second agent PR open" if others_open
