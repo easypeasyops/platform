@@ -49,6 +49,9 @@ jobs:
 
       - name: Schema-validate the policies, Argo CD objects, chart and dev routes
         run: |
+          # A render that fails (a `required` value, PT-281) must fail the step, not hand kc
+          # an empty stream.
+          set -o pipefail
           kc() { scripts/validate-manifests.sh "$@"; }
           # The secret store External Secrets reads, and the restore drills' namespace.
           kc deploy/secrets deploy/restore-drill
@@ -58,8 +61,9 @@ jobs:
           awk 'FNR == 1 { print "---" } 1' deploy/argocd/*.yaml | kc -
           # The charts have no org or repoURL of their own: cluster.sh passes platform.yaml's
           # (PT-281), and so does each render here.
-          repo="https://github.com/$(yq .github.org platform.yaml)/$(yq .github.repo platform.yaml).git"
-          from_platform_yaml=(--set "org=$(yq .github.org platform.yaml)" --set "repoURL=$repo")
+          org=$(yq -e .github.org platform.yaml)
+          repo="https://github.com/$org/$(yq -e .github.repo platform.yaml).git"
+          from_platform_yaml=(--set "org=$org" --set "repoURL=$repo")
           # The root Application, as platform-bootstrap renders it, plain and with a profile.
           helm template platform-root deploy/argocd/root --set "repoURL=$repo" | kc -
           helm template platform-root deploy/argocd/root --set "repoURL=$repo" --set profile=gke --set-json 'cluster={"name":"x"}' | kc -

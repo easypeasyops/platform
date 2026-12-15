@@ -65,6 +65,23 @@ def _render(*sets: str) -> list[dict[str, Any]]:
     return [d for d in yaml.safe_load_all(out) if d and d["kind"] == "Application"]
 
 
+@pytest.mark.parametrize(("chart", "missing"), [("platform", "org"), ("root", "repoURL")])
+def test_a_render_without_platform_yaml_s_values_fails_naming_it(chart: str, missing: str) -> None:
+    """No default of ours stands in for a value cluster.sh didn't pass (PT-281)."""
+    if shutil.which("helm") is None:
+        if os.environ.get("CI"):
+            pytest.fail("helm is required in CI")
+        pytest.skip("helm not installed")
+    out = subprocess.run(
+        ["helm", "template", "x", str(ROOT / f"deploy/argocd/{chart}"), "--set", "arch=amd64"],
+        capture_output=True,
+        text=True,
+    )
+    assert out.returncode != 0
+    assert f"{missing}: none set" in out.stderr
+    assert "platform.yaml" in out.stderr
+
+
 ALL_ON = ("components.argocd=true", "components.traces=true")
 ALL_OFF = (
     "components.monitoring=false",
