@@ -372,7 +372,10 @@ service chart's registry (`oci://ghcr.io/<org>/charts/service`) for the chart's.
 CD applies before the root renders anything (`platform-bootstrap.yaml`, `apps-root.yaml` and
 the two AppProjects) and the charts' defaults, kept for a root that predates these
 parameters, are copies: `test_platform_config.py` checks they name `platform.yaml`'s repo.
-The runbook links in the alert rules and dashboards are the rest of PT-275's stack.
+The runbook links in the alert rules and dashboards are the rest of PT-275's stack. Where the
+chart doesn't render the ApplicationSet (`components.apps` off, the laptop), the apps root
+applies `apps/applicationset.yaml` as it is, and each `apps/<app>/project.yaml` allows only
+our registry: app data that `new-app.py` writes, outside this ticket.
 
 ## The platform chart
 

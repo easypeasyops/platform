@@ -265,7 +265,9 @@ root_params() {
   arch=$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
   params=$(printf '[{"name":"arch","value":"%s"},{"name":"revision","value":"%s"},{"name":"components.monitoring","value":"%s"},{"name":"components.slack","value":"%s"},{"name":"components.policies","value":"%s"},{"name":"components.backups","value":"%s"},{"name":"components.argocd","value":"true"}]' \
     "$arch" "${PLATFORM_REVISION:-main}" "$(bool MONITORING)" "$1" "$(bool POLICIES)" "$(bool BACKUPS)")
-  params=${params%]}",{\"name\":\"org\",\"value\":\"$GITHUB_ORG\"},{\"name\":\"repoURL\",\"value\":\"$PLATFORM_REPO_URL\"}]"
+  # Strings whatever they look like (forceString; --set-string in precreate_crds).
+  params=$(jq -c --arg org "$GITHUB_ORG" --arg url "$PLATFORM_REPO_URL" \
+    '. + [{name: "org", value: $org, forceString: true}, {name: "repoURL", value: $url, forceString: true}]' <<<"$params")
   if apps_in_chart; then params=${params%]}',{"name":"components.apps","value":"true"}]'; fi
   # Off unless asked for, unlike the others, and then left out: the laptop's root keeps the
   # parameters it had.
@@ -325,7 +327,8 @@ precreate_crds() {
     jq '{cluster: with_entries(.value = .value.value)}' "$CLUSTER_OUTPUTS" >"$tmp/cluster.json"
     root_args+=(--values "$tmp/cluster.json")
   fi
-  while read -r p; do root_args+=(--set "$p"); done < <(root_params false | jq -r '.[] | .name + "=" + .value')
+  while read -r flag p; do root_args+=("$flag" "$p"); done < <(root_params false \
+    | jq -r '.[] | (if .forceString then "--set-string" else "--set" end) + " " + .name + "=" + .value')
   helm template platform "$ROOT/deploy/argocd/platform" --namespace argocd "${root_args[@]}" >"$tmp/root.yaml"
   phases+=("root $((SECONDS - t))s"); t=$SECONDS
   kube_version=$(kubectl version -o json | jq -r .serverVersion.gitVersion | grep -oE '^v[0-9]+\.[0-9]+\.[0-9]+')
@@ -602,7 +605,7 @@ EOF
 
 # Apply the platform's root Application and wait until every child is Synced and Healthy.
 # Its Helm parameters are root_params: the node's architecture, which commit to
-# deploy, and which components this cluster wants.
+# deploy, which components this cluster wants, and platform.yaml's org and repo URL.
 platform() {
   local revision found slack=false params children
   revision=${PLATFORM_REVISION:-main}

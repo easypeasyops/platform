@@ -14,8 +14,8 @@ is unchanged.
 */}}
 {{- if .Values.components.apps }}
 {{- $appset := .Files.Get "files/applicationset.yaml" }}
-{{- $appset = regexReplaceAll "repoURL: https://github\\.com/[^/\\s]+/[^/\\s]+\\.git" $appset (printf "repoURL: %s" .Values.repoURL) }}
-{{- $appset = regexReplaceAll "oci://ghcr\\.io/[^/\\s]+/charts/service" $appset (printf "oci://ghcr.io/%s/charts/service" .Values.org) }}
+{{- $appset = regexReplaceAllLiteral "repoURL: https://github\\.com/[^/\\s]+/[^/\\s]+\\.git" $appset (printf "repoURL: %s" .Values.repoURL) }}
+{{- $appset = regexReplaceAllLiteral "oci://ghcr\\.io/[^/\\s]+/charts/service" $appset (printf "oci://ghcr.io/%s/charts/service" .Values.org) }}
 {{- $over := dict }}
 {{- with .Values.cluster.api_server }}
 {{- $to := list }}

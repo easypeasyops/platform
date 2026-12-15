@@ -85,6 +85,7 @@ PENDING: set[str] = set()
 def test_platform_yaml_names_the_github_org() -> None:
     assert set(GITHUB) == {"org", "repo"}
     assert re.fullmatch(r"[A-Za-z0-9-]+", GITHUB["org"])
+    assert re.fullmatch(r"[A-Za-z0-9._-]+", GITHUB["repo"])  # cluster.sh builds a URL from it
 
 
 def test_the_cluster_takes_the_org_and_repo_from_platform_yaml() -> None:
@@ -94,9 +95,10 @@ def test_the_cluster_takes_the_org_and_repo_from_platform_yaml() -> None:
     assert "GITHUB_ORG=$(platform_config github.org)" in script
     url = 'PLATFORM_REPO_URL="https://github.com/$GITHUB_ORG/$(platform_config github.repo).git"'
     assert url in script
-    params = '{\\"name\\":\\"org\\",\\"value\\":\\"$GITHUB_ORG\\"},'
-    params += '{\\"name\\":\\"repoURL\\",\\"value\\":\\"$PLATFORM_REPO_URL\\"}'
+    params = '{name: "org", value: $org, forceString: true}, '
+    params += '{name: "repoURL", value: $url, forceString: true}'
     assert params in script
+    assert '"--set-string"' in script  # precreate_crds renders them as strings too
     assert 'app["spec"]["source"]["repoURL"] = os.environ["REPO_URL"]' in script
     assert '"repoURL": os.environ["REPO_URL"]' in script
 
