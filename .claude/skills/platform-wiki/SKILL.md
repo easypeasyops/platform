@@ -27,16 +27,19 @@ two sections, or would change what a page tells app developers to do.
 
 The tree: `searchConfluence` with
 `space = "PLAT" AND type IN (page, folder, whiteboard) ORDER BY created ASC` and
-`expand: ancestors` (`live_doc` in the CQL is refused).
+`expand: ancestors` (`live_doc` in the CQL is refused), in the space `atlassian.space`
+(written `PLAT` here). Find a section or model page there by its title, never by an ID
+written here: page IDs are one site's (PT-283). A section's ID is its page in that tree
+(`title = "<title>"` in the CQL); the home is the space's homepage, the tree's root.
 
-| Section (id) | For | Fits when the new info is |
+| Section | For | Fits when the new info is |
 |---|---|---|
-| Platform, home (786605) | what the platform gives and asks, components | a new component or promise |
-| Tutorials (851969) | learning by doing: "Your first app" (851987) | a step or shortcut in creating an app |
-| How-to guides (884737) | one job each, for an app that runs | a task an app developer does |
-| Reference (786661) | the app contract, chart, workflows, `platform.lock`, environments | a value, input, pin or name |
-| Explanation (917505) | why it works this way | a design reason or a comparison |
-| Platform team (950273) | the team's decisions and incidents | internal, not for app developers |
+| The home page | what the platform gives and asks, components | a new component or promise |
+| Tutorials | learning by doing: "Your first app: from app-template to prod" | a step or shortcut in creating an app |
+| How-to guides | one job each, for an app that runs | a task an app developer does |
+| Reference | the app contract, chart, workflows, `platform.lock`, environments | a value, input, pin or name |
+| Explanation | why it works this way | a design reason or a comparison |
+| Platform team | the team's decisions and incidents | internal, not for app developers |
 
 Prefer an existing page (search `text ~ "<key word>"` in the space). A new page only for a
 new job, a new thing to look up, or a new why; the section's Child pages macro lists it.
@@ -48,10 +51,10 @@ drop macros, so never write one back. Match it:
 
 - **How-to:** a one-line goal, `**How it works:**`, numbered `## 1. ...` steps with exact
   commands, a "Working example:" link into an app repo, `## If it doesn't work`. Model:
-  "Add a secret" (884754).
+  "Add a secret".
 - **Explanation:** "This page explains ...", `## The short version` bullets, links to
   `docs/DESIGN.md` sections. Plans that haven't run are estimates in a note panel, as in
-  "Where the platform runs" (4554753).
+  "Where the platform runs: kind on the laptop, GKE and EKS".
 - **Reference:** a short table per topic, each row linking to where the value is defined.
 - **Tutorial:** keep the manual steps; a shortcut gets its own section ("Next time: one
   script") with a pointer from the top. Measured times from a real run, dated.
@@ -77,8 +80,9 @@ secret, token or Keychain entry.
    its GIFs or images (`createConfluenceAttachment`, then embed each by its `fileId`).
 4. **Whiteboard:** a new how-to or explanation page gets one by default (PT-219): its
    "How it works" (or main mechanism) drawn from the real flow in the repo, in the style
-   of 4587522 (titled sections, filled boxes, a colour legend, a footnote). Build the SVG
-   on a fixed grid, each box at most 3 short lines, from a JSON spec:
+   of the whiteboard "Where the platform runs: kind, GKE and EKS infrastructure" (titled
+   sections, filled boxes, a colour legend, a footnote). Build the SVG on a fixed grid,
+   each box at most 3 short lines, from a JSON spec:
    `scripts/whiteboard.py` (boxes, sections, arrows) or `scripts/flowchart.py` (yes/no
    decisions), examples in `scripts/examples/`. Create it under the page
    (`createConfluenceContent`, `contentType: whiteboard`, the SVG body, after the
@@ -86,7 +90,8 @@ secret, token or Keychain entry.
    (`content_format: png`) and look at it (overlaps, clipped text) before embedding: give
    the title `font-scale` and don't start a box with "1." (it imports as a list); write
    "Step 1:". Embed it under that paragraph with the `native-embed:whiteboard` extension:
-   copy the `data-type="extension"` div from 4554753's HTML exactly, changing the
+   copy the `data-type="extension"` div from the "Where the platform runs" page's HTML
+   exactly, changing the
    whiteboard `url` and dropping `macroId`; not an `<a ... data-card-appearance="embed">` link. Other pages:
    offer one.
 5. Read the outline back to check the headings landed.

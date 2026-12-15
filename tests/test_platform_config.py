@@ -56,6 +56,13 @@ def test_no_other_file_copies_the_space_id() -> None:
     assert copies == [], "read atlassian.spaceId from platform.yaml instead"
 
 
+def test_the_wiki_skill_finds_pages_by_title() -> None:
+    """Page IDs are one site's: the wiki skill names its sections and models by title and
+    looks them up in the space (PT-283)."""
+    text = (ROOT / ".claude/skills/platform-wiki/SKILL.md").read_text()
+    assert re.findall(r"(?<![\w-])\d{6,}(?![\w-])", text) == [], "name the page by its title"
+
+
 def test_the_site_appears_elsewhere_only_in_links_to_a_page() -> None:
     """A link to one PLAT page stays a full URL (the ticket's "not in scope"); any other
     mention of the site is a copy."""
