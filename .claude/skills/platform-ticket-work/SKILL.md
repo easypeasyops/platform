@@ -98,7 +98,13 @@ result, so it is proven before the merge.
    when it says `MERGED`. A `CLOSED` PR: say so and stop. CI isn't polled: Auto-fix brings
    failures to the session. Without Auto-fix (no `ccd_pr` tools), the same wait checks CI
    too: `gh pr checks <n>`, a failed check spotted with `awk -F'\t' '$2 == "fail"'` (the
-   Mac's `grep` has no `-P`). A red check is `/platform-ci-failure`.
+   Mac's `grep` has no `-P`). A red check is `/platform-ci-failure`. It checks the PR
+   still merges as well, `--json state,mergeable`: a conflict is no failed check, and
+   auto-merge just waits on it (#857 sat `CONFLICTING` after PT-277 and PT-279 merged into
+   `platform.yaml` first). On `CONFLICTING`, rebase on `origin/main`, keep both sides where
+   both added, rerun the touched files' checks and `git push --force-with-lease`. Write the
+   wait as a bash script (`bash <file>`): the shell is zsh, where an unquoted `$list` in a
+   `for` stays one word.
 
 ## 5. After the merge
 
