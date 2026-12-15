@@ -971,6 +971,60 @@
       "evidence": "Unchanged score, last scoring's next item done: when Slack refuses Alertmanager's posts, the stack's failed-send alerts show in /api/problems, so the on-call check sees a broken token outside Slack (PT-258). The check now closes the agent's Jira ticket once it confirms the fix cleared the problem (PT-252). CronJob problems wait 2 hours after a wake, so one sleep no longer files several tickets (PT-264).",
       "gaps": "Unchanged: the platform and decoy drills run by hand only, and the weekly drill doesn't cover them. platform-bootstrap itself still lands only at the next cluster.sh up. cluster.sh wake is still manual. Tools use the admin login with no SSO. New: the broken-token path is tested only by the rules' checks, not yet with a refused token.",
       "next": "Add the platform and decoy drills to the weekly drill, so the agent's revert path is proven on a schedule."
+    },
+    {
+      "week": "2026-12-15",
+      "commit": "c614e02",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "Unchanged score. New: the admission policies are now a small chart rendered with platform.yaml's org, so another org's platform checks its own images and signer (PT-275). Rendered with our org they are the same objects as before, and CI schema-checks the render.",
+      "gaps": "Unchanged: in kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. The refusal check is proven on kind only. Dependabot's version-only minor and patch PRs still merge on a green ci with no review. The bill-of-materials diff is a report only and fails nothing.",
+      "next": "Have the GKE and EKS runs try an unsigned image and fail unless it is refused, so the refusal is proven beyond kind."
+    },
+    {
+      "week": "2026-12-15",
+      "commit": "c614e02",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: the chaos drill waits up to 120 s for the API server and Alertmanager after a laptop wake before it starts, so a CoreDNS restart no longer fails it (PT-272). The bootstrap wait asks only for Synced and leaves health to the root's 900 s wait (PT-158).",
+      "gaps": "Unchanged: the bucket is on the same laptop disk, and every app's database shares one bucket identity. One kind node is one failure domain, and each Argo CD component runs one replica.",
+      "next": "Give each app's database its own bucket identity, so one app's keys can't read or delete another's backups."
+    },
+    {
+      "week": "2026-12-15",
+      "commit": "c614e02",
+      "axis": "Observability",
+      "score": 4.5,
+      "evidence": "Unchanged score. Nothing changed for this measure, apart from alert rule and dashboard runbook links now following the repo that platform.yaml names (PT-275).",
+      "gaps": "Unchanged: the 30-day error budget still looks back at most 10 days. The Watchdog listens only on the laptop, so in CI and the cloud runs a dead Alertmanager tells nobody. Traces are off on the laptop cluster. An app added without new-app.py still needs the routes edited by hand.",
+      "next": "Give the error budget its full 30 days, for example by keeping a daily rollup of the SLO series longer than the raw data."
+    },
+    {
+      "week": "2026-12-15",
+      "commit": "c614e02",
+      "axis": "Delivery safety",
+      "score": 5.0,
+      "evidence": "Unchanged score. New: the platform and root charts have no org or repoURL default, so a render without platform.yaml's values fails instead of quietly pulling from our repo, and CI renders them with those values (PT-281). The cluster pulls from the repo and registry platform.yaml names (PT-275).",
+      "gaps": "Unchanged: the PR e2e runs only the template app. A PR can't run the GKE or EKS run. Staging's status is posted by a laptop job under one person's gh login, so prod pins wait while the laptop sleeps, and anyone who can write statuses can post one.",
+      "next": "Run the PR e2e for every app a platform PR touches, not only the template app."
+    },
+    {
+      "week": "2026-12-15",
+      "commit": "c614e02",
+      "axis": "Developer experience",
+      "score": 5.0,
+      "evidence": "Unchanged score. New: one file, platform.yaml, names the org, repo, owner, Atlassian site, regions and local names, and scripts, workflows, skills and the charts read it (epic PT-273). A test fails when a tracked file hard-codes those values, and a PLAT how-to walks an adopter through it (PT-280). new-app.py also invites the platform's and the app's people into the new alert channels (PT-270).",
+      "gaps": "Unchanged: the nightly runs new-app.py with --local, so the GitHub and Slack side of onboarding is proven only by hand. New: adoption by another org is checked by renders and tests only. No run has brought the platform up from a second org.",
+      "next": "Have a scheduled run onboard a throwaway app through GitHub too, and remove it after, so the whole path is proven."
+    },
+    {
+      "week": "2026-12-15",
+      "commit": "c614e02",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "Unchanged score. New: the on-call agent's never-list named a file that didn't exist, so platform-bootstrap.yaml was not guarded. It is guarded now, and a test refuses a glob that matches no file (PT-284). The on-call check, drill, guard and watchdog receiver take the repo and org from platform.yaml (PT-279).",
+      "gaps": "Unchanged: the platform and decoy drills run by hand only, and the weekly drill doesn't cover them. platform-bootstrap itself still lands only at the next cluster.sh up. cluster.sh wake is still manual. Tools use the admin login with no SSO. The broken-token path is tested only by the rules' checks, not yet with a refused token.",
+      "next": "Add the platform and decoy drills to the weekly drill, so the agent's revert path is proven on a schedule."
     }
   ],
   "meta": [
