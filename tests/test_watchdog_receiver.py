@@ -7,6 +7,7 @@ The clocks, the cluster check and the alarm are fakes: no Docker, Slack or launc
 import importlib.util
 import json
 import re
+import subprocess
 import threading
 import urllib.request
 from collections.abc import Iterator
@@ -151,8 +152,11 @@ def test_alertmanagers_webhook_is_a_ping_and_its_silence_the_alarm(
 
 
 def test_it_reads_slacks_token_where_cluster_sh_keeps_it() -> None:
-    lib = (ROOT / "scripts/lib/slack.sh").read_text()
-    assert f"SLACK_KEYCHAIN_SERVICE={receiver.KEYCHAIN_SERVICE} " in lib
+    service = subprocess.run(
+        ["bash", "-c", 'source scripts/lib/slack.sh; echo "$SLACK_KEYCHAIN_SERVICE"'],
+        cwd=ROOT, capture_output=True, check=True, text=True,
+    ).stdout.strip()  # fmt: skip
+    assert service == receiver.KEYCHAIN_SERVICE
 
 
 def test_alertmanager_pings_it_every_minute_on_its_port() -> None:
@@ -170,6 +174,33 @@ def test_the_installer_fills_every_placeholder_of_the_plist() -> None:
     plist = (ROOT / "scripts/watchdog-receiver.plist").read_text()
     installer = (ROOT / "scripts/install-watchdog-receiver.sh").read_text()
     placeholders = set(re.findall(r"__[A-Z]+__", plist))
-    assert placeholders == {"__UV__", "__SCRIPT__", "__REPO__", "__LOG__"}
+    assert placeholders == {
+        "__UV__",
+        "__SCRIPT__",
+        "__REPO__",
+        "__LOG__",
+        "__LABEL__",
+        "__PREFIX__",
+    }
     for p in placeholders:
         assert f"s|{p}|" in installer
+
+
+def test_the_installers_dry_run_names_everything_from_the_prefix(tmp_path: Path) -> None:
+    """PT-278: another platform.yaml prefix, and only its names in the plist."""
+    root = tmp_path / "platform"
+    for f in ("scripts/install-watchdog-receiver.sh", "scripts/lib/platform.sh",
+              "scripts/lib/platform-config.sh", "scripts/watchdog-receiver.plist"):  # fmt: skip
+        (root / f).parent.mkdir(parents=True, exist_ok=True)
+        (root / f).write_text((ROOT / f).read_text())
+    (root / "platform.yaml").write_text("prefix: acme\ngithub:\n  org: acme-org\n  repo: plat\n")
+    out = subprocess.run(
+        ["bash", str(root / "scripts/install-watchdog-receiver.sh"), "--dry-run"],
+        capture_output=True, check=True, text=True,
+    ).stdout  # fmt: skip
+    assert "<string>com.acme.watchdog-receiver</string>" in out
+    assert "/.local/share/acme/watchdog-receiver.py" in out
+    assert "/Library/Logs/acme/watchdog-receiver.log" in out
+    assert "<string>acme</string>" in out
+    assert "<string>acme-org/plat</string>" in out  # --repo (PT-279)
+    assert "easypeasyops" not in out

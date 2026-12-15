@@ -19,7 +19,7 @@ notification, once; the next ping posts a recovery.
 - A cluster that is down (`cluster.sh down` deletes the kind node; Docker stopped) raises
   nothing: the watch disarms, and the first ping after the cluster is back arms it again.
   The receiver starts disarmed too.
-- The state file (default ~/.local/state/easypeasyops/watchdog.json) says whether alerting
+- The state file (default ~/.local/state/<prefix>/watchdog.json) says whether alerting
   is alive, for the on-call check (PT-227): `last_ping` on every ping, `checked` every 30 s.
 - Slack's bot token comes from Keychain, as scripts/lib/slack.sh keeps it; never printed.
 
@@ -30,6 +30,7 @@ loopback.
 import argparse
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -42,9 +43,19 @@ from pathlib import Path
 PORT = 9095
 TIMEOUT = 600  # awake seconds with the cluster up and no ping
 TICK = 30  # seconds between checks
-STATE = Path.home() / ".local/state/easypeasyops/watchdog.json"
+# platform.yaml's prefix (PT-278): the plist passes it, since launchd runs a copy away from the
+# file; run from the checkout, the script reads the file.
+PREFIX = (
+    os.environ.get("PLATFORM_PREFIX")
+    or re.findall(
+        r"^prefix: *(\S+)",
+        (Path(__file__).resolve().parents[1] / "platform.yaml").read_text(),
+        re.M,
+    )[0]
+)
+STATE = Path.home() / f".local/state/{PREFIX}/watchdog.json"
 NODE = "shortly-control-plane"  # kind's node container for kind-shortly
-KEYCHAIN_SERVICE = "easypeasyops-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
+KEYCHAIN_SERVICE = f"{PREFIX}-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
 CHANNEL = "#platform-alerts"
 # The platform's repo, <org>/<repo>, comes from --repo: the installer copies this script out
 # of the checkout, and reads platform.yaml for it (PT-279).

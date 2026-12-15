@@ -17,6 +17,19 @@ owner:
   name: Emrah
   github: statsguy
   jiraAccountId: 712020:146c5399-cb32-43cf-ab80-07a58483ab0b
+# The Mac's local names come from one prefix (PT-278): Keychain services <prefix>-*, launchd
+# labels com.<prefix>.*, ~/.local/state/<prefix>*, ~/.local/share/<prefix>,
+# ~/Library/Logs/<prefix>, and the Slack bot @<prefix>-alerts. Built in scripts/lib/platform.sh
+# and read by each Python script. A new prefix leaves what this Mac holds under the old one.
+prefix: easypeasyops
+# Slack member IDs that `new-app.py staging` invites into every app's alert channels,
+# #<app>-alerts-staging and #<app>-alerts-prod, with the app's own list
+# (apps/<app>/deploy/alerts.yaml in its repo, the same shape; PT-270). A member ID is not a
+# secret: Slack, a member's profile, the ⋮ menu, Copy member ID. Removing one here doesn't
+# remove them from a channel.
+slack:
+  invite:
+    - U0CGNQPSLKA # the owner
 # The clouds' one region each (PT-276). Terraform, the workflows and scripts/cloud/eks.sh read
 # these; AWS's is the project's only region (its plan denies EKS and EC2 elsewhere).
 aws:
