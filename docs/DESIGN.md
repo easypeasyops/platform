@@ -640,7 +640,7 @@ no policy edit. `tests/test_admission_policies.py` runs the policies through the
 CLI (offline cases and the real registry) and asserts the gate and the policy agree. On a
 live cluster, the e2e's step 6 (`admission_refuses` in `scripts/lib/e2e-checks.sh`, PT-171)
 dry-runs a foreign image and an unreleased one of the app in each app namespace, on kind and
-in the GKE run, and fails unless `app-allowed-images` and `require-release-provenance`
+in the GKE and EKS runs, and fails unless `app-allowed-images` and `require-release-provenance`
 refuse them by name.
 
 | Policy | Rule | In kind |
