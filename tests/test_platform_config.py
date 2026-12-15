@@ -9,7 +9,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ATLASSIAN = yaml.safe_load((ROOT / "platform.yaml").read_text())["atlassian"]
-# History, not configuration: what was true when it was written.
+# History, not configuration: what was true when it was written. Holds no copy today;
+# a radar entry may quote the site later.
 HISTORY = ("docs/radar/",)
 # Page links built from one prefix: still links to pages, in an image of its own.
 PAGE_PREFIX = ("tools/servicemonitor/app/templates/learn.html",)
