@@ -404,7 +404,7 @@ def platform_pr(
     routes: bool = False,
     merge: bool = True,
 ) -> None:
-    """The platform PR that adds <env> to apps/<app>/; auto-merges unless it is prod.
+    """The platform PR that adds <env> to apps/<app>/; auto-merges unless it is prod or not merge.
 
     Staging's also adds the app's store, and with routes, the app to the `apps` routes.
     With env_file, it waits for that merge and loads the file's keys, with load-app-env.sh
@@ -464,7 +464,10 @@ def platform_pr(
             if env == "prod":
                 body += f"\n\nChanges an `envs/prod.yaml`: no auto-merge, {OWNER} merges it."
             if not merge:
-                body += "\n\nOpened with `--no-merge` (PT-291's onboarding run): never merged."
+                body += (
+                    "\n\nOpened with `--no-merge` (PT-291's onboarding run): it closes unmerged, "
+                    "so none of this reaches the cluster."
+                )
             pr = open_pr(SLUG, wt, branch, title, body, auto=env != "prod" and merge)
             if env_file:
                 wait_merged(pr, SLUG)
