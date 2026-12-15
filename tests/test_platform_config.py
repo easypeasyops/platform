@@ -125,17 +125,19 @@ def test_the_cluster_takes_the_org_and_repo_from_platform_yaml() -> None:
 
 
 def test_bootstrap_copies_of_the_repo_name_platform_yaml_s() -> None:
-    """What Argo CD needs before the root renders anything, and the defaults of a root that
-    predates cluster.sh passing them (PT-275), are copies: they must be platform.yaml's."""
+    """What Argo CD needs before the root renders anything is a copy: it must be
+    platform.yaml's (PT-275)."""
     repo = f"https://github.com/{GITHUB['org']}/{GITHUB['repo']}.git"
     argocd = ROOT / "deploy/argocd"
     for name in ("platform-bootstrap.yaml", "apps-root.yaml"):
         assert yaml.safe_load((argocd / name).read_text())["spec"]["source"]["repoURL"] == repo
     for name in ("platform-project.yaml", "apps-project.yaml"):
         assert repo in yaml.safe_load((argocd / name).read_text())["spec"]["sourceRepos"], name
-    assert yaml.safe_load((argocd / "root/values.yaml").read_text())["repoURL"] == repo
+    # The charts have no default of their own: a render without cluster.sh's values fails
+    # (PT-281).
+    assert yaml.safe_load((argocd / "root/values.yaml").read_text())["repoURL"] == ""
     platform = yaml.safe_load((argocd / "platform/values.yaml").read_text())
-    assert (platform["repoURL"], platform["org"]) == (repo, GITHUB["org"])
+    assert (platform["repoURL"], platform["org"]) == ("", "")
 
 
 def test_the_pattern_finds_the_org_as_a_github_owner_only() -> None:
@@ -329,9 +331,9 @@ def test_a_skill_renders_only_a_fake_org(tmp_path: Path) -> None:
 
 
 # Under deploy/, what still names the org (PT-275), each a copy for a reason: what Argo CD
-# applies before the root renders anything and the charts' defaults for a root that predates
-# cluster.sh passing org and repoURL (test_bootstrap_copies_of_the_repo_name_platform_yaml_s
-# checks them); the ApplicationSet's file, byte for byte the apps root's, which the chart swaps
+# applies before the root renders anything (test_bootstrap_copies_of_the_repo_name_platform_yaml_s
+# checks them; the charts have had no default since PT-281); the ApplicationSet's file, byte
+# for byte the apps root's, which the chart swaps
 # (test_another_org_s_repo_and_chart_registry_replace_ours); and the provenance canary's image,
 # a release of one of the apps, which an adopter replaces with one of theirs
 # (test_the_canary_s_image_is_one_the_policies_check). How many times each names it, so a new
@@ -342,8 +344,6 @@ DEPLOY_COPIES = {
     "deploy/argocd/platform-bootstrap.yaml": 1,
     "deploy/argocd/platform-project.yaml": 1,
     "deploy/argocd/platform/files/applicationset.yaml": 3,
-    "deploy/argocd/platform/values.yaml": 2,
-    "deploy/argocd/root/values.yaml": 1,
     "deploy/kind/provenance-canary.yaml": 1,
 }
 

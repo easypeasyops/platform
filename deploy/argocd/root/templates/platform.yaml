@@ -13,7 +13,7 @@ metadata:
 spec:
   project: platform
   source:
-    repoURL: {{ .Values.repoURL }}
+    repoURL: {{ required "repoURL: none set; scripts/cluster.sh passes this repo's URL from platform.yaml" .Values.repoURL }}
     targetRevision: {{ .Values.revision }}
     path: deploy/argocd/platform
     helm:

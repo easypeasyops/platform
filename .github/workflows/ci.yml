@@ -49,6 +49,9 @@ jobs:
 
       - name: Schema-validate the policies, Argo CD objects, chart and dev routes
         run: |
+          # A render that fails (a `required` value, PT-281) must fail the step, not hand kc
+          # an empty stream.
+          set -o pipefail
           kc() { scripts/validate-manifests.sh "$@"; }
           # The secret store External Secrets reads, and the restore drills' namespace.
           kc deploy/secrets deploy/restore-drill
@@ -56,19 +59,24 @@ jobs:
           helm template policies deploy/policies --set "org=$(yq .github.org platform.yaml)" | kc -
           # The platform's root Application and its AppProject, as one document stream.
           awk 'FNR == 1 { print "---" } 1' deploy/argocd/*.yaml | kc -
+          # The charts have no org or repoURL of their own: cluster.sh passes platform.yaml's
+          # (PT-281), and so does each render here.
+          org=$(yq -e .github.org platform.yaml)
+          repo="https://github.com/$org/$(yq -e .github.repo platform.yaml).git"
+          from_platform_yaml=(--set "org=$org" --set "repoURL=$repo")
           # The root Application, as platform-bootstrap renders it, plain and with a profile.
-          helm template platform-root deploy/argocd/root | kc -
-          helm template platform-root deploy/argocd/root --set profile=gke --set-json 'cluster={"name":"x"}' | kc -
+          helm template platform-root deploy/argocd/root --set "repoURL=$repo" | kc -
+          helm template platform-root deploy/argocd/root --set "repoURL=$repo" --set profile=gke --set-json 'cluster={"name":"x"}' | kc -
           # The child Applications the platform chart renders, for both CPU architectures and
           # with every optional component switched off once, and with the gke profile as
           # cluster.sh's PROFILE=gke sets it, with the values file the root adds
           # (deploy/argocd/root/).
-          helm lint deploy/argocd/platform --set arch=amd64
+          helm lint deploy/argocd/platform --set arch=amd64 "${from_platform_yaml[@]}"
           for args in "--set arch=amd64 --set components.argocd=true --set components.apps=true" "--set arch=arm64" \
             "--set arch=amd64 --set components.monitoring=false --set components.policies=false --set components.backups=false --set components.metricsServer=false" \
             "--set arch=amd64 --set components.argocd=true --set profile=gke -f deploy/profiles/gke/platform.yaml"; do
             # shellcheck disable=SC2086 # word splitting intended
-            helm template platform deploy/argocd/platform -f apps/front-door-probes.yaml $args | kc -
+            helm template platform deploy/argocd/platform -f apps/front-door-probes.yaml "${from_platform_yaml[@]}" $args | kc -
           done
           # The vendored metrics-server manifest with its kind patch (Argo CD runs kustomize).
           kubectl kustomize deploy/platform/metrics-server | kc -

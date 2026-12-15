@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.test_platform import _root
+from tests.test_platform import REPO, _from_platform_yaml, _root
 
 ROOT = Path(__file__).resolve().parent.parent
 # The app's listener admits every app's namespaces, by the label the apps ApplicationSet
@@ -139,7 +139,16 @@ def _platform(*sets: str) -> list[dict[str, Any]]:
         pytest.skip("helm not installed")
     args = [arg for s in ("arch=amd64", *sets) for arg in ("--set", s)]
     out = subprocess.run(
-        ["helm", "template", "platform", str(CHART), "-f", str(APP_PROBES), *args],
+        [
+            "helm",
+            "template",
+            "platform",
+            str(CHART),
+            "-f",
+            str(APP_PROBES),
+            *_from_platform_yaml(),
+            *args,
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -242,10 +251,10 @@ def test_the_controllers_service_has_the_port_the_monitor_scrapes() -> None:
 
 
 def _as_shipped(name: str) -> str:
-    """A file from files/ as the chart ships it: its runbook links absolute on the chart's
-    repoURL (templates/_helpers.tpl, platform.file, which rewrites only the `: ` and `"` forms
-    the files use; PT-275)."""
-    repo = yaml.safe_load((CHART / "values.yaml").read_text())["repoURL"].removesuffix(".git")
+    """A file from files/ as the chart ships it: its runbook links absolute on the repoURL
+    cluster.sh gives the chart (templates/_helpers.tpl, platform.file, which rewrites only the
+    `: ` and `"` forms the files use; PT-275)."""
+    repo = REPO.removesuffix(".git")  # platform.yaml's, as cluster.sh passes it (PT-281)
     text = (CHART / f"files/{name}").read_text()
     return text.replace("docs/RUNBOOK.md#", f"{repo}/blob/main/docs/RUNBOOK.md#")
 

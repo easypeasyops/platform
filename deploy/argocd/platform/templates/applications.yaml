@@ -1,4 +1,7 @@
 {{- $v := .Values }}
+{{- /* No defaults of ours (PT-281): cluster.sh passes both from platform.yaml. */}}
+{{- $_ := required "org: none set; scripts/cluster.sh passes platform.yaml's github.org" $v.org }}
+{{- $_ = required "repoURL: none set; scripts/cluster.sh passes this repo's URL from platform.yaml" $v.repoURL }}
 {{- $dest := "https://kubernetes.default.svc" }}
 
 # --------------------------------------------- wave -2: what the platform may deploy
