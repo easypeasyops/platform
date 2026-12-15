@@ -25,13 +25,11 @@ variable "budget_email" {
 }
 
 variable "github_repository" {
-  description = "The repository whose workflows, from main, may assume the CI role (owner/name)."
+  description = "The repository whose workflows, from main, may assume the CI role (owner/name): CI's github.repository (TF_VAR_github_repository)."
   type        = string
-  default     = "easypeasyops/platform"
 }
 
 variable "github_subject_prefix" {
-  description = "How that repository's OIDC tokens begin their sub claim: GitHub's immutable subject, with the owner's and the repository's IDs (gh api repos/<owner>/<name>/actions/oidc/customization/sub --jq .sub_claim_prefix)."
+  description = "How that repository's OIDC tokens begin their sub claim: GitHub's immutable subject, repo:<owner>@<owner id>/<name>@<repository id>. CI builds it from its own run (terraform-plan.yml); by hand, RUNBOOK.md, The AWS foundation."
   type        = string
-  default     = "repo:easypeasyops@348970405/platform@1436120298"
 }

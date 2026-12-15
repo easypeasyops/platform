@@ -2306,6 +2306,8 @@ keeps its state on the laptop and moves it into the bucket afterwards.
 
    ```sh
    export TF_VAR_region=$(yq -r .gcp.region "$(git rev-parse --show-toplevel)/platform.yaml")
+   export TF_VAR_github_repository=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+   export TF_VAR_github_repository_id=$(gh api "repos/$TF_VAR_github_repository" --jq .id)
    printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
    terraform init
    terraform apply                           # read the plan first
@@ -2344,7 +2346,8 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    `gcp_billing_export_resource_v1_<billing_account, with _ for ->`.
 
 From then on, `terraform init` here takes `-backend-config=bucket=<project_id>-tfstate`, and
-Terraform `TF_VAR_region`, `platform.yaml`'s `gcp.region` (PT-276).
+Terraform `TF_VAR_region`, `platform.yaml`'s `gcp.region`, and the repository's
+`TF_VAR_github_repository` and `TF_VAR_github_repository_id` (PT-276; step 3's exports).
 
 Only the workflows in `ci_workflows`, from main, may act as CI (`wif.tf`): today
 `terraform-plan.yml`, and the weekly GKE run's `gke-e2e.yml`, `gke-reaper.yml` and `gke-run-cost.yml`. A new workflow that needs GCP
@@ -2383,6 +2386,8 @@ laptop first.
 ```sh
 cd infra/gcp/foundation
 export TF_VAR_region=$(yq -r .gcp.region ../../../platform.yaml)
+export TF_VAR_github_repository=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+export TF_VAR_github_repository_id=$(gh api "repos/$TF_VAR_github_repository" --jq .id)
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
 gcloud storage rm --all-versions --recursive "gs://<project_id>-tfstate/**"
@@ -2456,6 +2461,9 @@ keeps its state on the laptop and moves it into the bucket afterwards.
 
    ```sh
    export TF_VAR_region=$(yq -r .aws.region "$(git rev-parse --show-toplevel)/platform.yaml")
+   export TF_VAR_github_repository=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+   export TF_VAR_github_subject_prefix=$(gh api "repos/$TF_VAR_github_repository" \
+     --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"')   # as terraform-plan.yml builds it
    printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
    terraform init
    terraform apply                            # read the plan first
@@ -2492,7 +2500,8 @@ keeps its state on the laptop and moves it into the bucket afterwards.
 
 From then on, `terraform init` here takes `-backend-config=bucket=<account_id>-tfstate
 -backend-config=region=<aws.region>`, and Terraform `TF_VAR_region`: both are `platform.yaml`'s
-`aws.region` (PT-276).
+`aws.region`, with the repository's `TF_VAR_github_repository` and
+`TF_VAR_github_subject_prefix` (PT-276; step 2's exports).
 
 Only a token from this repository's main branch may assume `platform-ci` (`oidc.tf`): a
 refused one fails `configure-aws-credentials` with "Not authorized to perform
@@ -2507,6 +2516,9 @@ Block Public Access and EBS encryption by default off again.
 ```sh
 cd infra/aws/foundation
 export TF_VAR_region=$(yq -r .aws.region ../../../platform.yaml)
+export TF_VAR_github_repository=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+export TF_VAR_github_subject_prefix=$(gh api "repos/$TF_VAR_github_repository" \
+  --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"')   # as terraform-plan.yml builds it
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
 terraform destroy                            # the bucket too, with every version in it (force_destroy)
