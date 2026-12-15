@@ -432,8 +432,8 @@ and no `$` or `{` outside quotes: bash's `$'...'` and brace expansion could hide
 URL or `owner/repo#n` selector (it picks its own repo) and a `repo:`/`org:`/`user:` search
 qualifier on a list are refused too.
 A run with no app repo gets no `gh issue` or `gh pr` read at all; the one other `gh pr` it
-lets through is the alone revert's `gh pr create --repo easypeasyops/platform` (the
-permission rules decide whether the run has it). The same hook allows a `curl` only as
+lets through is the alone revert's `gh pr create` to this repo (`ONCALL_PLATFORM_REPO`, which
+the check sets from `platform.yaml`; the permission rules decide whether the run has it). The same hook allows a `curl` only as
 `curl -s <url>`, one plain command: the read rules match a prefix, so a flag after the URL
 (`-o <file>`, `-X`, `-d`) would otherwise pass them. Likewise `git log` and `git show` only
 as one plain command without `--output` (or an abbreviation of it), which writes a file.

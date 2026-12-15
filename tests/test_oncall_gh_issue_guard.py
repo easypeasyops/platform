@@ -26,6 +26,12 @@ PLATFORM_PR = (
 )
 
 
+@pytest.fixture(autouse=True)
+def platform_repo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check sets the platform's repo from platform.yaml for each run (PT-279)."""
+    monkeypatch.setenv("ONCALL_PLATFORM_REPO", "easypeasyops/platform")
+
+
 @pytest.mark.parametrize(
     "command",
     [
@@ -144,6 +150,13 @@ def test_the_alone_runs_pr_is_the_guards_to_allow_whether_or_not_the_run_has_a_r
     repo: str,
 ) -> None:
     assert guard.refusal(PLATFORM_PR, repo) is None  # the permission rules decide who has it
+
+
+def test_without_the_platform_repo_the_alone_runs_pr_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ONCALL_PLATFORM_REPO")
+    assert guard.refusal(PLATFORM_PR, REPO)
 
 
 def test_no_repo_for_the_run_refuses_every_gh_issue() -> None:

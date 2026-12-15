@@ -25,7 +25,7 @@ first (How, step 3), so the PR can name it, then:
    .claude/worktrees/oncall-pt-<n> origin/main`.
 2. `git -C <worktree> revert --no-edit <sha>` of the merge that caused the problem, with the
    evidence that it did. Nothing else goes in the PR.
-3. `git -C <worktree> push -u origin HEAD`, then `gh pr create --repo easypeasyops/platform
+3. `git -C <worktree> push -u origin HEAD`, then `gh pr create --repo <the platform's repo>
    --base main --head oncall/pt-<n>-<slug> --title 'oncall: PT-<n>: ...' --body '...'`, one
    plain command, the body in single quotes: what it reverts, the problem id, the
    evidence. Don't turn on auto-merge: the check does, after checking the PR's files.

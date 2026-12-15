@@ -7,7 +7,7 @@
 #   actions:              what an `alone` alert may do. Nothing else is done alone.
 #     <name>:
 #       does: <text>      the action, as the agent carries it out
-#       repo: <owner/name, or "an app's repo"; absent: no repo change>
+#       repo: <"the platform's" (platform.yaml's github), or "an app's repo"; absent: no repo change>
 #       writes: [<glob>]  the paths a PR of this action may change; [] means no PR
 #       never: [<glob>]   paths it must not change, even where `writes` matches
 #     Globs are Python fnmatch patterns on repo-relative paths: `*` matches across `/`.
@@ -44,7 +44,7 @@ actions:
     writes: []
   revert-merge:
     does: Revert, in a PR, the merge to main that caused the alert; squash auto-merge, then verify it clears
-    repo: easypeasyops/platform
+    repo: the platform's
     writes: ["*"]
     never:
       - apps/*/envs/prod.yaml # the owner merges these (CLAUDE.md)

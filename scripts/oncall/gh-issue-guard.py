@@ -13,7 +13,7 @@ repo, and no `;`, `&`, `|`, `<`, `>` or newline outside quotes, nor `$(`, `${` o
 outside single quotes.
 
 `gh pr` (PT-242) is held to the same: `gh pr list` and `gh pr view` on that repo, and one
-`gh pr create --repo easypeasyops/platform` (the `alone:` revert's PR; the permission rules
+`gh pr create --repo <ONCALL_PLATFORM_REPO>` (the `alone:` revert's PR; the permission rules
 decide whether this run has it). Every other `gh pr` subcommand or repo is refused.
 
 A `curl` command is refused too unless it is exactly `curl -s <url>`, one plain command: the
@@ -30,7 +30,6 @@ import re
 import shlex
 import sys
 
-PLATFORM = "easypeasyops/platform"  # the alone revert's PR, from allowed-tools.txt
 PR_READS = ("list", "view")
 
 
@@ -95,7 +94,8 @@ def gh_refusal(command: str, repo: str) -> str | None:
     except ValueError as error:
         return f"unparsable: {error}"
     if words[:3] == ["gh", "pr", "create"]:
-        allowed = PLATFORM
+        # the alone revert's PR: platform.yaml's repo, which the check sets (PT-279)
+        allowed = os.environ.get("ONCALL_PLATFORM_REPO", "")
     elif words[:2] == ["gh", "pr"]:
         if words[2:3] and words[2] not in PR_READS:
             return f"gh pr {words[2]}: only gh pr list and view"
@@ -104,6 +104,8 @@ def gh_refusal(command: str, repo: str) -> str | None:
         allowed = repo
     else:
         return "the command must start with `gh issue` or `gh pr`"
+    if not allowed and words[:3] == ["gh", "pr", "create"]:
+        return "no ONCALL_PLATFORM_REPO for this run: no gh pr create"
     if not allowed:
         return "this run has no app repo: no gh issue or gh pr command"
     for word in words[2:]:
