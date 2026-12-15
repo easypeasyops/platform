@@ -28,6 +28,7 @@ BASE = "https://api.atlassian.com/ex/confluence/cloud-1"
 EMAIL = "ci-bot@example.invalid"
 API_TOKEN = "fake-confluence-token-0000"  # noqa: S105 (a fake)
 GH_TOKEN = "fake-github-token-0000"  # noqa: S105 (a fake)
+ORG = "easypeasyops"  # the fixtures' org, as --org passes platform.yaml's
 EDIT = "2026-12-01T09:00:00.000Z"
 
 
@@ -50,7 +51,7 @@ def page(
         title=title,
         url=f"https://example.atlassian.net/wiki/{title}",
         edited=edited,
-        links=[wd.Link(repo, ref, *link_parts(path)) for path in paths],
+        links=[wd.Link(ORG, repo, ref, *link_parts(path)) for path in paths],
     )
 
 
@@ -102,19 +103,23 @@ class FakeApi:
 
 def test_links_from_a_real_shaped_page() -> None:
     storage = fixture("pages-1.json")["results"][0]["body"]["storage"]["value"]
-    assert wd.links(storage) == [
-        wd.Link("platform", "main", "docs/RUNBOOK.md"),  # #L anchor dropped
-        wd.Link("platform", "main", "docs/DESIGN.md", "design-goals"),  # #heading anchor kept
-        wd.Link("platform", "main", "deploy/policies"),  # a folder (tree) is kept
+    assert wd.links(storage, ORG) == [
+        wd.Link(ORG, "platform", "main", "docs/RUNBOOK.md"),  # #L anchor dropped
+        wd.Link(ORG, "platform", "main", "docs/DESIGN.md", "design-goals"),  # #heading anchor kept
+        wd.Link(ORG, "platform", "main", "deploy/policies"),  # a folder (tree) is kept
     ]  # the ?plain=1 duplicate once, no other-org, /pull/ or Confluence link
 
 
 def test_link_to_a_folder_has_no_blob_kind_and_a_root_link_is_empty_path() -> None:
     found = wd.links(
         '<a href="https://github.com/easypeasyops/platform/tree/v1.2.0/">root</a>'
-        '<a href="https://github.com/easypeasyops/platform/tree/main/deploy/">dir</a>'
+        '<a href="https://github.com/easypeasyops/platform/tree/main/deploy/">dir</a>',
+        ORG,
     )
-    assert found == [wd.Link("platform", "v1.2.0", ""), wd.Link("platform", "main", "deploy")]
+    assert found == [
+        wd.Link(ORG, "platform", "v1.2.0", ""),
+        wd.Link(ORG, "platform", "main", "deploy"),
+    ]
     assert found[0].url.endswith("/tree/v1.2.0/")
 
 
@@ -122,16 +127,18 @@ def test_links_keep_page_order_and_decode_paths() -> None:
     found = wd.links(
         '<a href="https://github.com/easypeasyops/b/blob/main/z.md">z</a>'
         '<a href="https://github.com/easypeasyops/a/blob/main/my%20doc.md?x=1">a</a>'
-        '<a href="https://github.com/easypeasyops/b/blob/main/z.md#top">z again</a>'
+        '<a href="https://github.com/easypeasyops/b/blob/main/z.md#top">z again</a>',
+        ORG,
     )
-    assert found == [wd.Link("b", "main", "z.md"), wd.Link("a", "main", "my doc.md")]
+    assert found == [wd.Link(ORG, "b", "main", "z.md"), wd.Link(ORG, "a", "main", "my doc.md")]
 
 
 def test_links_keep_an_anchor_to_a_sectioned_file_as_a_different_link_but_not_a_line() -> None:
     base = "https://github.com/easypeasyops/platform/blob/main/docs/"
     found = wd.links(
         f'<a href="{base}RUNBOOK.md#Tear-it-all-down">a</a><a href="{base}RUNBOOK.md#L10-L20">b</a>'
-        f'<a href="{base}RUNBOOK.md#kubectl-access">c</a><a href="{base}OTHER.md#top">d</a>'
+        f'<a href="{base}RUNBOOK.md#kubectl-access">c</a><a href="{base}OTHER.md#top">d</a>',
+        ORG,
     )
     assert [(link.path, link.anchor) for link in found] == [
         ("docs/RUNBOOK.md", "tear-it-all-down"),
@@ -184,20 +191,20 @@ def test_confluence_pages_follow_next_cursor_with_basic_auth() -> None:
             return fixture("pages-2.json")
         raise AssertionError(f"unexpected request {url}")
 
-    pages = wd.confluence_pages(fetch, "cloud-1", "QUJD", "PLAT")
+    pages = wd.confluence_pages(fetch, "cloud-1", "QUJD", "PLAT", ORG)
 
     assert [p.title for p in pages] == ["Runbook map", "Alerts", "Chart notes"]
     assert pages[0].url == "https://example.atlassian.net/wiki/spaces/PLAT/pages/1001/Runbook+map"
     assert pages[2].url == "https://example.atlassian.net/wiki/spaces/PLAT/pages/1003/Chart+notes"
     assert pages[0].edited == "2026-12-01T09:00:00.000Z"
-    assert pages[2].links == [wd.Link("platform", "main", "charts/service/values.yaml")]
+    assert pages[2].links == [wd.Link(ORG, "platform", "main", "charts/service/values.yaml")]
     assert len(calls) == 3
     assert all(headers == {"Authorization": "Basic QUJD"} for _, headers in calls)
 
 
 def test_confluence_pages_without_the_space_exits() -> None:
     with pytest.raises(SystemExit, match="no space NOPE"):
-        wd.confluence_pages(lambda url, headers: {"results": []}, "cloud-1", "QUJD", "NOPE")
+        wd.confluence_pages(lambda url, headers: {"results": []}, "cloud-1", "QUJD", "NOPE", ORG)
 
 
 # --- report() ------------------------------------------------------------------------------
@@ -471,7 +478,7 @@ def env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv("CONFLUENCE_API_TOKEN", API_TOKEN)
     monkeypatch.setenv("GH_TOKEN", GH_TOKEN)
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    monkeypatch.setattr(sys, "argv", ["wiki-drift.py"])
+    monkeypatch.setattr(sys, "argv", ["wiki-drift.py", "--org", ORG])
     return output
 
 
@@ -540,7 +547,7 @@ def test_main_out_writes_the_report_to_the_file(
     tmp_path: Path,
 ) -> None:
     target = tmp_path / "report.md"
-    monkeypatch.setattr(sys, "argv", ["wiki-drift.py", "--out", str(target)])
+    monkeypatch.setattr(sys, "argv", ["wiki-drift.py", "--org", ORG, "--out", str(target)])
     monkeypatch.setattr(wd, "fetch_json", confluence_and_github(FakeApi()))
 
     assert wd.main() == 1  # every link is dead: the tree 404s

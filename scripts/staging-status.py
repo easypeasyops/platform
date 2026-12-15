@@ -1,6 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
+# dependencies = ["pyyaml==6.0.3"]
 # ///
 """Post staging's deploy result where CI can read it (PT-189).
 
@@ -24,13 +25,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 ROOT = Path(__file__).resolve().parent.parent
+GITHUB = yaml.safe_load((ROOT / "platform.yaml").read_text())["github"]  # PT-279
+REPO = f"{GITHUB['org']}/{GITHUB['repo']}"
+CHART_REPO = f"oci://ghcr.io/{GITHUB['org']}/charts/service"
 STATE = Path(
     os.environ.get("STAGING_STATUS_STATE", Path.home() / ".local/state/easypeasyops-staging")
 )
-REPO = "easypeasyops/platform"
 CONTEXT = "kind-shortly"
-CHART_REPO = "oci://ghcr.io/easypeasyops/charts/service"
 LABEL = "com.easypeasyops.staging-status"
 INTERVAL_SECONDS = 300
 

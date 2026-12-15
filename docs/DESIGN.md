@@ -324,6 +324,14 @@ skill, also through the Skill tool, but only when the command needs no permissio
 (`scripts/oncall-check.py`, `wiki-drift.yml` with `yq`). `tests/test_platform_config.py`
 fails when another tracked file holds the cloudId, or the site outside a link to one page.
 
+The `github:` block (PT-279) names the org and this repo. Scripts read it (`new-app.py`,
+`check-apps.py`, `staging-status.py`; `wiki-drift.py` gets `--org` from its workflow), and the
+same test fails when a script names the org as a GitHub owner: `github.com/<org>`,
+`ghcr.io/<org>`, `<org>/<repo>`. The label domain `<org>.github.io` (PT-275) and local names
+such as Keychain items and launchd labels (PT-278) are not GitHub's and are left to their
+tickets. Workflows and skills follow in the rest of PT-279's stack; until then the test lists
+the scripts still to convert.
+
 ## The platform chart
 
 `deploy/argocd/platform/` is a Helm chart whose templates are Argo CD Applications

@@ -34,7 +34,8 @@ from tests.test_alerting import apps_routes_apps
 
 ROOT = Path(__file__).resolve().parent.parent
 FAKE = Path(__file__).resolve().parent / "fake_github.py"
-ORG = "easypeasyops"
+# Not the real org: new-app.py takes it from the platform.yaml the world writes (PT-279).
+ORG = "fake-org"
 TEMPLATE = f"{ORG}/app-template"
 LANGS = ("python", "java", "rust")
 # What new-app.py and check-apps.py read from the platform checkout they run in.
@@ -267,6 +268,8 @@ def world(tmp_path: Path) -> World:
     # servicemonitor's probe is with the tools' (it is on their listener): it goes too.
     tools = files["deploy/argocd/platform/values.yaml"]
     files["deploy/argocd/platform/values.yaml"] = re.sub(r".*# servicemonitor-.*\n", "", tools)
+    config = (ROOT / "platform.yaml").read_text()
+    files["platform.yaml"] = re.sub(r"(?m)^(  org:) .*", rf"\1 {ORG}", config)
     sha = _commit(w.platform, files, w.bare(f"{ORG}/platform"))
     for tag in CHART_TAGS:
         _git("tag", tag, cwd=w.platform)
@@ -719,7 +722,12 @@ def test_local_changes_nothing_on_github(world: World) -> None:
 
     env = yaml.safe_load((world.platform / "apps/shop/envs/staging.yaml").read_text())
     assert env["chart"] == {"version": "1.7.1", "digest": digest("service/v1.7.1")}
-    assert (world.platform / "apps/shop/project.yaml").is_file()
+    project = (world.platform / "apps/shop/project.yaml").read_text()
+    assert f"oci://ghcr.io/{ORG}/charts/service" in project
+    assert f"https://github.com/{ORG}/platform.git" in project
+    real = yaml.safe_load((ROOT / "platform.yaml").read_text())["github"]["org"]
+    shown = result.stdout + result.stderr + project
+    assert not re.search(rf"(github\.com|ghcr\.io)/{real}\b|\b{real}/", shown)  # PT-279
     assert "staging.shop.localhost" in (world.platform / "apps/front-door-probes.yaml").read_text()
     assert "name: shop-reader" in (world.platform / "deploy/secrets/app-stores.yaml").read_text()
     assert not world.bare(f"{ORG}/shop").exists()
