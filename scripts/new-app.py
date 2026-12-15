@@ -5,7 +5,7 @@
 # ///
 """Take a new app from a template repo to prod, in three steps that each stop at a wait.
 
-    uv run --script <platform>/scripts/new-app.py create  <app> --lang python   # or java, rust, ...
+    uv run --script <platform>/scripts/new-app.py create  <app> --lang python [--team <team>]
     uv run --script <platform>/scripts/new-app.py staging <app> [--env-file <dotenv file>]
     uv run --script <platform>/scripts/new-app.py prod    <app>
 
@@ -21,7 +21,9 @@ origin/main, so the checkout you run it from is left alone.
            ghcr.io/<org>/<repo>/<app>), refreshes the lockfile, regenerates the SLO
            rules with gen_slo_rules.py at the app's platform.lock commit, and pushes. It
            sets the repo to squash-only with auto-merge, makes `ci` required on main, and
-           tags <app>/v<version>, which releases the image. Renovate needs no step: its
+           tags <app>/v<version>, which releases the image. With --team, the org's team of
+           that slug (checked before the repo is created) gets push on the repo; without,
+           it prints the command that grants a team that (PT-282). Renovate needs no step: its
            app is installed on every repo in the org, and the template's renovate.json5
            configures it.
   staging  waits for the release and puts its image digest in the app's
@@ -534,8 +536,11 @@ def create(
     version: str,
     ref: str | None,
     local: bool,
+    team: str | None = None,
 ) -> None:
     placeholder = f"{lang}-template"
+    if team and not local:  # a wrong slug stops here, before there is a repo to clean up
+        run("gh", "api", f"orgs/{ORG}/teams/{team}", "--silent")
     if local:  # read only: a clone of the template, no repo of the app's
         branch = ["--branch", ref] if ref else []
         run("gh", "repo", "clone", template, str(d), "--", "-q", *branch)
@@ -614,6 +619,13 @@ def create(
         check=True,
         stdout=subprocess.DEVNULL,
     )
+    grant = ["gh", "api", "-X", "PUT", f"orgs/{ORG}/teams/{team or '<team>'}/repos/{repo}"]
+    grant += ["-f", "permission=push"]
+    if team:
+        run(*grant)
+        print(f"{team} can push to {repo}.")
+    else:
+        print(f"No --team: to let the app's team push to {repo}, run\n  {' '.join(grant)}")
     tag = f"{app}/v{version}"
     run("git", "tag", tag, cwd=d)
     run("git", "push", "origin", tag, cwd=d)
@@ -721,6 +733,7 @@ def main() -> None:
     p.add_argument("--local", action="store_true", help="create, staging: change nothing on GitHub")
     p.add_argument("--template-ref", help="create --local: the template's branch, tag or commit")
     p.add_argument("--no-merge", action="store_true", help="staging: no auto-merge for its PR")
+    p.add_argument("--team", help="create: the org team (its slug) that gets push on the repo")
     a = p.parse_args()
     if a.no_merge and (a.step != "staging" or a.local or a.env_file):
         sys.exit("--no-merge is for staging alone, without --local (no PR) or --env-file (a merge)")
@@ -732,10 +745,14 @@ def main() -> None:
         sys.exit("--template-ref is for create --local: a new repo starts from the default branch")
     if a.local and a.step == "prod":
         sys.exit(f"--local is for create and staging: prod is {OWNER}'s merge")
+    if a.team and a.step != "create":
+        sys.exit("--team is for create: the team's access is set when the repo is made")
+    if a.team and not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", a.team):
+        sys.exit(f"{a.team}: a team slug is lowercase letters, digits, dashes and underscores")
     if a.step == "create":
         if not a.lang:
             sys.exit("create needs --lang: which apps/<lang>-template to start from")
-        create(a.app, repo, d, a.template, a.lang, a.version, a.template_ref, a.local)
+        create(a.app, repo, d, a.template, a.lang, a.version, a.template_ref, a.local, a.team)
     elif a.step == "staging":
         if a.env_file and not a.env_file.is_file():
             sys.exit(f"--env-file: no such file: {a.env_file}")

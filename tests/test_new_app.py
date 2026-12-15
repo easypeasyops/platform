@@ -351,6 +351,24 @@ def test_create_sets_up_the_repo_and_tags_the_first_release(world: World) -> Non
     assert _git("tag", cwd=world.bare(repo)).split() == ["shop/v0.1.0"]
 
 
+def test_create_team_grants_the_team_push_on_the_new_repo(world: World) -> None:
+    """PT-282: the app's team can push to its repo; the team is checked before the repo exists."""
+    result = world.new_app("create", "shop", "--lang", "python", "--team", "payments")
+    [check] = world.calls("gh", "api", f"orgs/{ORG}/teams/payments")
+    [grant] = world.calls("gh", "api", "-X", "PUT", f"orgs/{ORG}/teams/payments/repos/{ORG}/shop")
+    assert grant["cmd"][5:] == ["-f", "permission=push"]
+    calls = [c["cmd"] for c in world.calls("gh")]
+    assert calls.index(check["cmd"]) < calls.index(world.calls("gh", "repo", "create")[0]["cmd"])
+    assert "payments can push to" in result.stdout
+
+
+def test_create_without_team_prints_the_command_to_grant_one(world: World) -> None:
+    result = world.new_app("create", "shop", "--lang", "python")
+    assert not world.calls("gh", "api", "-X", "PUT")
+    want = f"gh api -X PUT orgs/{ORG}/teams/<team>/repos/{ORG}/shop -f permission=push"
+    assert want in result.stdout
+
+
 def _check_apps(world: World, branch: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """scripts/check-apps.py, as the platform's branch has it, on that branch, with helm and
     GitHub's raw files faked: the chart releases are CHART_TAGS, and render the HTTPRoute of
@@ -716,6 +734,8 @@ def test_dir_and_version_name_the_checkout_and_the_first_release(world: World) -
     [
         (["create", "Shop", "--lang", "python"], "an app name is lowercase letters"),
         (["create", "shop"], "create needs --lang"),
+        (["staging", "shop", "--team", "payments"], "--team is for create"),
+        (["create", "shop", "--lang", "python", "--team", "Pay ments"], "a team slug is"),
         (
             ["create", "shop", "--lang", "go"],
             f"{TEMPLATE} has no apps/go-template/, only: "

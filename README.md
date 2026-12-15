@@ -56,6 +56,16 @@ golden files (`scripts/chart-golden.sh`), tests the SLO generator
 
 ## Onboarding an app
 
+Before you start, the team (PT-282):
+
+- **A GitHub team** in the org, made by the owner: the script won't create teams. `new-app.py
+  create <app> --team <team-slug>` gives it push on the new repo. Without `--team`, `create`
+  prints the `gh api` command that does it.
+- **Slack:** the team's member IDs in the app's `deploy/alerts.yaml`, so `staging` invites them
+  into `#<app>-alerts-staging` and `#<app>-alerts-prod` (PT-270).
+- **Where the team tracks its work:** the app repo's issues, or a Jira project the owner sets
+  up. App bugs go there, not in PT.
+
 Start from the template,
 [easypeasyops/app-template](https://github.com/easypeasyops/app-template): a minimal
 service with the whole app contract filled in (release workflow, CI on the reusable
