@@ -346,7 +346,8 @@ lock lines stay as they are. The org is lowercase: it names `ghcr.io` images, wh
 Renovate can't read the file; the test checks its copy of the org instead. Skills write
 `<org>` and `<platform>` (`github.org`, and it with `github.repo`), filled from the
 `platform.yaml` their `!`-command injects; agents, which have no injection, say "this
-platform repo".
+platform repo". The skills that go through the app repos find them at run time as the org's
+repos holding a `platform.lock`, never from a list.
 
 `prefix:` (PT-278) names what the platform leaves on the Mac: Keychain services
 `<prefix>-*`, launchd labels `com.<prefix>.*`, `~/.local/state/<prefix>*`,
