@@ -15,6 +15,8 @@
 # PodMonitor, all up; Prometheus has loaded each PrometheusRule's groups; NetworkPolicy is
 # enforced on each app Service (netpol_probe); the admission policies refuse a foreign image
 # and one without provenance (admission_refuses). A failed check exits (die).
+# shellcheck source=scripts/lib/platform-config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/platform-config.sh"
 PROM=/api/v1/namespaces/monitoring/services/http:kps-prometheus:9090/proxy
 
 pass() { echo "ok   $* (${SECONDS}s)"; }
@@ -326,6 +328,7 @@ e2e_checks() {
   app=$(kube get namespace "$ns" -o jsonpath='{.metadata.labels.easypeasyops\.github\.io/app}')
   [[ -n "$app" ]] || die "admission: $ns has no easypeasyops.github.io/app label, so no image policy selects it"
   admission_refuses "$ns" app-allowed-images docker.io/library/busybox:1.37.0
+  org=$(platform_config github.org) # PT-279
   admission_refuses "$ns" require-release-provenance \
-    "ghcr.io/easypeasyops/e2e-unreleased/$app@sha256:$(printf '0%.0s' {1..64})"
+    "ghcr.io/$org/e2e-unreleased/$app@sha256:$(printf '0%.0s' {1..64})"
 }

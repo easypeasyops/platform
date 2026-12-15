@@ -38,6 +38,7 @@ class Laptop:
         self.state = tmp_path / "watchdog.json"
         self.watch = receiver.Watch(
             self.state,
+            "acme/platform",
             awake=lambda: self.awake,
             wall=lambda: self.wall,
             cluster=lambda: self.cluster,
@@ -169,6 +170,6 @@ def test_the_installer_fills_every_placeholder_of_the_plist() -> None:
     plist = (ROOT / "scripts/watchdog-receiver.plist").read_text()
     installer = (ROOT / "scripts/install-watchdog-receiver.sh").read_text()
     placeholders = set(re.findall(r"__[A-Z]+__", plist))
-    assert placeholders == {"__UV__", "__SCRIPT__", "__LOG__"}
+    assert placeholders == {"__UV__", "__SCRIPT__", "__REPO__", "__LOG__"}
     for p in placeholders:
         assert f"s|{p}|" in installer

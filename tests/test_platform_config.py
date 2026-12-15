@@ -80,19 +80,12 @@ ORG_USE = re.compile(
 # skills, and empties PENDING.
 GUARDED = re.compile(r"(scripts|tools/[^/]+/scripts)/")
 PENDING = {
-    "scripts/cluster.sh",
-    "scripts/kind-e2e.sh",
-    "scripts/lib/e2e-checks.sh",
     "scripts/oncall-check.py",
     "scripts/oncall-drill.py",
     "scripts/oncall/allowed-tools.txt",
     "scripts/oncall/allowlist.yaml",
     "scripts/oncall/brief.md",
     "scripts/oncall/gh-issue-guard.py",
-    "scripts/release-chart.sh",
-    "scripts/test-slo-generator.sh",
-    "scripts/verify-image.sh",
-    "scripts/watchdog-receiver.py",
 }
 
 
@@ -160,3 +153,17 @@ def test_a_skill_renders_a_fake_owner(tmp_path: Path) -> None:
         ["sh", "-c", command], cwd=tmp_path, capture_output=True, check=True, text=True
     ).stdout
     assert "name: Ada" in out
+
+
+def test_the_shell_reader_reads_every_value_as_yaml_does() -> None:
+    """scripts/lib/platform-config.sh, the yq-free reader the shell scripts use (PT-279)."""
+    keys = [f"{s}.{k}" for s, values in CONFIG.items() for k in values]
+    script = '. scripts/lib/platform-config.sh; for k; do platform_config "$k"; done'
+    read = subprocess.run(
+        ["bash", "-c", script, "bash", *keys], cwd=ROOT, capture_output=True, check=True, text=True
+    ).stdout.splitlines()
+    assert read == [str(CONFIG[k.split(".")[0]][k.split(".")[1]]) for k in keys]
+    missing = subprocess.run(
+        ["bash", "-c", ". scripts/lib/platform-config.sh; platform_config github.nope"], cwd=ROOT
+    )
+    assert missing.returncode != 0
