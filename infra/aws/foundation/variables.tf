@@ -9,9 +9,8 @@ variable "account_id" {
 }
 
 variable "region" {
-  description = "Where the state bucket lives and the EKS module builds. The Free plan's service control policies deny EKS and EC2 in us-east-1 and us-west-2."
+  description = "Where the state bucket lives and the EKS module builds: platform.yaml's aws.region (TF_VAR_region). The project's plan denies EKS and EC2 in any other region."
   type        = string
-  default     = "us-east-2"
 }
 
 variable "budget_usd" {
@@ -26,13 +25,11 @@ variable "budget_email" {
 }
 
 variable "github_repository" {
-  description = "The repository whose workflows, from main, may assume the CI role (owner/name)."
+  description = "The repository whose workflows, from main, may assume the CI role (owner/name): CI's github.repository (TF_VAR_github_repository)."
   type        = string
-  default     = "easypeasyops/platform"
 }
 
 variable "github_subject_prefix" {
-  description = "How that repository's OIDC tokens begin their sub claim: GitHub's immutable subject, with the owner's and the repository's IDs (gh api repos/<owner>/<name>/actions/oidc/customization/sub --jq .sub_claim_prefix)."
+  description = "How that repository's OIDC tokens begin their sub claim: GitHub's immutable subject, repo:<owner>@<owner id>/<name>@<repository id>. CI builds it from its own run (terraform-plan.yml); by hand, RUNBOOK.md, The AWS foundation."
   type        = string
-  default     = "repo:easypeasyops@348970405/platform@1436120298"
 }

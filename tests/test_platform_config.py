@@ -167,3 +167,35 @@ def test_the_shell_reader_reads_every_value_as_yaml_does() -> None:
         ["bash", "-c", ". scripts/lib/platform-config.sh; platform_config github.nope"], cwd=ROOT
     )
     assert missing.returncode != 0
+
+
+def test_platform_yaml_names_each_clouds_region() -> None:
+    """PT-276: Terraform, the workflows and scripts/cloud/eks.sh read the regions here."""
+    assert re.fullmatch(r"[a-z]{2}-[a-z]+-\d", CONFIG["aws"]["region"])
+    assert re.fullmatch(r"[a-z]+-[a-z]+\d", CONFIG["gcp"]["region"])
+
+
+def test_infra_and_workflows_take_the_regions_from_platform_yaml() -> None:
+    """A region literal under infra/ or .github/ is a copy; module tests' fixtures may keep
+    one, as they don't reach a cloud."""
+    regions = re.compile("|".join(re.escape(CONFIG[c]["region"]) for c in ("aws", "gcp")))
+    copies = [
+        name
+        for name, text in tracked().items()
+        if name.startswith(("infra/", ".github/"))
+        and "/tests/" not in name
+        and regions.search(text)
+    ]
+    assert copies == [], "read the region from platform.yaml instead"
+
+
+def test_terraform_takes_the_ci_repository_from_github() -> None:
+    """PT-276: the foundations trust the repository a run comes from, never a default of
+    ours. Our org's and repository's numeric IDs appear nowhere under infra/ or .github/."""
+    ids = re.compile(r"348970405|1436120298|easypeasyops/platform\"")
+    copies = [
+        name
+        for name, text in tracked().items()
+        if name.startswith(("infra/", ".github/")) and "/tests/" not in name and ids.search(text)
+    ]
+    assert copies == [], "derive the repository from GitHub instead (terraform-plan.yml)"

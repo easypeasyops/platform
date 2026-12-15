@@ -14,6 +14,10 @@ mock_provider "aws" {
 variables {
   account_id   = "123456789012"
   budget_email = "alerts@example.com"
+  region       = "us-east-2" # platform.yaml's aws.region in a real apply
+  # CI's own repository in a real apply (terraform-plan.yml).
+  github_repository     = "example/platform"
+  github_subject_prefix = "repo:example@1/platform@2"
 }
 
 run "secret_store_reads_its_own_secrets_only" {
