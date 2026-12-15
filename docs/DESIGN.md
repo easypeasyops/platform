@@ -342,8 +342,9 @@ tickets. A workflow that runs here uses GitHub's own `github.repository_owner` o
 `github.repository`, which name the same org by definition. The reusable workflows run in the
 app's repo, where there is no `platform.yaml`: they read `<org>/<repo>@<sha>` from its
 `platform.lock` and check out the repository it names, so any org's platform works and apps'
-lock lines stay as they are. The org is lowercase: it names `ghcr.io` images, which must be. Renovate can't read the file; the test checks its copy of the org
-instead. Skills follow in the rest of PT-279's stack.
+lock lines stay as they are. The org is lowercase: it names `ghcr.io` images, which must be.
+Renovate can't read the file; the test checks its copy of the org instead. Skills follow in
+the rest of PT-279's stack.
 
 `prefix:` (PT-278) names what the platform leaves on the Mac: Keychain services
 `<prefix>-*`, launchd labels `com.<prefix>.*`, `~/.local/state/<prefix>*`,
