@@ -2649,7 +2649,7 @@ waits until GCP has, before `destroy`.
 summer: the cron is 13:41 UTC) and on a merge that changes it (below): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
 install the platform at the run's commit with `PROFILE=gke`, the checks kind's e2e runs on
 every app namespace (`scripts/cloud-run.sh gke check`, the same `scripts/lib/e2e-checks.sh`;
-its step 6 dry-runs a foreign image and an unsigned one of the app, and fails unless
+its step 6 dry-runs a foreign image and an unreleased one of the app, and fails unless
 `app-allowed-images` and `require-release-provenance` refuse them by name, PT-171, PT-257),
 Alertmanager delivering the Watchdog (as kind's e2e, PT-287), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
 then the teardown, a job of its own (the job *Cloud run* is the verdict, minutes before
