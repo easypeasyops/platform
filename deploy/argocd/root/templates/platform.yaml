@@ -13,7 +13,7 @@ metadata:
 spec:
   project: platform
   source:
-    repoURL: https://github.com/easypeasyops/platform.git
+    repoURL: {{ .Values.repoURL }}
     targetRevision: {{ .Values.revision }}
     path: deploy/argocd/platform
     helm:

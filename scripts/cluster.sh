@@ -81,6 +81,11 @@ source "$ROOT/scripts/lib/bucket.sh"
 # Grafana's and Argo CD's admin passwords, kept in Keychain across rebuilds: create (PT-204)
 # shellcheck source=scripts/lib/admin-logins.sh
 source "$ROOT/scripts/lib/admin-logins.sh"
+# The org and repo the cluster pulls from and admits (platform.yaml, PT-275)
+# shellcheck source=scripts/lib/platform-config.sh
+source "$ROOT/scripts/lib/platform-config.sh"
+GITHUB_ORG=$(platform_config github.org)
+PLATFORM_REPO_URL="https://github.com/$GITHUB_ORG/$(platform_config github.repo).git"
 # Argo CD: deploys the platform and the app from git. Pinned by version and digest beside
 # the platform's other chart pins (deploy/argocd/platform/values.yaml, charts.argocd, which
 # Renovate bumps): the tag says what it is, the digest that it can't change.
@@ -252,13 +257,15 @@ apps_in_chart() { [[ -n "${CLUSTER_OUTPUTS:-}" ]] && on ARGOCD_APPS; }
 
 # The platform root's Helm parameters (a JSON list, as the Application takes them): what git
 # can't know, the node's architecture, which commit to deploy, and which components this
-# cluster wants. components.slack is the argument (platform() decides it). components.argocd:
+# cluster wants; and platform.yaml's org and this repo's URL, which the chart pulls from and
+# admits (PT-275). components.slack is the argument (platform() decides it). components.argocd:
 # Argo CD manages its own install from here on (PT-109).
 root_params() {
   local arch params
   arch=$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
   params=$(printf '[{"name":"arch","value":"%s"},{"name":"revision","value":"%s"},{"name":"components.monitoring","value":"%s"},{"name":"components.slack","value":"%s"},{"name":"components.policies","value":"%s"},{"name":"components.backups","value":"%s"},{"name":"components.argocd","value":"true"}]' \
     "$arch" "${PLATFORM_REVISION:-main}" "$(bool MONITORING)" "$1" "$(bool POLICIES)" "$(bool BACKUPS)")
+  params=${params%]}",{\"name\":\"org\",\"value\":\"$GITHUB_ORG\"},{\"name\":\"repoURL\",\"value\":\"$PLATFORM_REPO_URL\"}]"
   if apps_in_chart; then params=${params%]}',{"name":"components.apps","value":"true"}]'; fi
   # Off unless asked for, unlike the others, and then left out: the laptop's root keeps the
   # parameters it had.
@@ -632,12 +639,14 @@ platform() {
   # earlier version of this function filled with server fields, so every re-run asked to
   # delete metadata.resourceVersion and was refused.
   kubectl create -f "$ROOT/deploy/argocd/platform-bootstrap.yaml" --dry-run=client -o json \
-    | REVISION="$revision" PARAMS="$params" PROFILE="${PROFILE:-}" \
+    | REVISION="$revision" PARAMS="$params" PROFILE="${PROFILE:-}" REPO_URL="$PLATFORM_REPO_URL" \
       CLUSTER_OUTPUTS="${CLUSTER_OUTPUTS:-}" python3 -c '
 import json, os, sys
 app = json.load(sys.stdin)
+app["spec"]["source"]["repoURL"] = os.environ["REPO_URL"]
 app["spec"]["source"]["targetRevision"] = os.environ["REVISION"]
-values = {"revision": os.environ["REVISION"], "parameters": json.loads(os.environ["PARAMS"])}
+values = {"revision": os.environ["REVISION"], "repoURL": os.environ["REPO_URL"],
+          "parameters": json.loads(os.environ["PARAMS"])}
 if os.environ["PROFILE"]:
     values["parameters"].append({"name": "profile", "value": os.environ["PROFILE"]})
     values["profile"] = os.environ["PROFILE"]

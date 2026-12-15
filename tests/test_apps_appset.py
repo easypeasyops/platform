@@ -44,6 +44,29 @@ def test_off_by_default_and_on_it_is_the_file_as_it_is() -> None:
     assert _appsets("--set", "components.apps=true") == [yaml.safe_load(FILE.read_text())]
 
 
+def test_another_org_s_repo_and_chart_registry_replace_ours() -> None:
+    """The ApplicationSet pulls from the chart's repoURL and the service chart from its org's
+    registry (platform.yaml's, from cluster.sh: PT-275); nothing else in it changes."""
+    org, repo = "acme-co", "https://github.com/acme-co/platform.git"
+    sets = ("--set", "components.apps=true", "--set", f"org={org}", "--set", f"repoURL={repo}")
+    (appset,) = _appsets(*sets)
+    original = yaml.safe_load(FILE.read_text())
+    ours = yaml.safe_load(Path(CHART / "values.yaml").read_text())
+    assert appset["spec"]["generators"][0]["git"]["repoURL"] == repo
+    patch, original_patch = (
+        appset["spec"].pop("templatePatch"),
+        original["spec"].pop("templatePatch"),
+    )
+    del appset["spec"]["generators"][0]["git"]["repoURL"]
+    del original["spec"]["generators"][0]["git"]["repoURL"]
+    assert appset == original
+    assert patch == original_patch.replace(ours["repoURL"], repo).replace(
+        f"oci://ghcr.io/{ours['org']}/charts/service", f"oci://ghcr.io/{org}/charts/service"
+    )
+    assert f"- repoURL: oci://ghcr.io/{org}/charts/service" in patch
+    assert f"- repoURL: {repo}" in patch
+
+
 def test_a_cluster_s_values_reach_every_app_over_its_own() -> None:
     cluster = {
         "api_server": {"cidrs": ["10.0.0.2/32"], "port": 443},

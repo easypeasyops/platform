@@ -8,10 +8,14 @@ app's. Inserted into the template patch as JSON; `{{ .app }}-{{ .env }}` in the 
 is the ApplicationSet's to fill. With components.traces, every app's otel.endpoint is the
 collector's OTLP/HTTP address (PT-174): an app that sends no spans ignores it, and the chart
 opens its egress to the collector only then. `suspendedApps` widens the env file's `enabled: false`
-condition to those environments, by name.
+condition to those environments, by name. This repo's URL and the service chart's registry are
+the chart's `repoURL` and `org` (platform.yaml's, from cluster.sh: PT-275); with ours, the file
+is unchanged.
 */}}
 {{- if .Values.components.apps }}
 {{- $appset := .Files.Get "files/applicationset.yaml" }}
+{{- $appset = regexReplaceAll "repoURL: https://github\\.com/[^/\\s]+/[^/\\s]+\\.git" $appset (printf "repoURL: %s" .Values.repoURL) }}
+{{- $appset = regexReplaceAll "oci://ghcr\\.io/[^/\\s]+/charts/service" $appset (printf "oci://ghcr.io/%s/charts/service" .Values.org) }}
 {{- $over := dict }}
 {{- with .Values.cluster.api_server }}
 {{- $to := list }}
