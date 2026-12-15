@@ -80,19 +80,12 @@ ORG_USE = re.compile(
 # skills, and empties PENDING.
 GUARDED = re.compile(r"(scripts|tools/[^/]+/scripts)/")
 PENDING = {
-    "scripts/cluster.sh",
-    "scripts/kind-e2e.sh",
-    "scripts/lib/e2e-checks.sh",
     "scripts/oncall-check.py",
     "scripts/oncall-drill.py",
     "scripts/oncall/allowed-tools.txt",
     "scripts/oncall/allowlist.yaml",
     "scripts/oncall/brief.md",
     "scripts/oncall/gh-issue-guard.py",
-    "scripts/release-chart.sh",
-    "scripts/test-slo-generator.sh",
-    "scripts/verify-image.sh",
-    "scripts/watchdog-receiver.py",
 }
 
 
@@ -162,6 +155,26 @@ def test_a_skill_renders_a_fake_owner(tmp_path: Path) -> None:
     assert "name: Ada" in out
 
 
+def test_the_shell_reader_reads_every_value_as_yaml_does() -> None:
+    """scripts/lib/platform-config.sh, the yq-free reader the shell scripts use (PT-279)."""
+    keys = [
+        f"{s}.{k}"
+        for s, values in CONFIG.items()
+        if isinstance(values, dict)
+        for k, v in values.items()
+        if not isinstance(v, (dict, list))
+    ]
+    script = '. scripts/lib/platform-config.sh; for k; do platform_config "$k"; done'
+    read = subprocess.run(
+        ["bash", "-c", script, "bash", *keys], cwd=ROOT, capture_output=True, check=True, text=True
+    ).stdout.splitlines()
+    assert read == [str(CONFIG[k.split(".")[0]][k.split(".")[1]]) for k in keys]
+    missing = subprocess.run(
+        ["bash", "-c", ". scripts/lib/platform-config.sh; platform_config github.nope"], cwd=ROOT
+    )
+    assert missing.returncode != 0
+
+
 # PT-278: the Mac's local names, built from platform.yaml's prefix in scripts/lib/platform.sh
 # and in each Python script; never written out in a script, workflow or manifest.
 PREFIX = yaml.safe_load((ROOT / "platform.yaml").read_text())["prefix"]
@@ -194,9 +207,6 @@ def test_no_script_workflow_or_manifest_writes_out_a_local_name() -> None:
         if LOCAL_NAMES_FROM_PREFIX.match(name) and LOCAL_NAME.search(text)
     ]
     assert copies == [], "build it from platform.yaml's prefix (scripts/lib/platform.sh)"
-
-
-CONFIG = yaml.safe_load((ROOT / "platform.yaml").read_text())
 
 
 def test_platform_yaml_names_each_clouds_region() -> None:

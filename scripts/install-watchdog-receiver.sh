@@ -21,9 +21,12 @@ PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 DOMAIN=gui/$(id -u)
 
 uv=$(command -v uv) || { echo "uv not found: scripts/install-prereqs.sh" >&2; exit 1; }
+# shellcheck source=scripts/lib/platform-config.sh
+. "$ROOT/scripts/lib/platform-config.sh" # PT-279
+repo="$(platform_config github.org)/$(platform_config github.repo)"
 plist() {
   sed -e "s|__UV__|$uv|" -e "s|__SCRIPT__|$SCRIPT|" -e "s|__LOG__|$LOG|" \
-    -e "s|__LABEL__|$LABEL|" -e "s|__PREFIX__|$PLATFORM_PREFIX|" \
+    -e "s|__LABEL__|$LABEL|" -e "s|__PREFIX__|$PLATFORM_PREFIX|" -e "s|__REPO__|$repo|" \
     "$ROOT/scripts/watchdog-receiver.plist"
 }
 if [[ ${1:-} == --dry-run ]]; then

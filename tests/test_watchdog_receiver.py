@@ -39,6 +39,7 @@ class Laptop:
         self.state = tmp_path / "watchdog.json"
         self.watch = receiver.Watch(
             self.state,
+            "acme/platform",
             awake=lambda: self.awake,
             wall=lambda: self.wall,
             cluster=lambda: self.cluster,
@@ -173,7 +174,14 @@ def test_the_installer_fills_every_placeholder_of_the_plist() -> None:
     plist = (ROOT / "scripts/watchdog-receiver.plist").read_text()
     installer = (ROOT / "scripts/install-watchdog-receiver.sh").read_text()
     placeholders = set(re.findall(r"__[A-Z]+__", plist))
-    assert placeholders == {"__UV__", "__SCRIPT__", "__LOG__", "__LABEL__", "__PREFIX__"}
+    assert placeholders == {
+        "__UV__",
+        "__SCRIPT__",
+        "__REPO__",
+        "__LOG__",
+        "__LABEL__",
+        "__PREFIX__",
+    }
     for p in placeholders:
         assert f"s|{p}|" in installer
 
@@ -182,10 +190,10 @@ def test_the_installers_dry_run_names_everything_from_the_prefix(tmp_path: Path)
     """PT-278: another platform.yaml prefix, and only its names in the plist."""
     root = tmp_path / "platform"
     for f in ("scripts/install-watchdog-receiver.sh", "scripts/lib/platform.sh",
-              "scripts/watchdog-receiver.plist"):  # fmt: skip
+              "scripts/lib/platform-config.sh", "scripts/watchdog-receiver.plist"):  # fmt: skip
         (root / f).parent.mkdir(parents=True, exist_ok=True)
         (root / f).write_text((ROOT / f).read_text())
-    (root / "platform.yaml").write_text("prefix: acme\n")
+    (root / "platform.yaml").write_text("prefix: acme\ngithub:\n  org: acme-org\n  repo: plat\n")
     out = subprocess.run(
         ["bash", str(root / "scripts/install-watchdog-receiver.sh"), "--dry-run"],
         capture_output=True, check=True, text=True,
@@ -194,4 +202,5 @@ def test_the_installers_dry_run_names_everything_from_the_prefix(tmp_path: Path)
     assert "/.local/share/acme/watchdog-receiver.py" in out
     assert "/Library/Logs/acme/watchdog-receiver.log" in out
     assert "<string>acme</string>" in out
+    assert "<string>acme-org/plat</string>" in out  # --repo (PT-279)
     assert "easypeasyops" not in out

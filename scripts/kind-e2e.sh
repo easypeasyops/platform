@@ -3,7 +3,7 @@
 # .github/workflows/reusable-kind-e2e.yml, which runs it in CI after `scripts/cluster.sh up`
 # (ARGOCD_APPS=0) on a fresh kind cluster, from this repo at the app's platform.lock commit.
 #
-#   CHART=oci://ghcr.io/easypeasyops/charts/service@sha256:... IMAGE=aipostit:e2e \
+#   CHART=oci://ghcr.io/<org>/charts/service@sha256:... IMAGE=aipostit:e2e \
 #     APP_REPO=<the app repo's checkout> scripts/kind-e2e.sh aipostit staging
 #
 # As Argo CD would deploy it, without Argo CD:
