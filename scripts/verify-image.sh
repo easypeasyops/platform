@@ -7,10 +7,10 @@
 # passing this after it was deployed is reported (RunningPodFailsPolicy). An app's deploy
 # script calls this for every registry image; it also runs on its own:
 #
-#   scripts/verify-image.sh ghcr.io/easypeasyops/links/shortly@sha256:...
+#   scripts/verify-image.sh ghcr.io/<org>/links/shortly@sha256:...
 #
 # An image is ghcr.io/<owner>/<repo>/<app>: an app in a domain repo (apps/<app>/), owner
-# VERIFY_OWNER (default easypeasyops), released from a <app>/vX.Y.Z tag (platform plan 3.5).
+# VERIFY_OWNER (default platform.yaml's github.org), released from a <app>/vX.Y.Z tag (platform plan 3.5).
 # What is checked (via the signed SLSA provenance from actions/attest-build-provenance):
 #   - the signature chains to Sigstore's public-good root and the GitHub Actions OIDC issuer
 #   - the signer is <owner>/<repo>/.github/workflows/release.yml (not CI, not a fork, not
@@ -25,7 +25,9 @@
 set -euo pipefail
 
 REF="${1:?usage: $0 <registry/image@sha256:digest>}"
-OWNER="${VERIFY_OWNER:-easypeasyops}"
+# shellcheck source=scripts/lib/platform-config.sh
+. "$(dirname "$0")/lib/platform-config.sh"
+OWNER="${VERIFY_OWNER:-$(platform_config github.org)}"
 ATTEMPTS="${VERIFY_ATTEMPTS:-3}"
 BACKOFF="${VERIFY_BACKOFF:-5}"  # seconds before the first retry, doubled after each
 

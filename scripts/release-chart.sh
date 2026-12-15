@@ -5,7 +5,7 @@
 #   scripts/release-chart.sh check <tag>   # stop unless the tag may become a release
 #   scripts/release-chart.sh publish       # package, push, prove the push; prints the digest
 #
-#   REGISTRY   where charts go (default ghcr.io/easypeasyops/charts)
+#   REGISTRY   where charts go (default ghcr.io/<github.org>/charts, from platform.yaml)
 #   PLAIN_HTTP=1  for a local test registry
 #   GITHUB_OUTPUT  when set (Actions), version/ref/digest are written there too
 #
@@ -18,7 +18,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CHART="$ROOT/charts/service"
-REGISTRY="${REGISTRY:-ghcr.io/easypeasyops/charts}"
+# shellcheck source=scripts/lib/platform-config.sh
+. "$ROOT/scripts/lib/platform-config.sh"
+REGISTRY="${REGISTRY:-ghcr.io/$(platform_config github.org)/charts}"
 # Expanded as ${helm_oci[@]+...}: an empty array is "unbound" under set -u in bash 3.2, the Mac's (PT-183).
 helm_oci=()
 if [[ "${PLAIN_HTTP:-0}" == 1 ]]; then helm_oci+=(--plain-http); fi

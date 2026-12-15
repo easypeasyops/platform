@@ -10,12 +10,13 @@
 #                      (new-app.py, PT-270)
 # Token rotation stays off: a rotating token expires within 12 hours, and nothing here would
 # refresh it.
+# __PREFIX__ is platform.yaml's prefix: scripts/setup-slack-app.sh fills it in (PT-278).
 display_information:
-  name: easypeasyops alerts
-  description: Alertmanager's alerts from the easypeasyops platform cluster
+  name: __PREFIX__ alerts
+  description: Alertmanager's alerts from the __PREFIX__ platform cluster
 features:
   bot_user:
-    display_name: easypeasyops-alerts
+    display_name: __PREFIX__-alerts
     always_online: false
 oauth_config:
   scopes:

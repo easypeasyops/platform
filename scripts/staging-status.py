@@ -29,13 +29,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 GITHUB = yaml.safe_load((ROOT / "platform.yaml").read_text())["github"]  # PT-279
+PREFIX = yaml.safe_load((ROOT / "platform.yaml").read_text())["prefix"]  # PT-278
 REPO = f"{GITHUB['org']}/{GITHUB['repo']}"
 CHART_REPO = f"oci://ghcr.io/{GITHUB['org']}/charts/service"
-STATE = Path(
-    os.environ.get("STAGING_STATUS_STATE", Path.home() / ".local/state/easypeasyops-staging")
-)
+STATE = Path(os.environ.get("STAGING_STATUS_STATE", Path.home() / f".local/state/{PREFIX}-staging"))
 CONTEXT = "kind-shortly"
-LABEL = "com.easypeasyops.staging-status"
+LABEL = f"com.{PREFIX}.staging-status"
 INTERVAL_SECONDS = 300
 
 

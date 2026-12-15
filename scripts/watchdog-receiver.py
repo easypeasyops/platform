@@ -4,7 +4,8 @@
 # ///
 """The laptop's dead man's switch (PT-14): hear about it when alerting itself is down.
 
-    uv run --script scripts/watchdog-receiver.py [--port 9095] [--timeout 600] [--state FILE]
+    uv run --script scripts/watchdog-receiver.py --repo <org>/<repo> [--port 9095] [--timeout 600]
+        [--state FILE]
 
 Run by launchd (scripts/watchdog-receiver.plist, installed by
 scripts/install-watchdog-receiver.sh). Alertmanager sends the always-firing `Watchdog` alert
@@ -18,7 +19,7 @@ notification, once; the next ping posts a recovery.
 - A cluster that is down (`cluster.sh down` deletes the kind node; Docker stopped) raises
   nothing: the watch disarms, and the first ping after the cluster is back arms it again.
   The receiver starts disarmed too.
-- The state file (default ~/.local/state/easypeasyops/watchdog.json) says whether alerting
+- The state file (default ~/.local/state/<prefix>/watchdog.json) says whether alerting
   is alive, for the on-call check (PT-227): `last_ping` on every ping, `checked` every 30 s.
 - Slack's bot token comes from Keychain, as scripts/lib/slack.sh keeps it; never printed.
 
@@ -29,6 +30,7 @@ loopback.
 import argparse
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -41,14 +43,23 @@ from pathlib import Path
 PORT = 9095
 TIMEOUT = 600  # awake seconds with the cluster up and no ping
 TICK = 30  # seconds between checks
-STATE = Path.home() / ".local/state/easypeasyops/watchdog.json"
-NODE = "shortly-control-plane"  # kind's node container for kind-shortly
-KEYCHAIN_SERVICE = "easypeasyops-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
-CHANNEL = "#platform-alerts"
-RUNBOOK = (
-    "https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md"
-    "#when-alerting-itself-is-down"
+# platform.yaml's prefix (PT-278): the plist passes it, since launchd runs a copy away from the
+# file; run from the checkout, the script reads the file.
+PREFIX = (
+    os.environ.get("PLATFORM_PREFIX")
+    or re.findall(
+        r"^prefix: *(\S+)",
+        (Path(__file__).resolve().parents[1] / "platform.yaml").read_text(),
+        re.M,
+    )[0]
 )
+STATE = Path.home() / f".local/state/{PREFIX}/watchdog.json"
+NODE = "shortly-control-plane"  # kind's node container for kind-shortly
+KEYCHAIN_SERVICE = f"{PREFIX}-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
+CHANNEL = "#platform-alerts"
+# The platform's repo, <org>/<repo>, comes from --repo: the installer copies this script out
+# of the checkout, and reads platform.yaml for it (PT-279).
+RUNBOOK = "https://github.com/{repo}/blob/main/docs/RUNBOOK.md#when-alerting-itself-is-down"
 
 
 def log(message: str) -> None:
@@ -130,6 +141,7 @@ class Watch:
     def __init__(
         self,
         state: Path,
+        repo: str,
         timeout: float = TIMEOUT,
         awake: Callable[[], float] = awake_seconds,
         wall: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -137,6 +149,7 @@ class Watch:
         alert: Callable[[str, str], None] = notify,
     ) -> None:
         self.state, self.timeout = state, timeout
+        self.runbook = RUNBOOK.format(repo=repo)
         self.awake, self.wall, self.cluster, self.alert = awake, wall, cluster, alert
         self.lock = threading.Lock()
         self.armed = False
@@ -170,7 +183,7 @@ class Watch:
                     "Alerting is down",
                     f"No Watchdog ping from kind-shortly's Alertmanager for "
                     f"{self.timeout / 60:g} minutes (last {last:%H:%M %Z}): no alert can "
-                    f"reach Slack. Runbook: {RUNBOOK}",
+                    f"reach Slack. Runbook: {self.runbook}",
                 )
             self._save()
 
@@ -204,11 +217,12 @@ def server(watch: Watch, port: int) -> ThreadingHTTPServer:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--repo", required=True, help="platform.yaml's <github.org>/<github.repo>")
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--timeout", type=float, default=TIMEOUT, help="seconds")
     parser.add_argument("--state", type=Path, default=STATE)
     args = parser.parse_args()
-    watch = Watch(args.state, args.timeout)
+    watch = Watch(args.state, args.repo, args.timeout)
     httpd = server(watch, args.port)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     log(

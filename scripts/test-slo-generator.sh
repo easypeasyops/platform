@@ -57,7 +57,7 @@ EOF
 
 # The chart renders it as the app's PrometheusRule.
 helm template pager "$ROOT/charts/service" --set app.name=pager \
-  --set image.repository=ghcr.io/easypeasyops/oncall/pager --set image.tag=t \
+  --set image.repository=ghcr.io/example/oncall/pager --set image.tag=t \
   --set monitoring.enabled=true --set monitoring.clusterWide=true \
   --set monitoring.sloDashboard.runbookUrl=https://example.test/pager/RUNBOOK.md#slo \
   --api-versions monitoring.coreos.com/v1/PrometheusRule \

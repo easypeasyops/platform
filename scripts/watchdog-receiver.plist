@@ -2,11 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- The Watchdog receiver (scripts/watchdog-receiver.py, PT-14), as a launchd agent of the
      logged-in user: started at login, restarted if it exits. A template:
-     scripts/install-watchdog-receiver.sh fills in __UV__, __SCRIPT__ and __LOG__. -->
+     scripts/install-watchdog-receiver.sh fills in __UV__, __SCRIPT__, __REPO__, __LOG__, __LABEL__
+     and __PREFIX__ (platform.yaml's prefix: the script runs from a copy, away from the file). -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.easypeasyops.watchdog-receiver</string>
+  <string>__LABEL__</string>
   <key>ProgramArguments</key>
   <array>
     <string>__UV__</string>
@@ -14,12 +15,16 @@
     <string>--quiet</string>
     <string>--script</string>
     <string>__SCRIPT__</string>
+    <string>--repo</string>
+    <string>__REPO__</string>
   </array>
   <!-- docker (Docker Desktop's, or Homebrew's), security and osascript -->
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
     <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PLATFORM_PREFIX</key>
+    <string>__PREFIX__</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>

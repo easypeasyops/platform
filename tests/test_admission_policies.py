@@ -222,6 +222,7 @@ def test_provenance_policy_matches_the_deploy_gate() -> None:
     app = [v for v in policy["validations"] if "externalParameters.workflow.ref" in v["expression"]]
     assert len(app) == 1
     assert "'refs/tags/' + image.split('@')[0].split('/')[3] + '/v'" in app[0]["expression"]
+    # The gate's default owner is platform.yaml's github.org (PT-279): the policy names the same.
     assert policy["matchImageReferences"] == [{"glob": f"ghcr.io/{ORG}/*"}]
     verify = (ROOT / "scripts/verify-image.sh").read_text()
     assert "release.yml" in verify

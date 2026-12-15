@@ -56,7 +56,7 @@
 #     where each is generated once (platform plan 4.1). Nothing here makes them.
 #   - The apps: Argo CD, from this repo's apps root (deploy/argocd/apps-root.yaml): its
 #     ApplicationSet generates one Application per apps/<app>/envs/<env>.yaml, rendering
-#     the service chart with values from the app's repo (shortly: easypeasyops/links).
+#     the service chart with values from the app's repo (shortly: <org>/links).
 #     Each Application creates its namespace (restricted Pod Security) and applies its
 #     baseline (deploy/app-namespace/: default-deny); the app's database comes with it (the
 #     service chart's database.cluster, CloudNativePG). Nothing here makes either, except
