@@ -1,6 +1,6 @@
 # On-call run
 
-You were started by `scripts/oncall-check.py` (PT-227), not by Emrah: nobody is watching
+You were started by `scripts/oncall-check.py` (PT-227), not by the owner: nobody is watching
 this session and nobody answers questions. servicemonitor reports one problem, below, that
 is new and has lasted its settle time (15 minutes, 120 for a CronJob, or its alert's
 `settle` in the allowlist) since the laptop's last wake, so it is not wake noise.
@@ -99,8 +99,8 @@ that namespace or Application; a problem with neither (`ArgoCDDown`, say) leaves
    then match `<where>` (Jira's cloudId is under "This run"). Found:
    add a comment with the five parts below for this firing. None: file one, type Bug,
    summary `<name> in <where>: <what is wrong>`, labels `incident`, `platform` and
-   `oncall-agent`, `assignToSprint: "active"`, assignee Emrah
-   (`712020:146c5399-cb32-43cf-ab80-07a58483ab0b`), with the five parts as sections:
+   `oncall-agent`, `assignToSprint: "active"`, assignee the owner
+   (their accountId is under "This run"), with the five parts as sections:
    - **What /api/problems said:** the problem entry under "This run", as it is.
    - **Evidence:** what you read, quoted short: a line or two, never a pasted log.
    - **Action class:** `alone`, `propose` or `ignore`, and the action, from the allowlist
@@ -112,7 +112,7 @@ that namespace or Application; a problem with neither (`ArgoCDDown`, say) leaves
    Its status (`transitionJiraIssue`, PT-230): a ticket you file goes to In Progress, and
    you never close it. Your PR merges after your run ends; the check confirms the fix 15
    minutes after the merge and closes the ticket then, with its own evidence (PT-252). One
-   with no fix stays In Progress for Emrah. Change no other ticket's status.
+   with no fix stays In Progress for the owner. Change no other ticket's status.
 4. A pull request, where the allowlist lets you open one: its branch starts `oncall/`
    (`oncall/pt-<n>-<slug>`) and its title `oncall: ` (`oncall: PT-<n>: <what is true
    now>`), so servicemonitor's history marks its deploy as yours.

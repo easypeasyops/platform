@@ -11,6 +11,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 GUARD = ROOT / ".claude/hooks/guard.py"
@@ -137,3 +138,24 @@ def test_settings_wire_the_guard_for_both_events() -> None:
     hooks = json.loads((ROOT / ".claude/settings.json").read_text())["hooks"]
     assert 'guard.py" pre' in hooks["PreToolUse"][0]["hooks"][0]["command"]
     assert 'guard.py" post' in hooks["PostToolUse"][0]["hooks"][0]["command"]
+
+
+def reason(tool: str, tool_input: dict[str, Any]) -> str:
+    answer = guard.pre({"tool_name": tool, "tool_input": tool_input}, ROOT)
+    return str(answer["hookSpecificOutput"]["permissionDecisionReason"]) if answer else ""
+
+
+def test_the_owner_in_its_messages_comes_from_platform_yaml(tmp_path: Path) -> None:
+    """PT-277: an adopter's platform.yaml names their owner; a checkout without it says "the
+    owner"."""
+    owner = yaml.safe_load((ROOT / "platform.yaml").read_text())["owner"]["name"]
+    assert owner == guard.OWNER
+    assert f"{owner}'s go-ahead" in reason("Bash", {"command": "git push --tags"})
+    assert f"{owner}'s to merge" in reason(
+        "Edit", {"file_path": str(ROOT / "apps/a/envs/prod.yaml")}
+    )
+    assert f"{owner}'s yes" in reason("Bash", {"command": "kubectl delete pod x"})
+    fake = tmp_path / "platform.yaml"
+    fake.write_text("atlassian:\n  project: X\nowner:\n  github: ada\n  name: Ada\n")
+    assert guard._owner_name(fake) == "Ada"
+    assert guard._owner_name(tmp_path / "missing.yaml") == "the owner"

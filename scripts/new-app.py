@@ -41,7 +41,7 @@ origin/main, so the checkout you run it from is left alone.
   prod     promotes the digest staging runs to deploy/envs/prod.yaml (a PR that
            auto-merges). Then it opens the platform PR that adds prod, at the chart version
            staging pins. That PR changes apps/<app>/envs/prod.yaml, so it doesn't
-           auto-merge: Emrah merges it.
+           auto-merge: the owner (platform.yaml) merges it.
 
 With --local (create and staging), nothing on GitHub changes: the nightly's throwaway app
 (PT-209) runs it so, as can anyone trying a template change. create clones the template
@@ -85,6 +85,7 @@ ORG = "easypeasyops"
 PLATFORM = Path(__file__).resolve().parent.parent
 PROBES = PLATFORM / "apps/front-door-probes.yaml"  # appFrontDoorProbes, the file's last key
 STORES = PLATFORM / "deploy/secrets/app-stores.yaml"  # each app's own store for its keys
+OWNER = yaml.safe_load((PLATFORM / "platform.yaml").read_text())["owner"]["name"]  # PT-277
 # A lockfile in apps/<app>/ -> the command that refreshes it after the rename. Others, such
 # as Cargo.lock, name the app only as text, and the rename already changed it.
 LOCKFILES = {"uv.lock": ["uv", "lock"]}
@@ -454,7 +455,7 @@ def platform_pr(
                     f"#{app}-alerts-staging and #{app}-alerts-prod, which new-app.py created."
                 )
             if env == "prod":
-                body += "\n\nChanges an `envs/prod.yaml`: no auto-merge, Emrah merges it."
+                body += f"\n\nChanges an `envs/prod.yaml`: no auto-merge, {OWNER} merges it."
             pr = open_pr(f"{ORG}/platform", wt, branch, title, body, auto=env != "prod")
             if env_file:
                 wait_merged(pr, f"{ORG}/platform")
@@ -721,7 +722,7 @@ def main() -> None:
     if a.template_ref and not (a.local and a.step == "create"):
         sys.exit("--template-ref is for create --local: a new repo starts from the default branch")
     if a.local and a.step == "prod":
-        sys.exit("--local is for create and staging: prod is Emrah's merge")
+        sys.exit(f"--local is for create and staging: prod is {OWNER}'s merge")
     if a.step == "create":
         if not a.lang:
             sys.exit("create needs --lang: which apps/<lang>-template to start from")

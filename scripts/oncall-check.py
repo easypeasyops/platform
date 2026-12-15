@@ -87,8 +87,10 @@ LABEL = "com.easypeasyops.oncall-check"
 MONITOR_UNREACHABLE, MONITOR_DEGRADED = "servicemonitor-unreachable", "servicemonitor-degraded"
 INTERVAL_SECONDS = 300
 SLACK_KEYCHAIN = "easypeasyops-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
-# The Atlassian site and cloudId come from platform.yaml (PT-274).
-ATLASSIAN = yaml.safe_load((ROOT / "platform.yaml").read_text())["atlassian"]
+# The Atlassian site and cloudId (PT-274) and the owner (PT-277) come from platform.yaml.
+PLATFORM = yaml.safe_load((ROOT / "platform.yaml").read_text())
+ATLASSIAN = PLATFORM["atlassian"]
+OWNER = PLATFORM["owner"]
 JIRA_BROWSE = f"https://{ATLASSIAN['site']}/browse/"
 # PT-229's brakes
 REPO = "easypeasyops/platform"
@@ -101,7 +103,7 @@ JIRA_CLOUD = ATLASSIAN["cloudId"]
 JIRA_TOOLS = ("mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment",
               "mcp__claude_ai_Atlassian_MCP__transitionJiraIssue")  # fmt: skip
 TICKET_TIMEOUT = timedelta(minutes=5)
-NEVER_ALONE = ("apps/*/envs/prod.yaml",)  # Emrah merges these (.claude/rules/charts.md)
+NEVER_ALONE = ("apps/*/envs/prod.yaml",)  # the owner merges these (.claude/rules/charts.md)
 ORG = "easypeasyops"
 
 Problem = dict[str, Any]
@@ -338,6 +340,7 @@ def prompt(problem: Problem, only_ticket: str | None = None) -> str:
         (ONCALL / "brief.md").read_text()
         + f"\n## This run\n\n{mode}\n\n{slack}\n\n{app}\n\n"
         + f"Jira: project {ATLASSIAN['project']}, cloudId {JIRA_CLOUD}.\n\n"
+        + f"The owner: {OWNER['name']}, Jira accountId {OWNER['jiraAccountId']}.\n\n"
         + "The problem, as the check saw it:\n\n```json\n"
         + json.dumps(problem, indent=2)
         + "\n```\n"
@@ -560,7 +563,7 @@ def brakes(
             ]
             prod = [f for f in pr["files"] if any(fnmatch(f, g) for g in NEVER_ALONE)]
             why = (
-                f"its PR changes {', '.join(prod)}, Emrah's to merge" if prod
+                f"its PR changes {', '.join(prod)}, {OWNER['name']}'s to merge" if prod
                 else "a second agent PR open" if others_open
                 else f"more than {PR_LIMIT} agent PRs in 24 hours"
                 if n in over else None
@@ -676,7 +679,7 @@ def close_fixed_tickets(
     state: dict[str, Any], close: Callable[[str, str], None], dry_run: bool
 ) -> list[str]:
     """PT-252: close the ticket of each agent fix the brakes confirmed, once. A failure leaves
-    the ticket open for Emrah and says so; it isn't tried again."""
+    the ticket open for the owner and says so; it isn't tried again."""
     did = []
     for fix in state.get("to_close", []):
         key = fix["key"]

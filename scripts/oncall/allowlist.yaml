@@ -1,4 +1,4 @@
-# What the on-call agent (PT-225) may do about each alert without Emrah.
+# What the on-call agent (PT-225) may do about each alert without the owner.
 # docs/RUNBOOK.md, "On-call agent", says how to change it; tests/test_oncall_allowlist.py
 # keeps it in step with RUNBOOK's alert tables.
 #
@@ -47,7 +47,7 @@ actions:
     repo: easypeasyops/platform
     writes: ["*"]
     never:
-      - apps/*/envs/prod.yaml # Emrah merges these (CLAUDE.md)
+      - apps/*/envs/prod.yaml # the owner merges these (CLAUDE.md)
       - deploy/policies/* # a policy PR says which images it admits or refuses
       - deploy/argocd/platform-root.yaml # lands only at the next `cluster.sh up`, by hand
       - charts/* # the service chart is the app contract
@@ -58,7 +58,7 @@ actions:
     writes: [apps/*/deploy/envs/staging.yaml]
 
 alerts:
-  # Argo CD alerts. Alone on staging only (Emrah, PR #743): revisit prod once the weekly
+  # Argo CD alerts. Alone on staging only (the owner, PR #743): revisit prod once the weekly
   # drill (PT-232) has passed a few weeks.
   ArgoCDAppOutOfSync:
     class: propose
@@ -90,7 +90,7 @@ alerts:
   # Kyverno alerts
   KyvernoAdmissionControllerDown:
     class: propose
-    reason: Blocks every new Pod in the apps' namespaces; its fixes (a limit, break glass) are Emrah's
+    reason: Blocks every new Pod in the apps' namespaces; its fixes (a limit, break glass) are the owner's
   KyvernoReportsControllerDown:
     class: propose
     reason: Admission still works; a restart or a limit, a judgment
@@ -116,18 +116,18 @@ alerts:
     reason: What runs keeps serving; a restart or a limit, a judgment
   FrontDoorGatewayNotProgrammed:
     class: propose
-    reason: The Gateway is shared by every app, prod included; reverting a merge to it changes prod, so Emrah decides (2026-12-11)
+    reason: The Gateway is shared by every app, prod included; reverting a merge to it changes prod, so the owner decides (2026-12-11)
   FrontDoorListenerNotAccepted:
     class: propose
-    reason: A listener on the shared Gateway serves prod too; reverting the merge that changed it changes prod, so Emrah decides (2026-12-11)
+    reason: A listener on the shared Gateway serves prod too; reverting the merge that changed it changes prod, so the owner decides (2026-12-11)
 
   # Slack alerts (PT-258)
   AlertmanagerFailedToSendAlerts:
     class: propose
-    reason: A refused Slack token or a missing channel; a new token and channels are Emrah's
+    reason: A refused Slack token or a missing channel; a new token and channels are the owner's
   AlertmanagerClusterFailedToSendAlerts:
     class: propose
-    reason: The same, nothing reaches Slack; a new token and channels are Emrah's
+    reason: The same, nothing reaches Slack; a new token and channels are the owner's
 
   # App CronJob and Job alerts
   CronJobRunMissed:
@@ -192,7 +192,7 @@ alerts:
     reason: No database archives WAL; a restart or a limit, a judgment
   DatabaseArchivingFailing:
     class: propose
-    reason: Nothing since can be restored; the bucket or its keys, Emrah's
+    reason: Nothing since can be restored; the bucket or its keys, the owner's
   DatabaseRestoreDrillFailed:
     class: propose
     reason: A backup that may not restore; a finding, not a fix
