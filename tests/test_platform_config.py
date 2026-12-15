@@ -56,11 +56,14 @@ def test_no_other_file_copies_the_space_id() -> None:
     assert copies == [], "read atlassian.spaceId from platform.yaml instead"
 
 
-def test_the_wiki_skill_finds_pages_by_title() -> None:
-    """Page IDs are one site's: the wiki skill names its sections and models by title and
-    looks them up in the space (PT-283)."""
-    text = (ROOT / ".claude/skills/platform-wiki/SKILL.md").read_text()
-    assert re.findall(r"(?<![\w-])\d{6,}(?![\w-])", text) == [], "name the page by its title"
+def test_the_confluence_skills_find_pages_by_title() -> None:
+    """Page IDs are one site's: the skills that search the space name its pages by title and
+    look them up there (PT-283). A link to one page stays, as above."""
+    for skill in ("platform-wiki", "platform-howto"):
+        text = (ROOT / f".claude/skills/{skill}/SKILL.md").read_text()
+        text = re.sub(r"/pages/\d+", "", text)
+        ids = re.findall(r"(?<![\w#-])\d{6,}(?![\w-])", text)
+        assert ids == [], f"{skill}: name the page by its title"
 
 
 def test_the_site_appears_elsewhere_only_in_links_to_a_page() -> None:

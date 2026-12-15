@@ -29,8 +29,9 @@ The tree: `searchConfluence` with
 `space = "PLAT" AND type IN (page, folder, whiteboard) ORDER BY created ASC` and
 `expand: ancestors` (`live_doc` in the CQL is refused), in the space `atlassian.space`
 (written `PLAT` here). Find a section or model page there by its title, never by an ID
-written here: page IDs are one site's (PT-283). A section's ID is its page in that tree
-(`title = "<title>"` in the CQL); the home is the space's homepage, the tree's root.
+written here: page IDs are one site's (PT-283). A section's ID is the `id` of the page
+with that title in the tree (`title = "<title>"` added to the CQL); the home is the space's
+homepage, the tree's root.
 
 | Section | For | Fits when the new info is |
 |---|---|---|
@@ -90,10 +91,9 @@ secret, token or Keychain entry.
    (`content_format: png`) and look at it (overlaps, clipped text) before embedding: give
    the title `font-scale` and don't start a box with "1." (it imports as a list); write
    "Step 1:". Embed it under that paragraph with the `native-embed:whiteboard` extension:
-   copy the `data-type="extension"` div from the "Where the platform runs" page's HTML
-   exactly, changing the
-   whiteboard `url` and dropping `macroId`; not an `<a ... data-card-appearance="embed">` link. Other pages:
-   offer one.
+   copy the `data-type="extension"` div from the HTML of "Where the platform runs: kind on
+   the laptop, GKE and EKS" exactly, changing the whiteboard `url` and dropping `macroId`;
+   not an `<a ... data-card-appearance="embed">` link. Other pages: offer one.
 5. Read the outline back to check the headings landed.
 
 Report the page title and link, new or edited, and what you added in a line. End with

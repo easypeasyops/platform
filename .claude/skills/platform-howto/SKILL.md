@@ -17,8 +17,10 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-List the guides at run time (cloudId `atlassian.cloudId`):
-`searchConfluence` with `space = PLAT AND type = page AND parent = 884737 ORDER BY title`.
+List the guides at run time (cloudId `atlassian.cloudId`), by title, not by a page ID
+(IDs are one site's, PT-283): `searchConfluence` with
+`space = "<atlassian.space>" AND type = page AND title = "How-to guides"` for its `id`, then
+`space = "<atlassian.space>" AND type = page AND parent = <that id> ORDER BY title`.
 Match the request to one title. None fits: say which guides there are and stop. Two fit:
 ask which.
 
