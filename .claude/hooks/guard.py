@@ -19,9 +19,19 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
+
+def _owner_name(config: Path) -> str:
+    """owner.name from platform.yaml (PT-277), read without PyYAML: the hook runs on bare python3.
+    A checkout from before the file says "the owner"."""
+    text = config.read_text() if config.exists() else ""
+    match = re.search(r"^owner:\n(?: .*\n)*? +name: *(.+)$", text, re.MULTILINE)
+    return match.group(1).strip() if match else "the owner"
+
+
+OWNER = _owner_name(Path(__file__).resolve().parents[2] / "platform.yaml")
 GIT_IS_THE_DEPLOY = (
     "CLAUDE.md: Git is the deploy. Change the cluster only through a PR; diagnose with "
-    "read-only kubectl. A hand-run incident command needs Emrah's yes."
+    f"read-only kubectl. A hand-run incident command needs {OWNER}'s yes."
 )
 # kubectl verbs that only read. Anything else changes the cluster (exec and debug included).
 KUBECTL_READ = {
@@ -45,7 +55,7 @@ DENY_EDIT = {
 }
 ASK_EDIT = {
     "apps/*/envs/prod.yaml": (
-        ".claude/rules/charts.md: a prod.yaml change is Emrah's to merge, and its pin moves "
+        f".claude/rules/charts.md: a prod.yaml change is {OWNER}'s to merge, and its pin moves "
         "only to a released digest after staging."
     ),
 }
@@ -131,7 +141,7 @@ def _check_command(command: str) -> tuple[str, str] | None:
                 return "ask", "main changes through a PR, not a direct push."
             if any(a in ("--tags", "--follow-tags") or TAG_REF.search(a) for a in push):
                 return "ask", (
-                    "Every tag needs Emrah's go-ahead naming that tag; chart versions are "
+                    f"Every tag needs {OWNER}'s go-ahead naming that tag; chart versions are "
                     "immutable (/platform-release)."
                 )
     return None

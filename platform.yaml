@@ -11,3 +11,9 @@ atlassian:
 github:
   org: easypeasyops
   repo: platform
+# The one engineer who approves what skills, hooks and the on-call agent can't do alone
+# (PT-277). Prose says "the owner"; this names them.
+owner:
+  name: Emrah
+  github: statsguy
+  jiraAccountId: 712020:146c5399-cb32-43cf-ab80-07a58483ab0b

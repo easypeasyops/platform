@@ -118,3 +118,26 @@ def test_no_script_hard_codes_the_github_org() -> None:
     }
     assert copies - PENDING == set(), "read github.org from platform.yaml instead"
     assert PENDING - copies == set(), "converted: take it off PENDING"
+
+
+OWNER = yaml.safe_load((ROOT / "platform.yaml").read_text())["owner"]
+# What the model or a script reads as instructions: these name the owner by role (PT-277).
+# Skills and agents join in PT-277's second PR.
+NAMES_THE_OWNER = (".claude/hooks/", "scripts/")
+
+
+def test_platform_yaml_names_the_owner() -> None:
+    assert set(OWNER) == {"name", "github", "jiraAccountId"}
+    assert re.fullmatch(r"\d+:[0-9a-f-]{36}", OWNER["jiraAccountId"])
+
+
+def test_no_skill_agent_hook_or_script_names_the_owner_literally() -> None:
+    literal = re.compile(
+        "|".join(rf"\b{re.escape(str(v))}\b" for v in OWNER.values()), re.IGNORECASE
+    )
+    copies = [
+        name
+        for name, text in tracked().items()
+        if name.startswith(NAMES_THE_OWNER) and literal.search(text)
+    ]
+    assert copies == [], 'say "the owner" and read owner.* from platform.yaml instead'

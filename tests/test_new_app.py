@@ -40,6 +40,7 @@ TEMPLATE = f"{ORG}/app-template"
 LANGS = ("python", "java", "rust")
 # What new-app.py and check-apps.py read from the platform checkout they run in.
 PLATFORM_FILES = [
+    "platform.yaml",
     "scripts/new-app.py",
     "scripts/check-apps.py",
     "scripts/gen_slo_rules.py",
