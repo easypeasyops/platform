@@ -313,6 +313,17 @@ database the platform owns, so backups are proven without waiting for an app to 
 Its writer runs `psql` from the database's own image, which the image allowlist admits
 in every app namespace.
 
+### What names the platform's owners
+
+`platform.yaml` at the repo root holds the values that name whoever runs the platform, so an
+adopter changes one file (epic PT-273). For now that is the `atlassian:` block (PT-274):
+site, cloudId, project, board, space and spaceId. Skills get it as they load, from a
+`!`-command in `SKILL.md` that `cat`s the file: Claude Code runs it before the model sees the
+skill, also through the Skill tool, but only when the command needs no permission prompt
+(a pipe or `sed` is handed to the model to run instead). Scripts and workflows read the file
+(`scripts/oncall-check.py`, `wiki-drift.yml` with `yq`). `tests/test_platform_config.py`
+fails when another tracked file holds the cloudId, or the site outside a link to one page.
+
 ## The platform chart
 
 `deploy/argocd/platform/` is a Helm chart whose templates are Argo CD Applications

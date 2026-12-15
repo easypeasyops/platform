@@ -481,7 +481,7 @@ def test_the_slack_post_is_links_only() -> None:
     text = oncall.slack_text(ALERT, ANSWER)
     assert text == (
         "On-call agent: SLOErrorBudgetBurn in shortly-staging: filed"
-        " https://consultingcem.atlassian.net/browse/PT-301"
+        f" {oncall.JIRA_BROWSE}PT-301"
         ", PR https://github.com/easypeasyops/platform/pull/801, class alone"
     )
     assert "release" not in text  # the answer's prose stays out
@@ -499,8 +499,7 @@ def test_the_slack_post_leaves_out_a_missing_namespace() -> None:
     for problem in (argo, no_namespace):
         ticketed = oncall.slack_text(problem, ANSWER)
         assert ticketed.startswith(
-            "On-call agent: ArgoCDAppUnhealthy: filed"
-            " https://consultingcem.atlassian.net/browse/PT-301,"
+            f"On-call agent: ArgoCDAppUnhealthy: filed {oncall.JIRA_BROWSE}PT-301,"
         )
         no_ticket = oncall.slack_text(problem, "it crashed")
         assert no_ticket.startswith(

@@ -6,8 +6,12 @@ description: Brief Emrah on the PT board or plan it. By default a read-only brie
 
 # The PT board
 
-Project `PT` on consultingcem.atlassian.net (cloudId `f13d0ce1-a12f-45b4-823d-4a4524dc8f6f`),
-through the Atlassian connector; without it, say so and stop. The board shows only tickets
+The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
+
+Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
+the Atlassian connector; without it, say so and stop. The board shows only tickets
 in a started sprint: a status alone doesn't put one there.
 
 - **Brief** (the default): read only, but for moving In Progress tickets into the sprint
@@ -88,7 +92,7 @@ Lead with the answer:
    files can run side by side: say so.
 2. **Table:** ticket, status, sprint or backlog (Plan: priority was and now), the evidence
    (PR, merged, Done when met, partly or not), the next step and who takes it. Link
-   everything the table names: the ticket (`[PT-<n>](https://consultingcem.atlassian.net/browse/PT-<n>)`),
+   everything the table names: the ticket (`[PT-<n>](https://<atlassian.site>/browse/PT-<n>)`),
    each PR, CI or GKE run and GitHub issue by its full URL, and a session as
    `[its title](#local_<id>)`. Never a bare `#123` or run ID. When most of the In
    Progress tickets are merged and waiting, group the rows by their Waits on kind

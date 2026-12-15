@@ -87,7 +87,9 @@ LABEL = "com.easypeasyops.oncall-check"
 MONITOR_UNREACHABLE, MONITOR_DEGRADED = "servicemonitor-unreachable", "servicemonitor-degraded"
 INTERVAL_SECONDS = 300
 SLACK_KEYCHAIN = "easypeasyops-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
-JIRA_BROWSE = "https://consultingcem.atlassian.net/browse/"
+# The Atlassian site and cloudId come from platform.yaml (PT-274).
+ATLASSIAN = yaml.safe_load((ROOT / "platform.yaml").read_text())["atlassian"]
+JIRA_BROWSE = f"https://{ATLASSIAN['site']}/browse/"
 # PT-229's brakes
 REPO = "easypeasyops/platform"
 AGENT_BRANCH = "oncall/"  # PT-230's prefix for the agent's PRs
@@ -95,7 +97,7 @@ PR_LIMIT, PR_WINDOW = 3, timedelta(hours=24)
 FIX_CHECK = timedelta(minutes=15)
 # PT-252: the check closes the ticket of a fix it confirmed, through a short run with only
 # these two tools: the Atlassian connector the agent's runs use, so no new secret.
-JIRA_CLOUD = "f13d0ce1-a12f-45b4-823d-4a4524dc8f6f"
+JIRA_CLOUD = ATLASSIAN["cloudId"]
 JIRA_TOOLS = ("mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment",
               "mcp__claude_ai_Atlassian_MCP__transitionJiraIssue")  # fmt: skip
 TICKET_TIMEOUT = timedelta(minutes=5)
@@ -335,6 +337,7 @@ def prompt(problem: Problem, only_ticket: str | None = None) -> str:
     return (
         (ONCALL / "brief.md").read_text()
         + f"\n## This run\n\n{mode}\n\n{slack}\n\n{app}\n\n"
+        + f"Jira: project {ATLASSIAN['project']}, cloudId {JIRA_CLOUD}.\n\n"
         + "The problem, as the check saw it:\n\n```json\n"
         + json.dumps(problem, indent=2)
         + "\n```\n"
