@@ -50,9 +50,14 @@ def gh(*args: str) -> str:
 
 
 def slack(method: str, body: dict[str, Any]) -> dict[str, Any]:
+    url, data = f"{SLACK_API}/{method}", None
+    if method == "conversations.list":  # a read method: Slack ignores a JSON body for it
+        url += "?" + urllib.parse.urlencode(body)
+    else:
+        data = json.dumps(body).encode()
     request = urllib.request.Request(  # noqa: S310 # SLACK_API: Slack's https, or a test's
-        f"{SLACK_API}/{method}",
-        data=json.dumps(body).encode(),
+        url,
+        data=data,
         headers={
             "Authorization": f"Bearer {os.environ['SLACK_BOT_TOKEN']}",
             "Content-Type": "application/json; charset=utf-8",
@@ -91,10 +96,10 @@ def found() -> dict[str, list[tuple[str, str, float | None]]]:
             things.setdefault(m[1], []).append(("branch", branch, None))
     cursor = ""
     while True:
-        query = {"types": "public_channel", "exclude_archived": True, "limit": 1000}
+        query = {"types": "public_channel", "exclude_archived": "true", "limit": 1000}
         answer = slack("conversations.list", query | ({"cursor": cursor} if cursor else {}))
         for c in answer["channels"]:
-            if m := CHANNEL.fullmatch(c["name"]):
+            if (m := CHANNEL.fullmatch(c["name"])) and not c.get("is_archived"):  # archived: gone
                 things.setdefault(m[1], []).append(
                     ("channel", f"{c['id']} {c['name']} {int(c['is_member'])}", c["created"])
                 )
