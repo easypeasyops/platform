@@ -37,8 +37,9 @@ jobs:
     if: vars.ZTEST_ONBOARDING == 'on'
     runs-on: ubuntu-latest
     # The release and the digest PR take about 10 minutes, the platform PR's ci about 25, the
-    # platform's start-up 12 and its one retry as many.
-    timeout-minutes: 120
+    # platform's start-up 12 and its one retry as many. Each step's own timeout adds up to
+    # 131, which leaves the teardown time; the reaper's 3 hours stay above the job's.
+    timeout-minutes: 150
     environment: ztest
     env:
       # create commits the renamed app, staging the digest and the platform side
@@ -66,11 +67,13 @@ jobs:
           GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
 
       - name: new-app.py create
+        timeout-minutes: 10
         run: uv run --script scripts/new-app.py create "$APP" --lang python --dir "$RUNNER_TEMP/$APP"
         env:
           GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
 
       - name: new-app.py staging, its platform PR left unmerged
+        timeout-minutes: 35 # the release, then up to 30 minutes for the digest PR to merge
         run: uv run --script scripts/new-app.py staging "$APP" --no-merge --dir "$RUNNER_TEMP/$APP"
         env:
           GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
@@ -79,13 +82,15 @@ jobs:
       # ci is the platform's one required check: check-apps.py renders the new app from its
       # repo and verifies its image's attestation.
       - name: The platform PR's ci passes
-        timeout-minutes: 50
+        timeout-minutes: 40
         run: |
           pr=$(gh pr list -R "$GITHUB_REPOSITORY" --head "apps-$APP-staging" --json number --jq '.[0].number')
+          [[ "$pr" =~ ^[0-9]+$ ]] || { echo "::error::no platform PR for apps-$APP-staging"; exit 1; }
           echo "platform PR: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$pr" | tee -a "$GITHUB_STEP_SUMMARY"
-          ci() { gh pr checks "$pr" -R "$GITHUB_REPOSITORY" --json name,state --jq '.[] | select(.name == "ci") | .state'; }
-          until [[ "$(ci)" =~ ^(SUCCESS|FAILURE|CANCELLED|SKIPPED|ERROR)$ ]]; do sleep 30; done
-          [[ "$(ci)" == SUCCESS ]] || { echo "::error::the platform PR's ci: $(ci)"; exit 1; }
+          # gh's bucket: pass, fail, pending, skipping or cancel
+          ci() { gh pr checks "$pr" -R "$GITHUB_REPOSITORY" --json name,bucket --jq '.[] | select(.name == "ci") | .bucket'; }
+          until [[ "$(ci)" =~ ^(pass|fail|skipping|cancel)$ ]]; do sleep 30; done
+          [[ "$(ci)" == pass ]] || { echo "::error::the platform PR's ci: $(ci)"; exit 1; }
         env:
           GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
 
@@ -103,13 +108,14 @@ jobs:
           cluster_name: shortly
           config: deploy/kind/cluster.yaml
 
+      - name: The image into kind
+        run: kind load docker-image "$APP:e2e" --name shortly
+
       - name: Platform through Argo CD
         id: up
         continue-on-error: true
         timeout-minutes: 18
-        run: |
-          kind load docker-image "$APP:e2e" --name shortly
-          scripts/cluster.sh up
+        run: scripts/cluster.sh up
         env:
           PLATFORM_REVISION: ${{ github.sha }}
           ARGOCD_APPS: "0" # the app is deployed below, as Argo CD would
@@ -118,6 +124,7 @@ jobs:
 
       - name: Platform through Argo CD (retry, the first try failed)
         if: steps.up.outcome == 'failure'
+        timeout-minutes: 18
         run: |
           echo "::warning::platform start-up failed on its first try; retrying it once"
           scripts/cluster.sh up
@@ -129,6 +136,7 @@ jobs:
 
       # As the nightly's new-app job, with the released image instead of a local build.
       - name: The new app deployed and answering
+        timeout-minutes: 10
         run: |
           yq 'select(.metadata.name == strenv(APP) or .metadata.name == strenv(APP) + "-reader")' \
             deploy/secrets/app-stores.yaml | kubectl apply -f -

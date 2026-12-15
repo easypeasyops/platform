@@ -696,7 +696,7 @@ the laptop cluster.
   package stays: the token can't delete packages.
 - **The reaper**, `ztest-reaper.yml`, runs after each onboarding run and every 6 hours. It
   removes every `ztest-` app with anything older than 3 hours (`scripts/ztest-reap.py
-  --hours 3`). A run's job times out after 2 hours, so a live run is never touched. A reap
+  --hours 3`). A run's job times out after 2.5 hours, so a live run is never touched. A reap
   that removed something is red: a run's teardown didn't happen. Look at that run's `Remove
   the app` step. To see what it would remove: `gh workflow run ztest-reaper.yml -f
   dry-run=true`.
