@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -77,18 +78,50 @@ class World:
             def log_message(self, *args: Any) -> None:
                 pass
 
+            def reply(self, out: dict[str, Any]) -> None:
+                data = json.dumps(out).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def channel_out(self, c: dict[str, Any]) -> dict[str, Any]:
+                keys = ("id", "name", "created", "is_member")
+                return {k: c[k] for k in keys} | {"is_archived": c["archived"]}
+
+            def do_GET(self) -> None:
+                """Like Slack, a read method takes its arguments only from the query string."""
+                url = urllib.parse.urlsplit(self.path)
+                method = url.path.removeprefix("/")
+                query = dict(urllib.parse.parse_qsl(url.query))
+                assert self.headers["Authorization"] == "Bearer fake-token"
+                assert method == "conversations.list", method
+                world.slack_calls.append((method, query))
+                chans = world.channels
+                if query.get("exclude_archived", "").lower() == "true":
+                    chans = [c for c in chans if not c["archived"]]
+                i = int(query.get("cursor") or 0)
+                size = min(int(query.get("limit") or 100), 1)  # one channel a page
+                more = i + size < len(chans)
+                self.reply(
+                    {
+                        "ok": True,
+                        "channels": [self.channel_out(c) for c in chans[i : i + size]],
+                        "response_metadata": {"next_cursor": str(i + size) if more else ""},
+                    }
+                )
+
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 method = self.path.removeprefix("/")
                 assert self.headers["Authorization"] == "Bearer fake-token"
                 world.slack_calls.append((method, body))
                 out: dict[str, Any] = {"ok": True}
-                if method == "conversations.list":  # one channel a page
-                    live = [c for c in world.channels if not c["archived"]]
-                    i = int(body.get("cursor") or 0)
-                    out["channels"] = live[i : i + 1]
-                    more = i + 1 < len(live)
-                    out["response_metadata"] = {"next_cursor": str(i + 1) if more else ""}
+                if method == "conversations.list":
+                    # Slack ignores a JSON body on a read method: every channel, archived ones
+                    # too, on one page, whatever the body asks.
+                    out["channels"] = [self.channel_out(c) for c in world.channels]
+                    out["response_metadata"] = {"next_cursor": ""}
                 else:
                     channel = next(c for c in world.channels if c["id"] == body["channel"])
                     if method == "conversations.join":
@@ -96,11 +129,7 @@ class World:
                     elif method == "conversations.archive":
                         assert channel["is_member"], "a bot archives only a channel it is in"
                         channel["archived"] = True
-                data = json.dumps(out).encode()
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
+                self.reply(out)
 
         return Handler
 
@@ -275,6 +304,30 @@ def test_a_channel_on_the_second_slack_page_is_found(world: World) -> None:
     assert world.archived() == {"ztest-20261220-7-alerts-prod"}
     lists = [b.get("cursor") for m, b in world.slack_calls if m == "conversations.list"]
     assert lists[:2] == [None, "1"]
+
+
+def archive(w: World, name: str) -> None:
+    next(c for c in w.channels if c["name"] == name)["archived"] = True
+
+
+def test_app_counts_channels_archived_by_an_earlier_run_as_gone(world: World) -> None:
+    """Slack lists archived channels unless asked (in a query string) not to: they are gone."""
+    standing(world, "ztest-20261215-1", 0.1)
+    archive(world, "ztest-20261215-1-alerts-staging")
+    archive(world, "ztest-20261215-1-alerts-prod")
+    done = world.run("--app", "ztest-20261215-1")
+    assert done.returncode == 0, done.stderr
+    assert "still there" not in done.stderr
+    assert [r["name"] for r in world.state["repos"]] == []
+    assert not [m for m, _ in world.slack_calls if m != "conversations.list"]
+
+
+def test_reaper_ignores_an_old_archived_channel_and_exits_0(world: World) -> None:
+    world.channel("ztest-20261213-6-alerts-staging", 50)
+    archive(world, "ztest-20261213-6-alerts-staging")
+    done = world.run()
+    assert done.returncode == 0, done.stderr
+    assert not [m for m, _ in world.slack_calls if m != "conversations.list"]
 
 
 def test_the_workflows_are_dormant_scoped_and_clean_up_after_themselves() -> None:
