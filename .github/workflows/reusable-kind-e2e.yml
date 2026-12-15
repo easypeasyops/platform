@@ -222,6 +222,16 @@ jobs:
             [[ "$code" == 200 ]]
           done
 
+      # Alerting delivers (PT-287): Alertmanager sends the always-firing Watchdog to a test
+      # receiver within 5 minutes, or the step fails with Alertmanager's log
+      # (scripts/lib/e2e-checks.sh's watchdog_check). On the platform repo's own runs only.
+      - name: Alertmanager delivers the Watchdog
+        if: inputs.run && github.repository == steps.platform.outputs.repository
+        timeout-minutes: 10
+        run: |
+          . .platform/scripts/lib/e2e-checks.sh
+          watchdog_check
+
       # What runs beside the kind node, outside its memory: the load balancer and the
       # forwarders (cluster.sh create).
       - name: Containers beside the node

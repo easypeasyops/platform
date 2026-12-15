@@ -339,6 +339,10 @@ alertmanager:
     # Slack's bot token (deploy/secrets/alertmanager-slack.yaml), mounted at
     # /etc/alertmanager/secrets/alertmanager-slack/bot-token for the receivers' app_token_file.
     secrets: [alertmanager-slack]
+    # An AlertmanagerConfig in monitoring itself matches alerts without a namespace, such as
+    # Watchdog; one elsewhere still sees only its own namespace's. None exists here: the kind
+    # e2e and the cloud runs add one for their Watchdog check (PT-287, scripts/lib/e2e-checks.sh).
+    alertmanagerConfigMatcherStrategy: { type: OnNamespaceExceptForAlertmanagerNamespace }
     resources:
       requests: { cpu: 10m, memory: 56Mi } # memory: median +10% (PT-121)
   # Routing. Every app's alerts go to its environment's Slack channel, #<app>-alerts-<env>,

@@ -171,6 +171,14 @@ jobs:
           scripts/cloud-run.sh "$PROVIDER" control-plane "$OUTPUTS" "$RUN_ID"
           scripts/cloud-run.sh "$PROVIDER" check
 
+      # Alerting delivers (PT-287), as in kind's e2e: the Watchdog reaches a test receiver
+      # within 5 minutes, or the step fails with Alertmanager's log. Apps or not.
+      - name: Alertmanager delivers the Watchdog
+        timeout-minutes: 10
+        run: |
+          . scripts/lib/e2e-checks.sh
+          watchdog_check
+
       # A backup proven by restoring it (PT-137): dbcanary's first base backup and WAL in the
       # run's bucket, then its restore drill, run once now. A failed drill fails the run.
       - name: The restore drill

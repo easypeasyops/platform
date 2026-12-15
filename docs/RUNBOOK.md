@@ -555,6 +555,15 @@ the PR, app-template at the commit `app-ref` pins, its values files from there
 - **Slow:** the end of "Platform through Argo CD" lists each platform Application's
   seconds from the root's creation to created, first synced and Healthy, with its wave and
   sync count, slowest first; the per-pod start-up report follows it (PT-169).
+- **Alertmanager delivers the Watchdog** (PT-287), a step of its own after start-up, in
+  the platform's kind e2e and in the cloud runs (`cloud-run.yml`): `watchdog_check` in
+  `scripts/lib/e2e-checks.sh` starts a webhook receiver in namespace `watchdog-probe` and an
+  AlertmanagerConfig in `monitoring` that sends it `Watchdog` (first, with `continue`, so
+  the platform's own routes still get it), then waits up to 5 minutes for one delivery.
+  **Red:** no delivery; the step prints the Alertmanager resource's conditions and the logs
+  of Alertmanager and the operator: a config the operator refused, Alertmanager not
+  reloading, or Prometheus not reaching Alertmanager. It doesn't check the platform's own
+  route tree; `tests/test_alerting.py` does, with amtool. Apps' e2e runs skip it.
 - **Move app-template's pin** (`app-ref` in `ci.yml`) in a PR of its own, to a commit on
   app-template's main, never together with a platform change. The nightly below reads it
   from there.
@@ -1265,7 +1274,8 @@ back". It reads Slack's token from Keychain (`easypeasyops-slack-bot-token`, as
   watch's to catch: `AlertmanagerFailedToSendAlerts` fires and is listed in `/api/problems`
   (When Slack refuses Alertmanager's posts, above). With the receiver stopped, the same
   alert fires for the failed pings and goes to #platform-alerts. In CI and on a cloud nothing
-  listens and the name doesn't resolve: the pings fail there, and nobody is told.
+  listens and the name doesn't resolve: the pings fail there. There, the step "Alertmanager
+  delivers the Watchdog" checks delivery instead (A platform PR's app e2e, below).
 
 **Is alerting alive?** The state file, for people and for the on-call check (PT-227):
 
