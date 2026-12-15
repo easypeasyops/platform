@@ -25,7 +25,7 @@ metadata:
       Images from ghcr.io/{{ .Values.org }}/<repo>/<app> must be referenced by digest and carry SLSA provenance signed by that repo's release
       workflow at that app's release tag.
 spec:
-  validationActions: [Deny]
+  validationActions: [Audit] # PT-257 demo: the e2e refusal step must fail
   # Also in the background (PT-208): the reports controller re-checks running pods into
   # PolicyReports, so a pod this policy now refuses (the policy changed, or its image's
   # attestation stopped verifying) raises RunningPodFailsPolicy. A policy change re-checks
