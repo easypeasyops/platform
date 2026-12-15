@@ -58,8 +58,14 @@ jobs:
       - name: Who CI is
         run: gcloud auth list --filter=status:ACTIVE --format='value(account)'
 
-      - name: The region (platform.yaml)
-        run: echo "TF_VAR_region=$(yq -r .gcp.region platform.yaml)" >>"$GITHUB_ENV"
+      # The region from platform.yaml; the repository CI trusts is this run's own (PT-276).
+      - name: The region and the repository
+        run: |
+          {
+            echo "TF_VAR_region=$(yq -r .gcp.region platform.yaml)"
+            echo "TF_VAR_github_repository=$GITHUB_REPOSITORY"
+            echo "TF_VAR_github_repository_id=$GITHUB_REPOSITORY_ID"
+          } >>"$GITHUB_ENV"
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -91,8 +97,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: The region (platform.yaml)
-        run: echo "TF_VAR_region=$(yq -r .aws.region platform.yaml)" >>"$GITHUB_ENV"
+      # The region from platform.yaml; the repository CI trusts is this run's own, and its
+      # OIDC subject GitHub's immutable one, from the owner's and repository's IDs (PT-276).
+      - name: The region and the repository
+        run: |
+          {
+            echo "TF_VAR_region=$(yq -r .aws.region platform.yaml)"
+            echo "TF_VAR_github_repository=$GITHUB_REPOSITORY"
+            echo "TF_VAR_github_subject_prefix=repo:$GITHUB_REPOSITORY_OWNER@$GITHUB_REPOSITORY_OWNER_ID/${GITHUB_REPOSITORY#*/}@$GITHUB_REPOSITORY_ID"
+          } >>"$GITHUB_ENV"
 
       # Only a token from main is admitted (infra/aws/foundation/oidc.tf).
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2

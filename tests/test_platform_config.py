@@ -183,3 +183,15 @@ def test_infra_and_workflows_take_the_regions_from_platform_yaml() -> None:
         and regions.search(text)
     ]
     assert copies == [], "read the region from platform.yaml instead"
+
+
+def test_terraform_takes_the_ci_repository_from_github() -> None:
+    """PT-276: the foundations trust the repository a run comes from, never a default of
+    ours. Our org's and repository's numeric IDs appear nowhere under infra/ or .github/."""
+    ids = re.compile(r"348970405|1436120298|easypeasyops/platform\"")
+    copies = [
+        name
+        for name, text in tracked().items()
+        if name.startswith(("infra/", ".github/")) and "/tests/" not in name and ids.search(text)
+    ]
+    assert copies == [], "derive the repository from GitHub instead (terraform-plan.yml)"

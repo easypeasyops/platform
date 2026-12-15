@@ -30,15 +30,13 @@ variable "region" {
 }
 
 variable "github_repository" {
-  description = "The repository whose workflows may act as the CI service account (owner/name)."
+  description = "The repository whose workflows may act as the CI service account (owner/name): CI's github.repository (TF_VAR_github_repository)."
   type        = string
-  default     = "easypeasyops/platform"
 }
 
 variable "github_repository_id" {
-  description = "That repository's numeric ID (gh api repos/<owner>/<name> --jq .id): a re-created repository of the same name gets a new one."
+  description = "That repository's numeric ID: CI's github.repository_id, by hand gh api repos/<owner>/<name> --jq .id. A re-created repository of the same name gets a new one."
   type        = string
-  default     = "1436120298"
 }
 
 variable "ci_workflows" {
