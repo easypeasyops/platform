@@ -13,7 +13,11 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/check-prod-follows-staging.py"
-OWNER = yaml.safe_load((ROOT / "platform.yaml").read_text())["owner"]["github"]
+CONFIG = yaml.safe_load((ROOT / "platform.yaml").read_text())
+OWNER = CONFIG["owner"]["github"]
+# Who may post, as the check names them: the owner, and the App once platform.yaml names it.
+APP_BOT = {f"{CONFIG['stagingStatus']['app']}[bot]"} if "stagingStatus" in CONFIG else set()
+POSTERS = " or ".join(sorted({OWNER} | APP_BOT))
 OLD, NEW, OTHER = ("sha256:" + c * 64 for c in "abc")
 
 
@@ -112,7 +116,7 @@ def test_a_success_status_someone_else_posted_is_refused_naming_who_may_post(rep
     _pin(repo, "staging", NEW)
     _post(repo, _commit(repo, "staging on NEW"), "mallory", "success")
     out = _pull_request(repo, refused=True, prod=NEW)
-    assert f"no deploy/shortly-staging status from {OWNER} on its pin commit" in out
+    assert f"no deploy/shortly-staging status from {POSTERS} on its pin commit" in out
 
 
 def test_the_owners_newest_status_failing_is_refused(repo: Path) -> None:
