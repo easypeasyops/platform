@@ -2,6 +2,7 @@
 # whoever applies (CI's role, or the laptop). Its state is the run's own, beside the
 # foundation's:
 #   terraform init -backend-config=bucket=<account_id>-tfstate -backend-config=key=eks/<run_id>/terraform.tfstate
+#     -backend-config=region=<platform.yaml's aws.region>   (scripts/cloud-run.sh eks backend)
 terraform {
   required_version = "~> 1.17"
 
@@ -17,7 +18,6 @@ terraform {
   }
 
   backend "s3" {
-    region       = "us-east-2"
     encrypt      = true
     use_lockfile = true
   }
@@ -29,7 +29,7 @@ data "terraform_remote_state" "foundation" {
   config = {
     bucket = var.state_bucket
     key    = "foundation/terraform.tfstate"
-    region = "us-east-2"
+    region = var.region
   }
 }
 

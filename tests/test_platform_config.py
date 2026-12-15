@@ -194,3 +194,26 @@ def test_no_script_workflow_or_manifest_writes_out_a_local_name() -> None:
         if LOCAL_NAMES_FROM_PREFIX.match(name) and LOCAL_NAME.search(text)
     ]
     assert copies == [], "build it from platform.yaml's prefix (scripts/lib/platform.sh)"
+
+
+CONFIG = yaml.safe_load((ROOT / "platform.yaml").read_text())
+
+
+def test_platform_yaml_names_each_clouds_region() -> None:
+    """PT-276: Terraform, the workflows and scripts/cloud/eks.sh read the regions here."""
+    assert re.fullmatch(r"[a-z]{2}-[a-z]+-\d", CONFIG["aws"]["region"])
+    assert re.fullmatch(r"[a-z]+-[a-z]+\d", CONFIG["gcp"]["region"])
+
+
+def test_infra_and_workflows_take_the_regions_from_platform_yaml() -> None:
+    """A region literal under infra/ or .github/ is a copy; module tests' fixtures may keep
+    one, as they don't reach a cloud."""
+    regions = re.compile("|".join(re.escape(CONFIG[c]["region"]) for c in ("aws", "gcp")))
+    copies = [
+        name
+        for name, text in tracked().items()
+        if name.startswith(("infra/", ".github/"))
+        and "/tests/" not in name
+        and regions.search(text)
+    ]
+    assert copies == [], "read the region from platform.yaml instead"

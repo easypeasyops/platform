@@ -59,7 +59,7 @@ variable "pod_range" {
 }
 
 variable "addon_versions" {
-  description = "The EKS add-ons, pinned: for Kubernetes 1.37 in us-east-2 on 2026-12-06 (aws eks describe-addon-versions)."
+  description = "The EKS add-ons, pinned: for Kubernetes 1.37 in the project's region on 2026-12-06 (aws eks describe-addon-versions)."
   type        = map(string)
   default = {
     vpc-cni                = "v1.23.3-eksbuild.2"

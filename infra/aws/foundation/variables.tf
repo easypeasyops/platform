@@ -9,9 +9,8 @@ variable "account_id" {
 }
 
 variable "region" {
-  description = "Where the state bucket lives and the EKS module builds. The Free plan's service control policies deny EKS and EC2 in us-east-1 and us-west-2."
+  description = "Where the state bucket lives and the EKS module builds: platform.yaml's aws.region (TF_VAR_region). The project's plan denies EKS and EC2 in any other region."
   type        = string
-  default     = "us-east-2"
 }
 
 variable "budget_usd" {

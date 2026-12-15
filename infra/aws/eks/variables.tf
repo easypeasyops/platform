@@ -3,6 +3,11 @@ variable "state_bucket" {
   type        = string
 }
 
+variable "region" {
+  description = "The foundation's region, where its state is: platform.yaml's aws.region (TF_VAR_region, from scripts/cloud-run.sh eks env)."
+  type        = string
+}
+
 variable "run_id" {
   description = "The run's ID: names everything it makes and tags it run-id (modules/eks)."
   type        = string

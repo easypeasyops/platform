@@ -32,7 +32,9 @@ def test_the_run_applies_the_eks_root_with_its_state_under_eks_run_id() -> None:
     assert _eks("backend", "b-tfstate", "run-1").stdout.splitlines() == [
         "-backend-config=bucket=b-tfstate",
         "-backend-config=key=eks/run-1/terraform.tfstate",
+        "-backend-config=region=us-east-2",  # platform.yaml's aws.region (PT-276)
     ]
+    assert env["TF_VAR_region"] == "us-east-2"
 
 
 @pytest.mark.parametrize(
