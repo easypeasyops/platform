@@ -11,6 +11,11 @@ atlassian:
 github:
   org: easypeasyops
   repo: platform
+# The GitHub App that posts staging's deploy/<app>-staging status, and the one the prod-pin
+# check accepts as <app>[bot] (PT-290). Neither value is a secret; its key is in Keychain.
+stagingStatus:
+  app: easypeasyops-staging-status
+  appId: 6239258
 # The one engineer who approves what skills, hooks and the on-call agent can't do alone
 # (PT-277). Prose says "the owner"; this names them.
 owner:
