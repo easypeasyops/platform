@@ -330,7 +330,10 @@ fails when another tracked file holds the cloudId, or the site outside a link to
 or when a skill, agent, hook or script names the owner literally.
 
 The `github:` block (PT-279) names the org and this repo. Scripts read it (`new-app.py`,
-`check-apps.py`, `staging-status.py`; `wiki-drift.py` gets `--org` from its workflow), and the
+`check-apps.py`, `staging-status.py`; `wiki-drift.py` gets `--org` from its workflow, and the
+watchdog receiver, copied out of the checkout, `--repo` from its installer). Shell scripts use
+`scripts/lib/platform-config.sh`, which reads the file without yq: yq is optional on the
+laptop, and `verify-image.sh`, the deploy gate, must not need it. The
 same test fails when a script names the org as a GitHub owner: `github.com/<org>`,
 `ghcr.io/<org>`, `<org>/<repo>`. The label domain `<org>.github.io` (PT-275) and local names
 such as Keychain items and launchd labels (PT-278) are not GitHub's and are left to their
