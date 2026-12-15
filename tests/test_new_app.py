@@ -351,6 +351,24 @@ def test_create_sets_up_the_repo_and_tags_the_first_release(world: World) -> Non
     assert _git("tag", cwd=world.bare(repo)).split() == ["shop/v0.1.0"]
 
 
+def test_create_team_grants_the_team_push_on_the_new_repo(world: World) -> None:
+    """PT-282: the app's team can push to its repo; the team is checked before the repo exists."""
+    result = world.new_app("create", "shop", "--lang", "python", "--team", "payments")
+    [check] = world.calls("gh", "api", f"orgs/{ORG}/teams/payments")
+    [grant] = world.calls("gh", "api", "-X", "PUT", f"orgs/{ORG}/teams/payments/repos/{ORG}/shop")
+    assert grant["cmd"][5:] == ["-f", "permission=push"]
+    calls = [c["cmd"] for c in world.calls("gh")]
+    assert calls.index(check["cmd"]) < calls.index(world.calls("gh", "repo", "create")[0]["cmd"])
+    assert "payments can push to" in result.stdout
+
+
+def test_create_without_team_prints_the_command_to_grant_one(world: World) -> None:
+    result = world.new_app("create", "shop", "--lang", "python")
+    assert not world.calls("gh", "api", "-X", "PUT")
+    want = f"gh api -X PUT orgs/{ORG}/teams/<team>/repos/{ORG}/shop -f permission=push"
+    assert want in result.stdout
+
+
 def _check_apps(world: World, branch: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """scripts/check-apps.py, as the platform's branch has it, on that branch, with helm and
     GitHub's raw files faked: the chart releases are CHART_TAGS, and render the HTTPRoute of
@@ -716,6 +734,8 @@ def test_dir_and_version_name_the_checkout_and_the_first_release(world: World) -
     [
         (["create", "Shop", "--lang", "python"], "an app name is lowercase letters"),
         (["create", "shop"], "create needs --lang"),
+        (["staging", "shop", "--team", "payments"], "--team is for create"),
+        (["create", "shop", "--lang", "python", "--team", "Pay ments"], "a team slug is"),
         (
             ["create", "shop", "--lang", "go"],
             f"{TEMPLATE} has no apps/go-template/, only: "
@@ -733,7 +753,9 @@ def test_local_changes_nothing_on_github(world: World) -> None:
     _git("switch", "-q", "-c", "broken", cwd=world.root / "template")
     _git("commit", "-q", "--allow-empty", "-m", "broken", cwd=world.root / "template")
     _git("push", "-q", "origin", "broken", cwd=world.root / "template")
-    world.new_app("create", "shop", "--lang", "python", "--local", "--template-ref", "broken")
+    world.new_app(
+        "create", "shop", "--lang", "python", "--local", "--template-ref", "broken", "--team", "t"
+    )
     checkout = world.work / "shop"
     assert _git("log", "-1", "--format=%s", "HEAD~", cwd=checkout).strip() == "broken"
     assert (checkout / "apps/shop/deploy/envs/staging.yaml").is_file()
@@ -759,6 +781,7 @@ def test_local_changes_nothing_on_github(world: World) -> None:
     assert json.loads((world.root / "gh/prs.json").read_text()) == []
     assert not world.calls("gh", "repo", "create")
     assert not world.calls("gh", "run")  # no release waited for
+    assert not world.calls("gh", "api")  # no team checked or granted (PT-282)
     assert _git("branch", "--list", "apps-*", cwd=world.platform) == ""
 
 
