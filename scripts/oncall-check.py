@@ -46,7 +46,7 @@ the check closes the ticket in the PR's title (`oncall: PT-<n>: ...`) with the e
 once, through a run with only the Jira comment and transition tools (PT-252).
 
 An app's problem (PT-231): a problem in an app's namespace (apps/<app>/envs/<env>.yaml, its
-values in an easypeasyops repo other than this one), or an Argo CD alert on its Application,
+values in a repo of the org other than this one), or an Argo CD alert on its Application,
 gives its run the `app:` rules of allowed-tools.txt for that repo only: find, open, comment
 on or reopen one issue there, read its PRs (PT-242), no PR of its own. The check keeps the
 issue the run names, and closes it once its problem has left /api/problems.
@@ -88,13 +88,15 @@ LABEL = f"com.{PREFIX}.oncall-check"
 MONITOR_UNREACHABLE, MONITOR_DEGRADED = "servicemonitor-unreachable", "servicemonitor-degraded"
 INTERVAL_SECONDS = 300
 SLACK_KEYCHAIN = f"{PREFIX}-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
-# The Atlassian site and cloudId (PT-274) and the owner (PT-277) come from platform.yaml.
+# The Atlassian site and cloudId (PT-274), the owner (PT-277) and the GitHub org (PT-279)
+# come from platform.yaml.
 PLATFORM = yaml.safe_load((ROOT / "platform.yaml").read_text())
 ATLASSIAN = PLATFORM["atlassian"]
 OWNER = PLATFORM["owner"]
 JIRA_BROWSE = f"https://{ATLASSIAN['site']}/browse/"
+ORG = PLATFORM["github"]["org"]
 # PT-229's brakes
-REPO = "easypeasyops/platform"
+REPO = f"{ORG}/{PLATFORM['github']['repo']}"
 AGENT_BRANCH = "oncall/"  # PT-230's prefix for the agent's PRs
 PR_LIMIT, PR_WINDOW = 3, timedelta(hours=24)
 FIX_CHECK = timedelta(minutes=15)
@@ -105,7 +107,6 @@ JIRA_TOOLS = ("mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment",
               "mcp__claude_ai_Atlassian_MCP__transitionJiraIssue")  # fmt: skip
 TICKET_TIMEOUT = timedelta(minutes=5)
 NEVER_ALONE = ("apps/*/envs/prod.yaml",)  # the owner merges these (.claude/rules/charts.md)
-ORG = "easypeasyops"
 
 Problem = dict[str, Any]
 
@@ -243,7 +244,7 @@ def decide(
 
 
 def app_repo(namespace: str | None) -> str | None:
-    """The easypeasyops repo of the app whose environment is `namespace` (`<app>-<env>`, from
+    """The repo in the org of the app whose environment is `namespace` (`<app>-<env>`, from
     apps/<app>/envs/<env>.yaml's values.repoURL), or None: not an app's, or its values live
     here or outside the org."""
     for env_file in sorted((ROOT / "apps").glob("*/envs/*.yaml")):
@@ -268,7 +269,8 @@ def problem_repo(problem: Problem) -> str | None:
 
 def allowed_tools(alone: bool = False, repo: str | None = None) -> list[str]:
     """The rules in allowed-tools.txt; those marked `alone:` only for a run that may fix alone,
-    those marked `app:` only for an app's problem (problem_repo), with its repo for {repo}."""
+    those marked `app:` only for an app's problem (problem_repo), with its repo for {repo}; and
+    this repo, from platform.yaml, for {platform}."""
     tools = []
     for line in (ONCALL / "allowed-tools.txt").read_text().splitlines():
         line = line.strip()
@@ -276,7 +278,7 @@ def allowed_tools(alone: bool = False, repo: str | None = None) -> list[str]:
             continue
         if line.startswith("alone:"):
             if alone:
-                tools.append(line.removeprefix("alone:").strip())
+                tools.append(line.removeprefix("alone:").strip().replace("{platform}", REPO))
         elif line.startswith("app:"):
             if repo:
                 tools.append(line.removeprefix("app:").strip().replace("{repo}", repo))
@@ -335,13 +337,14 @@ def prompt(problem: Problem, only_ticket: str | None = None) -> str:
         f"{where}; the app's repo is {repo}. If the cause"
         ' is in that repo, open or update its issue there, as "Platform or app" says.'
         if repo
-        else "This problem is no app's in the easypeasyops org: the platform's, PT only."
+        else f"This problem is no app's in the {ORG} org: the platform's, PT only."
     )
     return (
         (ONCALL / "brief.md").read_text()
         + f"\n## This run\n\n{mode}\n\n{slack}\n\n{app}\n\n"
         + f"Jira: project {ATLASSIAN['project']}, cloudId {JIRA_CLOUD}.\n\n"
         + f"The owner: {OWNER['name']}, Jira accountId {OWNER['jiraAccountId']}.\n\n"
+        + f"The platform's repo: {REPO}.\n\n"
         + "The problem, as the check saw it:\n\n```json\n"
         + json.dumps(problem, indent=2)
         + "\n```\n"
@@ -374,7 +377,8 @@ def run_claude(
     runs.mkdir(parents=True, exist_ok=True)
     out = runs / f"{at.astimezone():%Y%m%dT%H%M%S}-{problem['id'][:40]}.json"
     env = os.environ | {"KUBECONFIG": str(Path.home() / ".kube/agent.yaml"),
-                        "ONCALL_APP_REPO": problem_repo(problem) or ""}  # fmt: skip
+                        "ONCALL_APP_REPO": problem_repo(problem) or "",
+                        "ONCALL_PLATFORM_REPO": REPO}  # fmt: skip
     try:
         with out.open("w") as log:
             done = subprocess.run(command, input=text, stdout=log, stderr=subprocess.STDOUT,
@@ -415,7 +419,7 @@ def slack_text(problem: Problem, answer: str) -> str:
     ticket = re.search(r"^ticket: (PT-\d+) (filed|commented)\s*$", answer, re.M)
     if not ticket:
         return f"On-call agent: {where} ({problem['id']}): no ticket; its run log is on the laptop."
-    pr = re.search(r"^pr: (https://github\.com/easypeasyops/[\w.-]+/pull/\d+)\s*$", answer, re.M)
+    pr = re.search(rf"^pr: (https://github\.com/{ORG}/[\w.-]+/pull/\d+)\s*$", answer, re.M)
     cls = re.search(r"^class: (alone|propose|ignore)\s*$", answer, re.M)
     issue = app_issue(problem, answer)
     return (

@@ -333,12 +333,12 @@ The `github:` block (PT-279) names the org and this repo. Scripts read it (`new-
 `check-apps.py`, `staging-status.py`; `wiki-drift.py` gets `--org` from its workflow, and the
 watchdog receiver, copied out of the checkout, `--repo` from its installer). Shell scripts use
 `scripts/lib/platform-config.sh`, which reads the file without yq: yq is optional on the
-laptop, and `verify-image.sh`, the deploy gate, must not need it. The
-same test fails when a script names the org as a GitHub owner: `github.com/<org>`,
+laptop, and `verify-image.sh`, the deploy gate, must not need it. The on-call agent gets the
+repo from its check: `{platform}` in `allowed-tools.txt`, a line of its brief, and
+`ONCALL_PLATFORM_REPO` for its guard hook. The same test fails when a script names the org as a GitHub owner: `github.com/<org>`,
 `ghcr.io/<org>`, `<org>/<repo>`. The label domain `<org>.github.io` (PT-275) and local names
 such as Keychain items and launchd labels (PT-278) are not GitHub's and are left to their
-tickets. Workflows and skills follow in the rest of PT-279's stack; until then the test lists
-the scripts still to convert.
+tickets. Workflows and skills follow in the rest of PT-279's stack.
 
 `prefix:` (PT-278) names what the platform leaves on the Mac: Keychain services
 `<prefix>-*`, launchd labels `com.<prefix>.*`, `~/.local/state/<prefix>*`,

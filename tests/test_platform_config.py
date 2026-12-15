@@ -79,14 +79,7 @@ ORG_USE = re.compile(
 # What reads the org from platform.yaml so far. The rest of the stack adds the workflows and
 # skills, and empties PENDING.
 GUARDED = re.compile(r"(scripts|tools/[^/]+/scripts)/")
-PENDING = {
-    "scripts/oncall-check.py",
-    "scripts/oncall-drill.py",
-    "scripts/oncall/allowed-tools.txt",
-    "scripts/oncall/allowlist.yaml",
-    "scripts/oncall/brief.md",
-    "scripts/oncall/gh-issue-guard.py",
-}
+PENDING: set[str] = set()
 
 
 def test_platform_yaml_names_the_github_org() -> None:

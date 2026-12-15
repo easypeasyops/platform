@@ -1,6 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
+# dependencies = ["pyyaml==6.0.3"]
 # ///
 """The on-call agent's drill (PT-232): break oncall-drill's staging on purpose, through a PR
 in its repo, and go red unless the agent responds within 15 minutes of the settle time.
@@ -61,15 +62,18 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 ROOT = Path(__file__).resolve().parent.parent
-# platform.yaml's prefix (PT-278), read without PyYAML: this script has no dependencies.
-PREFIX = re.findall(r"^prefix: *(\S+)", (ROOT / "platform.yaml").read_text(), re.M)[0]
+# platform.yaml's prefix (PT-278) and GitHub org (PT-279).
+CONFIG = yaml.safe_load((ROOT / "platform.yaml").read_text())
+PREFIX, GITHUB = CONFIG["prefix"], CONFIG["github"]
 STATE = Path(os.environ.get("ONCALL_STATE", Path.home() / f".local/state/{PREFIX}-oncall"))
 LOCK = STATE / "drill.lock"
 APP = "oncall-drill"
-REPO = f"easypeasyops/{APP}"
+REPO = f"{GITHUB['org']}/{APP}"
 VALUES = f"apps/{APP}/deploy/envs/staging.yaml"
-PLATFORM = "easypeasyops/platform"
+PLATFORM = f"{GITHUB['org']}/{GITHUB['repo']}"
 PLATFORM_VALUES = f"apps/{APP}/envs/staging.yaml"  # its `values.revision`: Argo CD's for VALUES
 NAMESPACE = f"{APP}-staging"
 BAD_RELEASE = f"{APP}/v0.2.0"  # / answers 500 without GREETING, which staging doesn't set
@@ -456,7 +460,7 @@ def watch(
 
 def issue(colour: str, detail: str) -> str:
     """Open or comment on (red) or close (green) the platform issue TITLE."""
-    env = os.environ | {"GH_REPO": "easypeasyops/platform"}
+    env = os.environ | {"GH_REPO": PLATFORM}
     done = subprocess.run([str(ROOT / "scripts/run-issue.sh"), colour, TITLE, detail],
                           capture_output=True, text=True, env=env)  # fmt: skip
     return (done.stdout + done.stderr).strip() or f"run-issue.sh {colour}: exit {done.returncode}"
