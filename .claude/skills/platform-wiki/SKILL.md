@@ -14,6 +14,8 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
 Site `atlassian.site` (cloudId `atlassian.cloudId`), space `atlassian.space` (spaceId
 `atlassian.spaceId`). Without the Atlassian connector, say so and stop. Make its
 calls one at a time: parallel ones got "Too many requests".
@@ -55,7 +57,7 @@ drop macros, so never write one back. Match it:
   script") with a pointer from the top. Measured times from a real run, dated.
 
 Add only what is new. Link repo files as
-`https://github.com/easypeasyops/<repo>/blob/main/<path>`, and every PR and ticket. Never a
+`https://github.com/<org>/<repo>/blob/main/<path>`, and every PR and ticket. Never a
 secret, token or Keychain entry.
 
 ## 3. Publish

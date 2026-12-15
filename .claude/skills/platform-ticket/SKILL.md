@@ -14,6 +14,8 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
 Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
 the Atlassian connector; without it, say so and stop. The owner's accountId comes from
 `atlassianUserInfo`. The active sprint's id: `executeRead` `listJiraBoards` with
@@ -66,7 +68,7 @@ wrong or too big, with the question.
 
 ## 4. Closing
 
-1. **Read first:** the ticket, its comments and its PR (`gh pr view <n> --repo easypeasyops/platform`).
+1. **Read first:** the ticket, its comments and its PR (`gh pr view <n> --repo <platform>`).
    "Close PT-n if #m finished it": the PR merged and each "Done when" holds, checked read
    only.
 2. **Comment** (`addOrEditJiraIssueComment`): "Done when, checked", the merged PR with link

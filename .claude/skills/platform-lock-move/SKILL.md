@@ -11,7 +11,9 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-`platform.lock`, the `uses: easypeasyops/platform/...@<sha> # platform.lock` lines in
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
+`platform.lock`, the `uses: <platform>/...@<sha> # platform.lock` lines in
 `ci.yml` and any `ref: <sha> # platform.lock` checkout always move together. Moving a lock
 doesn't touch the cluster.
 
@@ -31,14 +33,14 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
 ## 1. The target
 
 1. Platform `main`, or the merge commit of the PR the owner names ("past #163":
-   `gh pr view 163 -R easypeasyops/platform --json state,mergeCommit`); wait until it
+   `gh pr view 163 -R <platform> --json state,mergeCommit`); wait until it
    merges. An app PR the move waits on ("183 merged"): confirm it merged.
 2. `ci` is green there:
-   `gh api repos/easypeasyops/platform/commits/<sha>/check-runs -q '[.check_runs[]|select(.name=="ci")|.conclusion]|first'`.
+   `gh api repos/<platform>/commits/<sha>/check-runs -q '[.check_runs[]|select(.name=="ci")|.conclusion]|first'`.
 3. Each app's lock and what lies between:
    ```bash
-   gh api repos/easypeasyops/<app>/contents/platform.lock -H "Accept: application/vnd.github.raw" | tail -1
-   gh api repos/easypeasyops/platform/compare/<old>...<new> -q '.ahead_by, (.commits[]|.sha[0:7]+" "+(.commit.message|split("\n")[0]))'
+   gh api repos/<org>/<app>/contents/platform.lock -H "Accept: application/vnd.github.raw" | tail -1
+   gh api repos/<platform>/compare/<old>...<new> -q '.ahead_by, (.commits[]|.sha[0:7]+" "+(.commit.message|split("\n")[0]))'
    ```
    At or past the target: nothing to do. Commits that touch nothing the app runs: ask
    whether to leave it for Renovate's weekly run.
@@ -46,15 +48,15 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
 ## 2. Renovate repos: trigger the dashboard
 
 1. An open lock PR:
-   `gh pr list -R easypeasyops/<app> --head renovate/easypeasyops-platform-digest --json number,title,url`.
+   `gh pr list -R <org>/<app> --head renovate/<org>-<github.repo>-digest --json number,title,url`.
 2. Tick the lock update's own box: outside its schedule the dashboard lists it under
    "awaiting their schedule", and only that box opens the PR now. The "run again" box
    alone just refreshes the dashboard (seen 2026-12-09: no PR until the update's box).
    ```bash
-   n=$(gh issue list -R easypeasyops/<app> --state open --search "Dependency Dashboard in:title" --json number -q '.[0].number')
-   body=$(gh issue view $n -R easypeasyops/<app> --json body -q .body)
-   gh issue edit $n -R easypeasyops/<app> --body "$(printf '%s' "$body" | sed \
-     -e 's/- \[ \] <!-- unschedule-branch=renovate\/easypeasyops-platform-digest -->/- [x] <!-- unschedule-branch=renovate\/easypeasyops-platform-digest -->/' \
+   n=$(gh issue list -R <org>/<app> --state open --search "Dependency Dashboard in:title" --json number -q '.[0].number')
+   body=$(gh issue view $n -R <org>/<app> --json body -q .body)
+   gh issue edit $n -R <org>/<app> --body "$(printf '%s' "$body" | sed \
+     -e 's/- \[ \] <!-- unschedule-branch=renovate\/<org>-<github.repo>-digest -->/- [x] <!-- unschedule-branch=renovate\/<org>-<github.repo>-digest -->/' \
      -e 's/- \[ \] <!-- manual job -->/- [x] <!-- manual job -->/')"
    ```
    Then wait in the background for the PR's title to name the new SHA (minutes).
@@ -71,7 +73,7 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
 ## 3. links: Renovate, or by hand
 
 1. Links' nightly runs its kind e2e against platform `main`:
-   `gh run list -R easypeasyops/links --workflow ci.yml --event schedule -L 3`. Red: read
+   `gh run list -R <org>/links --workflow ci.yml --event schedule -L 3`. Red: read
    why first; the lock PR would fail the same way.
 2. links has a Dependency Dashboard issue: section 2, then step 4 here. None (Renovate
    isn't running there): by hand, in a worktree, never on links' `main`:
@@ -84,7 +86,7 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
    ```
    Then `uv run pytest -q tests/test_platform_lock.py` from `apps/shortly` (links has no
    xdist: `-n 0` is refused).
-3. Title `platform.lock: easypeasyops/platform@<new7> (platform main, with <the change that matters>)`.
+3. Title `platform.lock: <platform>@<new7> (platform main, with <the change that matters>)`.
    The description: from and to, what changes for shortly's CI, the platform commits
    between, the nightly's result, "On the cluster: nothing". Squash auto-merge, as
    Renovate's would.

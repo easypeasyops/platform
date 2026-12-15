@@ -10,6 +10,8 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
 Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
 the Atlassian connector; without it, say so and stop. The board shows only tickets
 in a started sprint: a status alone doesn't put one there.
@@ -39,7 +41,7 @@ one result.
 ## 2. Each ticket's evidence
 
 - **Comments:** `listJiraIssueComments` (reading the issue gives only their count).
-- **PR:** `gh pr list --repo easypeasyops/platform --state all --search "PT-<n>"`, and the
+- **PR:** `gh pr list --repo <platform> --state all --search "PT-<n>"`, and the
   app repo the ticket names. Open, merged or closed; CI green?
 - **Done when:** once the PR merged, does each item hold? Read only: files on
   `origin/main`, CI run times, `kubectl --context kind-shortly get ...`, Argo CD sync.
@@ -55,9 +57,9 @@ one result.
     to reword the item to a test that shows it; rewording is the owner's call.
 - **Blocked:** a "Waits on" that hasn't happened, the `parked` label, an open "Left for
   the owner" comment.
-- **Claim:** `gh api repos/easypeasyops/platform/git/matching-refs/heads/claim/ --jq '.[] | .ref + " " + .object.sha'`
+- **Claim:** `gh api repos/<platform>/git/matching-refs/heads/claim/ --jq '.[] | .ref + " " + .object.sha'`
   lists the `claim/pt-<n>` refs `/platform-ticket-work` holds; the holder is in the
-  `session:` line of `gh api repos/easypeasyops/platform/git/commits/<sha> --jq .message`
+  `session:` line of `gh api repos/<platform>/git/commits/<sha> --jq .message`
   (a claim whose message doesn't start `claim PT-` predates that: holder unknown).
 - **Session:** the sessions running on this machine, terminal and desktop: `ListAgents`
   (by name and `[ref]`), and `list_sessions` (desktop only, with state, branch and PR).

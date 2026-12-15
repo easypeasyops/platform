@@ -11,6 +11,8 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
 The how and why are PLAT's [Roll back a release](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/1146953):
 read it first, and follow it where this skill is silent. What an environment runs is the
 `image.digest` in the app's own `apps/<app>/deploy/envs/<env>.yaml`, on its repo's `main`;
@@ -33,25 +35,25 @@ change it would make, and opens nothing.
    file (the last of `values.files`). `enabled: false` means the environment is off: there
    is nothing running to roll back; say so and stop.
 2. What it runs now, from the app's repo:
-   `gh api repos/easypeasyops/<repo>/contents/<env file> --jq .content | base64 -d`. The
+   `gh api repos/<org>/<repo>/contents/<env file> --jq .content | base64 -d`. The
    `image.digest` line, its `# <app> vX.Y.Z` comment, and `image.repository` if it has one.
 3. On the cluster, read-only: `scripts/app-status.sh <app>-<env>`. Quote it: it is the
    "before" the rollback is measured against.
 
 ## 2. The release to go back to
 
-1. The release before: `gh release list --repo easypeasyops/<repo>`, the tag before the
+1. The release before: `gh release list --repo <org>/<repo>`, the tag before the
    current one with the same `<app>/` prefix (older ones may have none). Cross-check with
    the env file's history:
-   `gh api "repos/easypeasyops/<repo>/commits?path=<env file>&per_page=10"` and the digests
+   `gh api "repos/<org>/<repo>/commits?path=<env file>&per_page=10"` and the digests
    those commits wrote: the previous release this environment ran should be that one. If
    they disagree, say so and take the one the environment ran.
 2. Its digest and image from the release's notes:
-   `gh release view <tag> --repo easypeasyops/<repo> --json body -q .body | grep -oE '[a-z0-9./-]+@sha256:[0-9a-f]{64}' | head -1`.
+   `gh release view <tag> --repo <org>/<repo> --json body -q .body | grep -oE '[a-z0-9./-]+@sha256:[0-9a-f]{64}' | head -1`.
 3. Its provenance: `scripts/verify-image.sh <image>@<digest>` (the apps' deploy gate) must
    pass and name `refs/tags/<tag>`. If it fails, stop and quote it: CI would refuse the PR.
 4. The database: list the migrations between the two releases (their notes, or
-   `gh api repos/easypeasyops/<repo>/compare/<old tag>...<new tag> --jq '.files[].filename' | grep -i migrat`).
+   `gh api repos/<org>/<repo>/compare/<old tag>...<new tag> --jq '.files[].filename' | grep -i migrat`).
    Any there: the old release runs against a schema the new one changed (the guide, "The
    database isn't rolled back"). Say which, and ask the owner before the PR.
 
@@ -62,7 +64,7 @@ Use the app's own tool where it has one; otherwise the hand edit. Each keeps the
 
 | The app's repo has | Run |
 |---|---|
-| `.github/workflows/rollback.yml` (links: shortly; hotel_social_posts: aipostit) | `gh workflow run rollback.yml -R easypeasyops/<repo> -f app=<app> -f env=<env>`; its PR is on `rollback/<app>-<env>-<version>` within about 20 s. Staging and prod only |
+| `.github/workflows/rollback.yml` (links: shortly; hotel_social_posts: aipostit) | `gh workflow run rollback.yml -R <org>/<repo> -f app=<app> -f env=<env>`; its PR is on `rollback/<app>-<env>-<version>` within about 20 s. Staging and prod only |
 | `apps/<app>/scripts/promote.sh` (links: shortly, for a release other than the previous one) | In the app's checkout beside this one, from its `main`: `apps/<app>/scripts/promote.sh <env> <image>@<digest> --pr` (it verifies provenance again, and refuses a prod digest staging never ran) |
 | Neither (rust-hello, app-template apps, ops environments) | A branch `rollback/<app>-<env>-<version>` from the app's `main`; set `image.digest` (and `image.repository` if the release names another), comment `# <app> vX.Y.Z, rolled back`; nothing else. Title "deploy: <app> <env> rolls back to <version>" |
 
@@ -70,7 +72,7 @@ Use the app's own tool where it has one; otherwise the hand edit. Each keeps the
 provenance result and the migrations found, and open nothing.
 
 The description names the release rolled back from and to, both digests, why (the owner's
-words), and the migrations check. Staging and ops: `gh pr merge <n> -R easypeasyops/<repo> --auto --squash`
+words), and the migrations check. Staging and ops: `gh pr merge <n> -R <org>/<repo> --auto --squash`
 (the rollback workflow's PR does this itself). **Prod: no auto-merge**: tell the owner it is
 ready, with the link. Bad in both: prod's PR first, then staging's.
 

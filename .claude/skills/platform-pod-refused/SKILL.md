@@ -10,6 +10,8 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
 The steps are the PLAT guide
 [My pod was refused](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/884779),
 and the messages, causes and break glass are `docs/RUNBOOK.md`, "Admission policy refuses
@@ -46,7 +48,7 @@ Match the quoted message to its source in `deploy/policies/` on `origin/main`
 | `our images must be a release digest` | `require-release-provenance` | signed provenance from the repo's `release.yml` |
 | `does not have a digest` | `require-release-provenance` | `verifyDigest: true` (Kyverno's own message, not in the file) |
 | `provenance names a different repository` | `require-release-provenance` | provenance's repo is the image's |
-| `an app image must be ghcr.io/easypeasyops/<repo>/<app>` | `require-release-provenance` | the app's own `<app>/vX.Y.Z` tag |
+| `an app image must be ghcr.io/<org>/<repo>/<app>` | `require-release-provenance` | the app's own `<app>/vX.Y.Z` tag |
 | `provenance is not from a GitHub Actions workflow build` | `require-release-provenance` | build type |
 | `failed to evaluate policy: failed to get imagedata` | `require-release-provenance` | it errored, it didn't refuse: Kyverno couldn't reach `ghcr.io` or Sigstore |
 | `failed calling webhook`, `context deadline exceeded` | none: Kyverno itself | fails closed |

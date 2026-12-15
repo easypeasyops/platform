@@ -11,6 +11,8 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
 This moves the chart an app renders with; the app's image and values are its own repo's.
 Arguments: `<app> <version> [<env>]`. The env defaults to the next one not on that
 version, staging before prod; `ops` apps (deploybot, servicemonitor) have one step. The
@@ -18,13 +20,13 @@ pin is `chart.version` and `chart.digest` in `apps/<app>/envs/<env>.yaml`.
 
 ## 1. Check the release
 
-1. The digest: `gh release view service/v<version> --repo easypeasyops/platform`. No
+1. The digest: `gh release view service/v<version> --repo <platform>`. No
    release: stop, and offer `/platform-release`.
-2. `gh attestation verify oci://ghcr.io/easypeasyops/charts/service@<digest> --owner easypeasyops --signer-workflow easypeasyops/platform/.github/workflows/release-chart.yml`
+2. `gh attestation verify oci://ghcr.io/<org>/charts/service@<digest> --owner <org> --signer-workflow <platform>/.github/workflows/release-chart.yml`
    must exit 0 (it prints nothing when it passes). If it fails, stop and quote it.
 3. Prod only: staging is on this digest on `origin/main`, Synced and Healthy (step 3).
    If not, pin staging first. Then wait until staging's pin commit has the status
-   `deploy/<app>-staging: success` (`gh api repos/easypeasyops/platform/commits/<sha>/statuses
+   `deploy/<app>-staging: success` (`gh api repos/<platform>/commits/<sha>/statuses
    --jq '.[] | .context + " " + .state'`), which `scripts/staging-status.py` posts within 5
    minutes of Healthy. CI checks both: the `apps` job refuses a prod pin to a digest staging
    hasn't had on main or hasn't that status for, unless prod ran the digest before

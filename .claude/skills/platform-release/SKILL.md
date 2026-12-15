@@ -10,6 +10,8 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+
 Which one: the request names it ("the chart", "servicemonitor"); a bare version that fits
 both, ask.
 
@@ -19,7 +21,7 @@ both, ask.
 | Version | `Chart.yaml` `version` | `pyproject.toml` `version`, then `uv lock -q` there |
 | Branch, PR title | `release-chart-<v>`, `service chart <v>` | `servicemonitor-<v>`, `servicemonitor <v>: <what it ships> (PT-n, …)` |
 | Tag, workflow | `service/v<v>`, `release-chart.yml` | `servicemonitor/v<v>`, `release.yml` |
-| Verify the digest | `gh attestation verify oci://ghcr.io/easypeasyops/charts/service@<digest> --owner easypeasyops --signer-workflow easypeasyops/platform/.github/workflows/release-chart.yml` | `scripts/verify-image.sh ghcr.io/easypeasyops/platform/servicemonitor@<digest>` |
+| Verify the digest | `gh attestation verify oci://ghcr.io/<org>/charts/service@<digest> --owner <org> --signer-workflow <platform>/.github/workflows/release-chart.yml` | `scripts/verify-image.sh ghcr.io/<platform>/servicemonitor@<digest>` |
 | Then | `/platform-chart-pin`, app by app | the ops deploy, step 4 |
 
 ## 1. Version PR
@@ -65,11 +67,11 @@ is a new patch.
 
 ## 3. The release
 
-1. `gh run list --repo easypeasyops/platform --workflow <workflow> -L 3`, then
+1. `gh run list --repo <platform> --workflow <workflow> -L 3`, then
    `gh run watch <id> --exit-status` in the background. If it fails, quote the failing
    step (servicemonitor's Trivy scan fails a fixable HIGH or CRITICAL before anything is
    published).
-2. The digest: the `sha256:` line of `gh release view <tag> --repo easypeasyops/platform`.
+2. The digest: the `sha256:` line of `gh release view <tag> --repo <platform>`.
 3. Verify it with the table's command: exit 0 means verified (the attestation prints
    nothing when it passes).
 
