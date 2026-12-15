@@ -381,8 +381,9 @@ own `repoURL` (the root chart's value) and the bootstrap's source. Every git-bac
 pulls from `repoURL`, and the apps' ApplicationSet swaps its copy of this repo's URL and the
 service chart's registry (`oci://ghcr.io/<org>/charts/service`) for the chart's. What Argo
 CD applies before the root renders anything (`platform-bootstrap.yaml`, `apps-root.yaml` and
-the two AppProjects) and the charts' defaults, kept for a root that predates these
-parameters, are copies: `test_platform_config.py` checks they name `platform.yaml`'s repo.
+the two AppProjects) is a copy: `test_platform_config.py` checks it names `platform.yaml`'s
+repo. The charts have no `org` or `repoURL` of their own (PT-281): a render without them
+fails, naming `platform.yaml` and `cluster.sh`, rather than fall back to ours.
 The alert rules, their promtool tests and the dashboards link `docs/RUNBOOK.md#<heading>`
 relative to this repo; the chart's `platform.file` makes each link absolute on `repoURL`'s
 `main`, so the on-call opens the adopter's RUNBOOK. `test_platform_config.py` fails when a

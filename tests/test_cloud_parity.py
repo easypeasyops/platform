@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.test_platform import FROM_PLATFORM_YAML
 from tests.test_profiles import _merge
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -50,7 +51,13 @@ def _render(cloud: str) -> dict[str, Any]:
         if os.environ.get("CI"):
             pytest.fail("helm is required in CI")
         pytest.skip("helm not installed")
-    sets = ("arch=amd64", "revision=0123abc", "components.slack=false", "components.argocd=true")
+    sets = (
+        "arch=amd64",
+        "revision=0123abc",
+        "components.slack=false",
+        "components.argocd=true",
+        *FROM_PLATFORM_YAML,
+    )
     out = subprocess.run(
         ["helm", "template", "platform", str(ROOT / "deploy/argocd/platform")]
         + [a for s in (*sets, "components.apps=true", f"profile={cloud}") for a in ("--set", s)]

@@ -29,7 +29,12 @@ CHART = ROOT / "deploy/argocd/platform"
 VALUES = yaml.safe_load((CHART / "values.yaml").read_text())
 NODE_EXPORTER = yaml.safe_load((ROOT / "deploy/kind/node-exporter-values.yaml").read_text())
 PROJECT = yaml.safe_load((ROOT / "deploy/argocd/platform-project.yaml").read_text())["spec"]
-REPO = "https://github.com/easypeasyops/platform.git"
+_GITHUB = yaml.safe_load((ROOT / "platform.yaml").read_text())["github"]
+REPO = f"https://github.com/{_GITHUB['org']}/{_GITHUB['repo']}.git"
+# What scripts/cluster.sh's root_params passes from platform.yaml: the charts have no default
+# for either, so every render passes them (PT-281).
+ORG = _GITHUB["org"]
+FROM_PLATFORM_YAML = (f"org={ORG}", f"repoURL={REPO}")
 # Need a slow chart running, not just its CRDs: the policies and the canary (Kyverno's webhook),
 # the chaos drill (Alertmanager).
 WAVE_1 = {"kyverno-policies", "provenance-canary", "chaos-drill"}
@@ -37,12 +42,20 @@ WAVE_FIRST = {"platform-project"}  # wave -2: the AppProject the children are ch
 WAVE_BEFORE = {"external-secrets", "cert-manager"}  # wave -1: wave 0 needs their Secrets
 
 
+def _from_platform_yaml() -> list[str]:
+    return [a for s in FROM_PLATFORM_YAML for a in ("--set", s)]
+
+
 def _render(*sets: str) -> list[dict[str, Any]]:
     if shutil.which("helm") is None:
         if os.environ.get("CI"):
             pytest.fail("helm is required in CI")
         pytest.skip("helm not installed")
-    args = [arg for s in ("arch=amd64", "revision=0123abc", *sets) for arg in ("--set", s)]
+    args = [
+        arg
+        for s in ("arch=amd64", "revision=0123abc", *FROM_PLATFORM_YAML, *sets)
+        for arg in ("--set", s)
+    ]
     out = subprocess.run(
         ["helm", "template", "platform", str(CHART), *args],
         capture_output=True,
@@ -1365,7 +1378,15 @@ def _root(*args: str) -> dict[str, Any]:
             pytest.fail("helm is required in CI")
         pytest.skip("helm not installed")
     out = subprocess.run(
-        ["helm", "template", "platform-root", str(ROOT / "deploy/argocd/root"), *args],
+        [
+            "helm",
+            "template",
+            "platform-root",
+            str(ROOT / "deploy/argocd/root"),
+            "--set",
+            f"repoURL={REPO}",
+            *args,
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -1425,7 +1446,7 @@ def test_root_application_points_at_the_chart() -> None:
 
 def test_argo_cd_alerts_ship_only_with_monitoring() -> None:
     def kinds(*sets: str) -> list[str]:
-        args = [a for x in ("arch=amd64", *sets) for a in ("--set", x)]
+        args = [a for x in ("arch=amd64", *FROM_PLATFORM_YAML, *sets) for a in ("--set", x)]
         out = subprocess.run(
             ["helm", "template", "platform", str(CHART), *args],
             capture_output=True,
@@ -1438,7 +1459,7 @@ def test_argo_cd_alerts_ship_only_with_monitoring() -> None:
     assert {"ServiceMonitor", "PrometheusRule"} <= set(kinds())
     # Their CRDs arrive in wave 0: Argo CD's dry run must not fail the root's whole sync.
     out = subprocess.run(
-        ["helm", "template", "platform", str(CHART), "--set", "arch=amd64"],
+        ["helm", "template", "platform", str(CHART), "--set", "arch=amd64", *_from_platform_yaml()],
         capture_output=True,
         text=True,
         check=True,
@@ -1456,7 +1477,7 @@ def test_kyverno_alerts_ship_only_with_kyverno() -> None:
     And in the root's own namespace: Kyverno's doesn't exist when the root is first synced."""
 
     def monitors(*sets: str) -> list[tuple[str, str]]:
-        args = [a for x in ("arch=amd64", *sets) for a in ("--set", x)]
+        args = [a for x in ("arch=amd64", *FROM_PLATFORM_YAML, *sets) for a in ("--set", x)]
         out = subprocess.run(
             ["helm", "template", "platform", str(CHART), *args],
             capture_output=True,
@@ -1483,7 +1504,7 @@ def test_the_operators_monitor_is_the_platforms_not_the_charts() -> None:
     assert values["monitoring"]["podMonitorEnabled"] is False
     _render()  # skips without helm
     out = subprocess.run(
-        ["helm", "template", "platform", str(CHART), "--set", "arch=amd64"],
+        ["helm", "template", "platform", str(CHART), "--set", "arch=amd64", *_from_platform_yaml()],
         capture_output=True,
         text=True,
         check=True,
@@ -1506,7 +1527,7 @@ def test_the_rollouts_controllers_monitor_is_the_platforms_not_the_charts() -> N
     assert metrics == {"enabled": True, "serviceMonitor": {"enabled": False}}
 
     def monitors(*sets: str) -> list[dict[str, Any]]:
-        args = [a for x in ("arch=amd64", *sets) for a in ("--set", x)]
+        args = [a for x in ("arch=amd64", *FROM_PLATFORM_YAML, *sets) for a in ("--set", x)]
         out = subprocess.run(
             ["helm", "template", "platform", str(CHART), *args],
             capture_output=True,
@@ -1675,7 +1696,11 @@ def test_crds_created_ahead_from_what_argo_cd_will_render() -> None:
     the chart pinned by digest with its version as the line's comment (the digest alone
     isn't enough for `helm template --version`), and value files from this repository."""
     pins = {(p["repo"], p["digest"]): p["version"] for p in VALUES["charts"].values()}
-    args = [a for s in ("arch=amd64", "revision=0123abc", *ALL_ON) for a in ("--set", s)]
+    args = [
+        a
+        for s in ("arch=amd64", "revision=0123abc", *FROM_PLATFORM_YAML, *ALL_ON)
+        for a in ("--set", s)
+    ]
     if shutil.which("helm") is None:
         pytest.skip("helm not installed")
     raw = subprocess.run(

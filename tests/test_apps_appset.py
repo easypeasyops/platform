@@ -16,6 +16,8 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.test_platform import ORG, REPO, _from_platform_yaml
+
 ROOT = Path(__file__).resolve().parent.parent
 CHART = ROOT / "deploy/argocd/platform"
 FILE = CHART / "files/applicationset.yaml"
@@ -27,7 +29,16 @@ def _appsets(*args: str) -> list[dict[str, Any]]:
             pytest.fail("helm is required in CI")
         pytest.skip("helm not installed")
     out = subprocess.run(
-        ["helm", "template", "platform", str(CHART), "--set", "arch=amd64", *args],
+        [
+            "helm",
+            "template",
+            "platform",
+            str(CHART),
+            "--set",
+            "arch=amd64",
+            *_from_platform_yaml(),
+            *args,
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -51,7 +62,6 @@ def test_another_org_s_repo_and_chart_registry_replace_ours() -> None:
     sets = ("--set", "components.apps=true", "--set", f"org={org}", "--set", f"repoURL={repo}")
     (appset,) = _appsets(*sets)
     original = yaml.safe_load(FILE.read_text())
-    ours = yaml.safe_load(Path(CHART / "values.yaml").read_text())
     assert appset["spec"]["generators"][0]["git"]["repoURL"] == repo
     patch, original_patch = (
         appset["spec"].pop("templatePatch"),
@@ -60,8 +70,8 @@ def test_another_org_s_repo_and_chart_registry_replace_ours() -> None:
     del appset["spec"]["generators"][0]["git"]["repoURL"]
     del original["spec"]["generators"][0]["git"]["repoURL"]
     assert appset == original
-    assert patch == original_patch.replace(ours["repoURL"], repo).replace(
-        f"oci://ghcr.io/{ours['org']}/charts/service", f"oci://ghcr.io/{org}/charts/service"
+    assert patch == original_patch.replace(REPO, repo).replace(
+        f"oci://ghcr.io/{ORG}/charts/service", f"oci://ghcr.io/{org}/charts/service"
     )
     assert f"- repoURL: oci://ghcr.io/{org}/charts/service" in patch
     assert f"- repoURL: {repo}" in patch
