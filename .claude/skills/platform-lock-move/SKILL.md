@@ -48,7 +48,7 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
 ## 2. Renovate repos: trigger the dashboard
 
 1. An open lock PR:
-   `gh pr list -R <org>/<app> --head renovate/<org>-platform-digest --json number,title,url`.
+   `gh pr list -R <org>/<app> --head renovate/<org>-<github.repo>-digest --json number,title,url`.
 2. Tick the lock update's own box: outside its schedule the dashboard lists it under
    "awaiting their schedule", and only that box opens the PR now. The "run again" box
    alone just refreshes the dashboard (seen 2026-12-09: no PR until the update's box).
@@ -56,7 +56,7 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
    n=$(gh issue list -R <org>/<app> --state open --search "Dependency Dashboard in:title" --json number -q '.[0].number')
    body=$(gh issue view $n -R <org>/<app> --json body -q .body)
    gh issue edit $n -R <org>/<app> --body "$(printf '%s' "$body" | sed \
-     -e 's/- \[ \] <!-- unschedule-branch=renovate\/<org>-platform-digest -->/- [x] <!-- unschedule-branch=renovate\/<org>-platform-digest -->/' \
+     -e 's/- \[ \] <!-- unschedule-branch=renovate\/<org>-<github.repo>-digest -->/- [x] <!-- unschedule-branch=renovate\/<org>-<github.repo>-digest -->/' \
      -e 's/- \[ \] <!-- manual job -->/- [x] <!-- manual job -->/')"
    ```
    Then wait in the background for the PR's title to name the new SHA (minutes).

@@ -261,13 +261,17 @@ def test_a_skill_renders_only_a_fake_org(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     (tmp_path / "platform.yaml").write_text("github:\n  org: fake-org\n  repo: platform\n")
     command = INJECTION.removeprefix("!`").removesuffix("`")
+    out = subprocess.run(
+        ["sh", "-c", command], cwd=tmp_path, capture_output=True, check=True, text=True
+    ).stdout
+    users = 0
     for skill in sorted((ROOT / ".claude/skills").glob("*/SKILL.md")):
         text = skill.read_text()
-        if INJECTION not in text:
+        if not re.search(r"<org>|<platform>", text):
             continue
-        out = subprocess.run(
-            ["sh", "-c", command], cwd=tmp_path, capture_output=True, check=True, text=True
-        ).stdout
+        users += 1
+        assert INJECTION in text, f"{skill.parent.name} writes <org> but doesn't load platform.yaml"
         rendered = text.replace(INJECTION, out)
         assert "org: fake-org" in rendered, skill.parent.name
         assert not ORG_USE.search(rendered), skill.parent.name
+    assert users, "no skill writes <org>: the test lost its subject"
