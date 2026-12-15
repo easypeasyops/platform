@@ -34,7 +34,7 @@ groups:
           severity: ticket
         annotations:
           summary: "CronJob {{ $labels.cronjob }} in {{ $labels.namespace }} skipped the run due {{ $value | humanizeDuration }} ago"
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
+          runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
       # A CronJob's latest run failed: a failed run of it that started after its last
       # successful run (or, never successful, after it was created). A later run that
       # succeeds clears it, though the failed Job is kept a day (the service chart).
@@ -59,7 +59,7 @@ groups:
           severity: ticket
         annotations:
           summary: "CronJob {{ $labels.cronjob }} in {{ $labels.namespace }}: its last run, {{ $labels.job_name }}, failed"
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
+          runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
       # Not a message: it holds back the stack's KubeJobFailed on a CronJob's failed run (an
       # inhibit rule, deploy/kind/monitoring-values.yaml), which would otherwise fire for the
       # day the Job is kept, later successes or not. A Job no CronJob owns keeps its
@@ -73,4 +73,4 @@ groups:
           severity: none
         annotations:
           summary: "Holds back KubeJobFailed on {{ $labels.namespace }}/{{ $labels.job_name }}, a CronJob's run"
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#app-cronjob-and-job-alerts
+          runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts

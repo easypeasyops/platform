@@ -26,7 +26,7 @@ groups:
         annotations:
           summary: The CloudNativePG operator isn't running (or isn't scraped)
           description: The CloudNativePG operator hasn't been scraped for 10 minutes. The databases keep serving, but nothing fails over, no scheduled backup starts and no change to a Cluster is applied while it is down.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+          runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
       - alert: DatabaseBackupTooOld
         # The plugin's metric has no labels of its own: the database is its pod's namespace
         # (kept as exported_namespace, since `namespace` is set for the route) and the pod's
@@ -49,7 +49,7 @@ groups:
         annotations:
           summary: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has no base backup from the last 24 hours"
           description: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has no successful base backup from the last 24 hours (or none at all). A restore would have to replay every WAL file since the last one, and can't reach any moment once that backup passes its retention."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+          runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
       - alert: DatabaseBackupNotWatched
         # DatabaseBackupTooOld sees only the databases whose instances are scraped: one with
         # backups on and no backup series (the app's monitoring off, or its scrape broken)
@@ -71,7 +71,7 @@ groups:
         annotations:
           summary: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has backups on and no backup metrics"
           description: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has scheduled backups, but Prometheus has no backup metrics from it for 30 minutes: DatabaseBackupTooOld can't see it, so a backup that stops goes unnoticed. Its instances aren't scraped (the app's monitoring.enabled off, or the scrape failing)."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+          runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
       - alert: BarmanCloudPluginDown
         # The plugin's pod names no metrics port: its Deployment's available replicas, from
         # kube-state-metrics. Without it no WAL is archived and no base backup is taken, and
@@ -84,7 +84,7 @@ groups:
         annotations:
           summary: The Barman Cloud plugin isn't running
           description: The Barman Cloud plugin (cnpg-system/plugin-barman-cloud) has had no available replica for 10 minutes. No database archives WAL or takes a base backup while it is down, so a restore can't reach anything after it stopped.
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+          runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
       - alert: DatabaseArchivingFailing
         # Postgres's own archiver stats (pg_stat_archiver, from each instance's exporter):
         # its last failed WAL archive is newer than its last successful one, so every WAL
@@ -108,7 +108,7 @@ groups:
         annotations:
           summary: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} can't archive its WAL"
           description: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has failed to archive WAL for 15 minutes: nothing it wrote since its last archived file can be restored, and it takes no base backup. After a rebuild or a recreated Cluster, its folder in the bucket likely holds another Cluster's WAL."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts
+          runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
       # The restore drills (PT-44): a CronJob restore-drill/drill-<namespace> per database
       # with backups (deploy/policies/restore-drill.yaml), each a daily restore of its latest
       # backup into a scratch Cluster. These two read kube-state-metrics' CronJob and Job
@@ -144,7 +144,7 @@ groups:
         annotations:
           summary: "The restore drill of {{ $labels.exported_namespace }}'s database failed"
           description: "The latest restore drill of the database in {{ $labels.exported_namespace }} (Job restore-drill/{{ $labels.job_name }}) failed: its backups didn't restore into a healthy copy, or the drill itself broke. Until a drill passes, a restore of that database is unproven. The Job's log says which step failed."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#restore-drills
+          runbook_url: docs/RUNBOOK.md#restore-drills
       - alert: DatabaseRestoreDrillMissing
         # A database with backups (its ScheduledBackup, the list DatabaseBackupNotWatched
         # uses) with no drill CronJob: the GeneratingPolicy or Kyverno's background
@@ -166,4 +166,4 @@ groups:
         annotations:
           summary: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has no restore drill"
           description: "Database {{ $labels.exported_namespace }}/{{ $labels.cluster }} has backups but no restore drill (no CronJob restore-drill/drill-{{ $labels.exported_namespace }}) for an hour: its backups are taken but never proven to restore."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#restore-drills
+          runbook_url: docs/RUNBOOK.md#restore-drills

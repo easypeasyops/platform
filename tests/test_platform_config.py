@@ -1,10 +1,13 @@
 """platform.yaml (PT-274, PT-279): the Atlassian values and the GitHub org live there and
 nowhere else. A copy elsewhere goes stale, and an adopter would have to hunt it down."""
 
+import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -305,3 +308,52 @@ def test_a_skill_renders_only_a_fake_org(tmp_path: Path) -> None:
         assert "org: fake-org" in rendered, skill.parent.name
         assert not ORG_USE.search(rendered), skill.parent.name
     assert users, "no skill writes <org>: the test lost its subject"
+
+
+# Under deploy/, what still names the org (PT-275), each a copy for a reason: what Argo CD
+# applies before the root renders anything and the charts' defaults for a root that predates
+# cluster.sh passing org and repoURL (test_bootstrap_copies_of_the_repo_name_platform_yaml_s
+# checks them); the ApplicationSet's file, byte for byte the apps root's, which the chart swaps
+# (test_another_org_s_repo_and_chart_registry_replace_ours); and the provenance canary's image,
+# a release of one of the apps, which an adopter replaces with one of theirs.
+DEPLOY_COPIES = {
+    "deploy/argocd/apps-project.yaml",
+    "deploy/argocd/apps-root.yaml",
+    "deploy/argocd/platform-bootstrap.yaml",
+    "deploy/argocd/platform-project.yaml",
+    "deploy/argocd/platform/files/applicationset.yaml",
+    "deploy/argocd/platform/values.yaml",
+    "deploy/argocd/root/values.yaml",
+    "deploy/kind/provenance-canary.yaml",
+}
+
+
+def test_nothing_under_deploy_names_the_org_but_its_copies() -> None:
+    """The cluster takes the org from platform.yaml through cluster.sh (PT-275): a file under
+    deploy/ that names it as a GitHub owner is a copy an adopter would have to find."""
+    found = {n for n, text in tracked().items() if n.startswith("deploy/") and ORG_USE.search(text)}
+    assert found - DEPLOY_COPIES == set(), "take the org from the chart's org or repoURL"
+    assert DEPLOY_COPIES - found == set(), "no longer a copy: take it off DEPLOY_COPIES"
+
+
+def test_another_org_s_platform_names_ours_nowhere() -> None:
+    """With the org and repo URL cluster.sh passes for another org, the platform chart, every
+    component on, names ours only in the label domain, and its runbook links open the other
+    org's RUNBOOK (PT-275)."""
+    if shutil.which("helm") is None:
+        if os.environ.get("CI"):
+            pytest.fail("helm is required in CI")
+        pytest.skip("helm not installed")
+    other = "acme-co"
+    repo = f"https://github.com/{other}/{GITHUB['repo']}"
+    sets = ("arch=amd64", "components.argocd=true", "components.apps=true",
+            "components.traces=true", f"org={other}", f"repoURL={repo}.git")  # fmt: skip
+    out = subprocess.run(
+        ["helm", "template", "platform", str(ROOT / "deploy/argocd/platform"),
+         *(arg for s in sets for arg in ("--set", s))],
+        capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    assert [line for line in out.splitlines() if ORG_USE.search(line)] == []
+    links = re.findall(r"(?:runbook_url: |\"url\": \")(\S+RUNBOOK\.md#[\w-]+)", out)
+    assert len(links) > 40
+    assert {link.split("#")[0] for link in links} == {f"{repo}/blob/main/docs/RUNBOOK.md"}

@@ -25,7 +25,8 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 RULES = sorted((ROOT / "deploy/argocd/platform/files").glob("*-rules.yaml"))
 RUNBOOK = ROOT / "docs/RUNBOOK.md"
-RUNBOOK_URL = "https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md"
+# Relative to this repo: the platform chart makes it absolute from repoURL (PT-275).
+RUNBOOK_URL = "docs/RUNBOOK.md"
 PROMTOOL_TESTS = ROOT / "deploy/prometheus/tests"
 PROMETHEUS_IMAGE = "prom/prometheus:v3.15.0"
 # The Alertmanager that kube-prometheus-stack (deploy/argocd/platform/values.yaml) runs.

@@ -34,7 +34,7 @@ tests:
             exp_annotations:
               summary: shortly-prod has differed from git for 15 minutes
               description: What runs is not what git says. A merged promotion or platform change hasn't landed, or someone changed the cluster by hand and self-heal can't undo it.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-cd-alerts
+              runbook_url: docs/RUNBOOK.md#argo-cd-alerts
       - eval_time: 20m
         alertname: ArgoCDDown
         exp_alerts: []
@@ -58,7 +58,7 @@ tests:
             exp_annotations:
               summary: monitoring has been unhealthy for 10 minutes
               description: Argo CD reports the application's resources as not working. For shortly-prod the SLO alerts say whether users notice; this one says the release itself needs attention.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-cd-alerts
+              runbook_url: docs/RUNBOOK.md#argo-cd-alerts
 
   - name: a failed sync opens a ticket at once
     interval: 1m
@@ -75,7 +75,7 @@ tests:
             exp_annotations:
               summary: Syncing kyverno-policies failed in the last 15 minutes
               description: Argo CD tried to apply git and the cluster refused (an admission policy, a bad manifest, a failed migration hook).
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-cd-alerts
+              runbook_url: docs/RUNBOOK.md#argo-cd-alerts
 
   - name: no Argo CD controller scraped for 10 minutes opens a ticket
     interval: 1m
@@ -93,7 +93,7 @@ tests:
             exp_annotations:
               summary: Argo CD's application controller isn't running (or isn't scraped)
               description: Nothing in git reaches the cluster while it is down, and drift goes uncorrected. Running workloads are unaffected.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-cd-alerts
+              runbook_url: docs/RUNBOOK.md#argo-cd-alerts
 
   # The repo server can't reach GitHub: ls-remote fails at every poll, and every
   # Application goes Unknown (ComparisonError, as seen on kind-shortly). ArgoCDAppOutOfSync
@@ -116,7 +116,7 @@ tests:
             exp_annotations:
               summary: Argo CD has failed to read git for an hour
               description: Argo CD can't compare git with the cluster, so every Application shows Unknown (ComparisonError) and a merged change (a promotion included) never lands. Running workloads are unaffected.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-cd-alerts
+              runbook_url: docs/RUNBOOK.md#argo-cd-alerts
       - eval_time: 70m
         alertname: ArgoCDAppOutOfSync
         exp_alerts:
@@ -124,7 +124,7 @@ tests:
             exp_annotations:
               summary: shortly-prod has differed from git for 15 minutes
               description: What runs is not what git says. A merged promotion or platform change hasn't landed, or someone changed the cluster by hand and self-heal can't undo it.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-cd-alerts
+              runbook_url: docs/RUNBOOK.md#argo-cd-alerts
 
   # The laptop offline for 45 minutes (a train ride), then back: git fails for 45 minutes
   # and recovers, and a single failed fetch later is a blip. Neither opens a ticket.
@@ -165,7 +165,7 @@ tests:
             exp_annotations:
               summary: Argo CD's repo server isn't running (or isn't scraped)
               description: Argo CD can't read git or render manifests while it is down, so nothing merged lands. Running workloads are unaffected.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-cd-alerts
+              runbook_url: docs/RUNBOOK.md#argo-cd-alerts
       - eval_time: 14m
         alertname: ArgoCDApplicationSetDown
         exp_alerts:
@@ -173,7 +173,7 @@ tests:
             exp_annotations:
               summary: Argo CD's ApplicationSet controller isn't running (or isn't scraped)
               description: A new app or environment in apps/ gets no Application. Existing Applications keep syncing.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#argo-cd-alerts
+              runbook_url: docs/RUNBOOK.md#argo-cd-alerts
       - eval_time: 14m
         alertname: ArgoCDDown
         exp_alerts: []

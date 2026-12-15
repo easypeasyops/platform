@@ -31,7 +31,7 @@ tests:
             exp_annotations:
               summary: "Route aipostit-staging/aipostit has no backend to send to (EndpointsNotFound): the front door answers 5xx itself"
               description: Requests to a route whose Service has no ready pod, or doesn't exist, get a 503 or 500 from the proxy. They never reach the app, so its own metrics and alerts don't show them.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#a-route-with-no-backend
+              runbook_url: docs/RUNBOOK.md#a-route-with-no-backend
               dashboard_url: /d/front-door
 
   - name: a route to a Service that doesn't exist opens one too
@@ -47,7 +47,7 @@ tests:
             exp_annotations:
               summary: "Route monitoring/grafana has no backend to send to (BackendNotFound): the front door answers 5xx itself"
               description: Requests to a route whose Service has no ready pod, or doesn't exist, get a 503 or 500 from the proxy. They never reach the app, so its own metrics and alerts don't show them.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#a-route-with-no-backend
+              runbook_url: docs/RUNBOOK.md#a-route-with-no-backend
               dashboard_url: /d/front-door
 
   # What must not open one: a route no listener accepts (a 404, another row of the
@@ -89,7 +89,7 @@ tests:
             exp_annotations:
               summary: "The front door is down: no Envoy proxy is running (or scraped)"
               description: No Envoy proxy has been scraped for 3 minutes. Every request to every app and tool goes through it, so nothing is reachable from outside; the apps' own alerts stay quiet, as their pods are fine.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-front-door-is-down
+              runbook_url: docs/RUNBOOK.md#the-front-door-is-down
       - eval_time: 10m
         alertname: FrontDoorControllerDown
         exp_alerts: []
@@ -100,7 +100,7 @@ tests:
             exp_annotations:
               summary: Envoy Gateway's controller isn't running (or isn't scraped)
               description: Envoy Gateway's controller hasn't been scraped for 10 minutes. The proxies keep serving the routes they have, but no route or Gateway change reaches them, and a proxy that goes away is not replaced.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-front-door-is-down
+              runbook_url: docs/RUNBOOK.md#the-front-door-is-down
 
   # A proxy that is there and failing its scrape (up 0) is down too; a proxy replaced
   # within a minute (a rollout, or the controller recreating a deleted Deployment) is not.
@@ -124,7 +124,7 @@ tests:
             exp_annotations:
               summary: "The front door is down: no Envoy proxy is running (or scraped)"
               description: No Envoy proxy has been scraped for 3 minutes. Every request to every app and tool goes through it, so nothing is reachable from outside; the apps' own alerts stay quiet, as their pods are fine.
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-front-door-is-down
+              runbook_url: docs/RUNBOOK.md#the-front-door-is-down
       - eval_time: 25m
         alertname: FrontDoorControllerDown
         exp_alerts: []
@@ -151,7 +151,7 @@ tests:
             exp_annotations:
               summary: "Gateway gateway/front-door isn't Programmed (NoResources)"
               description: "Gateway gateway/front-door has not been Programmed for 5 minutes (NoResources): its routes' changes don't reach the proxies, or no proxy serves it."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-front-door-is-down
+              runbook_url: docs/RUNBOOK.md#the-front-door-is-down
 
   # The tools' listener refused, the users' one fine: the alert names the listener.
   - name: a listener not Accepted for five minutes warns, and names it
@@ -174,7 +174,7 @@ tests:
             exp_annotations:
               summary: "Listener tools of Gateway gateway/front-door isn't Accepted (PortUnavailable)"
               description: "Listener tools of Gateway gateway/front-door has not been Accepted for 5 minutes (PortUnavailable): no route attached to it is served."
-              runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#the-front-door-is-down
+              runbook_url: docs/RUNBOOK.md#the-front-door-is-down
       - eval_time: 10m
         alertname: FrontDoorGatewayNotProgrammed
         exp_alerts: []

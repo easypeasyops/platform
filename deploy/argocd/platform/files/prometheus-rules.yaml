@@ -32,7 +32,7 @@ groups:
         annotations:
           summary: Prometheus is skipping evaluations of a rule group
           description: "Prometheus {{ $labels.pod }} skipped {{ printf \"%.0f\" $value }} evaluations of {{ $labels.rule_group }} in the last 5 minutes while it was running. Its alerts, the SLO ones included, may be late."
-          runbook_url: https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#prometheus-misses-rule-evaluations
+          runbook_url: docs/RUNBOOK.md#prometheus-misses-rule-evaluations
   - name: platform-sleep
     rules:
       # 1 when the laptop slept 45 minutes or more in the last 3 hours, else 0 (PT-266): for
