@@ -243,7 +243,8 @@ def test_the_controllers_service_has_the_port_the_monitor_scrapes() -> None:
 
 def _as_shipped(name: str) -> str:
     """A file from files/ as the chart ships it: its runbook links absolute on the chart's
-    repoURL (templates/_helpers.tpl, platform.file; PT-275)."""
+    repoURL (templates/_helpers.tpl, platform.file, which rewrites only the `: ` and `"` forms
+    the files use; PT-275)."""
     repo = yaml.safe_load((CHART / "values.yaml").read_text())["repoURL"].removesuffix(".git")
     text = (CHART / f"files/{name}").read_text()
     return text.replace("docs/RUNBOOK.md#", f"{repo}/blob/main/docs/RUNBOOK.md#")

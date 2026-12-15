@@ -384,7 +384,10 @@ The alert rules, their promtool tests and the dashboards link `docs/RUNBOOK.md#<
 relative to this repo; the chart's `platform.file` makes each link absolute on `repoURL`'s
 `main`, so the on-call opens the adopter's RUNBOOK. `test_platform_config.py` fails when a
 file under `deploy/` names the org as a GitHub owner, but for the copies it lists, and shows
-the chart rendered for another org naming ours only in the label domain. Where the
+the chart rendered for another org naming ours only in the label domain. One copy is data an
+adopter replaces: the provenance canary's image (`deploy/kind/provenance-canary.yaml`), a
+release of one of the apps, which must be of `platform.yaml`'s org or the policy wouldn't
+check it and the canary would pass while testing nothing; the test says so. Where the
 chart doesn't render the ApplicationSet (`components.apps` off, the laptop), the apps root
 applies `apps/applicationset.yaml` as it is, and each `apps/<app>/project.yaml` allows only
 our registry: app data that `new-app.py` writes, outside this ticket.
