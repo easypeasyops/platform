@@ -26,7 +26,7 @@ each org repo holding a `platform.lock` (PT-279). PR numbers overlap across repo
 
 ```bash
 apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
-  while read -r r; do gh api "repos/<org>/$r/contents/platform.lock" --silent 2>/dev/null && echo "$r"; done)
+  while read -r r; do gh api "repos/<org>/$r/contents/platform.lock" --silent && echo "$r"; done)
 ```
 
 ```bash

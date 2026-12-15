@@ -22,7 +22,7 @@ a list:
 
 ```bash
 apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
-  while read -r r; do gh api "repos/<org>/$r/contents/platform.lock" --silent 2>/dev/null && echo "$r"; done)
+  while read -r r; do gh api "repos/<org>/$r/contents/platform.lock" --silent && echo "$r"; done)
 ```
 
 Renovate moves each lock weekly and merges it once green, except:
@@ -44,7 +44,7 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
    merges. An app PR the move waits on ("183 merged"): confirm it merged.
 2. `ci` is green there:
    `gh api repos/<platform>/commits/<sha>/check-runs -q '[.check_runs[]|select(.name=="ci")|.conclusion]|first'`.
-3. Each app's lock and what lies between:
+3. Each app's lock (each `<app>` in `$apps`) and what lies between:
    ```bash
    gh api repos/<org>/<app>/contents/platform.lock -H "Accept: application/vnd.github.raw" | tail -1
    gh api repos/<platform>/compare/<old>...<new> -q '.ahead_by, (.commits[]|.sha[0:7]+" "+(.commit.message|split("\n")[0]))'
