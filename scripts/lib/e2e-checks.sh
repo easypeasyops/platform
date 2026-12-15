@@ -9,6 +9,8 @@
 #   e2e_diagnostics <namespace> <app>         # the namespace's state, for a failed run
 #   traces_check [<namespace> <front door URL> <app>]   # once per cluster: a span reaches
 #                                             # Tempo; with an app, its own span too
+#   watchdog_check                            # once per cluster: Alertmanager delivers
+#                                             # the Watchdog to a receiver of the check's
 #
 # The checks: every Deployment, StatefulSet and Rollout Ready; the front door routes each
 # HTTPRoute hostname to the app; Prometheus scrapes every target of each ServiceMonitor and
@@ -214,6 +216,62 @@ admission_refuses() {
   grep -q "denied the request: Policy $policy " <<<"$out" \
     || die "admission: $image in $ns was refused, but not by $policy: $(head -c 400 <<<"$out")"
   pass "admission: $ns refuses $image ($policy)"
+}
+
+# watchdog_check: Alertmanager delivers the stack's always-firing Watchdog (PT-287). Once per
+# cluster, on the e2e's and the cloud run's own clusters, never the laptop's: a webhook
+# receiver of its own in namespace watchdog-probe, and an AlertmanagerConfig in monitoring
+# that sends it Watchdog. The operator puts that route first, with `continue`, so the
+# platform's own routes still get the alert, and Alertmanager's namespace adds no namespace
+# matcher (alertmanagerConfigMatcherStrategy, deploy/kind/monitoring-values.yaml). It waits
+# up to 5 minutes for one delivery; none fails with Alertmanager's log.
+WATCHDOG_PROBE_NS=watchdog-probe
+WATCHDOG_PROBE_PY='
+import http.server, json
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        names = sorted({a["labels"].get("alertname", "") for a in body.get("alerts", [])})
+        print("delivered", body.get("receiver"), ",".join(names), flush=True)
+        self.send_response(200)
+        self.end_headers()
+    def log_message(self, *args):
+        pass
+http.server.HTTPServer(("", 8080), Handler).serve_forever()
+'
+watchdog_check() {
+  local ns=$WATCHDOG_PROBE_NS line="" manifest
+  # From a file, not stdin: kube's retry through a resizing control plane reads it again.
+  manifest=$(mktemp)
+  kubectl create namespace "$ns" --dry-run=client -o yaml >"$manifest"
+  kube apply -f "$manifest" >/dev/null
+  jq -nc --arg ns "$ns" --arg image "$NETPOL_PROBE_IMAGE" --arg code "$WATCHDOG_PROBE_PY" '{apiVersion: "v1", kind: "List", items: [
+    {apiVersion: "v1", kind: "Pod", metadata: {name: "watchdog-probe", namespace: $ns, labels: {app: "watchdog-probe"}},
+      spec: {securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: "RuntimeDefault"}},
+        containers: [{name: "probe", image: $image, command: ["python", "-c", $code], ports: [{containerPort: 8080}],
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}}]}},
+    {apiVersion: "v1", kind: "Service", metadata: {name: "watchdog-probe", namespace: $ns},
+      spec: {selector: {app: "watchdog-probe"}, ports: [{port: 8080}]}},
+    {apiVersion: "monitoring.coreos.com/v1alpha1", kind: "AlertmanagerConfig",
+      metadata: {name: "watchdog-probe", namespace: "monitoring"},
+      spec: {route: {receiver: "probe", matchers: [{name: "alertname", value: "Watchdog", matchType: "="}],
+          groupWait: "0s", groupInterval: "1m", repeatInterval: "1m"},
+        receivers: [{name: "probe", webhookConfigs: [{url: "http://watchdog-probe.\($ns).svc:8080/", sendResolved: false}]}]}}]}' >"$manifest"
+  kube apply -f "$manifest" >/dev/null
+  rm -f "$manifest"
+  kube -n "$ns" wait pod/watchdog-probe --for=condition=Ready --timeout=180s >/dev/null
+  for _ in $(seq 1 60); do # the operator's new config, Alertmanager's reload, then the send
+    line=$(kube -n "$ns" logs pod/watchdog-probe | grep -m1 -E '^delivered .*\bWatchdog\b' || true)
+    [[ -n "$line" ]] && break
+    sleep 5
+  done
+  if [[ -z "$line" ]]; then
+    kubectl -n monitoring get alertmanager -o jsonpath='{range .items[*]}{.metadata.name}:{range .status.conditions[*]} {.type}={.status} {.reason} {.message}{end}{"\n"}{end}' || true
+    kubectl -n monitoring logs statefulset/alertmanager-kps-alertmanager -c alertmanager --tail=40 || true
+    kubectl -n monitoring logs deploy/kps-operator --tail=40 | grep -i alertmanager || true
+    die "watchdog: no Watchdog delivered to $ns's receiver in 5 minutes (Alertmanager's state and log above)"
+  fi
+  pass "watchdog: Alertmanager delivered the Watchdog to $ns's receiver ($line)"
 }
 
 e2e_diagnostics() {
