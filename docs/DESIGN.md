@@ -338,7 +338,12 @@ repo from its check: `{platform}` in `allowed-tools.txt`, a line of its brief, a
 `ONCALL_PLATFORM_REPO` for its guard hook. The same test fails when a script names the org as a GitHub owner: `github.com/<org>`,
 `ghcr.io/<org>`, `<org>/<repo>`. The label domain `<org>.github.io` (PT-275) and local names
 such as Keychain items and launchd labels (PT-278) are not GitHub's and are left to their
-tickets. Workflows and skills follow in the rest of PT-279's stack.
+tickets. A workflow that runs here uses GitHub's own `github.repository_owner` or
+`github.repository`, which name the same org by definition. The reusable workflows run in the
+app's repo, where there is no `platform.yaml`: they read `<org>/platform@<sha>` from its
+`platform.lock` and check out the repository it names, so any org's platform works and apps'
+lock lines stay as they are. Renovate can't read the file; the test checks its copy of the org
+instead. Skills follow in the rest of PT-279's stack.
 
 `prefix:` (PT-278) names what the platform leaves on the Mac: Keychain services
 `<prefix>-*`, launchd labels `com.<prefix>.*`, `~/.local/state/<prefix>*`,
