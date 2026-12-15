@@ -712,7 +712,8 @@ the laptop cluster.
   All repositories with:
   - Administration: write (create and delete repos, rulesets);
   - Contents, Pull requests and Workflows: write (the push includes `.github/workflows`);
-  - Actions, Checks and Metadata: read.
+  - Actions and Metadata: read. (Fine-grained PATs have no Checks permission: the run reads
+    its platform PR's `ci` with its own `github.token`.)
 
   The Slack bot's token is the existing repository secret `SLACK_BOT_TOKEN`. To turn it on:
   ```bash

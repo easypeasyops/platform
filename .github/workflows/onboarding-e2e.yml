@@ -41,6 +41,12 @@ jobs:
     # 131, which leaves the teardown time; the reaper's 3 hours stay above the job's.
     timeout-minutes: 150
     environment: ztest
+    # The ci wait reads the platform PR's checks with this run's own token: a fine-grained
+    # PAT has no Checks permission to give ZTEST_GH_TOKEN.
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
     env:
       # create commits the renamed app, staging the digest and the platform side
       GIT_AUTHOR_NAME: onboarding-e2e
@@ -92,7 +98,7 @@ jobs:
           until [[ "$(ci)" =~ ^(pass|fail|skipping|cancel)$ ]]; do sleep 30; done
           [[ "$(ci)" == pass ]] || { echo "::error::the platform PR's ci: $(ci)"; exit 1; }
         env:
-          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
 
       - name: The platform side and the released image
         run: |

@@ -295,7 +295,12 @@ def test_the_workflows_are_dormant_scoped_and_clean_up_after_themselves() -> Non
         assert job["environment"] == "ztest"
         assert "ZTEST_GH_TOKEN" not in str(job.get("env", {}))
         token = {s["env"]["GH_TOKEN"] for s in job["steps"] if "GH_TOKEN" in s.get("env", {})}
-        assert token == {"${{ secrets.ZTEST_GH_TOKEN }}"}
+        # The PAT, or the run's own token where the PAT has no permission to give (Checks).
+        assert token <= {"${{ secrets.ZTEST_GH_TOKEN }}", "${{ github.token }}"}
+        assert "${{ secrets.ZTEST_GH_TOKEN }}" in token
+    ci_wait = next(s for s in onboard["steps"] if s.get("name") == "The platform PR's ci passes")
+    assert ci_wait["env"]["GH_TOKEN"] == "${{ github.token }}"  # noqa: S105 (an expression, not a secret)
+    assert onboard["permissions"]["checks"] == "read"
     steps = onboard["steps"]
     assert any("new-app.py staging" in s.get("run", "") and "--no-merge" in s["run"] for s in steps)
     assert steps[-1]["run"] == 'uv run --script scripts/ztest-reap.py --app "$APP"'
