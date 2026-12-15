@@ -84,7 +84,7 @@ PENDING: set[str] = set()
 
 def test_platform_yaml_names_the_github_org() -> None:
     assert set(GITHUB) == {"org", "repo"}
-    assert re.fullmatch(r"[A-Za-z0-9-]+", GITHUB["org"])
+    assert re.fullmatch(r"[a-z0-9-]+", GITHUB["org"]), "lowercase: it names ghcr.io images too"
 
 
 def test_the_pattern_finds_the_org_as_a_github_owner_only() -> None:
@@ -241,3 +241,15 @@ def test_renovates_copy_of_the_org_is_platform_yamls() -> None:
     owners = re.findall(r"(?:ghcr\.io|githubusercontent\.com)/([\w-]+)/", renovate)
     assert owners, "renovate.json5 names no org: the test lost its subject"
     assert set(owners) == {GITHUB["org"]}
+
+
+def test_the_nightly_fills_in_ci_ymls_org_without_actions_expanding_it() -> None:
+    """Actions expands ${{ }} in a step's run text before bash sees it: the nightly's matrix
+    step must name ci.yml's literal without writing one (PT-279)."""
+    nightly = yaml.safe_load((ROOT / ".github/workflows/nightly-app-e2e.yml").read_text())
+    step = next(s for s in nightly["jobs"]["matrix"]["steps"] if s.get("id") == "matrix")
+    assert "${{" not in step["run"]
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    literal = ci["jobs"]["app-e2e"]["with"]["app-repository"].removesuffix("/app-template")
+    assert "owner='$''{{ github.repository_owner }}'" in step["run"]
+    assert literal == "${{ github.repository_owner }}"

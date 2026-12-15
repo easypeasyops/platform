@@ -42,7 +42,9 @@ jobs:
         run: |
           template=$(yq -o=json -I=0 '.jobs["app-e2e"].with | del(.run) | del(.["platform-ref"])' .github/workflows/ci.yml)
           # ci.yml names the org as GitHub's own value (PT-279): fill it in, as Actions does there.
-          template=${template//'${{ github.repository_owner }}'/$GITHUB_REPOSITORY_OWNER}
+          # Split so Actions doesn't expand it in this step's own text first.
+          owner='$''{{ github.repository_owner }}'
+          template=${template//"$owner"/$GITHUB_REPOSITORY_OWNER}
           jq -e '."app-ref" | test("^[0-9a-f]{40}$")' <<<"$template" >/dev/null \
             || { echo "::error::ci.yml's app-e2e has no app-ref commit: $template"; exit 1; }
           jq -nc --argjson a "$template" '[$a]' \
