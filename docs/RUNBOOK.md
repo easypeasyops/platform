@@ -316,8 +316,10 @@ be read, and no fix for this problem was reverted. Otherwise the run only ticket
 Every check, for the agent's PRs:
 
 - **Open:** the check, not the agent, turns on squash auto-merge. It holds the PR instead
-  (no auto-merge), pauses and posts to `#platform-alerts` when the PR changes an
-  `apps/*/envs/prod.yaml`, is a second one open, or is over the limit. A held PR is
+  (no auto-merge), pauses and posts to `#platform-alerts` when the PR changes a path on
+  the allowlist's `never` lists (`apps/*/envs/prod.yaml`, the policies, the chart, the
+  reusable workflows; the check reads them from the file, PT-285), is a second one open,
+  or is over the limit. A held PR is
   Emrah's: merge or close it.
 - **Merged 15 minutes ago, its problem still listed:** it opens GitHub's revert of that PR
   with squash auto-merge, pauses, and posts both links to `#platform-alerts`; it lands

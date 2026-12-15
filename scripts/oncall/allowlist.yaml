@@ -9,7 +9,8 @@
 #       does: <text>      the action, as the agent carries it out
 #       repo: <"the platform's" (platform.yaml's github), or "an app's repo"; absent: no repo change>
 #       writes: [<glob>]  the paths a PR of this action may change; [] means no PR
-#       never: [<glob>]   paths it must not change, even where `writes` matches
+#       never: [<glob>]   paths it must not change, even where `writes` matches; the check
+#                         holds an agent PR that changes one, whatever its action (PT-285)
 #     Globs are Python fnmatch patterns on repo-relative paths: `*` matches across `/`.
 #     A PR whose changed paths aren't all allowed by its action isn't that action: propose.
 #
