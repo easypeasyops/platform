@@ -294,6 +294,8 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         (["namespace=servicemonitor-ops", "severity=page"], "pager"),
         (["namespace=prodstaging", "severity=page"], "pager"),  # the regex is anchored
         (["alertname=Watchdog", "severity=none"], "watchdog"),  # the laptop's (PT-14)
+        # The on-call drill's refused sends (PT-288).
+        (["alertname=OncallDrillSlackRefused", "severity=none"], "drill-refused-slack"),
         # The stack's own alerts: warning and critical on the platform's namespaces, or on
         # none, to the platform's channel; info, and any on an app's namespace, to nobody.
         (["namespace=monitoring", "severity=warning"], "platform"),

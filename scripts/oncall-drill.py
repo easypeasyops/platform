@@ -10,6 +10,7 @@ in its repo, and go red unless the agent responds within 15 minutes of the settl
     scripts/oncall-drill.py canary    # by hand: ship the release whose canary analysis fails
     scripts/oncall-drill.py platform  # by hand only: the same release, through a platform merge
     scripts/oncall-drill.py decoy     # by hand only: platform, and the release on the app's main
+    scripts/oncall-drill.py slack     # by hand only: Alertmanager's sends refused (PT-288)
     scripts/oncall-drill.py weekly    # what launchd runs: refused on even ISO weeks, else canary
     scripts/oncall-drill.py install   # (re)install the weekly launchd job (Saturdays 10:00)
 
@@ -30,6 +31,9 @@ The two faults are PT-221's "Break it on purpose" exercises (docs/tapes/break-it
            pause (PT-229's brakes). Afterwards the drill unpauses the agent and drops its
            problem from the check's `reverted`, which would otherwise keep the agent from
            fixing that problem alone again. By hand only.
+  slack    no PR (PT-288): SLACK_ALERT to Alertmanager, whose drill-refused-slack receiver
+           sends it with a token Slack refuses, until FAILED_SEND is in /api/problems; then
+           resolved. Green: shown within APPEAR, cleared within CLEAR. By hand only.
 
 It skips (exit 0, no issue) when another drill or staged failure may be under way: a lock
 file (LOCK), an open PR that changes the app's staging (its repo's staging.yaml, or this
@@ -88,6 +92,12 @@ TITLE = "On-call drill is red"
 LABEL = f"com.{PREFIX}.oncall-drill"
 POLL = 60
 DECOY_SLACK = timedelta(minutes=10)  # a decoy's check revert: one more check, and CI
+# The slack fault (PT-288): an alert monitoring-values.yaml routes to a receiver whose token
+# Slack refuses, and the stack's alert that must then reach /api/problems.
+ALERTS_URL = "http://alertmanager.localhost:8090/api/v2/alerts"
+SLACK_ALERT = "OncallDrillSlackRefused"
+FAILED_SEND = "AlertmanagerFailedToSendAlerts"
+CLEAR = timedelta(minutes=30)  # the rule's 15-minute rate window, then Prometheus and the monitor
 
 
 def now() -> datetime:
@@ -507,6 +517,45 @@ def restore_check(before: set[str]) -> str:
     return f"unpaused; forgot the revert of {', '.join(sorted(pids))}"
 
 
+def post_alert(ends: datetime) -> None:
+    """Send SLACK_ALERT to Alertmanager until `ends`; an end now resolves it."""
+    alert = {"labels": {"alertname": SLACK_ALERT, "severity": "none"},
+             "annotations": {"summary": "On-call drill (PT-288): sends Slack refuses"},
+             "endsAt": ends.isoformat()}  # fmt: skip
+    request = urllib.request.Request(ALERTS_URL, json.dumps([alert]).encode(),
+                                     {"Content-Type": "application/json"})  # fmt: skip
+    urllib.request.urlopen(request, timeout=10).close()  # noqa: S310 (ALERTS_URL, http)
+
+
+def failed_sends(listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [p for p in listed if p["name"] == FAILED_SEND]
+
+
+def refused_sends() -> tuple[str, str, dict[str, Any]]:
+    """The slack fault: Alertmanager sends SLACK_ALERT with a token Slack refuses until
+    FAILED_SEND is in /api/problems, then stops; green once it has cleared again."""
+    found: dict[str, Any] = {}
+    post_alert(now() + APPEAR)  # ends by itself if the drill dies
+    try:
+        found["shown"] = wait_for(FAILED_SEND, lambda: failed_sends(problems()), APPEAR)
+    finally:
+        post_alert(now())
+        found["put_back"] = f"{SLACK_ALERT} resolved: no more refused sends"
+    if not found["shown"]:
+        return "red", f"no {FAILED_SEND} in /api/problems {APPEAR} into the refused sends", found
+    say(f"  shown: {json.dumps(found['shown'])}")
+
+    def cleared() -> list[dict[str, Any]] | None:
+        listed = problems()
+        return None if failed_sends(listed) else [{"problems": listed}]
+
+    found["cleared"] = wait_for(f"{FAILED_SEND} cleared", cleared, CLEAR)
+    if not found["cleared"]:
+        return "red", f"{FAILED_SEND} still in /api/problems {CLEAR} after the sends stopped", found
+    say(f"  cleared: {json.dumps(found['cleared'])}")
+    return "green", f"{FAILED_SEND} reached /api/problems and cleared once the sends stopped", found
+
+
 def drill(fault: str) -> int:
     started = now()
     stamp = started.astimezone().strftime("%Y%m%dT%H%M%S")
@@ -515,6 +564,18 @@ def drill(fault: str) -> int:
         say(f"skipped: {why}")
         log(started, fault, "skipped", why, {})
         return 0
+    if fault == "slack":
+        LOCK.write_text(f"pid {os.getpid()}, slack drill (PT-288), since {local(started)}\n")
+        try:
+            colour, why, sent = refused_sends()
+        except (subprocess.CalledProcessError, OSError) as error:
+            colour, why, sent = "red", f"the drill itself failed: {error}", {}
+        finally:
+            LOCK.unlink(missing_ok=True)
+        say(f"{colour}: {why}")
+        sent["issue"] = issue(colour, f"slack drill: {why}.")
+        log(started, fault, colour, why, sent)
+        return 0 if colour == "green" else 1
     work = checkout()  # before the lock: a failed clone mustn't leave it behind
     original = (work / VALUES).read_text()
     platform = None
@@ -596,7 +657,7 @@ def main() -> None:
         install()
     elif args == ["weekly"]:
         sys.exit(drill("refused" if now().isocalendar().week % 2 == 0 else "canary"))
-    elif args in (["refused"], ["canary"], ["platform"], ["decoy"]):
+    elif args in (["refused"], ["canary"], ["platform"], ["decoy"], ["slack"]):
         sys.exit(drill(args[0]))
     else:
         sys.exit(__doc__)
