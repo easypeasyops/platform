@@ -104,6 +104,8 @@ def gh_refusal(command: str, repo: str) -> str | None:
         allowed = repo
     else:
         return "the command must start with `gh issue` or `gh pr`"
+    if not allowed and words[:3] == ["gh", "pr", "create"]:
+        return "no ONCALL_PLATFORM_REPO for this run: no gh pr create"
     if not allowed:
         return "this run has no app repo: no gh issue or gh pr command"
     for word in words[2:]:

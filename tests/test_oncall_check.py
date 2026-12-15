@@ -536,6 +536,26 @@ def test_the_agent_kubeconfig_is_rewritten_before_a_run(monkeypatch: pytest.Monk
     assert "not refreshed: no cluster" in oncall.refresh_kubeconfig()
 
 
+def test_a_run_gets_the_platforms_repo_for_its_guard(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """gh-issue-guard.py allows the alone revert's PR only to ONCALL_PLATFORM_REPO (PT-279)."""
+    envs: list[dict[str, str]] = []
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        envs.append(kwargs["env"])
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(oncall, "STATE", tmp_path)
+    monkeypatch.setattr(oncall, "refresh_kubeconfig", lambda: "")
+    monkeypatch.setattr(oncall, "post_to_slack", lambda text: "not posted")
+    monkeypatch.setattr(oncall.subprocess, "run", run)
+    problem = {"id": "abc", "kind": "alert", "name": "X"}
+    oncall.run_claude(problem, datetime.now(UTC), dry_run=False, only_ticket=None)
+    assert envs[0]["ONCALL_PLATFORM_REPO"] == oncall.REPO
+    assert "{org}/{repo}".format(**oncall.PLATFORM["github"]) == oncall.REPO
+
+
 def test_slack_off_posts_nothing_and_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SLACK", "0")
     monkeypatch.setattr(oncall.subprocess, "run", lambda *a, **k: pytest.fail("ran"))
