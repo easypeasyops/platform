@@ -69,8 +69,7 @@ def test_a_skill_that_names_the_values_loads_them() -> None:
 
 OWNER = yaml.safe_load((ROOT / "platform.yaml").read_text())["owner"]
 # What the model or a script reads as instructions: these name the owner by role (PT-277).
-# Skills and agents join in PT-277's second PR.
-NAMES_THE_OWNER = (".claude/hooks/", "scripts/")
+NAMES_THE_OWNER = (".claude/skills/", ".claude/agents/", ".claude/hooks/", "scripts/")
 
 
 def test_platform_yaml_names_the_owner() -> None:
@@ -88,3 +87,23 @@ def test_no_skill_agent_hook_or_script_names_the_owner_literally() -> None:
         if name.startswith(NAMES_THE_OWNER) and literal.search(text)
     ]
     assert copies == [], 'say "the owner" and read owner.* from platform.yaml instead'
+
+
+def test_a_skill_that_names_the_owner_loads_platform_yaml() -> None:
+    skills = sorted((ROOT / ".claude/skills").glob("*/SKILL.md"))
+    users = [s for s in skills if re.search(r"\bthe owner\b", s.read_text(), re.IGNORECASE)]
+    assert users, "no skill names the owner: the test lost its subject"
+    for skill in users:
+        assert INJECTION in skill.read_text(), skill.parent.name
+
+
+def test_a_skill_renders_a_fake_owner(tmp_path: Path) -> None:
+    """The injection reads the platform.yaml of the checkout the skill runs in, so an adopter's
+    file names their owner."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "platform.yaml").write_text("owner:\n  name: Ada\n")
+    command = INJECTION.removeprefix("!`").removesuffix("`")
+    out = subprocess.run(
+        ["sh", "-c", command], cwd=tmp_path, capture_output=True, check=True, text=True
+    ).stdout
+    assert "name: Ada" in out

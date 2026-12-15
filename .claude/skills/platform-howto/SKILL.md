@@ -1,7 +1,7 @@
 ---
 name: platform-howto
 stage: run
-description: Follow any PLAT how-to guide (Add a secret, Add a database, Add an SLO and its alerts, Add a CronJob, Send an app's alerts to Slack, Ship a release as a canary, Remove an app, ...) on a real app, reading the guide live from Confluence instead of a copy. Adds the session's rules on top, defers to a dedicated skill where one exists, and reports a wrong or missing step. Use when Emrah says "add a secret to shortly", "give links a database", "add an SLO for aipostit", "did aipostit's purge cronjob run", "send links' alerts to Slack", "ship this release as a canary", "remove rust-hello" or "follow the how-to for ...".
+description: Follow any PLAT how-to guide (Add a secret, Add a database, Add an SLO and its alerts, Add a CronJob, Send an app's alerts to Slack, Ship a release as a canary, Remove an app, ...) on a real app, reading the guide live from Confluence instead of a copy. Adds the session's rules on top, defers to a dedicated skill where one exists, and reports a wrong or missing step. Use when the owner says "add a secret to shortly", "give links a database", "add an SLO for aipostit", "did aipostit's purge cronjob run", "send links' alerts to Slack", "ship this release as a canary", "remove rust-hello" or "follow the how-to for ...".
 ---
 
 # Follow a PLAT how-to guide
@@ -13,7 +13,7 @@ Atlassian connector, say so and stop.
 
 ## 1. Find the guide
 
-The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
+The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
@@ -41,12 +41,12 @@ The guide says what to do; these say how the session does it:
 - **Diagnosis is read only:** `kubectl --context kind-shortly` get, describe, logs; quote
   what you saw.
 - **A change is a PR.** The app's values, code and runbook live in the app's repo: open the
-  PR there, or describe it when Emrah wants to. A platform-side step (for example a store
+  PR there, or describe it when the owner wants to. A platform-side step (for example a store
   in `deploy/secrets/app-stores.yaml`) is a PR here, under `CLAUDE.md`'s rules.
 - **Secrets by name only.** A step that loads a value (`scripts/load-app-env.sh`) is
-  Emrah's: give him the command with the key names, never ask for or handle the value.
+  the owner's: give them the command with the key names, never ask for or handle the value.
 - **A command that changes the cluster** (`create job`, `annotate`, `rollout restart`,
-  `delete`): propose it and wait for his yes. Every destructive step (in "Remove an app",
+  `delete`): propose it and wait for their yes. Every destructive step (in "Remove an app",
   each deletion) waits for its own yes; one doesn't cover the next.
 - One cluster-loading step at a time (`CLAUDE.md`, The laptop cluster has no spare
   memory).
@@ -58,10 +58,10 @@ exists on `main` (here or in the app's repo), and the cluster looks as the guide
 
 Don't work around it silently. Say which step, what the guide says and what is true (the
 file, command or output that shows it), finish the job the right way if you can, and offer
-the fix to the page with `/platform-wiki`; it goes in on his yes.
+the fix to the page with `/platform-wiki`; it goes in on their yes.
 
 ## 4. Report
 
 The guide followed (linked), the app and environment, each step with what you did or
-proposed and its evidence, the PRs opened, what waits on Emrah (with the exact command),
+proposed and its evidence, the PRs opened, what waits on the owner (with the exact command),
 and any step of the guide that was wrong.

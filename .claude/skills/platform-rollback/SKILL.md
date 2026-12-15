@@ -2,10 +2,14 @@
 name: platform-rollback
 stage: run
 description: >-
-  Roll an app environment back to the release before the one it runs: find that release and its digest, open the rollback PR in the app's repo (its own rollback workflow or promote script where it has one), then check read-only that the environment runs that digest, Synced, Healthy and Ready. Use when Emrah says "roll back shortly staging", "aipostit prod is broken, roll it back", "go back to v0.7.2", "rollback rust-hello" or "dry run a rollback of shortly staging". Not for the service chart's pin (/platform-chart-pin) or a roll forward with a fix (a new release).
+  Roll an app environment back to the release before the one it runs: find that release and its digest, open the rollback PR in the app's repo (its own rollback workflow or promote script where it has one), then check read-only that the environment runs that digest, Synced, Healthy and Ready. Use when the owner says "roll back shortly staging", "aipostit prod is broken, roll it back", "go back to v0.7.2", "rollback rust-hello" or "dry run a rollback of shortly staging". Not for the service chart's pin (/platform-chart-pin) or a roll forward with a fix (a new release).
 ---
 
 # Roll back a release
+
+The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 The how and why are PLAT's [Roll back a release](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/1146953):
 read it first, and follow it where this skill is silent. What an environment runs is the
@@ -17,11 +21,11 @@ Arguments: `<app> <env> [<version>] [--dry-run]`. The version defaults to the re
 before the one the environment runs. `--dry-run` does every step up to the PR, prints the
 change it would make, and opens nothing.
 
-- **Emrah's call:** merging a prod rollback PR (never auto-merge it), and going back more
+- **The owner's call:** merging a prod rollback PR (never auto-merge it), and going back more
   than one release when the one before is also bad.
 - **Not here:** the chart pin (`/platform-chart-pin`), and `kubectl` against the
   environment: git is the deploy. Git or GitHub down mid-incident is break glass, the
-  RUNBOOK's "Break glass: turn auto-sync off", and Emrah's.
+  RUNBOOK's "Break glass: turn auto-sync off", and the owner's.
 
 ## 1. Where the environment is
 
@@ -49,7 +53,7 @@ change it would make, and opens nothing.
 4. The database: list the migrations between the two releases (their notes, or
    `gh api repos/easypeasyops/<repo>/compare/<old tag>...<new tag> --jq '.files[].filename' | grep -i migrat`).
    Any there: the old release runs against a schema the new one changed (the guide, "The
-   database isn't rolled back"). Say which, and ask Emrah before the PR.
+   database isn't rolled back"). Say which, and ask the owner before the PR.
 
 ## 3. The PR
 
@@ -65,9 +69,9 @@ Use the app's own tool where it has one; otherwise the hand edit. Each keeps the
 `--dry-run` stops here: print the env file's line before and after, the release, its
 provenance result and the migrations found, and open nothing.
 
-The description names the release rolled back from and to, both digests, why (Emrah's
+The description names the release rolled back from and to, both digests, why (the owner's
 words), and the migrations check. Staging and ops: `gh pr merge <n> -R easypeasyops/<repo> --auto --squash`
-(the rollback workflow's PR does this itself). **Prod: no auto-merge**: tell Emrah it is
+(the rollback workflow's PR does this itself). **Prod: no auto-merge**: tell the owner it is
 ready, with the link. Bad in both: prod's PR first, then staging's.
 
 ## 4. Check it

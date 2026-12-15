@@ -19,11 +19,11 @@ it. PT-134, PT-135 and PT-145 are good models.
   - `## Done when`: bullets, each one checkable, such as a test passing, a CI time, a
     cluster metric or a RUNBOOK section.
   - Add `## Starts when` or a "Waits on" line when it depends on another ticket or an
-    event. Add `## Needs from Emrah` when only he can provide something.
+    event. Add `## Needs from the owner` when only they can provide something.
   - An epic uses `## Goal`, `## Stories, in order`, `## Done when` and `## Not in scope`.
 - **Labels:** reuse labels already on the board: `platform` plus one or two of
   `observability`, `reliability`, `delivery-safety`, `operability`, `ci`, `security`,
   `slo`, `alerting`, `service-chart`, `developer-experience`, `admission-policies`, `docs`.
   Use `incident` for a Bug.
 - **Priority:** Medium, or High for a risk to prod that exists now.
-- **Assignee:** Emrah's accountId (from `atlassianUserInfo`).
+- **Assignee:** the owner's accountId (from `atlassianUserInfo`).

@@ -2,10 +2,14 @@
 name: platform-chart-pin
 stage: ship
 description: >-
-  Move an app's service chart pin (apps/<app>/envs/<env>.yaml) to a released chart version, staging first and then prod, and verify each environment on the cluster. Use when Emrah says "pin staging to 1.5.0", "move aipostit staging to 1.7.1", "move the chart pin to prod", "open prod's PR", "is staging live yet", or "merged it, verify prod". Not for promoting an app's own release (its image digest): that is a PR in the app's repo.
+  Move an app's service chart pin (apps/<app>/envs/<env>.yaml) to a released chart version, staging first and then prod, and verify each environment on the cluster. Use when the owner says "pin staging to 1.5.0", "move aipostit staging to 1.7.1", "move the chart pin to prod", "open prod's PR", "is staging live yet", or "merged it, verify prod". Not for promoting an app's own release (its image digest): that is a PR in the app's repo.
 ---
 
 # Pin an app to a chart release
+
+The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 This moves the chart an app renders with; the app's image and values are its own repo's.
 Arguments: `<app> <version> [<env>]`. The env defaults to the next one not on that
@@ -34,7 +38,7 @@ pin is `chart.version` and `chart.digest` in `apps/<app>/envs/<env>.yaml`.
 3. Title `apps: <app> <env> to service chart <version>`. The description: from and to,
    what changes for the app (the release notes, or the chart's commits between the
    tags), and that the merge re-renders `<app>-<env>` right away.
-4. Staging and ops: squash auto-merge. Prod: no auto-merge; tell Emrah it's ready, with
+4. Staging and ops: squash auto-merge. Prod: no auto-merge; tell the owner it's ready, with
    the link.
 
 If the app's repo pins the chart for its kind e2e (`CHART:` in its `ci.yml`), say it should

@@ -1,10 +1,14 @@
 ---
 name: platform-release
 stage: ship
-description: Release the service chart (service/vX.Y.Z) or servicemonitor (servicemonitor/vX.Y.Z). Open the version PR, push the tag on Emrah's go-ahead, confirm the release published and verifies, then hand the chart's digest to /platform-chart-pin or deploy servicemonitor to ops. Use when he says "release the chart", "cut a chart release", "release 0.3.0", "Yes, release 0.8.0", "show me the command to tag", "push the tag", "tag the release" or "tag is pushed, continue".
+description: Release the service chart (service/vX.Y.Z) or servicemonitor (servicemonitor/vX.Y.Z). Open the version PR, push the tag on the owner's go-ahead, confirm the release published and verifies, then hand the chart's digest to /platform-chart-pin or deploy servicemonitor to ops. Use when they say "release the chart", "cut a chart release", "release 0.3.0", "Yes, release 0.8.0", "show me the command to tag", "push the tag", "tag the release" or "tag is pushed, continue".
 ---
 
 # Release the chart or servicemonitor
+
+The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 Which one: the request names it ("the chart", "servicemonitor"); a bare version that fits
 both, ask.
@@ -33,7 +37,7 @@ both, ask.
    line in each version file. Chart: if goldens carry the version, `UPDATE=1 scripts/chart-golden.sh`;
    then `scripts/chart-golden.sh`.
 3. The description: one line per PR or ticket (#n, what it does for apps or on the page),
-   "On the cluster: nothing changes on merge", and that the tag waits on Emrah. Squash
+   "On the cluster: nothing changes on merge", and that the tag waits on the owner. Squash
    auto-merge.
 
 ## 2. Tag
@@ -54,7 +58,7 @@ Then show:
 git fetch origin && git tag <tag> <merge-sha> && git push origin <tag>
 ```
 
-Push it only when Emrah's go-ahead names this tag ("Yes, release 0.8.0" covers that one;
+Push it only when the owner's go-ahead names this tag ("Yes, release 0.8.0" covers that one;
 "carry on" covers none). Otherwise end with `wrap_up`, "Push <tag>" first, or wait for
 "it's pushed". A burned version (published, or in the registry) is never re-tagged: the fix
 is a new patch.

@@ -1,16 +1,16 @@
 ---
 name: platform-ticket-work
 stage: build
-description: Work a PT ticket end to end, without asking between steps. Start it in Jira, make the change in a worktree, run the checks for what it touched, open the PR with auto-merge, see CI through, then check its "Done when" after the merge, close it with the evidence and clean up. Use when Emrah says "start PT-134", "work on PT-93", "pick up PT-150", "do PT-n", "yes, start it" about a ticket, or "file and start". Not for filing or closing a ticket on its own (/platform-ticket).
+description: Work a PT ticket end to end, without asking between steps. Start it in Jira, make the change in a worktree, run the checks for what it touched, open the PR with auto-merge, see CI through, then check its "Done when" after the merge, close it with the evidence and clean up. Use when the owner says "start PT-134", "work on PT-93", "pick up PT-150", "do PT-n", "yes, start it" about a ticket, or "file and start". Not for filing or closing a ticket on its own (/platform-ticket).
 ---
 
 # Work a PT ticket
 
-Stop only for Emrah's calls: a `prod.yaml` PR, a breaking change for apps, a real
+Stop only for the owner's calls: a `prod.yaml` PR, a breaking change for apps, a real
 trade-off, or a wrong ticket plan. When you stop, say why in one line, comment on the ticket, and end with `wrap_up`, the
 recommended option first. A wrong or uncheckable "Done when" is a reason to stop.
 
-The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
+The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
@@ -33,7 +33,7 @@ The Atlassian values, from `platform.yaml` as this skill loads (PT-274):
    Then the claim, its open PR and its worktree are yours: work under them and release the
    claim at the end. Any other error: stop; don't work unclaimed.
 2. `/platform-ticket` section 2: read it and its comments, check it isn't parked, waiting
-   or held by another session, then In Progress, Emrah, the sprint.
+   or held by another session, then In Progress, the owner, the sprint.
    A ticket's state can go stale within minutes. Read it yourself, never from a brief. An open
    PR (`gh pr list --repo easypeasyops/platform --state open --search "PT-<n>"`) or a
    `pt-<n>` worktree (`git worktree list`) also means it's held by another session: stop.
@@ -87,11 +87,11 @@ result, so it is proven before the merge.
 2. Title `PT-<n>: <what is true now>`. The description: what changed and why, what you
    ran, its place in a stack, and what it changes on the cluster.
 3. Squash auto-merge, unless it changes an `apps/<app>/envs/prod.yaml`: then say it's
-   ready for Emrah and stop.
+   ready for the owner and stop.
 4. Comment the PR link on the ticket, and bind the PR (`mcp__ccd_pr__get_status`, then
    `bind_pr` if needed). Without the `ccd_pr` tools (a terminal session), say so in one
    line and suggest `/steward` on the branch.
-5. Watch for the merge yourself; never ask Emrah whether it merged. Start a background
+5. Watch for the merge yourself; never ask the owner whether it merged. Start a background
    wait on the PR's state (`gh pr view <n> --json state` about once a minute,
    `run_in_background`; `gh event listen` gets HTTP 403 for this account, so ignore the
    hint `gh` prints suggesting it) and go to step 5
@@ -113,12 +113,12 @@ result, so it is proven before the merge.
    (`/platform-ticket` section 4). Some hold: leave it In Progress and say what is left.
    Then count the open tickets, sprint and backlog
    (`project = PT AND statusCategory != Done AND issuetype != Epic`). Fewer than 10: run
-   `/platform-ideas` without being asked. Filing what it proposes still waits for Emrah's pick.
+   `/platform-ideas` without being asked. Filing what it proposes still waits for the owner's pick.
 3. Remove the worktree you created (not the session's own: leave it on `origin/main`) and
    your local branch, and release the claim:
    `gh api -X DELETE repos/easypeasyops/platform/git/refs/heads/claim/pt-<n>`. Release it
    too whenever you stop for good before this step, so another session can pick it up.
-4. The session hit friction (a correction from Emrah, a hook refusal, a skill step that was
+4. The session hit friction (a correction from the owner, a hook refusal, a skill step that was
    wrong or missing): run `/platform-learn` and put its proposals in the report.
 
 Report the ticket, the PR, each "Done when" with its evidence, and anything left.

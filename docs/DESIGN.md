@@ -318,15 +318,16 @@ in every app namespace.
 `platform.yaml` at the repo root holds the values that name whoever runs the platform, so an
 adopter changes one file (epic PT-273). For now that is the `atlassian:` block (PT-274):
 site, cloudId, project, board, space and spaceId; and `owner:` (PT-277), the one engineer
-who approves what hooks, scripts and the on-call agent can't do alone: `name`, `github` and
-`jiraAccountId`. The on-call brief says "the owner". Skills get it as they load, from a
+who approves what skills, hooks, scripts and the on-call agent can't do alone: `name`, `github` and
+`jiraAccountId`. Skills, agents and the on-call brief say "the owner"; every skill that does
+loads the file. Skills get it as they load, from a
 `!`-command in `SKILL.md` that `cat`s the file: Claude Code runs it before the model sees the
 skill, also through the Skill tool, but only when the command needs no permission prompt
 (a pipe or `sed` is handed to the model to run instead). Scripts and workflows read the file
 (`scripts/oncall-check.py`, `scripts/new-app.py`, `wiki-drift.yml` with `yq`); the
 `guard.py` hook, on bare `python3`, reads `owner.name` with a regex. `tests/test_platform_config.py`
 fails when another tracked file holds the cloudId, or the site outside a link to one page,
-or when a hook or script names the owner literally.
+or when a skill, agent, hook or script names the owner literally.
 
 ## The platform chart
 

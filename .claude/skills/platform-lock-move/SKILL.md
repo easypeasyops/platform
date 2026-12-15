@@ -2,10 +2,14 @@
 name: platform-lock-move
 stage: build
 description: >-
-  Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template, hotel_social_posts, links, rust-hello and oncall-drill, and open links' lock PR by hand when Renovate can't. Use when Emrah says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
+  Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template, hotel_social_posts, links, rust-hello and oncall-drill, and open links' lock PR by hand when Renovate can't. Use when the owner says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
 ---
 
 # Move the apps' platform lock
+
+The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+
+!`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 `platform.lock`, the `uses: easypeasyops/platform/...@<sha> # platform.lock` lines in
 `ci.yml` and any `ref: <sha> # platform.lock` checkout always move together. Moving a lock
@@ -19,14 +23,14 @@ doesn't touch the cluster.
 | rust-hello | Renovate, weekly | Renovate, once green |
 | oncall-drill | Renovate, weekly | Renovate, once green |
 
-Every app's lock PR auto-merges once green (Emrah, 2026-12-09); a new app gets it from
+Every app's lock PR auto-merges once green (the owner, 2026-12-09); a new app gets it from
 app-template. Each has a Dependency Dashboard (rust-hello's since 2026-12). Renovate's PR
 may name a commit a few behind `main` when opened, and may move to `main` before it
 merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
 
 ## 1. The target
 
-1. Platform `main`, or the merge commit of the PR Emrah names ("past #163":
+1. Platform `main`, or the merge commit of the PR the owner names ("past #163":
    `gh pr view 163 -R easypeasyops/platform --json state,mergeCommit`); wait until it
    merges. An app PR the move waits on ("183 merged"): confirm it merged.
 2. `ci` is green there:
@@ -62,7 +66,7 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
    uv run --script <platform at new sha>/scripts/gen_slo_rules.py --spec deploy/prometheus/slos.yaml \
      --values --out deploy/service/slo-rules.values.yaml
    ```
-   That changes aipostit prod's alert rules: ask Emrah before it merges.
+   That changes aipostit prod's alert rules: ask the owner before it merges.
 
 ## 3. links: Renovate, or by hand
 
@@ -95,5 +99,5 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
 One row per app: lock from and to, the PR, its CI, who merges. After a merge, check the
 app's `main` names the new SHA, then remove your worktree and branch.
 
-End with `wrap_up` when something is his: Renovate's PR changes prod's rules. Offer Auto-fix (`mcp__ccd_pr__set_monitor`; without the `ccd_pr` tools, `/steward`) only
+End with `wrap_up` when something is theirs: Renovate's PR changes prod's rules. Offer Auto-fix (`mcp__ccd_pr__set_monitor`; without the `ccd_pr` tools, `/steward`) only
 for a PR in a repo matching this session's folders, one PR per session.
