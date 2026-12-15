@@ -1,0 +1,48 @@
+{
+  "optional": [
+    "components.apps",
+    "components.traces",
+    "profile"
+  ],
+  "repoURL": "https://github.com/easypeasyops/platform.git",
+  "required": {
+    "arch": null,
+    "components.argocd": "true",
+    "components.backups": null,
+    "components.monitoring": null,
+    "components.policies": null,
+    "components.slack": null,
+    "org": "easypeasyops",
+    "repoURL": "https://github.com/easypeasyops/platform.git",
+    "revision": null
+  },
+  "spec": {
+    "destination": {
+      "namespace": "argocd",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "platform",
+    "source": {
+      "helm": {},
+      "path": "deploy/argocd/root",
+      "repoURL": "https://github.com/easypeasyops/platform.git"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": false,
+        "selfHeal": true
+      },
+      "retry": {
+        "backoff": {
+          "duration": "5s",
+          "factor": 2,
+          "maxDuration": "30s"
+        },
+        "limit": 20
+      },
+      "syncOptions": [
+        "ServerSideApply=true"
+      ]
+    }
+  }
+}

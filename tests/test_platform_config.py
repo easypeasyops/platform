@@ -336,8 +336,9 @@ def test_a_skill_renders_only_a_fake_org(tmp_path: Path) -> None:
 # for byte the apps root's, which the chart swaps
 # (test_another_org_s_repo_and_chart_registry_replace_ours); and the provenance canary's image,
 # a release of one of the apps, which an adopter replaces with one of theirs
-# (test_the_canary_s_image_is_one_the_policies_check). How many times each names it, so a new
-# one in a listed file is caught too.
+# (test_the_canary_s_image_is_one_the_policies_check); and the bootstrap check's expected.json,
+# generated from platform.yaml (tests/test_bootstrap_check.py fails on a stale one; PT-286).
+# How many times each names it, so a new one in a listed file is caught too.
 DEPLOY_COPIES = {
     "deploy/argocd/apps-project.yaml": 1,
     "deploy/argocd/apps-root.yaml": 1,
@@ -345,6 +346,7 @@ DEPLOY_COPIES = {
     "deploy/argocd/platform-project.yaml": 1,
     "deploy/argocd/platform/files/applicationset.yaml": 3,
     "deploy/kind/provenance-canary.yaml": 1,
+    "deploy/platform/bootstrap-check/expected.json": 4,
 }
 
 
