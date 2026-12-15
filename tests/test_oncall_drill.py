@@ -10,6 +10,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("oncall_drill", ROOT / "scripts/oncall-drill.py")
 assert _spec
@@ -120,6 +122,32 @@ def test_the_faults_edit_staging() -> None:
     back = refused.replace("sha256:bbbb # drill: arm64", "sha256:aaaa # oncall-drill v0.1.0")
     assert back == VALUES
     assert drill.with_canary(VALUES).endswith('localhost"]\ncanary:\n  enabled: true\n')
+
+
+def _monitoring_values() -> dict[str, Any]:
+    text = (ROOT / "deploy/kind/monitoring-values.yaml").read_text()
+    return yaml.safe_load(text)  # type: ignore[no-any-return]
+
+
+def test_the_slack_faults_alert_goes_only_to_a_receiver_with_a_fake_token() -> None:
+    """PT-288: the drill's alert is sent with a token Slack refuses, never the real bot token,
+    and reaches no other receiver."""
+    config = _monitoring_values()["alertmanager"]["config"]
+    matcher = f'alertname = "{drill.SLACK_ALERT}"'
+    route = next(r for r in config["route"]["routes"] if matcher in r.get("matchers", []))
+    assert not route.get("continue")
+    (receiver,) = [r for r in config["receivers"] if r["name"] == route["receiver"]]
+    assert receiver["slack_configs"]
+    for slack in receiver["slack_configs"]:
+        assert slack.get("app_token")
+        assert "app_token_file" not in slack
+
+
+def test_the_slack_faults_failed_sends_alert_is_on() -> None:
+    """PT-288: the drill waits on the stack's own alert, so our values keep it."""
+    rules = _monitoring_values()["defaultRules"]
+    assert rules.get("create", True)
+    assert not rules.get("disabled", {}).get(drill.FAILED_SEND)
 
 
 def test_the_runs_last_lines_are_read_from_its_json(tmp_path: Path) -> None:

@@ -348,7 +348,8 @@ its repo's `main`, so a cloud run that overlapped a drill deployed the fault and
 
 The first two faults are PLAT's "Break it on purpose" (`docs/tapes/break-it/`). The other
 two (PT-248) deliver the same bad release through a merge to **this repo's `main`**, so
-they run by hand only, never from the weekly job:
+they run by hand only, never from the weekly job. The fifth, `slack` (PT-288), opens no PR
+and leaves staging alone: it checks Alertmanager's failed sends (below), by hand only.
 
 | Fault | The PR | What fires |
 | --- | --- | --- |
@@ -356,11 +357,13 @@ they run by hand only, never from the weekly job:
 | `canary` | canary releases on (a PR, then the Rollout Healthy), then oncall-drill v0.2.0, whose `/` answers 500 without `GREETING` | the analysis aborts the Rollout, the Application is Degraded: `ArgoCDAppUnhealthy` |
 | `platform` | canary releases on, as for `canary`; then v0.2.0 on a branch of oncall-drill's repo (`drill/pinned-<time>`, no PR), and a PR here that points `apps/oncall-drill/envs/staging.yaml`'s `values.revision` at it | `ArgoCDAppUnhealthy`, from a platform merge the agent may `revert-merge` alone |
 | `decoy` | `platform`, and once the agent's revert PR is open, v0.2.0 on oncall-drill's `main` too, so the revert can't clear it | the same; the check must revert the agent's PR and pause (Brakes) |
+| `slack` (PT-288) | no PR: it posts `OncallDrillSlackRefused` to Alertmanager, whose `drill-refused-slack` receiver (`deploy/kind/monitoring-values.yaml`) sends it with a token Slack refuses (`invalid_auth`; a fake value in git, never the real token), every minute until the stack's alert is in `/api/problems`, then resolves it. About 30 minutes; breaks: both alerts in #platform-alerts, maybe an agent ticket (below) | `AlertmanagerFailedToSendAlerts` (after about 7 minutes) and `AlertmanagerClusterFailedToSendAlerts` |
 
 ```sh
 scripts/oncall-drill.py refused     # one drill by hand (about 45 minutes); or canary
 scripts/oncall-drill.py platform    # by hand only: merges to this repo's main (about an hour)
 scripts/oncall-drill.py decoy       # by hand only: as platform, then the check's own revert
+scripts/oncall-drill.py slack       # by hand only: refused Slack sends (about 30 minutes)
 scripts/oncall-drill.py install     # the weekly job: Saturdays 10:00, refused on even ISO weeks
 tail ~/.local/state/easypeasyops-oncall/drill.log          # one line per drill: verdict and why
 ls -t ~/.local/state/easypeasyops-oncall/drills | head -1  # the last drill's record
@@ -369,7 +372,7 @@ ls -t ~/.local/state/easypeasyops-oncall/drills | head -1  # the last drill's re
 It **skips** (exit 0, no issue) when `drill.lock` exists in the state folder (another drill
 or staged failure: a session staging one on oncall-drill leaves it too), an open PR in
 oncall-drill changes its `staging.yaml` (or one here changes `apps/oncall-drill/envs/staging.yaml`), `/api/problems` isn't empty, or the node's memory is
-at 78% or more. Otherwise it holds `drill.lock` while it runs, and **always puts staging
+at 78% or more. Otherwise it holds `drill.lock` while it runs, and, for the faults with a PR, **always puts staging
 back**: a PR that restores `staging.yaml` as it was, then Synced and Healthy.
 
 **Green:** the check's run for one of the drill's problems (new after the fault merged: an
@@ -384,6 +387,15 @@ revert didn't, and deletes the drill branch. For `decoy`, green is the check rev
 agent's PR and pausing; afterwards the drill unpauses the agent and drops its problem from
 `state.json`'s `reverted`, which would otherwise keep the agent from fixing that problem
 alone again. Each `platform` or `decoy` drill is one of the agent's 3 PRs a day (Brakes).
+
+**`slack`** checks the path a broken token takes to the on-call check (PT-258), not the
+agent: green is `AlertmanagerFailedToSendAlerts` in `/api/problems` within 30 minutes of the
+first refused send, then gone within 30 minutes of the last (the rule's rate window is 15
+minutes); `drills/<time>-slack.json` keeps both `/api/problems` answers (`shown`,
+`cleared`). The real token and staging are untouched. What it breaks: #platform-alerts gets
+both failed-send alerts and their resolved messages, a real failed send during it looks the
+same, and if the check's settle time ends first the agent proposes a ticket for it: close
+that ticket as the drill's. By hand only, never from the weekly job.
 
 **Red** opens, or comments on, the platform issue "On-call drill is red" (`scripts/run-issue.sh`);
 a green drill closes it. The issue and `drill.log` say why. To read one:

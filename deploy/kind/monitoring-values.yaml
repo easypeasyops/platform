@@ -369,6 +369,14 @@ alertmanager:
           group_wait: 0s
           group_interval: 1m
           repeat_interval: 1m
+        # The on-call drill's `slack` fault (PT-288; RUNBOOK, The drill): an alert only the
+        # drill posts, sent with a token Slack refuses, so the stack's failed-send alerts
+        # fire. No `continue`: nothing else gets it. Every minute, until the drill ends it.
+        - receiver: drill-refused-slack
+          matchers: ['alertname = "OncallDrillSlackRefused"']
+          group_wait: 0s
+          group_interval: 1m
+          repeat_interval: 1m
         # The platform's own alerts (deploy/argocd/platform/files/argocd-rules.yaml):
         # ArgoCDDown, which has no project (the empty alternative), and Argo CD's alerts on
         # the platform's Applications (projects platform and apps).
@@ -462,6 +470,12 @@ alertmanager:
         webhook_configs:
           - url: http://host.docker.internal:9095/
             send_resolved: false
+      # The drill's refused sends (PT-288): not a token at all, in git on purpose, so Slack
+      # answers invalid_auth. Never the real token's file.
+      - name: drill-refused-slack
+        slack_configs:
+          - app_token: drill-refused-not-a-real-token
+            channel: "#oncall-drill-alerts-staging"
       - name: pager
       - name: tickets
       - name: staging
