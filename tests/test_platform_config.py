@@ -160,3 +160,37 @@ def test_a_skill_renders_a_fake_owner(tmp_path: Path) -> None:
         ["sh", "-c", command], cwd=tmp_path, capture_output=True, check=True, text=True
     ).stdout
     assert "name: Ada" in out
+
+
+# PT-278: the Mac's local names, built from platform.yaml's prefix in scripts/lib/platform.sh
+# and in each Python script; never written out in a script, workflow or manifest.
+PREFIX = yaml.safe_load((ROOT / "platform.yaml").read_text())["prefix"]
+LOCAL_NAME = re.compile(
+    rf"\b{re.escape(PREFIX)}-|\bcom\.{re.escape(PREFIX)}\."
+    rf"|(\.local/(state|share)|Library/Logs)/{re.escape(PREFIX)}\b"
+)
+LOCAL_NAMES_FROM_PREFIX = re.compile(r"(scripts|\.github|deploy)/")
+
+
+def test_platform_yaml_names_the_prefix_and_the_invite_list() -> None:
+    config = yaml.safe_load((ROOT / "platform.yaml").read_text())
+    assert re.fullmatch(r"[a-z0-9][a-z0-9-]*", PREFIX)
+    assert all(re.fullmatch(r"U[A-Z0-9]+", m) for m in config["slack"]["invite"])
+
+
+def test_the_pattern_finds_local_names_only() -> None:
+    local = [f"{PREFIX}-slack-bot-token", f"com.{PREFIX}.oncall-check",
+             f".local/state/{PREFIX}/watchdog.json", f".local/state/{PREFIX}-oncall",
+             f"Library/Logs/{PREFIX}/x.log", f"@{PREFIX}-alerts"]  # fmt: skip
+    other = [f"github.com/{PREFIX}/platform", f"ghcr.io/{PREFIX}/x", f"{PREFIX}.github.io/app"]
+    assert [x for x in local if not LOCAL_NAME.search(x)] == []
+    assert [x for x in other if LOCAL_NAME.search(x)] == []
+
+
+def test_no_script_workflow_or_manifest_writes_out_a_local_name() -> None:
+    copies = [
+        name
+        for name, text in tracked().items()
+        if LOCAL_NAMES_FROM_PREFIX.match(name) and LOCAL_NAME.search(text)
+    ]
+    assert copies == [], "build it from platform.yaml's prefix (scripts/lib/platform.sh)"

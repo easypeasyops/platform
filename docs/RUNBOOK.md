@@ -1114,7 +1114,8 @@ word and alerts stay in Alertmanager; apps' CI runs that way (`reusable-kind-e2e
 scripts/setup-slack-app.sh
 ```
 
-It copies the app's manifest (`deploy/slack/app-manifest.yaml`: its name, the scopes
+It copies the app's manifest (`deploy/slack/app-manifest.yaml`, named from `platform.yaml`'s
+`prefix`: its name, the scopes
 `chat:write`, `chat:write.public`, `channels:manage` and `channels:read`, token rotation off)
 to the clipboard and opens Slack's **Create New App** page. There: From an app manifest, the workspace, paste it in the YAML tab,
 Create, **Install to Workspace**, Allow. Then copy the **Bot User OAuth Token** (`xoxb-…`, on
@@ -1139,7 +1140,7 @@ app's channels:** `new-app.py staging` creates the public channels #<app>-alerts
 platform PR adds the app to the three `apps` routes of `deploy/kind/monitoring-values.yaml`
 (`tests/test_alerting.py` checks they agree), so the `apps` receiver posts there (below)
 once it merges. Into both channels, new or already there, it invites two lists of Slack
-member IDs (`slack.invite`), merged: the platform's, `deploy/slack/alerts.yaml`, invited to
+member IDs (`slack.invite`), merged: the platform's, `platform.yaml`'s `slack.invite`, invited to
 every app's channels, and the app's own, `apps/<app>/deploy/alerts.yaml` in the app's checkout
 (none without the file). So the channels are in those people's sidebars with no click.
 Someone already in counts as done, so rerunning `staging` invites whoever was added to a
@@ -1279,7 +1280,8 @@ is under 10 minutes old.
 
 **Install**, or update after a change to the script or `scripts/watchdog-receiver.plist`
 (idempotent; it copies the script to `~/.local/share/easypeasyops/`, so the checkout can
-change under it):
+change under it; `--dry-run` prints the plist instead, its names from `platform.yaml`'s
+`prefix`):
 
 ```sh
 scripts/install-watchdog-receiver.sh

@@ -3,9 +3,11 @@
 # by scripts/cluster.sh (loads it on every `up`) and scripts/load-slack.sh (saves it once),
 # so the names live in one place (PT-103). Another alert channel's token would follow the
 # same pattern: a Keychain item, copied into a store Secret by `up`.
-SLACK_KEYCHAIN_SERVICE=easypeasyops-slack-bot-token # macOS Keychain, the login keychain
-SLACK_STORE_SECRET=alertmanager-slack               # in namespace secret-store
-SLACK_TOKEN_KEY=bot-token                           # its key there
+# shellcheck source=scripts/lib/platform.sh
+source "$(dirname "${BASH_SOURCE[0]}")/platform.sh"
+SLACK_KEYCHAIN_SERVICE=$PLATFORM_PREFIX-slack-bot-token # macOS Keychain, the login keychain
+SLACK_STORE_SECRET=alertmanager-slack # in namespace secret-store
+SLACK_TOKEN_KEY=bot-token             # its key there
 
 # Copy the token from Keychain into the store Secret, in the cluster of kube context $1.
 # Nothing to do where there is no Keychain (Linux, CI) or no token in it: the store keeps

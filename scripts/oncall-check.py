@@ -70,7 +70,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 ONCALL = ROOT / "scripts/oncall"
-STATE = Path(os.environ.get("ONCALL_STATE", Path.home() / ".local/state/easypeasyops-oncall"))
+PREFIX = yaml.safe_load((ROOT / "platform.yaml").read_text())["prefix"]  # PT-278
+STATE = Path(os.environ.get("ONCALL_STATE", Path.home() / f".local/state/{PREFIX}-oncall"))
 PROBLEMS_URL = "http://servicemonitor.localhost:8090/api/problems"
 CONTEXT = "kind-shortly"
 SETTLE = timedelta(minutes=15)
@@ -80,13 +81,13 @@ RUN_TIMEOUT = timedelta(minutes=30)
 # verdict, which already allows for sleep and a stopped cluster; `checked` goes stale when the
 # receiver itself has stopped.
 WATCHDOG = Path(
-    os.environ.get("ONCALL_WATCHDOG", Path.home() / ".local/state/easypeasyops/watchdog.json")
+    os.environ.get("ONCALL_WATCHDOG", Path.home() / f".local/state/{PREFIX}/watchdog.json")
 )
 WATCHDOG_STALE = timedelta(minutes=5)
-LABEL = "com.easypeasyops.oncall-check"
+LABEL = f"com.{PREFIX}.oncall-check"
 MONITOR_UNREACHABLE, MONITOR_DEGRADED = "servicemonitor-unreachable", "servicemonitor-degraded"
 INTERVAL_SECONDS = 300
-SLACK_KEYCHAIN = "easypeasyops-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
+SLACK_KEYCHAIN = f"{PREFIX}-slack-bot-token"  # SLACK_KEYCHAIN_SERVICE, scripts/lib/slack.sh
 # The Atlassian site and cloudId (PT-274) and the owner (PT-277) come from platform.yaml.
 PLATFORM = yaml.safe_load((ROOT / "platform.yaml").read_text())
 ATLASSIAN = PLATFORM["atlassian"]
