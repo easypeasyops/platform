@@ -1,7 +1,9 @@
 """The chaos drill (PT-110; deploy/platform/chaos-drill/): its verdict, and what it may do."""
 
 import importlib.util
+import socket
 import subprocess
+import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -178,9 +180,10 @@ def test_the_drill_runs_weekly_once_and_within_its_deadlines() -> None:
     assert cronjob["concurrencyPolicy"] == "Forbid"
     job = cronjob["jobTemplate"]["spec"]
     assert job["backoffLimit"] == 0
-    # A left policy's removal waits up to RESOLVE_WITHIN before the drill's own steps.
+    # The wait for the cluster, and a left policy's removal (up to RESOLVE_WITHIN), come
+    # before the drill's own steps.
     steps = drill.FIRE_WITHIN + drill.READY_WITHIN + drill.NOTIFY_HOLD + drill.RESOLVE_WITHIN
-    total = drill.RESOLVE_WITHIN + steps
+    total = drill.REACH_WITHIN + drill.RESOLVE_WITHIN + steps
     assert job["activeDeadlineSeconds"] > total
     pod = job["template"]["spec"]
     assert pod["serviceAccountName"] == "chaos-drill"
@@ -195,17 +198,34 @@ def test_age_reads_the_timestamp_as_utc() -> None:
 
 
 class _Start(_Cluster):
-    """main()'s checks before the drill, with a policy of `left` seconds old (None: none)."""
+    """main()'s checks before the drill, with a policy of `left` seconds old (None: none).
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, left: float | None, resolves: bool = True):
+    The cluster's DNS answers from `dns_back` on (the clock starts at 100)."""
+
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        left: float | None,
+        resolves: bool = True,
+        dns_back: float = 0.0,
+    ):
         super().__init__(monkeypatch, fires=True)
         self.now = 100.0  # the controller Ready
+        self.dns_back = dns_back
+        self.reached: list[tuple[str, int]] = []
+        monkeypatch.setattr(drill.socket, "create_connection", self.connect)
         self.cut = left is not None  # a left policy keeps the alert firing
         self.cut_at = -1e9
         self.resolves = resolves
         monkeypatch.setattr(drill, "policy_age", lambda: left)
         monkeypatch.setattr(drill, "drill", self.drill)
         monkeypatch.setattr(drill.signal, "signal", lambda *_: None)
+
+    def connect(self, address: tuple[str, int], timeout: float) -> socket.socket:
+        if self.now < self.dns_back:  # the 2026-12-14 run's error
+            raise socket.gaierror(-3, "Try again")
+        self.reached.append(address)
+        return socket.socket()
 
     def restore_scrape(self) -> None:
         super().restore_scrape()
@@ -245,3 +265,38 @@ def test_a_policy_is_stale_once_no_live_drill_can_own_it() -> None:
     """A live drill is stopped at its deadline and removes its policy on the way out."""
     job = _manifests()[("CronJob", "chaos-drill")]["spec"]["jobTemplate"]["spec"]
     assert job["activeDeadlineSeconds"] <= drill.STALE_AFTER
+
+
+def test_a_run_on_wake_waits_for_dns_then_drills(monkeypatch: pytest.MonkeyPatch) -> None:
+    start = _Start(monkeypatch, left=None, dns_back=160)
+    assert drill.main() == 0
+    assert start.calls == ["drill"]
+    assert 160 <= start.now < 165  # it waited, and no longer than DNS took
+    assert start.reached == [
+        ("kubernetes.default.svc", 443),
+        ("kps-alertmanager.monitoring.svc", 9093),
+    ]
+
+
+def test_a_run_whose_dns_stays_down_touches_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    start = _Start(monkeypatch, left=None, dns_back=float("inf"))
+    assert drill.main() == 1
+    assert start.calls == []
+    assert 100 + drill.REACH_WITHIN <= start.now <= 100 + drill.REACH_WITHIN + 2
+    assert "not starting: kubernetes.default.svc:443 still unreachable after" in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_dns_failure_mid_drill_still_fails_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    cluster = _Cluster(monkeypatch, fires=True)
+
+    def ready() -> bool:
+        raise urllib.error.URLError(socket.gaierror(-3, "Try again"))
+
+    monkeypatch.setattr(drill, "ready", ready)
+    with pytest.raises(urllib.error.URLError):
+        drill.drill()
+    assert cluster.calls == ["cut", "kill", "restore"]  # failed, and the scrape is back
