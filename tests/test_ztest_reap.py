@@ -5,6 +5,7 @@ remove what the script deletes, so its second look comes back clean. No network,
 """
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 ORG = "fake-org"  # not the real org: the script reads platform.yaml's
@@ -273,3 +275,32 @@ def test_a_channel_on_the_second_slack_page_is_found(world: World) -> None:
     assert world.archived() == {"ztest-20261220-7-alerts-prod"}
     lists = [b.get("cursor") for m, b in world.slack_calls if m == "conversations.list"]
     assert lists[:2] == [None, "1"]
+
+
+def test_the_workflows_are_dormant_scoped_and_clean_up_after_themselves() -> None:
+    """PT-291: both skip unless ZTEST_ONBOARDING is on, run in the `ztest` environment, and have
+    no PR or push trigger. A live onboarding run times out before the reaper's age limit; the
+    token is only ever a step's."""
+    flows: dict[str, Any] = {
+        name: yaml.safe_load((ROOT / ".github/workflows" / f"{name}.yml").read_text())
+        for name in ("onboarding-e2e", "ztest-reaper")
+    }
+    for flow in flows.values():
+        assert not {"pull_request", "push"} & set(flow[True])  # YAML reads `on` as True
+        assert "env" not in flow
+    onboard = flows["onboarding-e2e"]["jobs"]["onboard"]
+    reap = flows["ztest-reaper"]["jobs"]["reap"]
+    for job in (onboard, reap):
+        assert job["if"] == "vars.ZTEST_ONBOARDING == 'on'"
+        assert job["environment"] == "ztest"
+        assert "ZTEST_GH_TOKEN" not in str(job.get("env", {}))
+        token = {s["env"]["GH_TOKEN"] for s in job["steps"] if "GH_TOKEN" in s.get("env", {})}
+        assert token == {"${{ secrets.ZTEST_GH_TOKEN }}"}
+    steps = onboard["steps"]
+    assert any("new-app.py staging" in s.get("run", "") and "--no-merge" in s["run"] for s in steps)
+    assert steps[-1]["run"] == 'uv run --script scripts/ztest-reap.py --app "$APP"'
+    assert steps[-1]["if"].startswith("always()")
+    run = next(s["run"] for s in reap["steps"] if "ztest-reap.py" in s.get("run", ""))
+    hours = re.search(r"--hours (\d+)", run)
+    assert hours
+    assert onboard["timeout-minutes"] < int(hours[1]) * 60

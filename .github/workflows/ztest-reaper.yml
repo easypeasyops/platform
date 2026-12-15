@@ -1,0 +1,78 @@
+name: ztest reaper
+
+# What an onboarding run left (PT-291): a run that died before its own `Remove the app`
+# step (killed, its runner lost) leaves a ztest- repo, an open platform PR or unarchived
+# Slack channels. This removes every ztest- app with anything older than 3 hours
+# (scripts/ztest-reap.py); a run's job times out after 2, so a live run is never touched.
+# It fails when it removed anything: a red run, through the issue "ztest reaper is red",
+# says a run's teardown didn't happen (RUNBOOK, Onboarding e2e).
+#
+# Dormant like onboarding-e2e.yml: skipped without the repository variable ZTEST_ONBOARDING
+# set to `on`, and its token is the environment `ztest`'s, which admits main alone. It
+# starts after each onboarding run too, as GitHub drops scheduled runs; the cron is the
+# backstop.
+on:
+  workflow_run:
+    workflows: [Onboarding e2e]
+    types: [completed]
+  schedule:
+    - cron: "47 */6 * * *" # off the hour
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "List what it would remove, remove nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ztest-reaper
+  cancel-in-progress: false
+
+jobs:
+  reap:
+    name: ztest reaper
+    if: vars.ZTEST_ONBOARDING == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ztest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Remove what runs left
+        run: |
+          if [[ "$DRY_RUN" == true ]]; then set -- --dry-run; fi
+          uv run --script scripts/ztest-reap.py --hours 3 "$@"
+        env:
+          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          DRY_RUN: ${{ inputs.dry-run }} # empty on a schedule and after a run: a real reap
+
+  # A red reap (it removed something, or failed) opens the issue "ztest reaper is red", or
+  # comments on it while it's open; a green one closes it (scripts/run-issue.sh). A dry run
+  # reports nothing.
+  report:
+    needs: reap
+    if: always() && !inputs.dry-run && (needs.reap.result == 'failure' || needs.reap.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read # scripts/run-issue.sh
+      actions: read # the run's jobs, for its first red step
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the reaper's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COLOUR: ${{ needs.reap.result == 'success' && 'green' || 'red' }}
+        run: scripts/run-issue.sh "$COLOUR" "ztest reaper is red"

@@ -1,0 +1,169 @@
+name: Onboarding e2e
+
+# A new app onboarded for real, every week (PT-291): new-app.py create and staging without
+# --local, for a throwaway app ztest-<date>-<run number>. That proves the half the nightly's
+# --local onboarding can't (PT-209): the repo from app-template with its settings and
+# ruleset, the first release, the digest PR in the app's repo, the Slack channels and their
+# invites, and the platform PR that adds the app, its store and its routes, up to its `ci`
+# passing (check-apps.py renders the app from its new repo). That PR is opened with
+# --no-merge and never merges: platform main and the laptop cluster are never touched. The
+# released image then deploys on this runner's own kind cluster, as the nightly's new-app
+# job deploys its local build. Last, whatever the outcome, scripts/ztest-reap.py removes the
+# app: the PR closed, the repo deleted, the channels archived. ztest-reaper.yml takes what a
+# run that died left.
+#
+# Dormant until the owner turns it on: skipped without the repository variable
+# ZTEST_ONBOARDING set to `on`. It runs in the environment `ztest`, whose secret
+# ZTEST_GH_TOKEN can create and delete the org's repos, so the environment admits main
+# alone. Creating and deleting ztest- repos is the owner's standing permission for this
+# workflow and its reaper only (RUNBOOK, Onboarding e2e).
+on:
+  schedule:
+    # Wednesdays 15:29 UTC: 07:29 in Los Angeles in winter, 08:29 in summer. Off the hour,
+    # and away from Monday's cloud runs.
+    - cron: "29 15 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onboarding-e2e
+  cancel-in-progress: false
+
+jobs:
+  onboard:
+    name: onboard a ztest- app (GitHub, Slack, kind)
+    if: vars.ZTEST_ONBOARDING == 'on'
+    runs-on: ubuntu-latest
+    # The release and the digest PR take about 10 minutes, the platform PR's ci about 25, the
+    # platform's start-up 12 and its one retry as many.
+    timeout-minutes: 120
+    environment: ztest
+    env:
+      # create commits the renamed app, staging the digest and the platform side
+      GIT_AUTHOR_NAME: onboarding-e2e
+      GIT_AUTHOR_EMAIL: onboarding-e2e@users.noreply.github.com
+      GIT_COMMITTER_NAME: onboarding-e2e
+      GIT_COMMITTER_EMAIL: onboarding-e2e@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # new-app.py cuts its platform PR from origin/main and pushes it
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - name: The app's name, and git pushing as the token
+        run: |
+          echo "APP=ztest-$(date -u +%Y%m%d)-$GITHUB_RUN_NUMBER" >>"$GITHUB_ENV"
+          gh auth setup-git
+        env:
+          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+
+      - name: new-app.py create
+        run: uv run --script scripts/new-app.py create "$APP" --lang python --dir "$RUNNER_TEMP/$APP"
+        env:
+          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+
+      - name: new-app.py staging, its platform PR left unmerged
+        run: uv run --script scripts/new-app.py staging "$APP" --no-merge --dir "$RUNNER_TEMP/$APP"
+        env:
+          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+
+      # ci is the platform's one required check: check-apps.py renders the new app from its
+      # repo and verifies its image's attestation.
+      - name: The platform PR's ci passes
+        timeout-minutes: 50
+        run: |
+          pr=$(gh pr list -R "$GITHUB_REPOSITORY" --head "apps-$APP-staging" --json number --jq '.[0].number')
+          echo "platform PR: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$pr" | tee -a "$GITHUB_STEP_SUMMARY"
+          ci() { gh pr checks "$pr" -R "$GITHUB_REPOSITORY" --json name,state --jq '.[] | select(.name == "ci") | .state'; }
+          until [[ "$(ci)" =~ ^(SUCCESS|FAILURE|CANCELLED|SKIPPED|ERROR)$ ]]; do sleep 30; done
+          [[ "$(ci)" == SUCCESS ]] || { echo "::error::the platform PR's ci: $(ci)"; exit 1; }
+        env:
+          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+
+      - name: The platform side and the released image
+        run: |
+          git fetch -q origin "apps-$APP-staging"
+          git checkout FETCH_HEAD -- "apps/$APP" deploy/secrets/app-stores.yaml
+          d="$RUNNER_TEMP/$APP/apps/$APP/deploy"
+          image="$(yq .image.repository "$d/service/values.yaml")@$(yq .image.digest "$d/envs/staging.yaml")"
+          docker pull -q "$image"
+          docker tag "$image" "$APP:e2e"
+
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: shortly
+          config: deploy/kind/cluster.yaml
+
+      - name: Platform through Argo CD
+        id: up
+        continue-on-error: true
+        timeout-minutes: 18
+        run: |
+          kind load docker-image "$APP:e2e" --name shortly
+          scripts/cluster.sh up
+        env:
+          PLATFORM_REVISION: ${{ github.sha }}
+          ARGOCD_APPS: "0" # the app is deployed below, as Argo CD would
+          BACKUPS: "0"
+          SLACK: "0"
+
+      - name: Platform through Argo CD (retry, the first try failed)
+        if: steps.up.outcome == 'failure'
+        run: |
+          echo "::warning::platform start-up failed on its first try; retrying it once"
+          scripts/cluster.sh up
+        env:
+          PLATFORM_REVISION: ${{ github.sha }}
+          ARGOCD_APPS: "0"
+          BACKUPS: "0"
+          SLACK: "0"
+
+      # As the nightly's new-app job, with the released image instead of a local build.
+      - name: The new app deployed and answering
+        run: |
+          yq 'select(.metadata.name == strenv(APP) or .metadata.name == strenv(APP) + "-reader")' \
+            deploy/secrets/app-stores.yaml | kubectl apply -f -
+          kubectl wait clustersecretstore "$APP" --for=condition=Ready --timeout=2m
+          CHART="oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts/service@$(yq .chart.digest "apps/$APP/envs/staging.yaml")" \
+            IMAGE="$APP:e2e" APP_REPO="$RUNNER_TEMP/$APP" scripts/kind-e2e.sh "$APP" staging
+
+      # Whatever happened above, cancelled too: the PR closed, the repo deleted, the
+      # channels archived, and nothing of the app left (it looks again).
+      - name: Remove the app
+        if: always() && env.APP != ''
+        run: uv run --script scripts/ztest-reap.py --app "$APP"
+        env:
+          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+
+  # A red run opens the issue "Onboarding e2e is red", or comments on it while it's open; a
+  # green one closes it (scripts/run-issue.sh). A cancelled or skipped (dormant) run reports
+  # nothing.
+  report:
+    needs: onboard
+    if: always() && (needs.onboard.result == 'failure' || needs.onboard.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read # scripts/run-issue.sh
+      actions: read # the run's jobs, for its first red step
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the run's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COLOUR: ${{ needs.onboard.result == 'success' && 'green' || 'red' }}
+        run: scripts/run-issue.sh "$COLOUR" "Onboarding e2e is red"
