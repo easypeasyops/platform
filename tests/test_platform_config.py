@@ -51,7 +51,7 @@ def test_no_other_file_copies_the_cloud_id() -> None:
 def test_no_other_file_copies_the_space_id() -> None:
     """The space's ID, unlike its key, means nothing to an adopter's site (PT-280: the wiki
     skill wrote ours into every new page's parent)."""
-    space_id = re.compile(rf"(?<![\w/.-]){ATLASSIAN['spaceId']}(?![\w/.-])")
+    space_id = re.compile(rf"(?<![\w/.-]){ATLASSIAN['spaceId']}(?![\w/])")
     copies = [name for name, text in tracked().items() if space_id.search(text)]
     assert copies == [], "read atlassian.spaceId from platform.yaml instead"
 
