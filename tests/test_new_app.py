@@ -753,7 +753,9 @@ def test_local_changes_nothing_on_github(world: World) -> None:
     _git("switch", "-q", "-c", "broken", cwd=world.root / "template")
     _git("commit", "-q", "--allow-empty", "-m", "broken", cwd=world.root / "template")
     _git("push", "-q", "origin", "broken", cwd=world.root / "template")
-    world.new_app("create", "shop", "--lang", "python", "--local", "--template-ref", "broken")
+    world.new_app(
+        "create", "shop", "--lang", "python", "--local", "--template-ref", "broken", "--team", "t"
+    )
     checkout = world.work / "shop"
     assert _git("log", "-1", "--format=%s", "HEAD~", cwd=checkout).strip() == "broken"
     assert (checkout / "apps/shop/deploy/envs/staging.yaml").is_file()
@@ -779,6 +781,7 @@ def test_local_changes_nothing_on_github(world: World) -> None:
     assert json.loads((world.root / "gh/prs.json").read_text()) == []
     assert not world.calls("gh", "repo", "create")
     assert not world.calls("gh", "run")  # no release waited for
+    assert not world.calls("gh", "api")  # no team checked or granted (PT-282)
     assert _git("branch", "--list", "apps-*", cwd=world.platform) == ""
 
 

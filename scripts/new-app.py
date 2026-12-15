@@ -619,6 +619,10 @@ def create(
         check=True,
         stdout=subprocess.DEVNULL,
     )
+    tag = f"{app}/v{version}"
+    run("git", "tag", tag, cwd=d)
+    run("git", "push", "origin", tag, cwd=d)
+    # After the tag: a refused grant leaves a released repo, and the command to finish it.
     grant = ["gh", "api", "-X", "PUT", f"orgs/{ORG}/teams/{team or '<team>'}/repos/{repo}"]
     grant += ["-f", "permission=push"]
     if team:
@@ -626,9 +630,6 @@ def create(
         print(f"{team} can push to {repo}.")
     else:
         print(f"No --team: to let the app's team push to {repo}, run\n  {' '.join(grant)}")
-    tag = f"{app}/v{version}"
-    run("git", "tag", tag, cwd=d)
-    run("git", "push", "origin", tag, cwd=d)
     same_repo = "" if repo == f"{ORG}/{app}" else f" --repo {repo.split('/')[1]}"
     print(
         f"\nTagged {tag}: release.yml is releasing the image. "
