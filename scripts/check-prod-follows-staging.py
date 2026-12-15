@@ -27,7 +27,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = os.environ.get("GITHUB_REPOSITORY", "easypeasyops/platform")
+# Out of CI, gh fills in {owner}/{repo} from this checkout's remote (PT-279).
+REPO = os.environ.get("GITHUB_REPOSITORY", "{owner}/{repo}")
 DIGEST = re.compile(r"^  digest: (sha256:[0-9a-f]{64})", re.M)  # chart.digest
 
 

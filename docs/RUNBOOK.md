@@ -2537,10 +2537,10 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
 
 ## The weekly wiki drift check
 
-`wiki-drift.yml` reads every page of the Confluence space PLAT (its cloud ID and space from
-`platform.yaml`) on Tuesdays at 15:17 UTC, and
-by hand (`gh workflow run wiki-drift.yml`), and checks each link to a file or folder in an
-easypeasyops repo (`scripts/wiki-drift.py`, PT-222): whether it still resolves, and which
+`wiki-drift.yml` reads every page of the Confluence space PLAT (its cloud ID, space and
+GitHub org from `platform.yaml`) on Tuesdays at 15:17 UTC, and
+by hand (`gh workflow run wiki-drift.yml`), and checks each link to a file or folder in a
+repo of that org (`scripts/wiki-drift.py`, PT-222): whether it still resolves, and which
 commits changed it since the page was last edited. It is a report, not a gate.
 `docs/RUNBOOK.md` and `docs/DESIGN.md` change daily, so a link to them counts only through
 its `#anchor` (PT-246): changed when that heading's section (subsections included) differs

@@ -43,9 +43,11 @@ from typing import Any
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-CHART = "oci://ghcr.io/easypeasyops/charts/service"
-PLATFORM = "https://github.com/easypeasyops/platform.git"  # deploy/app-namespace
-SIGNER = "easypeasyops/platform/.github/workflows/release-chart.yml"
+GITHUB = yaml.safe_load((ROOT / "platform.yaml").read_text())["github"]  # PT-279
+SLUG = f"{GITHUB['org']}/{GITHUB['repo']}"
+CHART = f"oci://ghcr.io/{GITHUB['org']}/charts/service"
+PLATFORM = f"https://github.com/{SLUG}.git"  # deploy/app-namespace
+SIGNER = f"{SLUG}/.github/workflows/release-chart.yml"
 # The apps that may set the service chart's rbac.clusterRead: read access, in every
 # namespace, to the monitoring objects and to namespaces. Adding one is a review of what it
 # does with that; its project.yaml then lists cluster_read_objects() for each namespace.
@@ -147,7 +149,7 @@ def check(env_file: Path, out: Path) -> None:
         fail(where, f"chart {digest} is version {published.get('version')}, not {version}")
     if os.environ.get("VERIFY") == "1":
         verify = subprocess.run(
-            ["gh", "attestation", "verify", f"{CHART}@{digest}", "--repo", "easypeasyops/platform",
+            ["gh", "attestation", "verify", f"{CHART}@{digest}", "--repo", SLUG,
              "--signer-workflow", SIGNER],
             capture_output=True, text=True,
         )  # fmt: skip

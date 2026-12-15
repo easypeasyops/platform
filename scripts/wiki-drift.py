@@ -2,11 +2,11 @@
 """List the PLAT pages whose linked repo files changed after the page's last edit, and their
 dead links (PT-222).
 
-    scripts/wiki-drift.py [--space PLAT] [--out <file>]   # the Markdown report
+    scripts/wiki-drift.py --org <org> [--space PLAT] [--out <file>]   # the Markdown report
 
 Reads every current page of the Confluence space (API v2, a scoped token through
 api.atlassian.com: CONFLUENCE_CLOUD_ID, CONFLUENCE_EMAIL, CONFLUENCE_API_TOKEN) and collects
-its links to files and folders in easypeasyops repos (github.com/easypeasyops/<repo>/blob|tree
+its links to files and folders in --org's repos (github.com/<org>/<repo>/blob|tree
 /<ref>/<path>). For each, from GitHub's API (GH_TOKEN): whether the path exists at <ref>
 (one recursive tree per repo and ref), and the commits to it since the page's last edit.
 A link to a commit SHA never changes; one to a branch follows it. docs/RUNBOOK.md and
@@ -37,8 +37,8 @@ from datetime import datetime
 from typing import Any, Self
 
 GITHUB = "https://api.github.com"
-LINK = re.compile(
-    r'href="https://github\.com/easypeasyops/([\w.-]+)/(?:blob|tree)/([^/"#?]+)/?([^"#?]*)'
+LINK = (
+    r'href="https://github\.com/{org}/([\w.-]+)/(?:blob|tree)/([^/"#?]+)/?([^"#?]*)'
     r'(?:\?[^"#]*)?(?:#([^"]*))?'
 )
 SECTIONED = {"docs/RUNBOOK.md", "docs/DESIGN.md"}
@@ -52,6 +52,7 @@ Fetch = Callable[[str, dict[str, str]], Any]
 
 @dataclass(frozen=True)
 class Link:
+    org: str
     repo: str
     ref: str
     path: str  # "" is the repo's root at ref
@@ -62,13 +63,17 @@ class Link:
         return replace(self, anchor="")
 
     @property
+    def slug(self) -> str:
+        return f"{self.org}/{self.repo}"
+
+    @property
     def name(self) -> str:
         return f"{self.repo}/{self.path or '.'}" + (f"#{self.anchor}" if self.anchor else "")
 
     @property
     def url(self) -> str:
         kind = "blob" if self.path else "tree"
-        url = f"https://github.com/easypeasyops/{self.repo}/{kind}/{self.ref}/{self.path}"
+        url = f"https://github.com/{self.slug}/{kind}/{self.ref}/{self.path}"
         return url + (f"#{self.anchor}" if self.anchor else "")
 
 
@@ -90,15 +95,15 @@ def subject(commit: dict[str, Any]) -> str:
     return f"`{first}`"
 
 
-def links(storage: str) -> list[Link]:
-    """The page's links to easypeasyops files and folders, each once, in page order."""
+def links(storage: str, org: str) -> list[Link]:
+    """The page's links to the org's files and folders, each once, in page order."""
     found: dict[Link, None] = {}
-    for repo, ref, path, anchor in LINK.findall(storage):
+    for repo, ref, path, anchor in re.findall(LINK.format(org=re.escape(org)), storage):
         path = urllib.parse.unquote(html.unescape(path)).rstrip("/")
         anchor = urllib.parse.unquote(html.unescape(anchor))
         if path not in SECTIONED or LINE_ANCHOR.fullmatch(anchor):
             anchor = ""
-        found[Link(repo, urllib.parse.unquote(ref), path, anchor.lower())] = None
+        found[Link(org, repo, urllib.parse.unquote(ref), path, anchor.lower())] = None
     return list(found)
 
 
@@ -147,7 +152,7 @@ def fetch_json(url: str, headers: dict[str, str]) -> Any:
         raise ApiError(error.code, url) from None
 
 
-def confluence_pages(fetch: Fetch, cloud_id: str, auth: str, space: str) -> list[Page]:
+def confluence_pages(fetch: Fetch, cloud_id: str, auth: str, space: str, org: str) -> list[Page]:
     base = f"https://api.atlassian.com/ex/confluence/{cloud_id}"
     headers = {"Authorization": f"Basic {auth}"}
     spaces = fetch(f"{base}/wiki/api/v2/spaces?keys={space}", headers)["results"]
@@ -166,7 +171,7 @@ def confluence_pages(fetch: Fetch, cloud_id: str, auth: str, space: str) -> list
                     title=page["title"],
                     url=site + page["_links"]["webui"],
                     edited=page["version"]["createdAt"],
-                    links=links(page["body"]["storage"]["value"]),
+                    links=links(page["body"]["storage"]["value"], org),
                 )
             )
         following = body.get("_links", {}).get("next")
@@ -186,8 +191,7 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
             query = urllib.parse.urlencode({"ref": ref})
             try:
                 body = fetch(
-                    f"{GITHUB}/repos/easypeasyops/{repo}/contents/{urllib.parse.quote(path)}"
-                    f"?{query}",
+                    f"{GITHUB}/repos/{repo}/contents/{urllib.parse.quote(path)}?{query}",
                     headers,
                 )
             except ApiError as error:
@@ -199,12 +203,10 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
         return files[repo, ref, path]
 
     def exists(link: Link) -> bool:
-        key = (link.repo, link.ref)
+        key = (link.slug, link.ref)
         if key not in trees:
             try:
-                tree = fetch(
-                    f"{GITHUB}/repos/easypeasyops/{key[0]}/git/trees/{key[1]}?recursive=1", headers
-                )
+                tree = fetch(f"{GITHUB}/repos/{key[0]}/git/trees/{key[1]}?recursive=1", headers)
                 trees[key] = {""} | {entry["path"] for entry in tree["tree"]}
             except ApiError as error:
                 if error.status not in (404, 409, 422):
@@ -222,27 +224,25 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
             query = urllib.parse.urlencode(
                 {"sha": link.ref, "path": link.path, "since": earliest, "per_page": PER_PAGE}
             )
-            commits[file] = fetch(
-                f"{GITHUB}/repos/easypeasyops/{link.repo}/commits?{query}", headers
-            )
+            commits[file] = fetch(f"{GITHUB}/repos/{link.slug}/commits?{query}", headers)
         found = [c for c in commits[file] if when(c["commit"]["committer"]["date"]) > when(since)]
         if found and link.anchor:
             query = urllib.parse.urlencode(
                 {"sha": link.ref, "path": link.path, "until": since, "per_page": 1}
             )
-            before = fetch(f"{GITHUB}/repos/easypeasyops/{link.repo}/commits?{query}", headers)
-            old = headings(link.repo, before[0]["sha"], link.path) if before else {}
-            if old.get(link.anchor) == headings(link.repo, link.ref, link.path)[link.anchor]:
+            before = fetch(f"{GITHUB}/repos/{link.slug}/commits?{query}", headers)
+            old = headings(link.slug, before[0]["sha"], link.path) if before else {}
+            if old.get(link.anchor) == headings(link.slug, link.ref, link.path)[link.anchor]:
                 return []
             # Only the commits after which the section reads differently (PT-249). With the
             # page full, the oldest fetched commit's parent is unknown: start from it instead.
             walk, previous = found, old.get(link.anchor)
             if len(commits[file]) == PER_PAGE and found[-1] is commits[file][-1]:
                 walk = found[:-1]
-                previous = headings(link.repo, found[-1]["sha"], link.path).get(link.anchor)
+                previous = headings(link.slug, found[-1]["sha"], link.path).get(link.anchor)
             kept = []
             for commit in reversed(walk):  # GitHub lists them newest first
-                text = headings(link.repo, commit["sha"], link.path).get(link.anchor)
+                text = headings(link.slug, commit["sha"], link.path).get(link.anchor)
                 if text != previous:
                     kept.append(commit)
                 previous = text
@@ -256,7 +256,7 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
             link
             for link in page.links
             if not exists(link)
-            or (link.anchor and link.anchor not in headings(link.repo, link.ref, link.path))
+            or (link.anchor and link.anchor not in headings(link.slug, link.ref, link.path))
         ]
         moved = {
             link: found
@@ -287,22 +287,23 @@ def report(pages: list[Page], fetch: Fetch, token: str) -> tuple[str, int, int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--org", required=True, help="platform.yaml's github.org")
     parser.add_argument("--space", default="PLAT")
     parser.add_argument("--out", help="write the report here instead of printing it")
     args = parser.parse_args()
 
     try:
-        return run(args.space, args.out)
+        return run(args.space, args.org, args.out)
     except ApiError as error:
         print(error, file=sys.stderr)
         return 2
 
 
-def run(space: str, out_path: str | None) -> int:
+def run(space: str, org: str, out_path: str | None) -> int:
     auth = base64.b64encode(
         f"{os.environ['CONFLUENCE_EMAIL']}:{os.environ['CONFLUENCE_API_TOKEN']}".encode()
     ).decode()
-    pages = confluence_pages(fetch_json, os.environ["CONFLUENCE_CLOUD_ID"], auth, space)
+    pages = confluence_pages(fetch_json, os.environ["CONFLUENCE_CLOUD_ID"], auth, space, org)
     text, stale, dead = report(pages, fetch_json, os.environ.get("GH_TOKEN", ""))
 
     if out_path:

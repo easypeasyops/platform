@@ -46,7 +46,8 @@ jobs:
           CONFLUENCE_CLOUD_ID="$(yq -e '.atlassian.cloudId' platform.yaml)"
           export CONFLUENCE_CLOUD_ID
           space="$(yq -e '.atlassian.space' platform.yaml)"
-          python3 scripts/wiki-drift.py --space "$space" --out "$report" || status=$?
+          org="$(yq -e '.github.org' platform.yaml)"
+          python3 scripts/wiki-drift.py --org "$org" --space "$space" --out "$report" || status=$?
           if [[ -f "$report" ]]; then
             cat "$report" >>"$GITHUB_STEP_SUMMARY"
             # An issue comment holds 65536 characters; the run's summary has it all.

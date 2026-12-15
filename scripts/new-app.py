@@ -9,7 +9,7 @@
     uv run --script <platform>/scripts/new-app.py staging <app> [--env-file <dotenv file>]
     uv run --script <platform>/scripts/new-app.py prod    <app>
 
-Run it from the folder that holds your checkouts: the app's repo, easypeasyops/<app>
+Run it from the folder that holds your checkouts: the app's repo, <org>/<app>
 (--repo names it otherwise; pass it to every step), is cloned to ./<repo> (--dir changes
 that). The platform side is done in a throwaway worktree of this checkout, cut from
 origin/main, so the checkout you run it from is left alone.
@@ -18,7 +18,7 @@ origin/main, so the checkout you run it from is left alone.
            template --lang names, apps/<lang>-template: the others' folders go, and so
            do the CI jobs and Dependabot entries that name them. Then it renames
            <lang>-template to <app> and the template repo to <repo> (its URLs, the image's
-           ghcr.io/easypeasyops/<repo>/<app>), refreshes the lockfile, regenerates the SLO
+           ghcr.io/<org>/<repo>/<app>), refreshes the lockfile, regenerates the SLO
            rules with gen_slo_rules.py at the app's platform.lock commit, and pushes. It
            sets the repo to squash-only with auto-merge, makes `ci` required on main, and
            tags <app>/v<version>, which releases the image. Renovate needs no step: its
@@ -81,8 +81,10 @@ from typing import Any
 
 import yaml
 
-ORG = "easypeasyops"
 PLATFORM = Path(__file__).resolve().parent.parent
+GITHUB = yaml.safe_load((PLATFORM / "platform.yaml").read_text())["github"]  # PT-279
+ORG = GITHUB["org"]
+SLUG = f"{ORG}/{GITHUB['repo']}"  # this repo
 PROBES = PLATFORM / "apps/front-door-probes.yaml"  # appFrontDoorProbes, the file's last key
 STORES = PLATFORM / "deploy/secrets/app-stores.yaml"  # each app's own store for its keys
 OWNER = yaml.safe_load((PLATFORM / "platform.yaml").read_text())["owner"]["name"]  # PT-277
@@ -181,7 +183,7 @@ spec:
   sourceRepos:
     - oci://ghcr.io/{ORG}/charts/service
     - https://github.com/{repo}.git
-    - https://github.com/{ORG}/platform.git
+    - https://github.com/{SLUG}.git
   destinations:
 {dests}  clusterResourceWhitelist: # by name: its own namespaces, no other
 {nss}  namespaceResourceWhitelist:
@@ -456,9 +458,9 @@ def platform_pr(
                 )
             if env == "prod":
                 body += f"\n\nChanges an `envs/prod.yaml`: no auto-merge, {OWNER} merges it."
-            pr = open_pr(f"{ORG}/platform", wt, branch, title, body, auto=env != "prod")
+            pr = open_pr(SLUG, wt, branch, title, body, auto=env != "prod")
             if env_file:
-                wait_merged(pr, f"{ORG}/platform")
+                wait_merged(pr, SLUG)
                 print(run("bash", str(wt / "scripts/load-app-env.sh"), app, str(env_file)), end="")
         finally:
             run("git", "worktree", "remove", "--force", str(wt), cwd=PLATFORM)
@@ -619,13 +621,9 @@ def staging(app: str, repo: str, d: Path, env_file: Path | None, local: bool) ->
     channels = not local and create_channels(app, d)
     if not local:  # local: no release; the image is a local build
         release(app, repo, d)
-    tags = json.loads(
-        run("gh", "release", "list", "-R", f"{ORG}/platform", "-L", "50", "--json", "tagName")
-    )
+    tags = json.loads(run("gh", "release", "list", "-R", SLUG, "-L", "50", "--json", "tagName"))
     chart_tag = next(t["tagName"] for t in tags if t["tagName"].startswith("service/v"))
-    body = json.loads(
-        run("gh", "release", "view", chart_tag, "-R", f"{ORG}/platform", "--json", "body")
-    )["body"]
+    body = json.loads(run("gh", "release", "view", chart_tag, "-R", SLUG, "--json", "body"))["body"]
     chart_digest = DIGEST.search(body)
     if not chart_digest:
         sys.exit(f"{chart_tag}'s notes have no chart digest")
@@ -706,7 +704,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("step", choices=["create", "staging", "prod"])
     p.add_argument("app", help="lowercase letters, digits and dashes")
-    p.add_argument("--repo", help="the app's repo in easypeasyops (default: <app>)")
+    p.add_argument("--repo", help="the app's repo in the org (default: <app>)")
     p.add_argument("--dir", type=Path, help="the app's checkout (default: ./<repo>)")
     p.add_argument("--template", default=f"{ORG}/app-template", help="create: the template repo")
     p.add_argument("--lang", help="create: the template to keep, apps/<lang>-template")

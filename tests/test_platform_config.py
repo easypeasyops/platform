@@ -1,5 +1,5 @@
-"""platform.yaml (PT-274): the Atlassian values live there and nowhere else. A copy elsewhere
-goes stale, and an adopter would have to hunt it down."""
+"""platform.yaml (PT-274, PT-279): the Atlassian values and the GitHub org live there and
+nowhere else. A copy elsewhere goes stale, and an adopter would have to hunt it down."""
 
 import re
 import subprocess
@@ -8,7 +8,8 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-ATLASSIAN = yaml.safe_load((ROOT / "platform.yaml").read_text())["atlassian"]
+CONFIG = yaml.safe_load((ROOT / "platform.yaml").read_text())
+ATLASSIAN, GITHUB = CONFIG["atlassian"], CONFIG["github"]
 # History, not configuration: what was true when it was written. Holds no copy today;
 # a radar entry may quote the site later.
 HISTORY = ("docs/radar/",)
@@ -65,6 +66,58 @@ def test_a_skill_that_names_the_values_loads_them() -> None:
     assert users, "no skill names atlassian.*: the test lost its subject"
     for skill in users:
         assert INJECTION in skill.read_text(), skill.parent.name
+
+
+# PT-279: the org as a GitHub owner: github.com/<org>, ghcr.io/<org>, repos/<org>/, a
+# ${X:-<org>} default, <org>/<repo>, or the bare word. Not the label domain <org>.github.io
+# (the cluster side, PT-275), nor local names such as <org>-slack-bot-token, com.<org>.<job>
+# or ~/.local/state/<org>/ (PT-278).
+ORG_USE = re.compile(
+    rf"(?:(?:github\\?\.com|ghcr\\?\.io|repos)/|:-|(?<![\w./@-])){re.escape(GITHUB['org'])}"
+    r"(?![\w-]|\.\w)"
+)
+# What reads the org from platform.yaml so far. The rest of the stack adds the workflows and
+# skills, and empties PENDING.
+GUARDED = re.compile(r"(scripts|tools/[^/]+/scripts)/")
+PENDING = {
+    "scripts/cluster.sh",
+    "scripts/kind-e2e.sh",
+    "scripts/lib/e2e-checks.sh",
+    "scripts/oncall-check.py",
+    "scripts/oncall-drill.py",
+    "scripts/oncall/allowed-tools.txt",
+    "scripts/oncall/allowlist.yaml",
+    "scripts/oncall/brief.md",
+    "scripts/oncall/gh-issue-guard.py",
+    "scripts/release-chart.sh",
+    "scripts/test-slo-generator.sh",
+    "scripts/verify-image.sh",
+    "scripts/watchdog-receiver.py",
+}
+
+
+def test_platform_yaml_names_the_github_org() -> None:
+    assert set(GITHUB) == {"org", "repo"}
+    assert re.fullmatch(r"[A-Za-z0-9-]+", GITHUB["org"])
+
+
+def test_the_pattern_finds_the_org_as_a_github_owner_only() -> None:
+    org = GITHUB["org"]
+    owners = [f"{org}/platform", f'"{org}"', f"https://github.com/{org}", f"ghcr.io/{org}/x",
+              f"repos/{org}/x", f"${{OWNER:-{org}}}", f"^{org}\\/platform@",
+              f"the {org} org."]  # fmt: skip
+    local = [f"{org}.github.io/app", f"{org}-slack-bot-token", f"com.{org}.oncall-check",
+             f".local/state/{org}/watchdog.json", f"@{org}-alerts"]  # fmt: skip
+    assert [o for o in owners if not ORG_USE.search(o)] == []
+    assert [x for x in local if ORG_USE.search(x)] == []
+
+
+def test_no_script_hard_codes_the_github_org() -> None:
+    copies = {
+        name for name, text in tracked().items() if GUARDED.match(name) and ORG_USE.search(text)
+    }
+    assert copies - PENDING == set(), "read github.org from platform.yaml instead"
+    assert PENDING - copies == set(), "converted: take it off PENDING"
 
 
 OWNER = yaml.safe_load((ROOT / "platform.yaml").read_text())["owner"]

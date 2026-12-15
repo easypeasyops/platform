@@ -1,5 +1,6 @@
 # What names this platform's owners. Skills, scripts and workflows read these values
-# from here; tests/test_platform_config.py keeps them from being copied elsewhere (PT-274).
+# from here; tests/test_platform_config.py keeps them from being copied elsewhere (PT-274;
+# github, PT-279).
 atlassian:
   site: consultingcem.atlassian.net
   cloudId: f13d0ce1-a12f-45b4-823d-4a4524dc8f6f
@@ -7,6 +8,9 @@ atlassian:
   board: 2
   space: PLAT
   spaceId: 786434
+github:
+  org: easypeasyops
+  repo: platform
 # The one engineer who approves what skills, hooks and the on-call agent can't do alone
 # (PT-277). Prose says "the owner"; this names them.
 owner:
