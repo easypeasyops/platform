@@ -370,9 +370,20 @@ policy file there with `{{ .Values.org }}` filled in, so the files keep their pa
 `kyverno-policies` Application passes `org` (and `restoreDrill`, for the backups). The org
 can't come from a ConfigMap at admission: in `require-release-provenance` it sits in the
 image glob and the keyless signer's `subjectRegExp`, which Kyverno doesn't evaluate as CEL,
-and widening the signer to any org would leave the owner check to CEL alone. For now, the
-platform chart's `org` defaults to ours. `cluster.sh` passing it from `platform.yaml`, and
-`repoURL`, the service chart and the runbook links following it, are the rest of PT-275's stack.
+and widening the signer to any org would leave the owner check to CEL alone.
+
+`cluster.sh` reads the org and repo from `platform.yaml` and passes `org` and `repoURL` to
+the platform root as Helm parameters, beside `revision`; it also sets the root Application's
+own `repoURL` (the root chart's value) and the bootstrap's source. Every git-backed child
+pulls from `repoURL`, and the apps' ApplicationSet swaps its copy of this repo's URL and the
+service chart's registry (`oci://ghcr.io/<org>/charts/service`) for the chart's. What Argo
+CD applies before the root renders anything (`platform-bootstrap.yaml`, `apps-root.yaml` and
+the two AppProjects) and the charts' defaults, kept for a root that predates these
+parameters, are copies: `test_platform_config.py` checks they name `platform.yaml`'s repo.
+The runbook links in the alert rules and dashboards are the rest of PT-275's stack. Where the
+chart doesn't render the ApplicationSet (`components.apps` off, the laptop), the apps root
+applies `apps/applicationset.yaml` as it is, and each `apps/<app>/project.yaml` allows only
+our registry: app data that `new-app.py` writes, outside this ticket.
 
 ## The platform chart
 

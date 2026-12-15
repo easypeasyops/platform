@@ -85,6 +85,36 @@ PENDING: set[str] = set()
 def test_platform_yaml_names_the_github_org() -> None:
     assert set(GITHUB) == {"org", "repo"}
     assert re.fullmatch(r"[a-z0-9-]+", GITHUB["org"]), "lowercase: it names ghcr.io images too"
+    assert re.fullmatch(r"[A-Za-z0-9._-]+", GITHUB["repo"])  # cluster.sh builds a URL from it
+
+
+def test_the_cluster_takes_the_org_and_repo_from_platform_yaml() -> None:
+    """cluster.sh passes platform.yaml's org and this repo's URL to the platform root, which
+    hands them to the chart and to the root Application itself (PT-275)."""
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    assert "GITHUB_ORG=$(platform_config github.org)" in script
+    url = 'PLATFORM_REPO_URL="https://github.com/$GITHUB_ORG/$(platform_config github.repo).git"'
+    assert url in script
+    params = '{name: "org", value: $org, forceString: true}, '
+    params += '{name: "repoURL", value: $url, forceString: true}'
+    assert params in script
+    assert '"--set-string"' in script  # precreate_crds renders them as strings too
+    assert 'app["spec"]["source"]["repoURL"] = os.environ["REPO_URL"]' in script
+    assert '"repoURL": os.environ["REPO_URL"]' in script
+
+
+def test_bootstrap_copies_of_the_repo_name_platform_yaml_s() -> None:
+    """What Argo CD needs before the root renders anything, and the defaults of a root that
+    predates cluster.sh passing them (PT-275), are copies: they must be platform.yaml's."""
+    repo = f"https://github.com/{GITHUB['org']}/{GITHUB['repo']}.git"
+    argocd = ROOT / "deploy/argocd"
+    for name in ("platform-bootstrap.yaml", "apps-root.yaml"):
+        assert yaml.safe_load((argocd / name).read_text())["spec"]["source"]["repoURL"] == repo
+    for name in ("platform-project.yaml", "apps-project.yaml"):
+        assert repo in yaml.safe_load((argocd / name).read_text())["spec"]["sourceRepos"], name
+    assert yaml.safe_load((argocd / "root/values.yaml").read_text())["repoURL"] == repo
+    platform = yaml.safe_load((argocd / "platform/values.yaml").read_text())
+    assert (platform["repoURL"], platform["org"]) == (repo, GITHUB["org"])
 
 
 def test_the_pattern_finds_the_org_as_a_github_owner_only() -> None:

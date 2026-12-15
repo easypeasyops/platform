@@ -3,11 +3,12 @@
 
 # Where the git-backed children (manifests, policies, values files) come from. `main` on a
 # laptop: a merged platform change reaches the cluster within a minute, like an app
-# promotion. CI sets the PR's commit.
+# promotion. CI sets the PR's commit. cluster.sh sets repoURL and org from platform.yaml's
+# github block (PT-275); these defaults are only for a root that predates it.
 repoURL: https://github.com/easypeasyops/platform.git
 revision: main
 # The GitHub org whose images the admission policies admit and whose release.yml signs them
-# (deploy/policies/): platform.yaml's github.org (PT-275).
+# (deploy/policies/), and whose registry holds the service chart.
 org: easypeasyops
 # The node's CPU architecture: the Argo Rollouts plugin is a per-architecture binary
 # (amd64 in CI, arm64 on Apple silicon). cluster.sh reads it from the node.
