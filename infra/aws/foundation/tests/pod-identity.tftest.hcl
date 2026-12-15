@@ -14,6 +14,7 @@ mock_provider "aws" {
 variables {
   account_id   = "123456789012"
   budget_email = "alerts@example.com"
+  region       = "us-east-2" # platform.yaml's aws.region in a real apply
 }
 
 run "secret_store_reads_its_own_secrets_only" {

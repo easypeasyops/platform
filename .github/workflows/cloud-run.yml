@@ -32,9 +32,8 @@ on:
         type: string
         required: true
       auth-provider:
-        description: "What the provider's setup authenticates through (GKE: the WIF provider; EKS: the region)"
+        description: "GKE: the WIF provider its setup authenticates through (EKS reads its region from platform.yaml)"
         type: string
-        required: true
       auth-identity:
         description: "Who CI acts as there (GKE: CI's service account)"
         type: string
@@ -89,7 +88,6 @@ jobs:
         if: inputs.provider == 'eks'
         uses: ./.github/actions/setup-eks
         with:
-          aws-region: ${{ inputs.auth-provider }}
           role-to-assume: ${{ inputs.auth-identity }}
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
@@ -235,7 +233,6 @@ jobs:
         if: inputs.provider == 'eks'
         uses: ./.github/actions/setup-eks
         with:
-          aws-region: ${{ inputs.auth-provider }}
           role-to-assume: ${{ inputs.auth-identity }}
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1

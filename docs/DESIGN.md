@@ -337,6 +337,11 @@ such as Keychain items and launchd labels (PT-278) are not GitHub's and are left
 tickets. Workflows and skills follow in the rest of PT-279's stack; until then the test lists
 the scripts still to convert.
 
+The `aws:` and `gcp:` blocks hold each cloud's one region (PT-276): the foundations and
+`infra/aws/eks` take it as `TF_VAR_region` and, for an S3 backend, `-backend-config=region`;
+the cloud workflows read it with `yq`, and `scripts/cloud/eks.sh` with `awk`. The test fails
+when a file under `infra/` or `.github/` names a region, but for module tests' fixtures.
+
 ## The platform chart
 
 `deploy/argocd/platform/` is a Helm chart whose templates are Argo CD Applications
@@ -800,8 +805,9 @@ and for the workflow `env`, `backend`, `forget`, `private-control-plane`, `contr
 | Hook | GKE's |
 | --- | --- |
 | `.github/actions/setup-<provider>`: credentials and tools | Workload Identity Federation as CI's service account, `gcloud` with `gke-gcloud-auth-plugin`. The one step `cloud-run.yml` picks by provider (`uses` takes no expression) |
-| `CLOUD_TF_ROOT`, `cloud_tf_backend <state_bucket> <run_id>` | `infra/gcp/gke`, its state under `gke/<run_id>` in the state bucket. Every root takes `state_bucket` and `run_id` |
+| `CLOUD_TF_ROOT`, `cloud_tf_backend <state_bucket> <run_id>` | `infra/gcp/gke`, its state under `gke/<run_id>` in the state bucket. Every root takes `state_bucket` and `run_id`, and what `CLOUD_ENV` adds |
 | `CLOUD_WAIT_SCALE` | `2`: a new zonal control plane is resized under the platform's load |
+| `CLOUD_ENV` (optional) | None: one more `NAME=value` for the run's Terraform, through `$GITHUB_ENV` |
 | `CLOUD_TF_FORGET` (optional) | The node pool: forgotten from the state before `terraform destroy`, so it goes with its cluster instead of 3 to 4 minutes before it |
 | `cloud_control_plane_public_ip`, `cloud_control_plane_status` | `gcloud container`: the public IP endpoint (PT-142), the resize still going |
 | `CLOUD_SECRET_VERSION`, `CLOUD_SECRET_VALUE` | `google_secret_manager_secret_version`, `secret_data`: null when written write-only (PT-141) |
@@ -868,7 +874,8 @@ GKE's; `infra/aws/eks/` is the root a run applies, reading the
 
 | Hook | EKS's |
 | --- | --- |
-| `.github/actions/setup-eks` | The foundation's CI role through GitHub's OIDC token, for two hours (a run job's limit). The runner's own `aws` and `kubectl` |
+| `.github/actions/setup-eks` | The foundation's CI role through GitHub's OIDC token, for two hours (a run job's limit), in `platform.yaml`'s `aws.region`. The runner's own `aws` and `kubectl` |
+| `CLOUD_ENV`, `cloud_tf_backend` | `TF_VAR_region=<aws.region>` for the root's read of the foundation's state, and `-backend-config=region=<aws.region>` for its own |
 | `cloud_drain_left <run_id>`, `CLOUD_DRAIN_KINDS` | What controllers made that AWS still has, which the drain also waits on: the Load Balancer Controller's NLBs, target groups and security groups (its tag `elbv2.k8s.aws/cluster=platform-<run>`), and EBS CSI's volumes (`run-id` and `CSIVolumeName`). A Service's finalizer can go before the controller's security groups do, and one left in the VPC makes `terraform destroy` hang. By ELB's and EC2's own APIs: the tagging API lists a deleted NLB for minutes |
 | `cloud_leftovers <run_id> <since>` | Everything tagged `run-id=<run>`, service by service, what `cloud_drain_left` lists, and the backup bucket. No "since": unlike GKE's load balancers, everything of a run carries a tag |
 | `cloud_reap <cutoff>` | Every run whose oldest timestamped resource (cluster, NAT gateway, volume, secret, bucket, state) is older than 3 hours, by the aws CLI: NLBs, node groups, cluster, target groups, instances, NAT gateway and address, volumes, launch template, secrets, bucket, then the VPC's network interfaces, security groups, gateway, subnets and route tables, and the state. A VPC has no creation time, so a run left with one is aged by its state |

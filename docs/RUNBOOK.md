@@ -2305,6 +2305,7 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    for as long as it exists (git-ignored).
 
    ```sh
+   export TF_VAR_region=$(yq -r .gcp.region "$(git rev-parse --show-toplevel)/platform.yaml")
    printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
    terraform init
    terraform apply                           # read the plan first
@@ -2342,7 +2343,8 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    on the dataset itself. The first rows arrive within about a day, in the table
    `gcp_billing_export_resource_v1_<billing_account, with _ for ->`.
 
-From then on, `terraform init` here takes `-backend-config=bucket=<project_id>-tfstate`.
+From then on, `terraform init` here takes `-backend-config=bucket=<project_id>-tfstate`, and
+Terraform `TF_VAR_region`, `platform.yaml`'s `gcp.region` (PT-276).
 
 Only the workflows in `ci_workflows`, from main, may act as CI (`wif.tf`): today
 `terraform-plan.yml`, and the weekly GKE run's `gke-e2e.yml`, `gke-reaper.yml` and `gke-run-cost.yml`. A new workflow that needs GCP
@@ -2380,6 +2382,7 @@ laptop first.
 
 ```sh
 cd infra/gcp/foundation
+export TF_VAR_region=$(yq -r .gcp.region ../../../platform.yaml)
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
 gcloud storage rm --all-versions --recursive "gs://<project_id>-tfstate/**"
@@ -2439,7 +2442,7 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    ```sh
    cat > ~/.aws/terraform-config <<EOF
    [default]
-   region = us-east-2
+   region = $(yq -r .aws.region "$(git rev-parse --show-toplevel)/platform.yaml")
    credential_process = env AWS_CONFIG_FILE=$HOME/.aws/config aws configure export-credentials --format process
    EOF
    export AWS_CONFIG_FILE=~/.aws/terraform-config   # this shell only
@@ -2452,6 +2455,7 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    for as long as it exists (git-ignored).
 
    ```sh
+   export TF_VAR_region=$(yq -r .aws.region "$(git rev-parse --show-toplevel)/platform.yaml")
    printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
    terraform init
    terraform apply                            # read the plan first
@@ -2461,7 +2465,8 @@ keeps its state on the laptop and moves it into the bucket afterwards.
 
    ```sh
    rm backend_override.tf
-   terraform init -migrate-state -backend-config=bucket=<account_id>-tfstate
+   terraform init -migrate-state -backend-config=bucket=<account_id>-tfstate \
+     -backend-config=region=$TF_VAR_region
    rm -f terraform.tfstate terraform.tfstate.backup   # no .backup after a single apply
    terraform plan                             # No changes.
    aws s3 ls s3://<account_id>-tfstate/foundation/   # terraform.tfstate
@@ -2485,7 +2490,9 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    `arn:aws:sts::<account_id>:assumed-role/platform-ci/GitHubActions`, and the plan ends
    with "No changes."
 
-From then on, `terraform init` here takes `-backend-config=bucket=<account_id>-tfstate`.
+From then on, `terraform init` here takes `-backend-config=bucket=<account_id>-tfstate
+-backend-config=region=<aws.region>`, and Terraform `TF_VAR_region`: both are `platform.yaml`'s
+`aws.region` (PT-276).
 
 Only a token from this repository's main branch may assume `platform-ci` (`oidc.tf`): a
 refused one fails `configure-aws-credentials` with "Not authorized to perform
@@ -2499,6 +2506,7 @@ Block Public Access and EBS encryption by default off again.
 
 ```sh
 cd infra/aws/foundation
+export TF_VAR_region=$(yq -r .aws.region ../../../platform.yaml)
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
 terraform destroy                            # the bucket too, with every version in it (force_destroy)
@@ -2761,10 +2769,12 @@ reaper deletes it after 3 hours: destroy it within that.
   credentials (The AWS foundation, above):
 
   ```sh
-  aws eks update-kubeconfig --name platform-$RUN --region us-east-2 && scripts/cloud-run.sh eks drain $RUN
+  export AWS_REGION=$(yq -r .aws.region platform.yaml)   # the project's one region (PT-276)
+  aws eks update-kubeconfig --name platform-$RUN && scripts/cloud-run.sh eks drain $RUN
   cd infra/aws/eks
-  terraform init -reconfigure -backend-config=bucket=<account_id>-tfstate -backend-config=key=eks/$RUN/terraform.tfstate
-  terraform destroy -var state_bucket=<account_id>-tfstate -var run_id=$RUN
+  terraform init -reconfigure -backend-config=bucket=<account_id>-tfstate \
+    -backend-config=key=eks/$RUN/terraform.tfstate -backend-config=region=$AWS_REGION
+  terraform destroy -var state_bucket=<account_id>-tfstate -var run_id=$RUN -var region=$AWS_REGION
   cd ../../.. && scripts/cloud-run.sh eks leftovers $RUN -
   ```
 
