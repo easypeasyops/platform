@@ -17,3 +17,9 @@ owner:
   name: Emrah
   github: statsguy
   jiraAccountId: 712020:146c5399-cb32-43cf-ab80-07a58483ab0b
+# The clouds' one region each (PT-276). Terraform, the workflows and scripts/cloud/eks.sh read
+# these; AWS's is the project's only region (its plan denies EKS and EC2 elsewhere).
+aws:
+  region: us-east-2
+gcp:
+  region: us-west1

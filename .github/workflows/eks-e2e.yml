@@ -51,7 +51,6 @@ jobs:
       provider: eks
       apps: ${{ github.event_name != 'workflow_dispatch' || inputs.apps }}
       state-bucket: ${{ vars.AWS_ACCOUNT_ID }}-tfstate
-      auth-provider: us-east-2 # the project's one region (infra/aws/foundation)
       auth-identity: ${{ vars.AWS_CI_ROLE_ARN }}
 
   # As gke-e2e.yml's: a red run opens or comments on the issue "EKS e2e is red", a green run

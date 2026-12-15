@@ -160,3 +160,26 @@ def test_a_skill_renders_a_fake_owner(tmp_path: Path) -> None:
         ["sh", "-c", command], cwd=tmp_path, capture_output=True, check=True, text=True
     ).stdout
     assert "name: Ada" in out
+
+
+CONFIG = yaml.safe_load((ROOT / "platform.yaml").read_text())
+
+
+def test_platform_yaml_names_each_clouds_region() -> None:
+    """PT-276: Terraform, the workflows and scripts/cloud/eks.sh read the regions here."""
+    assert re.fullmatch(r"[a-z]{2}-[a-z]+-\d", CONFIG["aws"]["region"])
+    assert re.fullmatch(r"[a-z]+-[a-z]+\d", CONFIG["gcp"]["region"])
+
+
+def test_infra_and_workflows_take_the_regions_from_platform_yaml() -> None:
+    """A region literal under infra/ or .github/ is a copy; module tests' fixtures may keep
+    one, as they don't reach a cloud."""
+    regions = re.compile("|".join(re.escape(CONFIG[c]["region"]) for c in ("aws", "gcp")))
+    copies = [
+        name
+        for name, text in tracked().items()
+        if name.startswith(("infra/", ".github/"))
+        and "/tests/" not in name
+        and regions.search(text)
+    ]
+    assert copies == [], "read the region from platform.yaml instead"

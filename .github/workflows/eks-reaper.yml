@@ -47,10 +47,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: The project's one region (platform.yaml)
+        id: region
+        run: echo "region=$(yq -r .aws.region platform.yaml)" >>"$GITHUB_OUTPUT"
+
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
-          aws-region: us-east-2 # the project's one region (infra/aws/foundation)
+          aws-region: ${{ steps.region.outputs.region }}
 
       - name: Reap what runs left
         run: |

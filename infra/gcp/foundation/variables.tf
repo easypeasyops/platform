@@ -25,9 +25,8 @@ variable "budget_usd" {
 }
 
 variable "region" {
-  description = "Where the state bucket lives, and the region the GKE module builds in."
+  description = "Where the state bucket lives, and the region the GKE module builds in: platform.yaml's gcp.region (TF_VAR_region)."
   type        = string
-  default     = "us-west1"
 }
 
 variable "github_repository" {

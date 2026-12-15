@@ -5,9 +5,13 @@
 # cloud-run.sh's header. The install side (PT-157), then the teardown's: drain's wait,
 # leftovers and the reaper (PT-158).
 
-# The foundation's one region (infra/aws/eks's backend): the hooks without the outputs
-# (the front door's rules, the bucket) take it from here.
-: "${AWS_REGION:=us-east-2}"
+# The foundation's one region, platform.yaml's aws.region (PT-276): infra/aws/eks's backend
+# and state read take it from here, and so do the hooks without the outputs (the front
+# door's rules, the bucket).
+# Read with awk, not yq: the laptop may not have yq, and an empty region would go unnoticed.
+: "${AWS_REGION:=$(awk '/^aws:/ { a = 1; next } /^[^ #]/ { a = 0 } a && $1 == "region:" { print $2 }' \
+  "$(dirname "${BASH_SOURCE[0]}")/../../platform.yaml")}"
+[[ -n "$AWS_REGION" ]] || { echo "eks.sh: platform.yaml names no aws.region" >&2; exit 1; }
 export AWS_REGION
 
 # shellcheck disable=SC2034 # read by scripts/cloud-run.sh
@@ -18,6 +22,9 @@ CLOUD_TF_ROOT=infra/aws/eks # the root a run applies; its state is eks/<run_id>/
 # own waits.
 # shellcheck disable=SC2034
 CLOUD_WAIT_SCALE=1
+# More of the run's environment, for $GITHUB_ENV: the root's region variable.
+# shellcheck disable=SC2034
+CLOUD_ENV="TF_VAR_region=$AWS_REGION"
 # The run's generated secrets reach Secrets Manager write-only (PT-141): a version's
 # secret_string stays null in the state (secret_string_wo).
 # shellcheck disable=SC2034
@@ -26,7 +33,10 @@ CLOUD_SECRET_VERSION=aws_secretsmanager_secret_version
 CLOUD_SECRET_VALUE=secret_string
 
 # cloud_tf_backend <state_bucket> <run_id>: terraform init's backend settings, one a line.
-cloud_tf_backend() { printf '%s\n' "-backend-config=bucket=$1" "-backend-config=key=eks/$2/terraform.tfstate"; }
+cloud_tf_backend() {
+  printf '%s\n' "-backend-config=bucket=$1" "-backend-config=key=eks/$2/terraform.tfstate" \
+    "-backend-config=region=$AWS_REGION"
+}
 
 # cloud_control_plane_public_ip <outputs.json> <run_id>: none. EKS's public endpoint is
 # the one kubectl uses, checked by access entries only once a connection reaches it: a gap
