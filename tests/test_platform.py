@@ -113,7 +113,11 @@ def test_waves_put_crd_users_after_the_charts_that_install_the_crds() -> None:
 
 
 def _chart_values(app: dict[str, Any]) -> dict[str, Any]:
-    helm: dict[str, Any] = _sources(app)[0].get("helm", {})
+    """A pinned chart child's Helm settings: its first source's, as cluster.sh's precreate_crds
+    picks them (`sources`, the chart and this repo's values). None for a chart from this repo,
+    a single `source` (deploy/policies, PT-275)."""
+    sources = app["spec"].get("sources") or [{}]
+    helm: dict[str, Any] = sources[0].get("helm", {})
     return helm
 
 
@@ -140,11 +144,14 @@ def test_the_restore_drill_policy_comes_with_the_namespace_it_generates_into(
 ) -> None:
     """The restore drill's GeneratingPolicy writes into the restore-drill namespace, which
     only the backups bring: without them, Kyverno would fail on every ScheduledBackup."""
-    apps = {a["metadata"]["name"]: a for a in _render(f"components.backups={str(backups).lower()}")}
+    apps = {
+        a["metadata"]["name"]: a
+        for a in _render(f"components.backups={str(backups).lower()}", "org=acme")
+    }
     assert ("restore-drill" in apps) is backups
     source = apps["kyverno-policies"]["spec"]["source"]
-    excluded = source.get("directory", {}).get("exclude")
-    assert excluded == (None if backups else "restore-drill.yaml")
+    # The policies chart, with the org it admits (PT-275).
+    assert source["helm"]["valuesObject"] == {"org": "acme", "restoreDrill": backups}
     assert (ROOT / source["path"] / "restore-drill.yaml").is_file()
 
 
@@ -162,7 +169,7 @@ def test_a_cluster_with_its_own_bucket_gets_drills_but_no_seaweedfs_or_keys(
     assert excluded == ("drill-backup.yaml" if own_bucket else None)
     assert (ROOT / source["path"] / "drill-backup.yaml").is_file()
     assert "kyverno-policies" in apps
-    assert "directory" not in apps["kyverno-policies"]["spec"]["source"]
+    assert apps["kyverno-policies"]["spec"]["source"]["helm"]["valuesObject"]["restoreDrill"]
 
 
 # modules/gke's and modules/eks's secret_store.
@@ -1677,7 +1684,7 @@ def test_crds_created_ahead_from_what_argo_cd_will_render() -> None:
         text=True,
         check=True,
     ).stdout
-    charts = [a for a in _render(*ALL_ON) if _sources(a)[0].get("helm")]
+    charts = [a for a in _render(*ALL_ON) if _chart_values(a)]
     assert len(charts) >= 10
     for app in charts:
         name, chart = app["metadata"]["name"], _sources(app)[0]

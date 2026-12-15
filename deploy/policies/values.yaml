@@ -1,0 +1,6 @@
+# Set by the platform chart's kyverno-policies Application (deploy/argocd/platform).
+# The GitHub org whose images the policies admit and whose release.yml signs them:
+# platform.yaml's github.org.
+org: ""
+# The restore drill's policy, only with the backups (components.backups).
+restoreDrill: true

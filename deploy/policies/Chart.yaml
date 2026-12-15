@@ -1,0 +1,5 @@
+apiVersion: v2
+name: policies
+description: The Kyverno admission policies, rendered with the GitHub org whose images they admit (PT-275).
+type: application
+version: 0.1.0

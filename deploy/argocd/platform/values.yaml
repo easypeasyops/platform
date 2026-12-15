@@ -6,6 +6,9 @@
 # promotion. CI sets the PR's commit.
 repoURL: https://github.com/easypeasyops/platform.git
 revision: main
+# The GitHub org whose images the admission policies admit and whose release.yml signs them
+# (deploy/policies/): platform.yaml's github.org (PT-275).
+org: easypeasyops
 # The node's CPU architecture: the Argo Rollouts plugin is a per-architecture binary
 # (amd64 in CI, arm64 on Apple silicon). cluster.sh reads it from the node.
 arch: amd64
