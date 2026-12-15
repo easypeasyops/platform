@@ -148,10 +148,10 @@ def world(tmp_path: Path) -> Iterator[World]:
     w.server.server_close()
 
 
-def standing(w: World, app: str, hours: float) -> None:
+def standing(w: World, app: str, hours: float, pr: int = 11) -> None:
     """An app's repo, platform PR, stray branch and both channels, all `hours` old."""
     w.repo(app, hours)
-    w.pr(11, f"apps-{app}-staging", hours)
+    w.pr(pr, f"apps-{app}-staging", hours)
     w.state["refs"].append(f"refs/heads/apps-{app}-prod")
     w.channel(f"{app}-alerts-staging", hours)
     w.channel(f"{app}-alerts-prod", hours, member=False)
@@ -187,20 +187,42 @@ def test_app_refuses_a_name_that_is_not_ztest(world: World) -> None:
     assert world.gh_calls() == []
 
 
+def test_only_the_workflows_names_are_ztest_apps(world: World) -> None:
+    world.repo("ztest-demo", 50)  # made from the template, old, but not a run's name
+    done = world.run()
+    assert done.returncode == 0, done.stderr
+    assert not any(" delete" in c or "pr close" in c or "-X" in c for c in world.gh_calls())
+    assert [r["name"] for r in world.state["repos"]] == ["ztest-demo"]
+    refused = world.run("--app", "ztest-demo")
+    assert refused.returncode != 0
+    assert "only a ztest- app" in refused.stderr
+    assert [r["name"] for r in world.state["repos"]] == ["ztest-demo"]
+
+
 def test_reaper_removes_an_app_with_anything_old_and_exits_1(world: World) -> None:
-    world.repo("ztest-old", 5)
-    world.channel("ztest-old-alerts-staging", 0.1)  # young, but its app is old
-    standing(world, "ztest-young", 1)
+    world.repo("ztest-20261213-6", 5)
+    world.channel("ztest-20261213-6-alerts-staging", 0.1)  # young, but its app is old
+    standing(world, "ztest-20261214-9", 1)
     done = world.run("--hours", "3")
     assert done.returncode == 1
     assert "teardown didn't happen" in done.stderr
-    assert [r["name"] for r in world.state["repos"]] == ["ztest-young"]
-    assert world.archived() == {"ztest-old-alerts-staging"}
+    assert [r["name"] for r in world.state["repos"]] == ["ztest-20261214-9"]
+    assert world.archived() == {"ztest-20261213-6-alerts-staging"}
     assert len(world.state["prs"]) == 1
 
 
+def test_reaper_reaps_an_app_whose_only_leftover_is_a_branch(world: World) -> None:
+    world.state["refs"].append("refs/heads/apps-ztest-20261213-6-staging")  # no created-at
+    done = world.run()
+    assert done.returncode == 1
+    assert "teardown didn't happen" in done.stderr
+    ref = "apps-ztest-20261213-6-staging"
+    assert f"api -X DELETE repos/{ORG}/platform/git/refs/heads/{ref}" in world.gh_calls()
+    assert world.state["refs"] == []
+
+
 def test_reaper_with_nothing_old_removes_nothing(world: World) -> None:
-    standing(world, "ztest-young", 1)
+    standing(world, "ztest-20261214-9", 1)
     bystanders(world)
     done = world.run()
     assert done.returncode == 0, done.stderr
@@ -209,38 +231,45 @@ def test_reaper_with_nothing_old_removes_nothing(world: World) -> None:
 
 
 def test_dry_run_says_what_it_would_remove_and_removes_nothing(world: World) -> None:
-    standing(world, "ztest-old", 5)
+    standing(world, "ztest-20261213-6", 5)
     done = world.run("--dry-run")
     assert done.returncode == 0, done.stderr
-    assert "would remove ztest-old: repo ztest-old" in done.stdout
-    assert "would remove ztest-old: channel ztest-old-alerts-prod" in done.stdout
+    assert "would remove ztest-20261213-6: repo ztest-20261213-6" in done.stdout
+    assert "would remove ztest-20261213-6: channel ztest-20261213-6-alerts-prod" in done.stdout
     assert not any(" delete" in c or "pr close" in c or "-X" in c for c in world.gh_calls())
     assert world.archived() == set()
     assert not [m for m, _ in world.slack_calls if m != "conversations.list"]
 
 
-def test_a_repo_not_made_from_the_template_is_not_deleted(world: World) -> None:
-    world.repo("ztest-odd", 5, template=f"{ORG}/something-else")
-    done = world.run("--app", "ztest-odd")
+def test_an_app_not_made_from_the_template_keeps_everything_and_the_others_go(
+    world: World,
+) -> None:
+    standing(world, "ztest-20261213-6", 5, pr=11)
+    world.state["repos"][0]["template"] = f"{ORG}/something-else"
+    standing(world, "ztest-20261212-5", 5, pr=13)
+    done = world.run()
     assert done.returncode != 0
     assert "wasn't made from" in done.stderr
-    assert not any("repo delete" in c for c in world.gh_calls())
-    assert [r["name"] for r in world.state["repos"]] == ["ztest-odd"]
+    assert [r["name"] for r in world.state["repos"]] == ["ztest-20261213-6"]
+    assert [p["number"] for p in world.state["prs"]] == [11]
+    assert world.archived() == {"ztest-20261212-5-alerts-staging", "ztest-20261212-5-alerts-prod"}
+    touched = [c for c in world.gh_calls() if " delete" in c or "close" in c or "-X" in c]
+    assert not any("ztest-20261213-6" in c or " 11 " in c for c in touched)
 
 
 def test_something_still_there_after_removal_is_an_error(world: World) -> None:
-    standing(world, "ztest-stuck", 0.1)
+    standing(world, "ztest-20261214-9", 0.1)
     world.state["ignore_deletes"] = True
-    done = world.run("--app", "ztest-stuck")
+    done = world.run("--app", "ztest-20261214-9")
     assert done.returncode != 0
     assert "still there" in done.stderr
 
 
 def test_a_channel_on_the_second_slack_page_is_found(world: World) -> None:
     world.channel("random", 50)
-    world.channel("ztest-paged-alerts-prod", 0.1)
-    done = world.run("--app", "ztest-paged")
+    world.channel("ztest-20261220-7-alerts-prod", 0.1)
+    done = world.run("--app", "ztest-20261220-7")
     assert done.returncode == 0, done.stderr
-    assert world.archived() == {"ztest-paged-alerts-prod"}
+    assert world.archived() == {"ztest-20261220-7-alerts-prod"}
     lists = [b.get("cursor") for m, b in world.slack_calls if m == "conversations.list"]
     assert lists[:2] == [None, "1"]
