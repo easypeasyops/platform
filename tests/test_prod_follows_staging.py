@@ -9,8 +9,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
-SCRIPT = Path(__file__).resolve().parent.parent / "scripts/check-prod-follows-staging.py"
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts/check-prod-follows-staging.py"
+OWNER = yaml.safe_load((ROOT / "platform.yaml").read_text())["owner"]["github"]
 OLD, NEW, OTHER = ("sha256:" + c * 64 for c in "abc")
 
 
@@ -32,9 +35,16 @@ def _commit(repo: Path, message: str) -> str:
     ).stdout.strip()
 
 
+def _post(repo: Path, sha: str, creator: str, state: str) -> None:
+    """A deploy/shortly-staging status on sha, newest first as the statuses API lists them."""
+    path = repo.parent / "statuses" / sha
+    older = path.read_text() if path.exists() else ""
+    path.write_text(f"deploy/shortly-staging\t{creator}\t{state}\n{older}")
+
+
 def _ran_healthy(repo: Path, sha: str) -> None:
     """What scripts/staging-status.py posts once shortly-staging is Synced and Healthy."""
-    (repo.parent / "statuses" / sha).write_text("deploy/shortly-staging\n")
+    _post(repo, sha, OWNER, "success")
 
 
 @pytest.fixture
@@ -42,10 +52,10 @@ def repo(tmp_path: Path) -> Path:
     """main, with staging and prod on OLD; outside it, a fake gh and the statuses it serves."""
     (tmp_path / "statuses").mkdir()
     (tmp_path / "bin").mkdir()
-    gh = tmp_path / "bin/gh"  # gh api repos/<repo>/commits/<sha>/status ...
+    gh = tmp_path / "bin/gh"  # gh api --paginate repos/<repo>/commits/<sha>/statuses --jq ...
     gh.write_text(
         '#!/bin/sh\n[ -e "$STATUSES/FAIL" ] && { echo "HTTP 401: Bad credentials" >&2; exit 1; }\n'
-        'sha=$(echo "$2" | cut -d/ -f5)\ncat "$STATUSES/$sha" 2>/dev/null\nexit 0\n'
+        'sha=$(echo "$3" | cut -d/ -f5)\ncat "$STATUSES/$sha" 2>/dev/null\nexit 0\n'
     )
     gh.chmod(0o755)
     tmp_path = tmp_path / "repo"
@@ -70,7 +80,7 @@ def _pull_request(repo: Path, refused: bool = False, **pins: str) -> str:
         "STATUSES": str(repo.parent / "statuses"),
     }
     run = subprocess.run(
-        ["python3", str(SCRIPT)],
+        ["uv", "run", "--script", str(SCRIPT)],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -95,6 +105,32 @@ def test_prod_to_a_digest_staging_has_on_main_but_never_ran_healthy_is_refused(
     out = _pull_request(repo, refused=True, prod=NEW)
     assert "shortly-staging has not run Synced and Healthy" in out
     assert pin[:7] in out
+
+
+def test_a_success_status_someone_else_posted_is_refused_naming_who_may_post(repo: Path) -> None:
+    """Anyone who can write statuses can post the context; only the owner's counts (PT-290)."""
+    _pin(repo, "staging", NEW)
+    _post(repo, _commit(repo, "staging on NEW"), "mallory", "success")
+    out = _pull_request(repo, refused=True, prod=NEW)
+    assert f"no deploy/shortly-staging status from {OWNER} on its pin commit" in out
+
+
+def test_the_owners_newest_status_failing_is_refused(repo: Path) -> None:
+    """A success the owner later withdrew with a failure does not count."""
+    _pin(repo, "staging", NEW)
+    pin = _commit(repo, "staging on NEW")
+    _post(repo, pin, OWNER, "success")
+    _post(repo, pin, OWNER, "failure")
+    assert "has not run Synced and Healthy" in _pull_request(repo, refused=True, prod=NEW)
+
+
+def test_a_failure_someone_else_posted_on_top_is_ignored(repo: Path) -> None:
+    """Only the owner's statuses decide, so another login can't block a good pin either."""
+    _pin(repo, "staging", NEW)
+    pin = _commit(repo, "staging on NEW")
+    _post(repo, pin, OWNER, "success")
+    _post(repo, pin, "mallory", "failure")
+    assert _pull_request(repo, prod=NEW) == ""
 
 
 def test_a_status_on_an_earlier_pin_of_the_same_digest_counts(repo: Path) -> None:

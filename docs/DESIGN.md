@@ -177,6 +177,19 @@ on staging's pin commit, since CI can't reach the laptop cluster. A digest prod 
 needs no status, so a rollback is never held up (PT-189). The app's image digest is checked
 the same way in its own repo (links' `test_prod_runs_only_what_staging_ran`).
 
+**Who posts staging's status.** Anyone who can write statuses on the repo could post
+`deploy/<app>-staging: success`, so the check counts only its poster's (the status's
+`creator`, PT-290): a GitHub App with one permission, Commit statuses: write, installed on
+this repo only, named by `stagingStatus` in `platform.yaml` (its slug and App ID). Its
+private key is in the laptop's Keychain (`<prefix>-staging-status-key.*`), not the cluster's
+secret store: the job runs on the Mac, not in the cluster, and the store is rebuilt with it.
+The job signs a 10-minute JWT with the key and trades it for an hour's installation token
+scoped to statuses on this repo; no person's login posts. It still runs on the laptop, not
+in a GitHub-hosted workflow, because a hosted runner can't reach `kind-shortly`; a sleeping
+laptop still holds prod pins (out of scope). Until `stagingStatus` is set the job posts with
+the owner's `gh` login, which the check also accepts; once the App's status is proven on a
+real prod pin, the owner's login comes off the list.
+
 **SLO rules.** `scripts/gen_slo_rules.py` turns an app's SLO spec into recording rules and
 multi-window burn-rate alerts (each needing a minimum of bad events, so a quiet hour can't
 page on one slow request), as a values file the chart ships. A generator because the rules

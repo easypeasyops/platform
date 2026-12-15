@@ -1,4 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pyyaml==6.0.3"]
+# ///
 """Check that prod names only a service chart digest staging has had on main and ran healthy.
 
     scripts/check-prod-follows-staging.py   # from the repo root, with full git history and gh
@@ -12,8 +16,10 @@ whose first parent is main as it was; on main itself the change is already in, s
 Being on main doesn't mean it ran (PT-189): a chart new to prod also needs the commit status
 `deploy/<app>-staging: success` on a commit that pinned it in staging's file, which
 scripts/staging-status.py posts once <app>-staging is Synced and Healthy on it (RUNBOOK,
-Staging's deploy status). A digest prod has had on main needs no status: a rollback is never
-held up.
+Staging's deploy status). Only a status its poster posted counts (PT-290): the owner's
+login, or the GitHub App `stagingStatus.app` in platform.yaml names, as `<app>[bot]`. Anyone
+else who can write statuses could post the same context. A digest prod has had on main
+needs no status: a rollback is never held up.
 
 The image digest is the app's: its repo checks it the same way (links:
 apps/shortly/tests/test_gitops.py, test_prod_runs_only_what_staging_ran).
@@ -27,8 +33,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 # Out of CI, gh fills in {owner}/{repo} from this checkout's remote (PT-279).
 REPO = os.environ.get("GITHUB_REPOSITORY", "{owner}/{repo}")
+CONFIG = yaml.safe_load((Path(__file__).resolve().parent.parent / "platform.yaml").read_text())
+# Who may post deploy/<app>-staging (PT-290). The owner's login goes once the App posts.
+POSTERS = {CONFIG["owner"]["github"]} | (
+    {f"{CONFIG['stagingStatus']['app']}[bot]"} if "stagingStatus" in CONFIG else set()
+)
 DIGEST = re.compile(r"^  digest: (sha256:[0-9a-f]{64})", re.M)  # chart.digest
 
 
@@ -53,13 +66,17 @@ def pin_commits(base: str, path: Path, digest: str) -> list[str]:
 
 
 def ran_healthy(sha: str, app: str) -> bool:
-    """Whether sha's current deploy/<app>-staging status (the newest one) is success."""
-    contexts = subprocess.run(
-        ["gh", "api", f"repos/{REPO}/commits/{sha}/status",
-         "--jq", '.statuses[] | select(.state == "success") | .context'],
+    """Whether sha's newest deploy/<app>-staging status from a poster in POSTERS is success."""
+    statuses = subprocess.run(
+        ["gh", "api", "--paginate", f"repos/{REPO}/commits/{sha}/statuses",
+         "--jq", '.[] | [.context, .creator.login, .state] | @tsv'],
         capture_output=True, text=True, check=True,
     ).stdout.splitlines()  # fmt: skip
-    return f"deploy/{app}-staging" in contexts
+    for line in statuses:  # newest first
+        context, creator, state = line.split("\t")
+        if context == f"deploy/{app}-staging" and creator in POSTERS:
+            return state == "success"
+    return False
 
 
 def problems() -> list[str]:
@@ -98,7 +115,8 @@ def problems() -> list[str]:
         if not ran:
             found.append(
                 f"{prod_file} sets chart {prod}, which {app}-staging has not run Synced and"
-                f" Healthy: no deploy/{app}-staging status on its pin commit"
+                f" Healthy: no deploy/{app}-staging status from {' or '.join(sorted(POSTERS))}"
+                f" on its pin commit"
                 f" {', '.join(sha[:7] for sha in pins)}. Wait for scripts/staging-status.py"
                 " to post it (RUNBOOK, Staging's deploy status), then rerun this check"
             )
