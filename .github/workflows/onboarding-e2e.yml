@@ -115,7 +115,12 @@ jobs:
           config: deploy/kind/cluster.yaml
 
       - name: The image into kind
-        run: kind load docker-image "$APP:e2e" --name shortly
+        # The released image is an index with provenance attestations whose blobs docker
+        # pull doesn't fetch, so kind load docker-image fails on a missing digest: hand kind
+        # the amd64 image alone.
+        run: |
+          docker save --platform linux/amd64 -o "$RUNNER_TEMP/image.tar" "$APP:e2e"
+          kind load image-archive "$RUNNER_TEMP/image.tar" --name shortly
 
       - name: Platform through Argo CD
         id: up
