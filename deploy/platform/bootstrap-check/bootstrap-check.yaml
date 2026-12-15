@@ -1,0 +1,87 @@
+# The bootstrap check: once a day, compare the live platform-bootstrap Application with what
+# git says (check.py). It runs in `monitoring`, beside the chaos drill, and reports the same
+# way: a failed run is servicemonitor's CronJob problem and the stack's KubeJobFailed. It
+# reads one object and changes nothing: the fix, scripts/cluster.sh up, is a person's.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bootstrap-check
+  namespace: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: bootstrap-check
+  namespace: argocd
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    resourceNames: [platform-bootstrap]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bootstrap-check
+  namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: bootstrap-check
+subjects:
+  - { kind: ServiceAccount, name: bootstrap-check, namespace: monitoring }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bootstrap-check
+  namespace: monitoring
+  labels: { app.kubernetes.io/name: bootstrap-check }
+  annotations:
+    # A failed run is the check's finding, not a broken deploy.
+    argocd.argoproj.io/ignore-healthcheck: "true"
+spec:
+  # Daily at 09:00 in the laptop's time zone; a run the laptop slept through starts on wake.
+  # Once a day, not more: each failed run is a new KubeJobFailed, so a new on-call problem.
+  schedule: "0 9 * * *"
+  timeZone: America/Los_Angeles
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    metadata:
+      labels: { app.kubernetes.io/name: bootstrap-check }
+    spec:
+      backoffLimit: 0 # a difference stays until someone runs cluster.sh up: a retry finds it again
+      activeDeadlineSeconds: 600 # the wait for the API server (5 minutes) and room
+      # Gone before the next run, so a failed run's KubeJobFailed stops once the drift is fixed.
+      ttlSecondsAfterFinished: 82800
+      template:
+        metadata:
+          labels: { app.kubernetes.io/name: bootstrap-check }
+        spec:
+          serviceAccountName: bootstrap-check
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: check
+              image: python:3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+              args: [python, -u, /check/check.py]
+              env:
+                - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+                readOnlyRootFilesystem: true
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 64Mi }
+              volumeMounts:
+                - { name: check, mountPath: /check, readOnly: true }
+          volumes:
+            - name: check
+              configMap: { name: bootstrap-check }

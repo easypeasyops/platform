@@ -82,6 +82,8 @@ jobs:
           kubectl kustomize deploy/platform/metrics-server | kc -
           # The chaos drill, with the ConfigMap kustomize makes from its script.
           kubectl kustomize deploy/platform/chaos-drill | kc -
+          # The bootstrap check, likewise (PT-286).
+          kubectl kustomize deploy/platform/bootstrap-check | kc -
           # The dev tools' routes on the kind Gateway.
           kc deploy/kind/tools
           # The event exporter, the provenance canary and an agent's access: plain manifests

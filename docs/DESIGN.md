@@ -512,6 +512,7 @@ and digests are in `deploy/argocd/platform/values.yaml`; values in `deploy/kind/
 | Admission policies | `kyverno-policies` · `kyverno` | Release provenance and the image allowlist for app namespaces (below, Admission policies) |
 | Provenance canary | `provenance-canary` · `provenance-canary` | Every 15 minutes, a dry-run Pod with a released image, so a policy that refuses releases is noticed before a deploy |
 | Chaos drill | `chaos-drill` · `monitoring` | Every Monday, kills the External Secrets controller's pod and keeps it unscraped until its alert reaches Alertmanager, then checks both come back (RUNBOOK, The chaos drill) |
+| Bootstrap check | `bootstrap-check` · `monitoring` | Every day, compares the live `platform-bootstrap` with git's and fails, a problem in servicemonitor, when a `scripts/cluster.sh up` is needed (RUNBOOK, Platform bootstrap drift) |
 | Platform AppProject | `platform-project` · `argocd` | What the platform's Applications may deploy, and where (wave -2) |
 | The platform's alerts | the root (`templates/monitoring.yaml`) · component namespaces | Scrapes, probes and PrometheusRules that watch the components above (wave 1) |
 
