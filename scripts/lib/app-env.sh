@@ -8,7 +8,9 @@
 # would split on), in pieces: security -i reads lines of under 4 KB (a 4000-character value
 # fails), and a GitHub App key alone is near that. Pieces <service>.<app>.0, .1, ... in the
 # login keychain. Values only ever go through pipes, never an argument, a file or output.
-APP_ENV_KEYCHAIN_SERVICE=easypeasyops-app-env
+# shellcheck source=scripts/lib/platform.sh
+source "$(dirname "${BASH_SOURCE[0]}")/platform.sh"
+APP_ENV_KEYCHAIN_SERVICE=$PLATFORM_PREFIX-app-env
 APP_ENV_PIECE=3000
 
 # Save the dotenv file $2 as app $1's keys, replacing what Keychain held for it.

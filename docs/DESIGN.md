@@ -337,6 +337,17 @@ such as Keychain items and launchd labels (PT-278) are not GitHub's and are left
 tickets. Workflows and skills follow in the rest of PT-279's stack; until then the test lists
 the scripts still to convert.
 
+`prefix:` (PT-278) names what the platform leaves on the Mac: Keychain services
+`<prefix>-*`, launchd labels `com.<prefix>.*`, `~/.local/state/<prefix>*`,
+`~/.local/share/<prefix>`, `~/Library/Logs/<prefix>`, and the Slack bot `@<prefix>-alerts`.
+`scripts/lib/platform.sh` reads it for the shell libraries and installers; each Python script
+reads the file itself (`oncall-drill.py` and the watchdog receiver with a regex: they have no
+PyYAML). The receiver runs from a copy away from the checkout, so its plist passes the prefix
+in `PLATFORM_PREFIX`. The Slack manifest holds `__PREFIX__`, which `setup-slack-app.sh` fills
+in. Keeping `easypeasyops` kept this Mac's names, so nothing moved. `slack.invite`, the
+platform's list of Slack members for every app's alert channels (PT-270), lives in the same
+file. The test fails when a script, workflow or manifest writes out a local name.
+
 The `aws:` and `gcp:` blocks hold each cloud's one region (PT-276): the foundations and
 `infra/aws/eks` take it as `TF_VAR_region` and, for an S3 backend, `-backend-config=region`;
 the cloud workflows read it with `yq`, and `scripts/cloud/eks.sh` with `awk`. The test fails

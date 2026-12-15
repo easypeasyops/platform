@@ -6,8 +6,10 @@
 # A password Keychain doesn't have yet is taken from the cluster when it has one, so the
 # first `up` changes no login. Values only go through pipes and variables, never an
 # argument, a file or output.
-GRAFANA_KEYCHAIN_SERVICE=easypeasyops-grafana-admin
-ARGOCD_KEYCHAIN_SERVICE=easypeasyops-argocd-admin
+# shellcheck source=scripts/lib/platform.sh
+source "$(dirname "${BASH_SOURCE[0]}")/platform.sh"
+GRAFANA_KEYCHAIN_SERVICE=$PLATFORM_PREFIX-grafana-admin
+ARGOCD_KEYCHAIN_SERVICE=$PLATFORM_PREFIX-argocd-admin
 GRAFANA_STORE_SECRET=grafana-admin # in namespace secret-store, key admin-password
 
 # Keychain's password for service $1, or nothing.

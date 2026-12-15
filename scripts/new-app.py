@@ -32,7 +32,7 @@ origin/main, so the checkout you run it from is left alone.
            deploys staging. Before all that, it creates the app's alert channels,
            #<app>-alerts-staging and #<app>-alerts-prod, with the Slack bot (Keychain's
            token; a public one that exists is kept) and invites the platform's list
-           (deploy/slack/alerts.yaml) and the app's (apps/<app>/deploy/alerts.yaml in its
+           (platform.yaml's slack.invite) and the app's (apps/<app>/deploy/alerts.yaml in its
            checkout, if there is one) into both. The platform PR adds the app to
            Alertmanager's `apps` routes, so its alerts post there. Without a token it
            prints that step instead. With --env-file, it waits for that merge and loads the file's
@@ -97,7 +97,8 @@ APPS_LIST = re.compile(r'(=~ "\()([a-z0-9|-]+)(\)-\(prod\|staging\)")')  # their
 SLACK_API = os.environ.get("SLACK_API", "https://slack.com/api")  # the tests' is a fake
 if not re.fullmatch(r"https://slack\.com/api|http://127\.0\.0\.1:\d+", SLACK_API):
     sys.exit(f"SLACK_API is Slack's or a local fake's, not {SLACK_API}: it gets the bot's token")
-SLACK_KEYCHAIN_SERVICE = "easypeasyops-slack-bot-token"  # scripts/lib/slack.sh's
+PREFIX = yaml.safe_load((PLATFORM / "platform.yaml").read_text())["prefix"]  # PT-278
+SLACK_KEYCHAIN_SERVICE = f"{PREFIX}-slack-bot-token"  # scripts/lib/slack.sh's
 
 
 def run(*cmd: str, cwd: Path | None = None) -> str:
@@ -312,7 +313,8 @@ def slack(token: str, method: str, body: dict[str, Any] | None = None) -> dict[s
 
 
 def invitees(path: Path) -> list[str]:
-    """The Slack member IDs in an alerts.yaml's slack.invite; none without the file."""
+    """The Slack member IDs in a file's slack.invite (platform.yaml, an app's alerts.yaml); none
+    without the file."""
     if not path.is_file():
         return []
     return list((yaml.safe_load(path.read_text()) or {}).get("slack", {}).get("invite") or [])
@@ -345,7 +347,7 @@ def create_channels(app: str, d: Path) -> bool:
     token = slack_token()
     if not token:
         return False
-    people = invitees(PLATFORM / "deploy/slack/alerts.yaml")
+    people = invitees(PLATFORM / "platform.yaml")
     people += [p for p in invitees(d / f"apps/{app}/deploy/alerts.yaml") if p not in people]
     for env in ("staging", "prod"):
         name = f"{app}-alerts-{env}"
@@ -357,7 +359,7 @@ def create_channels(app: str, d: Path) -> bool:
         for person in people:  # one at a time: Slack's already_in_channel names no one
             answer = slack(token, "conversations.invite", {"channel": channel, "users": person})
             if answer.get("error") == "not_in_channel":  # a channel made by hand
-                sys.exit(f"#{name}: the bot is not in it: /invite @easypeasyops-alerts there")
+                sys.exit(f"#{name}: the bot is not in it: /invite @{PREFIX}-alerts there")
             if not answer["ok"] and answer.get("error") != "already_in_channel":
                 sys.exit(f"Slack refused to invite {person} to #{name}: {answer.get('error')}")
             print(f"#{name}: {person} {'invited' if answer['ok'] else 'already in'}")

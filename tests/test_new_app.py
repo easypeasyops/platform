@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FAKE = Path(__file__).resolve().parent / "fake_github.py"
 # Not the real org: new-app.py takes it from the platform.yaml the world writes (PT-279).
 ORG = "fake-org"
+PREFIX = "fake-prefix"  # platform.yaml's prefix in the fake platform (PT-278)
 TEMPLATE = f"{ORG}/app-template"
 LANGS = ("python", "java", "rust")
 # What new-app.py and check-apps.py read from the platform checkout they run in.
@@ -46,10 +47,10 @@ PLATFORM_FILES = [
     "scripts/gen_slo_rules.py",
     "scripts/load-app-env.sh",
     "scripts/lib/app-env.sh",
+    "scripts/lib/platform.sh",
     "deploy/secrets/app-stores.yaml",
     "deploy/argocd/platform/values.yaml",
     "deploy/kind/monitoring-values.yaml",
-    "deploy/slack/alerts.yaml",
     *(str(p.relative_to(ROOT)) for p in sorted((ROOT / "deploy/kind/tools").glob("*.yaml"))),
 ]
 CHART_TAGS = ("service/v1.7.0", "service/v1.7.1")  # the platform's chart releases
@@ -270,7 +271,8 @@ def world(tmp_path: Path) -> World:
     tools = files["deploy/argocd/platform/values.yaml"]
     files["deploy/argocd/platform/values.yaml"] = re.sub(r".*# servicemonitor-.*\n", "", tools)
     config = (ROOT / "platform.yaml").read_text()
-    files["platform.yaml"] = re.sub(r"(?m)^(  org:) .*", rf"\1 {ORG}", config)
+    config = re.sub(r"(?m)^(  org:) .*", rf"\1 {ORG}", config)
+    files["platform.yaml"] = re.sub(r"(?m)^prefix: .*", f"prefix: {PREFIX}", config)
     sha = _commit(w.platform, files, w.bare(f"{ORG}/platform"))
     for tag in CHART_TAGS:
         _git("tag", tag, cwd=w.platform)
@@ -514,7 +516,7 @@ def _invites(slack: list[dict[str, Any]]) -> list[tuple[str, str]]:
     return [(r["channel"], r["users"]) for r in slack if r["path"] == "/conversations.invite"]
 
 
-EMRAH = "U0CGNQPSLKA"  # deploy/slack/alerts.yaml, the platform's list
+EMRAH = "U0CGNQPSLKA"  # platform.yaml's slack.invite, the platform's list
 
 
 def test_staging_creates_the_alert_channels_and_routes_the_app_to_them(
@@ -729,6 +731,9 @@ def test_local_changes_nothing_on_github(world: World) -> None:
     real = yaml.safe_load((ROOT / "platform.yaml").read_text())["github"]["org"]
     shown = result.stdout + result.stderr + project
     assert not re.search(rf"(github\.com|ghcr\.io)/{real}\b|\b{real}/", shown)  # PT-279
+    ours = yaml.safe_load((ROOT / "platform.yaml").read_text())["prefix"]
+    assert f"{ours}-" not in shown  # PT-278
+    assert f"com.{ours}." not in shown
     assert "staging.shop.localhost" in (world.platform / "apps/front-door-probes.yaml").read_text()
     assert "name: shop-reader" in (world.platform / "deploy/secrets/app-stores.yaml").read_text()
     assert not world.bare(f"{ORG}/shop").exists()

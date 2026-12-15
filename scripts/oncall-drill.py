@@ -62,7 +62,9 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-STATE = Path(os.environ.get("ONCALL_STATE", Path.home() / ".local/state/easypeasyops-oncall"))
+# platform.yaml's prefix (PT-278), read without PyYAML: this script has no dependencies.
+PREFIX = re.findall(r"^prefix: *(\S+)", (ROOT / "platform.yaml").read_text(), re.M)[0]
+STATE = Path(os.environ.get("ONCALL_STATE", Path.home() / f".local/state/{PREFIX}-oncall"))
 LOCK = STATE / "drill.lock"
 APP = "oncall-drill"
 REPO = f"easypeasyops/{APP}"
@@ -79,7 +81,7 @@ RESPOND = timedelta(minutes=15)  # after the settle time, the agent's run must h
 APPEAR = timedelta(minutes=30)  # after the merge, the fault must show in /api/problems
 FIX_CHECK = timedelta(minutes=30)  # after the run, its PR merged and the problem cleared
 TITLE = "On-call drill is red"
-LABEL = "com.easypeasyops.oncall-drill"
+LABEL = f"com.{PREFIX}.oncall-drill"
 POLL = 60
 DECOY_SLACK = timedelta(minutes=10)  # a decoy's check revert: one more check, and CI
 
