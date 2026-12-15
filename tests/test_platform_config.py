@@ -374,3 +374,20 @@ def test_another_org_s_platform_names_ours_nowhere() -> None:
     links = re.findall(r"(?:runbook_url: |\"url\": \")(\S+RUNBOOK\.md#[\w-]+)", out)
     assert len(links) > 40
     assert {link.split("#")[0] for link in links} == {f"{repo}/blob/main/docs/RUNBOOK.md"}
+
+
+def test_the_ci_failure_and_lock_move_skills_find_the_same_app_repos() -> None:
+    """Both find the app repos at run time, as the org's repos holding a platform.lock, with
+    the same command, never from a list that drifts (PT-279: oncall-drill was missing)."""
+    skills = [
+        ROOT / f".claude/skills/{s}/SKILL.md" for s in ("platform-ci-failure", "platform-lock-move")
+    ]
+    finds = [
+        re.findall(r"```bash\napps=\$\(gh repo list <org> .*?\n```", s.read_text(), re.S)
+        for s in skills
+    ]
+    assert all(len(f) == 1 for f in finds), "each skill finds the app repos once"
+    assert "contents/platform.lock" in finds[0][0]
+    assert finds[0] == finds[1], "the two skills find the app repos differently"
+    for skill in skills:
+        assert not re.search(r"for r in [\w-]+ [\w-]+", skill.read_text()), f"{skill}: a repo list"

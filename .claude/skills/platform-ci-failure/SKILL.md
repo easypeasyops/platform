@@ -2,7 +2,7 @@
 name: platform-ci-failure
 stage: build
 description: >-
-  Find out why a PR's CI failed in one of the org's repos (the platform's or an app's: platform, links, hotel_social_posts, app-template, rust-hello), classify it (a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report. Use when the owner says "274 ci failed", "430 failed", "ci 181 failed", "$164 failed", "kind e2e failed on 157", "merged 174, 175 fails ci" or "check 185 and 186 CI".
+  Find out why a PR's CI failed in one of the org's repos (the platform's, or an app's: any repo holding a platform.lock), classify it (a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report. Use when the owner says "274 ci failed", "430 failed", "ci 181 failed", "$164 failed", "kind e2e failed on 157", "merged 174, 175 fails ci" or "check 185 and 186 CI".
 ---
 
 # A PR's CI failed
@@ -21,12 +21,16 @@ nonsense. Use `gh --json ... -q` filters.
 
 ## 1. Find the repo
 
-The repo the conversation names, or look in all of them (numbers overlap: platform is in
-the 400s, links and hotel_social_posts the 100s and 200s, app-template and rust-hello
-lower):
+The repo the conversation names, or look in all of them: the platform and the app repos,
+each org repo holding a `platform.lock` (PT-279). PR numbers overlap across repos.
 
 ```bash
-for r in platform links hotel_social_posts app-template rust-hello; do
+apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
+  while read -r r; do gh api "repos/<org>/$r/contents/platform.lock" --silent 2>/dev/null && echo "$r"; done)
+```
+
+```bash
+for r in <github.repo> $apps; do
   gh pr view <n> -R <org>/$r --json state,updatedAt,title \
     -q "\"$r \(.state) \(.updatedAt) \(.title)\"" 2>/dev/null; done
 ```

@@ -2,7 +2,7 @@
 name: platform-lock-move
 stage: build
 description: >-
-  Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in app-template, hotel_social_posts, links, rust-hello and oncall-drill, and open links' lock PR by hand when Renovate can't. Use when the owner says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
+  Move the app repos' platform pin (platform.lock and the reusable-workflow SHAs in ci.yml) to a newer platform commit: trigger Renovate's lock PR from the Dependency Dashboard in every app repo (each org repo holding a platform.lock), and open links' lock PR by hand when Renovate can't. Use when the owner says "183 merged, start the lock move", "move the app locks past #163", "yes, move the links lock", "Yes, move the lock" or "move hotel_social_posts platform.lock to main".
 ---
 
 # Move the apps' platform lock
@@ -17,13 +17,20 @@ In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<gi
 `ci.yml` and any `ref: <sha> # platform.lock` checkout always move together. Moving a lock
 doesn't touch the cluster.
 
+The app repos are the org's repos holding a `platform.lock` (PT-279); find them, never from
+a list:
+
+```bash
+apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
+  while read -r r; do gh api "repos/<org>/$r/contents/platform.lock" --silent 2>/dev/null && echo "$r"; done)
+```
+
+Renovate moves each lock weekly and merges it once green, except:
+
 | App repo | Who moves it | Who merges |
 |---|---|---|
-| app-template | Renovate, weekly | Renovate, once green |
 | hotel_social_posts | Renovate, early Monday | GitHub squash auto-merge, once green |
 | links | Renovate, weekly (Claude by hand when links has no Dependency Dashboard) | GitHub squash auto-merge, once `ci` is green |
-| rust-hello | Renovate, weekly | Renovate, once green |
-| oncall-drill | Renovate, weekly | Renovate, once green |
 
 Every app's lock PR auto-merges once green (the owner, 2026-12-09); a new app gets it from
 app-template. Each has a Dependency Dashboard (rust-hello's since 2026-12). Renovate's PR
