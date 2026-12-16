@@ -636,12 +636,12 @@ drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (P
   renaming `app-e2e` or its inputs breaks it, loudly. Then every app under `apps/` that
   `scripts/app-e2e-apps.py --all` lists, the entries a manual run of `touched-apps-e2e`
   takes (A platform PR's app e2e, above; PT-300): today deploybot (ops), oncall-drill
-  (staging) and servicemonitor (ops), each at its env file's pin and chart digest. At most
+  (staging), servicemonitor (ops) and shortly (staging, its database's backups off:
+  PT-299), each at its env file's pin and chart digest. At most
   two at once (`max-parallel`, as `touched-apps-e2e`). The apps the script skips are in
-  the `matrix` job's log, one `skip <app>: <why>` line each, in the script's words: dbcanary
-  (its line names ci.yml's `dbcanary-e2e`; at night the restore drill below runs it) and
-  each other app in the script's `SKIP` (shortly, until PT-299 lets the per-app e2e run
-  it). An app added under `apps/`, or taken out of `SKIP`, joins the night by itself.
+  the `matrix` job's log, one `skip <app>: <why>` line each, in the script's words: today
+  only dbcanary (its line names ci.yml's `dbcanary-e2e`; at night the restore drill below
+  runs it). An app added under `apps/`, or taken out of `SKIP`, joins the night by itself.
 - **And a restore drill** (PT-170): the job `restore drill (dbcanary on kind)` brings up a
   kind cluster of its own with the backups on and Argo CD deploying dbcanary alone
   (`APPS=dbcanary scripts/cluster.sh up`). It waits for dbcanary's first base backup and WAL
