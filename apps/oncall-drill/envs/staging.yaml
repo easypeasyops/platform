@@ -1,4 +1,4 @@
-# oncall-drill in staging.
+# oncall-drill in staging. PT-289 demo, do not merge.
 app: oncall-drill
 env: staging
 chart:
