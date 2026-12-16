@@ -608,6 +608,19 @@ the PR, app-template at the commit `app-ref` pins, its values files from there
   CronJob, run once, succeeding. It runs beside `app-e2e`, so such a PR waits for the
   slower of the two; any other PR, and a push to main, skip it (`ci` counts that as
   passed).
+- **The apps the PR touches** (`touched-apps-e2e`, PT-289): a PR that changes anything
+  under `apps/<app>/` also runs that app's kind e2e, one matrix entry per app, each on a
+  runner and kind cluster of its own, at most two at once (`max-parallel`), beside
+  `app-e2e`. `scripts/app-e2e-apps.py` chooses the set from the changed paths (a manual
+  run takes every app): the app's staging, else its one other environment, never prod; its
+  code and values from its own repo at the env file's `values.revision` (this repo's PR
+  commit for a tool whose values live here); the chart its env file pins, by digest; and
+  the platform from the PR. It skips, saying why in the step's log: `dbcanary`
+  (`dbcanary-e2e` runs it) and `shortly` (its database archives to the bucket, which this
+  e2e runs without; links' own kind e2e runs it), and an app with no environment but prod
+  (or one the PR removes). A PR that touches no app skips the job
+  (`ci` counts that as passed). **Red:** as `app-e2e`; a red app whose repo's main changed,
+  not the PR, is that repo's to fix.
 
 ## The nightly app e2e
 
