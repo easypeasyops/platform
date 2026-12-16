@@ -21,6 +21,10 @@ on:
         description: "Files left out of coverage (a regex on the path). The binary's entry point is the image smoke test's to prove, as Python's `# pragma: no cover` on main"
         type: string
         default: 'src/main\.rs$'
+      demo-optional:
+        description: "PT-311 demo: an optional input"
+        type: string
+        default: ""
       working-directory:
         description: "The project's directory (its Cargo.toml, Cargo.lock and rust-toolchain.toml): an app in a domain repo is apps/<app>"
         type: string
