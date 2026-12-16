@@ -12,7 +12,7 @@
         "platform-board",
         "platform-chart-pin",
         "platform-ci-failure",
-        "platform-gke-run",
+        "platform-cloud-run",
         "platform-lock-move",
         "platform-release",
         "platform-reviewer",
@@ -108,16 +108,20 @@
       ]
     },
     {
-      "name": "platform-gke-run",
+      "name": "platform-cloud-run",
       "kind": "skill",
-      "path": ".claude/skills/platform-gke-run/SKILL.md",
-      "summary": "Start, watch and read the GKE run (gke-e2e.yml), confirm its teardown and the reaper left nothing in GCP, and read what a run cost (gke-run-cost.yml).",
+      "path": ".claude/skills/platform-cloud-run/SKILL.md",
+      "summary": "Start, watch and read the GKE and EKS runs (gke-e2e.yml, eks-e2e.yml), confirm each run's teardown and its reaper left nothing in GCP or AWS, and read what a run cost.",
       "triggers": [
         "yes, start the GKE run now",
+        "start the EKS run",
+        "run both clouds",
         "start the second GKE run",
         "why did it fail",
+        "why did the EKS run fail",
         "meanwhile, start KEY-143's cost run",
         "is my cluster running in gce now?",
+        "is anything still up in AWS?",
         "how can I see a webpage running inside my gke cluster"
       ],
       "stage": "ship",
