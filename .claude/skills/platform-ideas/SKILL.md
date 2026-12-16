@@ -6,11 +6,11 @@ description: Come up with new, high-value ideas for the platform and, once the o
 
 # Platform ideas
 
-The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names), `<context>` is `cluster.context`.
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<key>` is `atlassian.project` (lowercase in branch and ref names), `<context>` is `cluster.context`.
 
 Find the few changes that would help the platform most, ideas the owner wouldn't have listed
 himself: grounded in what the repo and cluster show today, new to the board, each teaching

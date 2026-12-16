@@ -6,7 +6,7 @@ description: Turn what went wrong or got repeated in a platform session into exa
 
 # Learn from a session
 
-The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 

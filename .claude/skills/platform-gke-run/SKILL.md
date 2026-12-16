@@ -6,11 +6,11 @@ description: Start, watch and read the GKE run (gke-e2e.yml), confirm its teardo
 
 # The GKE run
 
-The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<context>` is `cluster.context`.
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<context>` is `cluster.context`.
 
 `gke-e2e.yml` makes a GKE cluster (`infra/gcp/gke`), installs the platform with
 `PROFILE=gke`, runs kind's e2e checks on every app namespace (`scripts/cloud-run.sh gke check`),

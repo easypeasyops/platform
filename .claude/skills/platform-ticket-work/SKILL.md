@@ -10,11 +10,11 @@ Stop only for the owner's calls: a `prod.yaml` PR, a breaking change for apps, a
 trade-off, or a wrong ticket plan. When you stop, say why in one line, comment on the ticket, and end with `wrap_up`, the
 recommended option first. A wrong or uncheckable "Done when" is a reason to stop.
 
-The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
+The Atlassian values and the owner, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names), `<context>` is `cluster.context`.
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<key>` is `atlassian.project` (lowercase in branch and ref names), `<context>` is `cluster.context`.
 
 ## 1. Start
 
@@ -63,8 +63,8 @@ A GIF for a wiki page: record it with Claude in Chrome's GIF recording; if Chrom
 reachable, headless Playwright's `record_video_dir`, then ffmpeg (crop, `palettegen`,
 `paletteuse`) to a GIF.
 A terminal step: a VHS tape (`brew install vhs`) committed under `docs/tapes/`. Set
-`Env GIT_PAGER cat` and `Env GH_PAGER cat` (a pager hangs the tape until its timeout:
-PT-221), wait with `Wait+Screen@<timeout> /regex/` on a regex that the typed command can't
+`Env GIT_PAGER cat` and `Env GH_PAGER cat` (a pager hangs the tape until its timeout), wait with
+`Wait+Screen@<timeout> /regex/` on a regex that the typed command can't
 match, and check the last frame for secrets before uploading.
 
 ## 3. Check what you touched
@@ -89,7 +89,7 @@ before opening the PR, `gh workflow run <wf> --ref <branch>`, and quote the run'
 result, so it is proven before the merge. A new workflow file can't be dispatched until it
 is on main (`gh workflow run` gets HTTP 404): prove it with a temporary `push` trigger on a
 throwaway `<key>-<n>-demo-*` branch, then do the dispatch runs after the merge and delete the
-demo branches (PT-293).
+demo branches.
 
 ## 4. PR
 
@@ -121,7 +121,7 @@ demo branches (PT-293).
    wait as a bash script (`bash <file>`): the shell is zsh, where an unquoted `$list` in a
    `for` stays one word. The same goes for a diagnosis helper such as
    `K="kubectl --context <context>"; $K get pods`: zsh runs `$K` as one word, so put it
-   in a bash script too (PT-294).
+   in a bash script too.
 
 ## 5. After the merge
 

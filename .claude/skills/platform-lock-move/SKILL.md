@@ -7,17 +7,17 @@ description: >-
 
 # Move the apps' platform lock
 
-The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`.
 
 `platform.lock`, the `uses: <platform>/...@<sha> # platform.lock` lines in
 `ci.yml` and any `ref: <sha> # platform.lock` checkout always move together. Moving a lock
 doesn't touch the cluster.
 
-The app repos are the org's repos holding a `platform.lock` (PT-279); find them, never from
+The app repos are the org's repos holding a `platform.lock`; find them, never from
 a list:
 
 ```bash

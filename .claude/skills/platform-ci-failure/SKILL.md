@@ -7,11 +7,11 @@ description: >-
 
 # A PR's CI failed
 
-The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`.
 
 The argument is one or more PR numbers, sometimes mistyped (a dollar sign for `#`).
 
@@ -22,7 +22,7 @@ nonsense. Use `gh --json ... -q` filters.
 ## 1. Find the repo
 
 The repo the conversation names, or look in all of them: the platform and the app repos,
-each org repo holding a `platform.lock` (PT-279). PR numbers overlap across repos.
+each org repo holding a `platform.lock`. PR numbers overlap across repos.
 
 ```bash
 apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
