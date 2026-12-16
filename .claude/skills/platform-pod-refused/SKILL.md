@@ -13,8 +13,8 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<space>` is `atlassian.space`, `<context>` is `cluster.context`.
 
-The steps are the `<space>` guide
-[My pod was refused](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/884779),
+The steps are the `<space>` guide "My pod was refused"
+(find it by title: `searchConfluence` with `space = "<space>" AND type = page AND title = "My pod was refused"`, cloudId `atlassian.cloudId`),
 and the messages, causes and break glass are `docs/RUNBOOK.md`, "Admission policy refuses
 pods". Read both from `main`; don't copy them here.
 

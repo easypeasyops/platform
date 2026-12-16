@@ -116,7 +116,7 @@
         "yes, start the GKE run now",
         "start the second GKE run",
         "why did it fail",
-        "meanwhile, start PT-143's cost run",
+        "meanwhile, start KEY-143's cost run",
         "is my cluster running in gce now?",
         "how can I see a webpage running inside my gke cluster"
       ],
@@ -128,7 +128,7 @@
       "name": "platform-howto",
       "kind": "skill",
       "path": ".claude/skills/platform-howto/SKILL.md",
-      "summary": "Follow any PLAT how-to guide (Add a secret, Add a database, Add an SLO and its alerts, Add a CronJob, Send an app's alerts to Slack, Ship a release as a canary, Remove an app, ...) on a real app, reading the guide live from Confluence instead of a copy. Adds the session's rules on top, defers to a dedicated skill where one exists, and reports a wrong or missing step.",
+      "summary": "Follow any how-to guide in the platform's Confluence space (Add a secret, Add a database, Add an SLO and its alerts, Add a CronJob, Send an app's alerts to Slack, Ship a release as a canary, Remove an app, ...) on a real app, reading the guide live from Confluence instead of a copy. Adds the session's rules on top, defers to a dedicated skill where one exists, and reports a wrong or missing step.",
       "triggers": [
         "add a secret to shortly",
         "give links a database",
@@ -335,7 +335,7 @@
         "add these to wiki doc",
         "add this info on the platform doc tutorial",
         "i want this in the conflunce doc",
-        "can you add this to the confluence wiki space wiki",
+        "can you add this to the confluence wiki space",
         "to the platform doc, add ..."
       ],
       "stage": "document",

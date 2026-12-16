@@ -65,8 +65,8 @@ Compact after research or a milestone, never mid-implementation.
   change.
 - **Squash auto-merge on open** (Emrah): a merge reaches the cluster, prod included, at
   once, so the description says what it changes there.
-- Ticket PRs are titled `PT-<n>: ...`.
-- Tickets: once Emrah picks a PT ticket or fix, carry it end to end without asking between
+- Ticket PRs are titled `<KEY>-<n>: ...` (KEY is `atlassian.project` in `platform.yaml`).
+- Tickets: once Emrah picks a ticket or fix, carry it end to end without asking between
   steps; `/platform-ticket-work` lists the only reasons to stop (Jira alone is
   `/platform-ticket`, the board `/platform-board`).
 - Releases: push a tag only on Emrah's go-ahead naming that tag (`/platform-release`).
