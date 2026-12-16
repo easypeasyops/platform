@@ -16,7 +16,7 @@ newer; `scripts/install-prereqs.sh` installs them).
 | Create or repair (idempotent) | `scripts/cluster.sh up` |
 | Tear down everything but the backups | `scripts/cluster.sh down` (the backups too: `--purge-backups`); the next `up` brings each app database back from them |
 | Only the kind cluster and its front door, or only the platform and the apps on a cluster that's already there | `scripts/cluster.sh create`; `scripts/cluster.sh install` (the current kube context, or `CONTEXT=<name>`). `up` is the two in a row |
-| After the laptop slept (CronJobs late, gaps in Grafana) | `scripts/cluster.sh wake`. To stop it happening while plugged in: `caffeinate -s` in a spare terminal |
+| After the laptop slept (CronJobs late, gaps in Grafana) | Nothing: the wake watch runs `scripts/cluster.sh wake` by itself (After the laptop slept, below). By hand, the same command. To stop the sleep while plugged in: `caffeinate -s` in a spare terminal |
 | Try a platform change before merging it | Push the branch, then `PLATFORM_REVISION=$(git rev-parse HEAD) scripts/cluster.sh up`; `scripts/cluster.sh up` (back to `main`) when done |
 | Without the monitoring stack and the logs (saves about 1 GB of RAM) | `MONITORING=0 scripts/cluster.sh up`, on a fresh cluster: switching it off later removes the Applications but leaves their resources running, by design |
 | Without Kyverno and the admission policies | `POLICIES=0 scripts/cluster.sh up` |
@@ -128,6 +128,32 @@ Argo CD installs the platform from `deploy/argocd/platform/` in sync waves:
 
 On a fresh cluster the waves overlap: a child that has never synced doesn't hold its wave,
 and what orders them is each child's sync retry (every 5 s, doubling to 30 s).
+
+### After the laptop slept
+
+A sleeping Mac pauses Docker's VM, and the CronJob controller only counts time while it runs,
+so after a sleep CronJobs come late until `scripts/cluster.sh wake` restarts it. That runs by
+itself (PT-306): `scripts/wake-watch.py`, the launchd agent `com.easypeasyops.wake`, runs every
+minute and at a wake. When the wall clock moved more than 5 minutes past the Mac's awake clock
+(`CLOCK_UPTIME_RAW`, which stops in a sleep) since its last run, it runs `cluster.sh wake` once,
+from the main checkout. It does nothing while the cluster is down, waits while Docker isn't
+answering yet or while another `cluster.sh` step or `kind-e2e.sh` runs (a Docker-backed test
+in another session isn't seen: the wake restarts one container), and tries a failing wake 3 times. It runs `cluster.sh wake` on a copy of
+`~/.kube/config`, so your current kube context stays as it was.
+
+**Install**, or update after a change to the script or `scripts/wake-watch.plist`
+(idempotent; it copies the script to `~/.local/share/easypeasyops/`; `--dry-run` prints the
+plist instead):
+
+```sh
+scripts/install-wake-watch.sh
+```
+
+**Check** it: its log, `~/Library/Logs/easypeasyops/wake.log`, has a line per wake ("the
+laptop slept N minutes", `cluster.sh wake`'s own lines, "done") and nothing else;
+`launchctl print gui/$(id -u)/com.easypeasyops.wake | grep -E 'state|runs|last exit'`.
+**Stop** it: `launchctl bootout gui/$(id -u)/com.easypeasyops.wake`; for good, also
+`rm ~/Library/LaunchAgents/com.easypeasyops.wake.plist`.
 
 ## An agent's access to the cluster
 

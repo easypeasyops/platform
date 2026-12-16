@@ -766,7 +766,7 @@ control-plane exposure.
 | `localBuild` (`<app>:dev`, `<app>:e2e`) in the allowlist | `deploy/policies/allowed-images.yaml` | [Egress](#c-egress): images that never left the laptop. Both policies are Deny on kind too (PT-111) |
 | `networkPolicy.apiServerTo` (private ranges) and `apiServerPort` (6443) defaults | `charts/service/values.yaml` | [Network policy](#c-netpol) |
 | The pod range fixed at 10.244.0.0/16, which an app's prod values trust as its proxy | `deploy/kind/cluster.yaml` (the values are the app's) | [Nodes](#c-nodes): the cluster's pod range |
-| `cluster.sh wake` (restarts the controller manager after a sleep) | `scripts/cluster.sh` | Nothing: a laptop's sleep, not a contract item |
+| `cluster.sh wake` (restarts the controller manager after a sleep), run by the wake watch | `scripts/cluster.sh`, `scripts/wake-watch.py` | Nothing: a laptop's sleep, not a contract item |
 
 **What create hands to install.** A create step makes a cluster that meets the table and
 hands `install` these; they become `modules/gke`'s outputs (PT-119). kind's are fixed today.
