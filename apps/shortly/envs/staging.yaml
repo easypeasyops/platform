@@ -1,4 +1,4 @@
-# shortly in staging: the Application shortly-staging, in namespace shortly-staging.
+# shortly in staging: the Application shortly-staging, in namespace shortly-staging. (PT-299 demo)
 # Back on the cluster after #80 removed it: the same file links' kind e2e deploys
 # (links apps/shortly/deploy/application/envs/staging.yaml). Prod: envs/prod.yaml (PT-178).
 app: shortly
