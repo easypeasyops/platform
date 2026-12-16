@@ -13,10 +13,6 @@ on:
         description: "false: report success without doing the work (docs-only change)"
         type: boolean
         default: true
-      coverage-min:
-        description: "Line coverage floor, in percent (cargo llvm-cov --fail-under-lines)"
-        type: number
-        default: 90
       coverage-ignore:
         description: "Files left out of coverage (a regex on the path). The binary's entry point is the image smoke test's to prove, as Python's `# pragma: no cover` on main"
         type: string
@@ -75,5 +71,5 @@ jobs:
         env:
           COVERAGE_IGNORE: ${{ inputs.coverage-ignore }}
         run: |
-          cargo llvm-cov --locked --fail-under-lines ${{ inputs.coverage-min }} \
+          cargo llvm-cov --locked --fail-under-lines 90 \
             ${COVERAGE_IGNORE:+--ignore-filename-regex "$COVERAGE_IGNORE"}
