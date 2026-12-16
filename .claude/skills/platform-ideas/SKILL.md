@@ -29,15 +29,27 @@ apply.
 - **Maintainable:** easy to change, test, upgrade and hand over (tests and gates in CI,
   pinned and automated upgrades, one source of truth, docs that can't drift).
 
+The best idea is usually the root cause behind pain the platform already had, not the
+practice that is merely absent. Evidence of pain (an incident, a revert, the same fix
+twice) outranks evidence of absence.
+
 ## 1. Gather the evidence (read only)
 
 - **Board** (`<key>`): epics (`issuetype = Epic`); open work (`statusCategory != Done`: summary,
-  status, parent); recent work (`resolved >= -14d`: summary, labels). Repeated fixes in
-  one area point at a missing root cause.
-- **Repo:** `git log --since=14.days --oneline origin/main`, and the docs this repo's part
-  names: TODO, "later", "not yet", "by hand".
-- **CI:** `gh run list --repo <platform> --limit 30`: slow or flaky jobs.
+  status, parent); recent work (`resolved >= -30d`: summary, labels); incidents
+  (`labels = incident AND created >= -90d`) and what each one's fix left undone.
+- **Repeated fixes:** `git log --since=30.days --name-only --format='%s' origin/main`, grouped
+  by the area the fixes touch. Three fixes in one area point at a missing root cause.
+- **Reverts and hot fixes:** `git log --since=30.days --oneline --grep='^Revert' origin/main`,
+  and PRs merged within an hour of the one they fix: the change-failure signal.
+- **CI:** `gh run list --repo <platform> --limit 100 --json workflowName,conclusion,createdAt,updatedAt`:
+  per workflow, the failure rate and the median and slowest durations. A job that fails
+  then passes on rerun at the same commit is flaky.
+- **Repo:** the docs this repo's part names: TODO, "later", "not yet", "by hand".
 - What else this repo's part lists.
+
+Note each finding with where it came from (ticket key, `path:line`, commit, run link): an
+idea is only as good as the line it quotes.
 
 ## 2. Generate
 
@@ -51,29 +63,44 @@ Draft about 12, keep the best 5 to 8. Each must be:
 - **A best practice:** a named, established practice (from SRE, Kubernetes, CNCF, DORA or
   the tool's own docs) that serves one of the three, not a one-off fix. Name the practice
   and the pillar.
-- **Evidenced:** a gap this repo tracks, a repeated fix, a slow job, a hand step, or the
-  practice missing here; quote it and say where.
-- **On goal:** ranked by what it does for the three; this repo's part says how to weigh
-  them.
-- **Sized:** one PR or a short stack; bigger is an epic with stories.
+- **Evidenced:** quotes a finding from step 1 with its source. No source, no idea.
+- **Provable:** says what will show it worked (a metric moving, a drill passing, a CI gate
+  failing on a bad input). That becomes its "Done when".
+- **Sized:** one PR or a short stack; bigger is an epic with stories. A change to what
+  consumers of the platform depend on is breaking: size it as expand, migrate, contract.
 
-Mix them: at least one per pillar, then as this repo's part says.
+Drop, or rework, an idea that:
+
+- brings in a new tool where one already installed can do it with configuration;
+- adds a standing hand step, or a second source of truth for something git already holds;
+- costs more to keep running than the failure or toil it removes.
+
+Removing something (an unused component, a duplicated path, a manual step) counts as an
+idea for maintainability; look for one.
+
+**Rank** each kept idea on impact (1 to 3: how much failure or toil it removes on its
+pillar, weighted as this repo's part says) and confidence (1 to 3: pain seen, a tracked
+gap, a practice merely missing). Order by impact × confidence, then by smaller size. Mix
+them: at least one per pillar, then as this repo's part says. Note which ideas depend on
+another (SLOs before burn-rate alerts) and order those so each one lands on the one before.
 
 ## 3. Show them
 
 Lead with the one you'd do first and why, then:
 
-| # | Idea | Pillar: practice | Why it helps (evidence) | Size | Epic |
-|---|---|---|---|---|---|
+| # | Idea | Pillar: practice | Evidence (source) | Proven by | Size | Epic |
+|---|---|---|---|---|---|---|
 
 Size: S (under a day, one PR), M (a short stack), L (a new epic). Epic: an existing one, or
-"new epic: <name>" when none fits. Below, name ideas that overlap a ticket and what you'd
-add there.
+"new epic: <name>" when none fits. Below the table, name the dependencies between ideas,
+and the ideas that overlap a ticket and what you'd add there.
 
 Stop. End with `wrap_up`: "File them all" first, "Let me pick" second.
 
 ## 4. File the picked ones
 
 In the [house format](../platform-ticket/house-format.md): a new epic first if needed, then
-each story with `parent` set and `## Problem` quoting the evidence. Backlog, unless the owner
-says sprint. Report key, link, summary and epic for each, and what you didn't file and why.
+each story with `parent` set, `## Problem` quoting the evidence and its source, and the
+"Proven by" as its `## Done when`. Link ideas that depend on another with `Blocks`, as
+`/platform-ticket` does. Backlog, unless the owner says sprint. Report key, link, summary
+and epic for each, and what you didn't file and why.
