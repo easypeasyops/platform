@@ -29,16 +29,22 @@ both, ask.
 
 1. `git fetch origin --tags`, the last tag (`git tag -l '<prefix>/v*' --sort=-v:refname | head -1`)
    and what changed since (`git log --oneline <last>..origin/main -- <path>`). Nothing:
-   stop and say so. No version given: propose one. A fix is patch, new behaviour or a new
-   value minor, a removed or renamed chart value major (and expand, migrate, contract).
+   stop and say so. No version given: propose one. A fix is patch, a new optional value
+   minor; a value removed or renamed, or a default that changes what renders for an app
+   that doesn't set it, major (the chart's `CHANGELOG.md` rule; and expand, migrate,
+   contract). Read it from the change, not from PR titles: `git diff <last>..origin/main --
+   charts/service/values.schema.json` for removed keys, and `git diff --stat <last>..origin/main
+   -- charts/service/tests` for goldens whose render moved.
    Then the open PRs that touch `<path>`: `gh pr list --state open --json number,title,files
    -q '.[] | select(any(.files[]; .path | startswith("<path>/"))) | "#\(.number) \(.title)"'`.
    One the release is meant to ship (the request names it, or it is the same work's last
    piece): commit the bump locally, wait in the background for that PR to merge, then merge
    `origin/main` in and open the version PR, so the tag holds it. Any other: name it and go on.
 2. On the branch from `origin/main`, change only the version: `git diff --stat` shows one
-   line in each version file. Chart: if goldens carry the version, `UPDATE=1 scripts/chart-golden.sh`;
-   then `scripts/chart-golden.sh`.
+   line in each version file. Chart: `CHANGELOG.md` has a `## <v>` section with a line for
+   each change since the last tag (feature PRs add theirs; add what's missing here, the
+   only other file this PR touches). The goldens normalise the chart version, so
+   `scripts/chart-golden.sh` passes unchanged.
 3. The description: one line per PR or ticket (#n, what it does for apps or on the page),
    "On the cluster: nothing changes on merge", and that the tag waits on the owner. Squash
    auto-merge.
@@ -92,7 +98,10 @@ is a new patch.
 3. After the merge, `scripts/app-status.sh servicemonitor-ops --expect <digest>` exits 0
    (recheck for a minute or two) and http://servicemonitor.localhost:8090/ answers. A new
    field in `/api/problems` may not show live: an empty `[]` is a healthy answer, and the
-   digest built from the tagged commit carries its tests. Then
+   digest built from the tagged commit carries its tests. Still failing after a few
+   minutes, or the page broken: revert the ops PR (`git revert` on a branch, squash
+   auto-merge), confirm with `--expect <old digest>`, then read why. The tag stays; the fix
+   is a new patch. Then
    check each ticket's "Done when" on the live page, close it (`/platform-ticket`), and
    delete both branches.
 

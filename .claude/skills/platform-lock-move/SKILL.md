@@ -52,6 +52,12 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
    ```
    At or past the target: nothing to do. Commits that touch nothing the app runs: ask
    whether to leave it for Renovate's weekly run.
+4. What the move asks of the apps: the files between, `gh api repos/<platform>/compare/<old>...<new>
+   -q '.files[].filename'`. A reusable workflow (`.github/workflows/reusable-*.yml`) whose
+   `workflow_call` inputs changed (one added as required, renamed or removed) needs each
+   app's `ci.yml` changed on its lock PR: read that diff and say which apps and what. The
+   lock move is the "migrate" of expand, migrate, contract: a platform PR that removes the
+   old form waits until every app is past this move.
 
 ## 2. Renovate repos: trigger the dashboard
 
@@ -107,7 +113,11 @@ merges (oncall-drill #32, 2026-12-14): check the app's `main` after the merge.
 ## 4. Report
 
 One row per app: lock from and to, the PR, its CI, who merges. After a merge, check the
-app's `main` names the new SHA, then remove your worktree and branch.
+app's `main` names the new SHA and its next `ci` run there is green
+(`gh run list -R <org>/<app> --branch main -L 3`), then remove your worktree and branch.
+A move that turns an app's `main` red: revert the lock PR in that app's repo (a PR, squash
+auto-merge), so the app is back on the old lock, and read why before moving it again. When
+this move was the migrate step, say whether every app is past it, so the contract PR can go.
 
 End with `wrap_up` when something is theirs: Renovate's PR changes prod's rules. Offer Auto-fix (`mcp__ccd_pr__set_monitor`; without the `ccd_pr` tools, `/steward`) only
 for a PR in a repo matching this session's folders, one PR per session.

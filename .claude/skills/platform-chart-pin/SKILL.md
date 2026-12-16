@@ -32,15 +32,23 @@ pin is `chart.version` and `chart.digest` in `apps/<app>/envs/<env>.yaml`.
    minutes of Healthy. CI checks both: the `apps` job refuses a prod pin to a digest staging
    hasn't had on main or hasn't that status for, unless prod ran the digest before
    (`scripts/check-prod-follows-staging.py`; RUNBOOK, Prod chart pins).
+4. What changes for the app: `charts/service/CHANGELOG.md`'s sections after its pinned
+   version, up to `<version>`. A major among them: name each removed or renamed value the
+   app's values set (the chart's schema refuses unknown values, so `check-apps.py` fails on
+   them) and each default that changes what the app renders.
 
 ## 2. The PR
 
 1. Branch `chart-pin-<app>-<env>-<version>` from `origin/main`; set the two fields, nothing
    else.
-2. `uv run --script scripts/check-apps.py --out <scratch dir>`; quote its result.
+2. `uv run --script scripts/check-apps.py --out <scratch dir>/new`; quote its result. Run
+   it once before setting the fields too (`--out <scratch dir>/old`), and
+   `diff <scratch dir>/old/<app>-<env>.yaml <scratch dir>/new/<app>-<env>.yaml`: that diff is
+   what the cluster will receive.
 3. Title `apps: <app> <env> to service chart <version>`. The description: from and to,
-   what changes for the app (the release notes, or the chart's commits between the
-   tags), and that the merge re-renders `<app>-<env>` right away.
+   what changes for the app (step 1.4, and the render diff in a line or two: "no change
+   but the chart label" is a finding too), and that the merge re-renders `<app>-<env>`
+   right away.
 4. Staging and ops: squash auto-merge. Prod: no auto-merge; tell the owner it's ready, with
    the link.
 
@@ -53,6 +61,14 @@ follow there; its lock or Renovate moves it.
 Ready, the new digest), the sync it prints finished after the merge, and restarts didn't
 go up. Argo CD can take a minute: recheck before calling it stuck, then quote the
 Application's conditions.
+
+## 4. Back out
+
+Not Healthy after the recheck, or the app's alerts fire after the merge: a PR setting the
+two fields back to the previous pin (`git log -p -1 -- apps/<app>/envs/<env>.yaml` gives it).
+Prod's check lets it through, since prod ran that digest; prod still waits for the owner's
+merge. Then verify as in step 3 with the old digest, and read why on staging before trying
+again.
 
 Report the env, version, digest, PR and when it synced. After staging, end with `wrap_up`,
 prod's PR first; after prod, say every environment is on the new chart.
