@@ -1,0 +1,2 @@
+retired:
+  - sha256:18a4a25ab706cd712889a6b68c8ba08dc44d77cdcf4aa358dbfbfee489d4bab9  # service 1.12.2, rolled back, PT-314 demo
