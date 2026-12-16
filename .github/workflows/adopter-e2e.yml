@@ -37,7 +37,9 @@ jobs:
     # The names take a minute; the platform's start-up about 12 and its one retry as many.
     timeout-minutes: 60
     env:
-      ORG: acme-adopter
+      # Named per run, so no file holds it: after adoption the adopter's check would find a
+      # fixed name here as a hard-coded org.
+      ORG: made-up-${{ github.run_id }}
       REPO: acme-platform
       PREFIX: acmeplat
       UP: ${{ github.event_name != 'pull_request' }}
