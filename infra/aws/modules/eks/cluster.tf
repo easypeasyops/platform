@@ -108,7 +108,8 @@ resource "aws_launch_template" "node" {
   }
 }
 
-# One on-demand node, like kind's one node: one architecture (cluster contract, nodes).
+# Two on-demand nodes in one zone, one architecture (cluster contract, nodes): the node drill
+# (PT-301) drains one.
 resource "aws_eks_node_group" "this" {
   cluster_name    = aws_eks_cluster.this.name
   node_group_name = "main"
