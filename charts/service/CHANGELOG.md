@@ -7,6 +7,10 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## Unreleased
+
+PT-310 demo, do not merge: a comment in analysistemplate.yaml; no render changes.
+
 ## 1.12.2
 
 No change to what renders: the same chart as 1.12.1 under a new version, released to prove
