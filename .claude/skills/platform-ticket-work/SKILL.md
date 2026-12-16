@@ -14,7 +14,7 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names), `<context>` is `cluster.context`.
 
 ## 1. Start
 
@@ -120,14 +120,14 @@ demo branches (PT-293).
    both added, rerun the touched files' checks and `git push --force-with-lease`. Write the
    wait as a bash script (`bash <file>`): the shell is zsh, where an unquoted `$list` in a
    `for` stays one word. The same goes for a diagnosis helper such as
-   `K="kubectl --context kind-shortly"; $K get pods`: zsh runs `$K` as one word, so put it
+   `K="kubectl --context <context>"; $K get pods`: zsh runs `$K` as one word, so put it
    in a bash script too (PT-294).
 
 ## 5. After the merge
 
 1. Check each "Done when" item, read only: a file on `origin/main`, a CI time
    (`gh run list`), a deploy (`scripts/app-status.sh <app>-<env>`), a metric or object on
-   `kind-shortly`. If it touches what apps run, trigger their lock PRs now
+   `<context>`. If it touches what apps run, trigger their lock PRs now
    (`/platform-lock-move`). A ticket that ends in a release and an ops deploy: tag and
    deploy it with `/platform-release` (step 4 for servicemonitor to ops). A CI gate ("a PR that does X is red") is shown on real CI:
    one draft PR per case from `origin/main`, titled `<key>-<n> demo, do not merge: ...`, never

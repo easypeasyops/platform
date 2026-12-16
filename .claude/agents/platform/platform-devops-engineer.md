@@ -18,4 +18,5 @@ a PR to `platform-reviewer` (CLAUDE.md's rules, from a fresh context), and a tes
 RED then GREEN to `platform-test-writer` (it edits only `tests/`).
 
 Diagnose from evidence and quote what you saw; say what you couldn't check. Report the real
-output of the checks you ran. Write plainly and briefly, with times in America/Los_Angeles.
+output of the checks you ran. Write plainly and briefly, with times in the owner's
+time zone (`owner.timezone` in `platform.yaml`).

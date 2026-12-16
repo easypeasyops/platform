@@ -165,14 +165,15 @@ NAMES_THE_OWNER = (".claude/skills/", ".claude/agents/", ".claude/hooks/", "scri
 
 
 def test_platform_yaml_names_the_owner() -> None:
-    assert set(OWNER) == {"name", "github", "jiraAccountId"}
+    assert set(OWNER) == {"name", "github", "jiraAccountId", "timezone"}
     assert re.fullmatch(r"\d+:[0-9a-f-]{36}", OWNER["jiraAccountId"])
 
 
 def test_no_skill_agent_hook_or_script_names_the_owner_literally() -> None:
-    literal = re.compile(
-        "|".join(rf"\b{re.escape(str(v))}\b" for v in OWNER.values()), re.IGNORECASE
-    )
+    # Who the owner is. Their time zone is checked in skills and agents only, below: the
+    # on-call scripts still name it themselves.
+    who = (OWNER[k] for k in ("name", "github", "jiraAccountId"))
+    literal = re.compile("|".join(rf"\b{re.escape(str(v))}\b" for v in who), re.IGNORECASE)
     copies = [
         name
         for name, text in tracked().items()
@@ -429,9 +430,11 @@ def test_the_ci_failure_and_lock_move_skills_find_the_same_app_repos() -> None:
 # Ticket numbers cited as history (an example's own ticket) and the descriptions' quoted
 # phrases (matched before the skill loads) stay.
 KEY, SPACE = ATLASSIAN["project"], ATLASSIAN["space"]
+CONTEXT, TIMEZONE = CONFIG["cluster"]["context"], OWNER["timezone"]
 KEY_USE = re.compile(
     rf"project = {KEY}\b|projectKey(?:OrId)?: {KEY}\b|\b{KEY}-(?:<n>|n\b)"
     rf"|\b{KEY.lower()}-<n>|claim {KEY}-|space = \"{SPACE}\""
+    rf"|{re.escape(CONTEXT)}|{re.escape(TIMEZONE)}"
 )
 
 
@@ -439,19 +442,26 @@ def _instructions(text: str) -> str:
     return "\n".join(line for line in text.splitlines() if not line.startswith("description:"))
 
 
-def test_no_skill_or_agent_hard_codes_the_jira_key_or_space() -> None:
+def test_no_skill_or_agent_hard_codes_the_key_space_context_or_zone() -> None:
     copies = [
         name
         for name, text in tracked().items()
         if name.startswith((".claude/skills/", ".claude/agents/"))
         and KEY_USE.search(_instructions(text))
     ]
-    assert copies == [], "write <key> or <space> and define it from platform.yaml"
+    assert copies == [], (
+        "write <key>, <space> or <context> (or name owner.timezone) from platform.yaml"
+    )
 
 
-def test_a_skill_that_writes_key_or_space_defines_it() -> None:
+def test_a_skill_that_writes_a_placeholder_defines_it() -> None:
     skills = sorted((ROOT / ".claude/skills").glob("*/SKILL.md"))
-    for placeholder, key in (("<key>", "atlassian.project"), ("<space>", "atlassian.space")):
+    placeholders = (
+        ("<key>", "atlassian.project"),
+        ("<space>", "atlassian.space"),
+        ("<context>", "cluster.context"),
+    )
+    for placeholder, key in placeholders:
         users = [s for s in skills if placeholder in _instructions(s.read_text())]
         assert users, f"no skill writes {placeholder}: the test lost its subject"
         for skill in users:
