@@ -308,6 +308,17 @@ def test_the_nightly_fills_in_ci_ymls_org_without_actions_expanding_it() -> None
     assert literal == "${{ github.repository_owner }}"
 
 
+def test_the_nightly_runs_every_app_under_ci_ymls_parallel_cap() -> None:
+    """The nightly's matrix is app-e2e-apps.py --all (what ci.yml's touched-apps-e2e takes on a
+    manual run) plus app-template, and its e2e job holds the same max-parallel (PT-300)."""
+    nightly = yaml.safe_load((ROOT / ".github/workflows/nightly-app-e2e.yml").read_text())
+    step = next(s for s in nightly["jobs"]["matrix"]["steps"] if s.get("id") == "matrix")
+    assert "scripts/app-e2e-apps.py --all" in step["run"]
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    cap = ci["jobs"]["touched-apps-e2e"]["strategy"]["max-parallel"]
+    assert nightly["jobs"]["e2e"]["strategy"]["max-parallel"] == cap
+
+
 def test_a_skill_renders_only_a_fake_org(tmp_path: Path) -> None:
     """With an adopter's github.org, a rendered skill (its body, the injection run) shows
     only theirs (PT-279)."""
