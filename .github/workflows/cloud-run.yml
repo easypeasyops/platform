@@ -194,6 +194,22 @@ jobs:
         timeout-minutes: 15
         run: scripts/canary-drill.sh
 
+      # Onboarding on the cloud (PT-305): new-app.py --local makes a throwaway app (nothing
+      # on GitHub changes), Argo CD deploys it, and it must be Synced, Healthy and answer
+      # through the front door. scripts/cloud-new-app.sh says what differs from a real app.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: inputs.apps
+      - name: A new app's first deploy (new-app.py)
+        if: inputs.apps
+        timeout-minutes: 12
+        run: scripts/cloud-new-app.sh
+        env:
+          GH_TOKEN: ${{ github.token }} # gh repo clone and release list, read only
+          GIT_AUTHOR_NAME: cloud-run # create commits the renamed app locally
+          GIT_AUTHOR_EMAIL: cloud-run@users.noreply.github.com
+          GIT_COMMITTER_NAME: cloud-run
+          GIT_COMMITTER_EMAIL: cloud-run@users.noreply.github.com
+
       # A backup proven by restoring it (PT-137): dbcanary's first base backup and WAL in the
       # run's bucket, then its restore drill, run once now. A failed drill fails the run.
       - name: The restore drill

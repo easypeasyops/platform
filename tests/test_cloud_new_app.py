@@ -1,0 +1,261 @@
+"""A new app's first deploy on a cloud run (PT-305): scripts/cloud-new-app.sh and the step of
+.github/workflows/cloud-run.yml that runs it.
+
+Nothing here calls a cluster, GitHub or the network. The script runs from a copy of the
+repo's scripts in tmp_path (it writes nothing into the checkout), with fake kubectl, uv, gh,
+curl, git and sleep on PATH, and a small yq shim: the real yq (mikefarah's) is on CI's
+runner, not on every laptop, and the script uses only a few of its forms.
+"""
+
+import copy
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = "scripts/cloud-new-app.sh"
+STEP = "A new app's first deploy (new-app.py)"
+
+needs_jq = pytest.mark.skipif(shutil.which("jq") is None, reason="the script needs jq")
+
+
+def _run_steps() -> list[dict[str, Any]]:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/cloud-run.yml").read_text())
+    steps: list[dict[str, Any]] = workflow["jobs"]["run"]["steps"]
+    return steps
+
+
+def _problems(steps: list[dict[str, Any]]) -> list[str]:
+    """What is wrong with where and how the run job runs the script; empty when right."""
+    names = [s.get("name", "") for s in steps]
+    if STEP not in names:
+        return [f"no step {STEP!r}"]
+    at = names.index(STEP)
+    step = steps[at]
+    problems = []
+    if step.get("if") != "inputs.apps":
+        problems.append("not gated on inputs.apps")
+    if step.get("run") != SCRIPT:
+        problems.append(f"does not run {SCRIPT}")
+    if not step.get("timeout-minutes"):
+        problems.append("no timeout")
+    if not (
+        names.index("Alertmanager delivers the Watchdog") < at < names.index("The restore drill")
+    ):
+        problems.append("not between the Watchdog and the restore drill")
+    if not any("astral-sh/setup-uv@" in s.get("uses", "") for s in steps[:at]):
+        problems.append("no setup-uv before it")
+    return problems
+
+
+def test_the_new_app_step_runs_between_the_watchdog_and_the_drill_with_uv() -> None:
+    """The step is gated on apps (the platform alone has no app to deploy), has a timeout so
+    a stuck sync can't take the run job's 120 minutes, needs uv for new-app.py's inline
+    script, and sits where the cluster is up and checked but before the drill ends the run."""
+    assert _problems(_run_steps()) == []
+    setup = [s for s in _run_steps() if "astral-sh/setup-uv@" in s.get("uses", "")]
+    assert [s.get("if") for s in setup] == ["inputs.apps"]
+
+
+def test_the_workflow_check_notices_a_missing_or_misplaced_step() -> None:
+    """The check above would pass vacuously if _problems never found anything."""
+    steps = _run_steps()
+    assert _problems([s for s in steps if s.get("name") != STEP]) == [f"no step {STEP!r}"]
+    assert _problems([s for s in steps if "setup-uv" not in s.get("uses", "")]) == [
+        "no setup-uv before it"
+    ]
+    moved = copy.deepcopy(steps)
+    names = [s.get("name", "") for s in moved]
+    moved.append(moved.pop(names.index(STEP)))
+    assert "not between the Watchdog and the restore drill" in _problems(moved)
+    ungated = copy.deepcopy(steps)
+    del ungated[names.index(STEP)]["if"]
+    assert _problems(ungated) == ["not gated on inputs.apps"]
+
+
+def test_the_cloud_workflows_run_on_a_change_to_the_script() -> None:
+    for name in ("gke-e2e.yml", "eks-e2e.yml"):
+        workflow = yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+        assert SCRIPT in workflow[True]["push"]["paths"], name
+
+
+YQ = f'''#!{sys.executable}
+"""The yq forms scripts/cloud-new-app.sh uses: `yq -r <path> <file>` for a dotted path
+(with [] and [0]), and `yq -o json ea '<merge>' <files>`: every file's documents deep-merged
+in order, as JSON."""
+import json, sys, yaml
+
+def merge(a, b):
+    if isinstance(a, dict) and isinstance(b, dict):
+        return {{**a, **{{k: merge(a.get(k), v) if k in a else v for k, v in b.items()}}}}
+    return b
+
+def load(path):
+    with open(path) as f:
+        return yaml.safe_load(f)
+
+args = sys.argv[1:]
+if "ea" in args:
+    files = args[args.index("ea") + 2:]
+    merged = {{}}
+    for f in files:
+        merged = merge(merged, load(f) or {{}})
+    print(json.dumps(merged))
+else:
+    expr, path = [a for a in args if a != "-r"]
+    out = [load(path)]
+    for part in expr.strip(".").replace("[]", ".[]").replace("[0]", ".[0]").split("."):
+        if part == "[]":
+            out = [x for o in out for x in o]
+        elif part == "[0]":
+            out = [out[0][0]]
+        else:
+            out = [o[part] for o in out]
+    print(*out, sep="\\n")
+'''
+
+DIGEST = "sha256:" + "ab" * 32
+CHART_DIGEST = "sha256:" + "cd" * 32
+IMAGE = "sha256:" + "ef" * 32
+SHA = "1234567890abcdef1234567890abcdef12345678"
+
+
+def _appset() -> str:
+    """The apps ApplicationSet as `kubectl get applicationset apps -o json` has it on a
+    cloud: apps/applicationset.yaml, its template patch with the platform chart's
+    valuesObject line (the cluster's values, as JSON) added."""
+    appset = yaml.safe_load((ROOT / "apps/applicationset.yaml").read_text())
+    values = json.dumps({"otel": {"endpoint": "http://collector.traces:4317"}, "app": "{{ .app }}"})
+    appset["spec"]["templatePatch"] += f"        helm:\n      valuesObject: {values}\n"
+    return json.dumps(appset)
+
+
+def _setup(tmp_path: Path, state: str) -> dict[str, str]:
+    """A copy of the scripts and platform.yaml (the script's ROOT) and the fake binaries.
+    `state` is what the Application's sync/health reads."""
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    shutil.copy(ROOT / SCRIPT, repo / SCRIPT)
+    shutil.copytree(ROOT / "scripts/lib", repo / "scripts/lib")
+    shutil.copy(ROOT / "platform.yaml", repo / "platform.yaml")
+    (repo / "scripts/new-app.py").write_text("")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (tmp_path / "appset.json").write_text(_appset())
+    checkout = tmp_path / "tmp/app-template"
+    env_dir = repo / "apps/app-template/envs"
+    fakes = {
+        "yq": YQ,
+        "git": f"#!/usr/bin/env bash\necho {SHA}\n",
+        # create/staging: the env file in the platform checkout, the files it lists and the
+        # front door host in the app's own checkout.
+        "uv": f"""#!/usr/bin/env bash
+echo "uv $*" >>{tmp_path}/calls
+[[ "$*" == *" staging "* ]] || exit 0
+mkdir -p {env_dir} {checkout}/values {checkout}/apps/app-template/deploy/envs
+cat >{env_dir}/staging.yaml <<'EOF'
+chart: {{version: 1.9.0, digest: {CHART_DIGEST}}}
+values:
+  files: [values/a.yaml, values/b.yaml]
+EOF
+cat >{checkout}/values/a.yaml <<'EOF'
+replicas: 1
+image: {{repository: r}}
+otel: {{endpoint: http://old}}
+EOF
+echo 'replicas: 2' >{checkout}/values/b.yaml
+cat >{checkout}/apps/app-template/deploy/envs/staging.yaml <<'EOF'
+gateway:
+  hostnames: [app-template.example.test]
+EOF
+""",
+        "gh": f"""#!/usr/bin/env bash
+echo "gh $*" >>{tmp_path}/calls
+case "$*" in
+  "release list"*) echo app-template/v1.2.3 ;;
+  "release view"*) echo "image ghcr.io/o/app-template/app-template@{IMAGE}" ;;
+esac
+""",
+        "curl": '#!/usr/bin/env bash\n[[ "$*" == *http_code* ]] && printf 200 || echo hello\n',
+        "kubectl": f"""#!/usr/bin/env bash
+case "$*" in
+  *"get applicationset apps"*) cat {tmp_path}/appset.json ;;
+  "apply -f -") cat >{tmp_path}/application.json ;;
+  *"get application "*jsonpath*) echo {state} ;;
+  *"get gateway front-door"*) echo 203.0.113.1 ;;
+esac
+""",
+    }
+    for name, text in fakes.items():
+        (bin_ / name).write_text(text)
+        (bin_ / name).chmod(0o755)
+    # A function beats any binary: sleep moves SECONDS, so the waits end without waiting.
+    (tmp_path / "bashenv").write_text("sleep() { SECONDS=$((SECONDS + 10)); }\n")
+    return {
+        "PATH": f"{bin_}:{os.environ['PATH']}",
+        "BASH_ENV": str(tmp_path / "bashenv"),
+        "RUNNER_TEMP": str(tmp_path / "tmp"),
+        "GH_TOKEN": "x",
+    }
+
+
+def _run(tmp_path: Path, state: str) -> subprocess.CompletedProcess[str]:
+    env = _setup(tmp_path, state)
+    return subprocess.run(
+        [tmp_path / "repo" / SCRIPT],
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@needs_jq
+def test_the_script_applies_the_apps_application_for_the_throwaway_app(tmp_path: Path) -> None:
+    """The Application is the apps ApplicationSet's template as the cluster has it, filled in
+    for app-template/staging, its sources the chart at the env file's digest with the env's
+    values files merged inline (the image digest from the newest release, the cluster's own
+    values on top) and the namespace baseline from this commit."""
+    run = _run(tmp_path, "Synced/Healthy")
+    assert run.returncode == 0, run.stderr + run.stdout
+    app = json.loads((tmp_path / "application.json").read_text())
+    assert app["metadata"]["name"] == "app-template-staging"
+    assert app["metadata"]["namespace"] == "argocd"
+    assert app["spec"]["project"] == "app-template"
+    assert app["spec"]["destination"]["namespace"] == "app-template-staging"
+    labels = app["spec"]["syncPolicy"]["managedNamespaceMetadata"]["labels"]
+    assert labels["easypeasyops.github.io/app"] == "app-template"
+    assert labels["easypeasyops.github.io/env"] == "staging"
+    chart, baseline = app["spec"]["sources"]
+    assert chart["repoURL"].endswith("/charts/service")
+    assert chart["targetRevision"] == CHART_DIGEST
+    assert chart["helm"]["releaseName"] == "app-template"
+    assert chart["helm"]["valuesObject"] == {
+        "replicas": 2,  # b.yaml over a.yaml
+        "image": {"repository": "r", "digest": IMAGE},  # from the release's notes
+        "otel": {"endpoint": "http://collector.traces:4317"},  # the cluster's, over a.yaml's
+        "app": "app-template",  # its {{ .app }} filled
+    }
+    assert baseline["path"] == "deploy/app-namespace"
+    assert baseline["targetRevision"] == SHA
+    calls = (tmp_path / "calls").read_text()
+    assert "uv run --script" in calls
+    assert " create app-template --lang python --local" in calls
+    assert "ok   Application app-template-staging: Synced, Healthy" in run.stdout
+    assert "200" in run.stdout
+
+
+@needs_jq
+def test_the_script_fails_naming_the_application_that_never_syncs(tmp_path: Path) -> None:
+    """An Application stuck OutOfSync is the failure this step exists to catch: the run goes
+    red naming it (the fake sleep ends the 480 s wait at once)."""
+    run = _run(tmp_path, "OutOfSync/Healthy")
+    assert run.returncode == 1
+    assert "FAIL: app-template-staging isn't Synced and Healthy after 480s" in run.stderr
