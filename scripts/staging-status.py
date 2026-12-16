@@ -16,7 +16,7 @@ Argo CD synced, finds the platform commit on main that pinned that digest in
 apps/<app>/envs/staging.yaml, and posts the commit status `deploy/<app>-staging: success`
 on it. It posts as the GitHub App platform.yaml's `stagingStatus` names, with the key
 `load-key` put in Keychain (PT-290); without `stagingStatus`, as the `gh` login of whoever
-installed it. It reads the cluster only, and posts each
+installed it, which the prod-pin check doesn't count. It reads the cluster only, and posts each
 status once (STATE/posted.json). A pin that never got Synced and Healthy gets no status.
 """
 
