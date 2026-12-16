@@ -10,5 +10,3 @@ loads it after `platform.yaml`, so `<context>` means the same here.
 - **By hand now:** a dispatched cloud run (say its cost) or a drill
   (`scripts/oncall-drill.py`: it breaks oncall-drill's staging while it runs), one cluster
   load at a time.
-- **Not built yet:** PT-248, for the agent's shipped and reverted fixes.
-- **May never happen:** PT-140's red reaper.
