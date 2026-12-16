@@ -1,0 +1,40 @@
+name: Schedule watch
+
+# Posts to #platform-alerts when a scheduled workflow's latest scheduled run went red, or
+# none has started on time (PT-293, scripts/schedule-watch.py), as the alerts bot
+# (scripts/ci-slack.sh). All on time: it posts nothing (RUNBOOK, Schedule watch).
+on:
+  schedule:
+    # Daily 16:37 UTC: 08:37 in Los Angeles in winter, 09:37 in summer. Off the hour.
+    - cron: "37 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # the workflows' scheduled runs
+
+jobs:
+  watch:
+    name: Scheduled runs on time
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Post what is off schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+        run: |
+          text=$(uv run --script scripts/schedule-watch.py)
+          if [[ -z "$text" ]]; then
+            echo "all on schedule: not posted"
+          else
+            echo "$text"
+            scripts/ci-slack.sh "$text"
+          fi
