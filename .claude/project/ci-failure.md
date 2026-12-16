@@ -46,5 +46,4 @@ apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
 
 ## The owner's calls
 
-Merging a links code or CI PR (never auto-merged there), a prod env file, a failure that
-needs a design choice (links #157's two options).
+A prod env file, a failure that needs a design choice.
