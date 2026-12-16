@@ -552,6 +552,30 @@ jobs:
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
 
+  # The contract step of a breaking change waits for the apps (PT-311): a PR that removes a
+  # reusable workflow's input, or makes one required, fails while an app's ci.yml still
+  # sends it, or doesn't send it, naming the app and the line. The app repos are public: this
+  # run's read-only token reads them. Pull requests only; a push or a manual run passes.
+  workflow-inputs:
+    name: app workflow inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the PR merge commit and its first parent, main
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: No app sends an input this change removes, or misses one it requires
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git archive HEAD^1 .github/workflows | tar -x -C "$RUNNER_TEMP"
+          scripts/check-workflow-inputs.py --base "$RUNNER_TEMP/.github/workflows"
+
   # infra/ (PT-118, PT-154): the Terraform for GCP and AWS, checked offline with no cloud
   # credentials: format, validate (no backend) and tflint, for every root configuration (a
   # directory with a .terraform.lock.hcl; its modules are validated through it). Renovate
@@ -641,6 +665,7 @@ jobs:
       - touched-apps-e2e
       - dbcanary-e2e
       - scripts
+      - workflow-inputs
       - terraform
     runs-on: ubuntu-latest
     timeout-minutes: 2

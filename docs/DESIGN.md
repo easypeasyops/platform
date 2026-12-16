@@ -59,7 +59,9 @@ flowchart LR
 **The repo is an API.** Apps pin this repo's commits (workflows; links' `platform.lock`)
 and the chart's digests, so a change reaches an app only when its pin moves, in a PR whose
 CI proves the app on it. A change an app must react to goes expand, migrate, contract,
-never in one PR. `main` is never rewritten and a published chart version is never replaced.
+never in one PR; CI refuses a PR that removes a reusable workflow's input, or makes one
+required, while an app's `ci.yml` hasn't migrated (`scripts/check-workflow-inputs.py`).
+`main` is never rewritten and a published chart version is never replaced.
 What does not wait for a pin is the cluster itself: Argo CD syncs the platform chart, the
 policies and `apps/` from `main` within a minute of a merge.
 
