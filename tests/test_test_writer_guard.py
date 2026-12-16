@@ -34,6 +34,9 @@ TOOL_PYTEST = 'uv run --directory tools/servicemonitor pytest -m "not integratio
         ("Bash", {"command": "uv run ruff check --fix tests/test_platform.py"}),
         ("Bash", {"command": "uv run ruff format tests/test_platform.py tests/test_x.py"}),
         ("Bash", {"command": "uv run mypy tools/servicemonitor/tests/test_problems.py"}),
+        # A worktree's agent names its files by absolute path (PT-293).
+        ("Bash", {"command": f"uv run ruff check --fix {ROOT}/tests/test_platform.py"}),
+        ("Bash", {"command": f"uv run mypy {ROOT}/tests/a.py tests/b.py"}),
     ],
 )
 def test_allowed(tool: str, tool_input: dict[str, Any]) -> None:
@@ -59,6 +62,9 @@ def test_allowed(tool: str, tool_input: dict[str, Any]) -> None:
         ("Bash", {"command": "uv run ruff check --fix tests/../scripts/x.py"}),
         ("Bash", {"command": "uv run ruff check --config x.toml tests/test_platform.py"}),
         ("Bash", {"command": "uv run mypy tests/test_platform.py && rm -rf deploy"}),
+        ("Bash", {"command": f"uv run ruff check --fix {ROOT}/scripts/x.py"}),
+        ("Bash", {"command": f"uv run ruff format {ROOT}/tests/../scripts/x.py"}),
+        ("Bash", {"command": "uv run ruff check --fix /tmp/tests/x.py"}),
     ],
 )
 def test_refused(tool: str, tool_input: dict[str, Any]) -> None:
