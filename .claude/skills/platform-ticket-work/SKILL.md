@@ -41,7 +41,13 @@ In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<gi
    `pt-<n>` worktree (`git worktree list`) also means it's held by another session: stop.
    Then title the session `PT-<n>: <summary>` (`set_session_title` with `"self"`), so
    session lists show the ticket. A terminal session has no such tool: its claim names it.
-3. Turn its "Done when" into the checks you'll run after the merge.
+3. Turn its "Done when" into the checks you'll run after the merge. Check first that the
+   work isn't already done: the ticket Done, a merged `PT-<n>` PR, or each item already
+   true on `origin/main` (grep the files it names, and search Done tickets for the same
+   title: PT-296 repeated PT-190's shipped cooldown). Then report it with the evidence,
+   release the claim and stop. An item outside this repo (a user-level skill, a memory, a
+   notes file) isn't a PR's: name it in the report as the owner's session's step, with the
+   exact change, and leave the ticket In Progress for it (PT-292's `/day-start` item).
 4. A branch `pt-<n>-<slug>` from `origin/main`, in the session's own worktree when it runs in
    one (`git switch -c`: a hook refuses writes to any other worktree); otherwise a new
    worktree on that branch. Never another session's branch.
@@ -78,7 +84,10 @@ Quote the real result; what you couldn't run goes in the PR description.
 
 A workflow PR CI doesn't run (the nightly, say): push the branch and dispatch it there
 before opening the PR, `gh workflow run <wf> --ref <branch>`, and quote the run's link and
-result, so it is proven before the merge.
+result, so it is proven before the merge. A new workflow file can't be dispatched until it
+is on main (`gh workflow run` gets HTTP 404): prove it with a temporary `push` trigger on a
+throwaway `pt-<n>-demo-*` branch, then do the dispatch runs after the merge and delete the
+demo branches (PT-293).
 
 ## 4. PR
 
@@ -94,9 +103,9 @@ result, so it is proven before the merge.
    `bind_pr` if needed). Without the `ccd_pr` tools (a terminal session), say so in one
    line and suggest `/steward` on the branch.
 5. Watch for the merge yourself; never ask the owner whether it merged. Start a background
-   wait on the PR's state (`gh pr view <n> --json state` about once a minute,
-   `run_in_background`; `gh event listen` gets HTTP 403 for this account, so ignore the
-   hint `gh` prints suggesting it) and go to step 5
+   wait on the PR's state (`gh pr view <n> --json state 2>/dev/null` about once a minute,
+   `run_in_background`; `gh event listen` gets HTTP 403 for this account, and `2>/dev/null`
+   keeps the hint `gh` prints suggesting it out of the output) and go to step 5
    when it says `MERGED`. A `CLOSED` PR: say so and stop. CI isn't polled: Auto-fix brings
    failures to the session. Without Auto-fix (no `ccd_pr` tools), the same wait checks CI
    too: `gh pr checks <n>`, a failed check spotted with `awk -F'\t' '$2 == "fail"'` (the
@@ -106,7 +115,9 @@ result, so it is proven before the merge.
    `platform.yaml` first). On `CONFLICTING`, rebase on `origin/main`, keep both sides where
    both added, rerun the touched files' checks and `git push --force-with-lease`. Write the
    wait as a bash script (`bash <file>`): the shell is zsh, where an unquoted `$list` in a
-   `for` stays one word.
+   `for` stays one word. The same goes for a diagnosis helper such as
+   `K="kubectl --context kind-shortly"; $K get pods`: zsh runs `$K` as one word, so put it
+   in a bash script too (PT-294).
 
 ## 5. After the merge
 

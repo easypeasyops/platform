@@ -51,7 +51,8 @@ Before touching a file:
    another session may have it, ask.
 2. In Progress, assigned to the owner, in the active sprint (or the upcoming one): one
    `transitionJiraIssue` with both `targetStatus` and `sprint`. Nothing In Progress stays in
-   the backlog (the owner, 2026-12-09): check the result names the sprint.
+   the backlog (the owner, 2026-12-09). The transition's result doesn't show the sprint:
+   read it back with `key = PT-<n> AND sprint in openSprints()` (one row, or move it again).
 
 While it is worked, comments carry what a later reader needs (findings, decisions, links;
 no step log, no pasted output): the PR link with a line on what it does; when you stop
