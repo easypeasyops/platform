@@ -1720,6 +1720,18 @@ kubectl -n monitoring create job chaos-drill-fail-$(date +%s) --from=cronjob/cha
   | kubectl create -f -
 ```
 
+**In the cloud runs** (PT-303) the drill runs once more, as the step *A real fault's alert
+reaches the receiver* (`scripts/cloud-run.sh <provider> alert-drill`,
+`scripts/lib/alert-drill.sh`), after the Watchdog's. It adds a copy of the live
+`ExternalSecretsDown` rule with `for: 1m` (`external-secrets/alert-drill`, not Argo CD's: the
+full 10 minutes would add about 13 to the run, this adds about 5, and EKS took 42 without it) and a route that sends the alert to the
+Watchdog's receiver (`watchdog-probe`) with its resolved message, runs this Job with
+`DRILL_FIRE_WITHIN=300`, and fails unless that receiver logs it firing and then resolved.
+About 5 minutes. Its last line quotes both times:
+`ok   alert drill: watchdog-probe's receiver got ExternalSecretsDown firing at <time>, resolved at <time>`.
+Red: the drill's own `FAIL:` line (the table above), or the receiver got nothing (the route:
+Alertmanager's log, as for the Watchdog step) or never the resolved message.
+
 ## Platform bootstrap drift
 
 `scripts/cluster.sh up` applies the Application `argocd/platform-bootstrap`, and nothing
@@ -2956,7 +2968,7 @@ install the platform at the run's commit with `PROFILE=gke`, the checks kind's e
 every app namespace (`scripts/cloud-run.sh gke check`, the same `scripts/lib/e2e-checks.sh`;
 its step 6 dry-runs a foreign image and an unreleased one of the app, and fails unless
 `app-allowed-images` and `require-release-provenance` refuse them by name, PT-171, PT-257),
-Alertmanager delivering the Watchdog (as kind's e2e, PT-287), the canary drill
+Alertmanager delivering the Watchdog (as kind's e2e, PT-287), the chaos drill's fault with its alert at that receiver (`scripts/cloud-run.sh gke alert-drill`, PT-303; The chaos drill), the canary drill
 (`scripts/canary-drill.sh`, PT-304: oncall-drill v0.1.0 with canary on, in
 `oncall-drill-canary`, then v0.2.0, whose `/` answers 500; red unless its AnalysisRun is
 `Failed`, the Rollout aborted, the front door answers 20 of 20 after it and a k6 Job's probes
@@ -2980,7 +2992,7 @@ It is dormant until the foundation is bootstrapped: it skips without
   `.github/actions/setup-gke`. DESIGN.md, The GKE run, lists the hooks.
 - **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
   `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud/gke.sh`,
-  `scripts/lib/e2e-checks.sh`, `.github/actions/setup-gke/**`,
+  `scripts/lib/e2e-checks.sh`, `scripts/lib/alert-drill.sh`, `.github/actions/setup-gke/**`,
   `.github/workflows/cloud-run.yml` or `.github/workflows/gke-e2e.yml`, apps on. Everything else
   on main waits for Monday. One run at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
   newest.
@@ -3010,6 +3022,7 @@ It is dormant until the foundation is bootstrapped: it skips without
     doesn't select the namespace (its `easypeasyops.github.io/app` label); `refused, but not
     by <policy>` quotes the refusal it got (Admission policy refuses pods, above).
   - *Alertmanager delivers the Watchdog*: as in kind's e2e (A platform PR's app e2e).
+  - *A real fault's alert reaches the receiver*: The chaos drill, In the cloud runs.
   - *The restore drill*: the `FAIL:` line names the database (`dbcanary-ops/dbcanary-db`)
     and the step. No completed base backup or `ContinuousArchiving` not True: the database
     can't write to the bucket (its workload identity grant, `backup_principals` in
@@ -3074,7 +3087,7 @@ CI role admits a token from main only. Target: under 45 minutes, teardown includ
 part of the `ci` gate. Mondays at the GKE run's time (13:41 UTC), so both run on the same
 commit, and on a merge that changes what it tests: `infra/aws/**`, `deploy/profiles/eks/**`,
 `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
-`.github/actions/setup-eks/**`, `.github/workflows/cloud-run.yml` or
+`scripts/lib/alert-drill.sh`, `.github/actions/setup-eks/**`, `.github/workflows/cloud-run.yml` or
 `.github/workflows/eks-e2e.yml`. One at a time (the `eks-e2e` concurrency group). A cluster
 made by hand in the account (a laptop run) collides with it on the secrets' names, and the
 reaper deletes it after 3 hours: destroy it within that.

@@ -321,6 +321,119 @@ def test_the_canary_drill_runs_with_the_apps_after_their_checks_and_before_the_r
     assert steps[canary]["run"].strip() == "scripts/canary-drill.sh"
 
 
+def test_a_real_faults_alert_is_drilled_right_after_the_watchdog_apps_or_not() -> None:
+    """PT-303: the chaos drill's alert reaches the Watchdog's receiver, so the step follows
+    the Watchdog step (whose receiver it reads), has no `if` (apps or not), and 20 minutes."""
+    steps = _run_steps()
+    names = [s.get("name", "") for s in steps]
+    step = steps[names.index("Alertmanager delivers the Watchdog") + 1]
+    assert step["name"] == "A real fault's alert reaches the receiver"
+    assert step["run"].strip() == 'scripts/cloud-run.sh "$PROVIDER" alert-drill'
+    assert "if" not in step
+    assert step["timeout-minutes"] == 20
+
+
+RULES = ROOT / "deploy/argocd/platform/files/external-secrets-rules.yaml"
+
+
+def _alert_drill(
+    tmp_path: Path, rules: dict[str, Any]
+) -> tuple[subprocess.CompletedProcess[str], list[str], Path]:
+    """scripts/lib/alert-drill.sh's alert_drill against a fake kubectl, the only one on PATH
+    (with a fake KUBECONFIG): the receiver pod is there, `external-secrets`'s PrometheusRule
+    holds `rules`, `apply -f` copies its file to tmp_path/applied.json, anything else fails.
+    `sleep` is a function that moves SECONDS on, so the 180 s wait for the rule to load ends
+    at once. Returns the run, the kubectl calls, and the applied file."""
+    live = {
+        "apiVersion": "monitoring.coreos.com/v1",
+        "kind": "PrometheusRule",
+        "metadata": {"name": "external-secrets", "namespace": "external-secrets"},
+        "spec": rules,
+    }
+    (tmp_path / "live.json").write_text(json.dumps(live))
+    calls, applied = tmp_path / "calls", tmp_path / "applied.json"
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text(
+        "#!/usr/bin/env bash\n"
+        f'echo "$*" >>{calls}\n'
+        'case "$*" in\n'
+        '  "-n watchdog-probe get pod/watchdog-probe") ;;\n'
+        '  "-n external-secrets get prometheusrule external-secrets -o json")'
+        f" cat {tmp_path}/live.json ;;\n"
+        f'  "apply -f "*) cp "$3" {applied} ;;\n'
+        "  *) exit 1 ;;\n"
+        "esac\n"
+    )
+    kubectl.chmod(0o755)
+    run = subprocess.run(
+        [
+            "bash",
+            "-c",
+            "set -euo pipefail; sleep() { SECONDS=$((SECONDS + 100)); };"
+            f" source {ROOT}/scripts/lib/e2e-checks.sh; source {ROOT}/scripts/lib/alert-drill.sh;"
+            " alert_drill",
+        ],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "KUBECONFIG": str(tmp_path / "no-kubeconfig"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return run, calls.read_text().splitlines() if calls.exists() else [], applied
+
+
+def test_the_alert_drill_copies_the_rule_and_routes_it_to_the_receiver(tmp_path: Path) -> None:
+    """PT-303: the drilled rule is the live one, its expression, labels and annotations as
+    Argo CD synced them, only `for` 1m and only ExternalSecretsDown; the route sends that
+    alert to the Watchdog's receiver, resolved too."""
+    rules = yaml.safe_load(RULES.read_text())
+    run, _, applied = _alert_drill(tmp_path, rules)
+    assert run.returncode == 1  # the fake kubectl has no Prometheus: it dies after the apply
+    assert "the rule or the route not loaded after 180s" in run.stderr
+    rule, route = json.loads(applied.read_text())["items"]
+    source = next(r for r in rules["groups"][0]["rules"] if r["alert"] == "ExternalSecretsDown")
+    assert source["for"] == "10m"
+    assert (rule["kind"], rule["metadata"]) == (
+        "PrometheusRule",
+        {"name": "alert-drill", "namespace": "external-secrets"},
+    )
+    (group,) = rule["spec"]["groups"]
+    assert group["rules"] == [{**source, "for": "1m"}]
+    assert (route["kind"], route["metadata"]) == (
+        "AlertmanagerConfig",
+        {"name": "alert-drill-probe", "namespace": "monitoring"},
+    )
+    assert route["spec"]["route"]["matchers"] == [
+        {"name": "alertname", "value": "ExternalSecretsDown", "matchType": "="}
+    ]
+    receiver = next(
+        r for r in route["spec"]["receivers"] if r["name"] == route["spec"]["route"]["receiver"]
+    )
+    assert receiver["webhookConfigs"] == [
+        {"url": "http://watchdog-probe.watchdog-probe.svc:8080/", "sendResolved": True}
+    ]
+
+
+def test_the_alert_drill_fails_before_applying_when_the_live_rule_lacks_the_alert(
+    tmp_path: Path,
+) -> None:
+    rules = yaml.safe_load(RULES.read_text())
+    rules["groups"][0]["rules"] = [
+        r for r in rules["groups"][0]["rules"] if r["alert"] != "ExternalSecretsDown"
+    ]
+    run, calls, applied = _alert_drill(tmp_path, rules)
+    assert run.returncode == 1
+    assert (
+        "alert drill: no rule ExternalSecretsDown in external-secrets/external-secrets"
+        in run.stderr
+    )
+    assert not applied.exists()
+    assert not [c for c in calls if c.startswith("apply")]
+
+
 def _fake_drill_kubectl(tmp_path: Path, job: str, log: str) -> None:
     """A kubectl for `drill`: dbcanary's base backup completed and WAL archiving, the drill's
     CronJob there, and its Job ending as `job` ("<succeeded>/<failed>") with `log`."""
@@ -634,6 +747,7 @@ def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
         "scripts/canary-drill.sh",
         "scripts/cloud/gke.sh",
         "scripts/lib/e2e-checks.sh",
+        "scripts/lib/alert-drill.sh",
         ".github/actions/setup-gke/**",
         ".github/workflows/cloud-run.yml",
         ".github/workflows/gke-e2e.yml",

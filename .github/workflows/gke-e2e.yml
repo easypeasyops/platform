@@ -28,6 +28,7 @@ on:
       - scripts/canary-drill.sh
       - scripts/cloud/gke.sh
       - scripts/lib/e2e-checks.sh
+      - scripts/lib/alert-drill.sh
       - .github/actions/setup-gke/**
       - .github/workflows/cloud-run.yml
       - .github/workflows/gke-e2e.yml
