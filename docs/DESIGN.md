@@ -548,7 +548,13 @@ What the children are for:
   certificate that works until the day it expires. And Kyverno (warnings): with its one
   admission pod down, no Pod can be created in an app's namespace. And CloudNativePG
   (warnings): its operator down, or a database whose last base backup is over a day old,
-  for every app's database from one rule rather than one per app. And Argo Rollouts
+  for every app's database from one rule rather than one per app. And a platform pod
+  restarting more than twice per node restart plus a margin (tickets, PT-294): a laptop
+  wake that restarts the node restarts every container, and a second time those that start
+  before the API server. cert-manager's controller is left out, as it also restarts by
+  design at sleeps that leave the node running (its liveness probe's clock check restarts
+  its renewal timers). Turning that probe off would make renewals late by as long as the
+  laptop slept, and lease timing doesn't change any restart count. And Argo Rollouts
   (warnings): its controller down, or a canary aborted by an analysis that errored (it
   couldn't measure) rather than failed, the platform's to fix. And a route with no
   backend, read from the HTTPRoute's status through kube-state-metrics (custom resource

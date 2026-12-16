@@ -1,0 +1,44 @@
+# A platform pod restarting more than laptop wakes explain (PT-294). When a wake restarts
+# the kind node, every container restarts once (last state Unknown, exit 255), and those
+# that need the API server when they start restart once more: they come up before
+# kube-apiserver does (`connect: connection refused`) and exit 1. So up to twice the node's
+# restarts in a day is expected; coredns, which needs nothing at start, counts the node's.
+# cert-manager's controller is left out: it also restarts at sleeps that don't restart the
+# node, by design (its `/livez` clockHealth check; docs/RUNBOOK.md, cert-manager alerts), and
+# CertManagerDown and the stack's KubePodCrashLooping cover it failing. Apps' namespaces
+# (<app>-prod, <app>-staging) are left out as in the routes: their own rules cover their pods.
+# Shipped as a PrometheusRule by the platform chart (templates/monitoring.yaml); tested by
+# deploy/prometheus/tests/pod_restarts_test.yaml (promtool).
+groups:
+  - name: pod-restarts
+    rules:
+      # One series per container, whichever kube-state-metrics pod reported it: its
+      # `instance` label is its pod IP, new at each node restart, and would split the count.
+      - record: platform:container_restarts:max
+        expr: max by (namespace, pod, uid, container) (kube_pod_container_status_restarts_total)
+      # The node's restarts in the last 24 hours. Max less min, not increase(): restart
+      # counts are whole and only go up, and increase() extrapolates.
+      - record: platform:node_restarts_24h
+        expr: |
+          max(
+            max_over_time(platform:container_restarts:max{namespace="kube-system", container="coredns"}[24h])
+            - min_over_time(platform:container_restarts:max{namespace="kube-system", container="coredns"}[24h])
+          )
+      # A margin of 3 over the 2 per node restart. Backtested on 2026-12-11 to 15 (9 node
+      # restarts): it fires once, for deploybot on 2026-12-11, 15 restarts against 5 node
+      # restarts in 50 minutes, crash-looping until what it needs was up.
+      - alert: PodRestartsBeyondWakes
+        expr: |
+          (
+            max_over_time(platform:container_restarts:max{namespace!~".+-(prod|staging)", container!="cert-manager-controller"}[24h])
+            - min_over_time(platform:container_restarts:max{namespace!~".+-(prod|staging)", container!="cert-manager-controller"}[24h])
+          )
+          > on () group_left ()
+          (2 * platform:node_restarts_24h + 3)
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) restarted more than the node's restarts explain"
+          description: "Container {{ $labels.container }} of {{ $labels.namespace }}/{{ $labels.pod }} restarted {{ $value }} times in the last 24 hours, more than 3 over twice the node's restarts. Something other than a laptop wake restarts it."
+          runbook_url: docs/RUNBOOK.md#a-pod-restarting-beyond-wakes

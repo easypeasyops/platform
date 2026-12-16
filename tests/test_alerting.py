@@ -314,6 +314,11 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
             ["alertname=RunningPodFailsPolicy", "namespace=shortly-prod", "severity=ticket"],
             "apps",
         ),
+        # A platform pod restarting beyond the wakes (PT-294): a ticket, not the channel.
+        (
+            ["alertname=PodRestartsBeyondWakes", "namespace=cert-manager", "severity=ticket"],
+            "tickets",
+        ),
         (["namespace=monitoring", "severity=info"], "null"),
         (["alertname=InfoInhibitor", "severity=none"], "null"),
         (["namespace=aipostit-prod", "severity=critical"], "null"),
