@@ -59,11 +59,10 @@ def log(message: str) -> None:
     print(f"{datetime.now().astimezone():%Y-%m-%d %H:%M:%S %Z} {message}", flush=True)
 
 
-def slept_offset() -> float:
-    """The wall clock minus the awake clock: constant while the Mac is awake, larger by the
-    time slept after a sleep (macOS's CLOCK_UPTIME_RAW; elsewhere the monotonic clock)."""
-    awake = time.clock_gettime(getattr(time, "CLOCK_UPTIME_RAW", time.CLOCK_MONOTONIC))
-    return time.time() - awake
+def awake_seconds() -> float:
+    """Seconds the Mac has been awake since boot: CLOCK_UPTIME_RAW stops while it sleeps
+    (macOS only; elsewhere, where the tests may run, the monotonic clock)."""
+    return time.clock_gettime(getattr(time, "CLOCK_UPTIME_RAW", time.CLOCK_MONOTONIC))
 
 
 def cluster() -> str:
@@ -114,16 +113,22 @@ def run_wake(cluster_sh: Path) -> bool:
 
 def tick(
     state_file: Path,
-    offset: float,
+    wall: float,
+    awake: float,
     threshold: float,
     cluster: Callable[[], str],
     busy: Callable[[], bool],
     wake: Callable[[], bool],
 ) -> None:
-    """One run: note a sleep longer than threshold, then run a due wake if it can."""
+    """One run: note a sleep longer than threshold, then run a due wake if it can. The wall
+    clock minus the awake clock is constant while the Mac is awake and grows by the time
+    slept; a restart (the awake clock going back) starts a fresh cluster, and is no sleep."""
     state = json.loads(state_file.read_text()) if state_file.exists() else {}
     due = state.get("due", 0)
-    if "offset" in state and offset - state["offset"] > threshold:
+    offset = wall - awake
+    if awake < state.get("awake", awake):
+        due = 0
+    elif "offset" in state and offset - state["offset"] > threshold:
         log(f"the laptop slept {(offset - state['offset']) / 60:.0f} minutes: a wake is due")
         due = ATTEMPTS
     if due:
@@ -140,7 +145,7 @@ def tick(
                 if not due:
                     log(f"gave up after {ATTEMPTS} tries: run scripts/cluster.sh wake by hand")
     state_file.parent.mkdir(parents=True, exist_ok=True)
-    state_file.write_text(json.dumps({"offset": offset, "due": due}) + "\n")
+    state_file.write_text(json.dumps({"offset": offset, "awake": awake, "due": due}) + "\n")
 
 
 def main() -> None:
@@ -151,7 +156,8 @@ def main() -> None:
     args = parser.parse_args()
     tick(
         args.state,
-        slept_offset(),
+        time.time(),
+        awake_seconds(),
         args.threshold,
         cluster,
         busy,

@@ -23,7 +23,8 @@ class Laptop:
 
     def __init__(self, tmp_path: Path) -> None:
         self.state = tmp_path / "wake.json"
-        self.offset = 1_000_000.0
+        self.wall = 1_000_000.0
+        self.awake = 1000.0
         self.cluster = "up"
         self.busy = False
         self.wake_ok = True
@@ -34,10 +35,13 @@ class Laptop:
         return self.wake_ok
 
     def tick(self, minutes_slept: float = 0) -> None:
-        self.offset += minutes_slept * 60
+        """A minute awake, after minutes_slept asleep."""
+        self.wall += minutes_slept * 60 + 60
+        self.awake += 60
         watch.tick(
             self.state,
-            self.offset,
+            self.wall,
+            self.awake,
             watch.THRESHOLD,
             lambda: self.cluster,
             lambda: self.busy,
@@ -72,6 +76,14 @@ def test_a_short_sleep_runs_nothing(laptop: Laptop) -> None:
 
 def test_the_first_run_runs_nothing(tmp_path: Path) -> None:
     laptop = Laptop(tmp_path)
+    laptop.tick()
+    assert laptop.wakes == 0
+
+
+def test_a_restart_runs_nothing(laptop: Laptop) -> None:
+    laptop.wall += 3600
+    laptop.awake = 30.0  # the awake clock starts again at boot
+    laptop.tick()
     laptop.tick()
     assert laptop.wakes == 0
 
