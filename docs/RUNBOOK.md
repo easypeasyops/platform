@@ -134,6 +134,26 @@ Argo CD installs the platform from `deploy/argocd/platform/` in sync waves:
 On a fresh cluster the waves overlap: a child that has never synced doesn't hold its wave,
 and what orders them is each child's sync retry (every 5 s, doubling to 30 s).
 
+### Another run holds the lock
+
+`up`, `create`, `install`, `wake` and `down` run one at a time on the Mac (PT-308): two
+rebuilds that overlapped once left the backups moved aside and not restored (PT-205). Each
+takes a lock, the directory `~/.local/state/easypeasyops/cluster.lock` with the holder's
+`pid` and `subcommand`, and releases it when it ends, on failure or Ctrl-C too. A second run
+exits 1 at once and changes nothing:
+
+```
+cluster.sh: another run holds the lock .../cluster.lock: PID 4242 (up). Wait for it to finish
+```
+
+That run is still going: wait for it (`ps -p 4242 -o command=`). A lock whose PID no longer
+runs (a run killed with `kill -9`, a crash) is stale: the next run says "taking over a stale
+lock" and goes on, so a killed run needs no cleanup. Remove it by hand
+(`rm -rf ~/.local/state/easypeasyops/cluster.lock`) only when `pgrep -fl cluster.sh` shows no
+run: when its PID now belongs to something else, or the message shows `PID ?` (a run died
+between taking the lock and writing its PID). The lock is per Mac: CI's and the cloud runs'
+clusters aren't covered.
+
 ### After the laptop slept
 
 A sleeping Mac pauses Docker's VM, and the CronJob controller only counts time while it runs,
