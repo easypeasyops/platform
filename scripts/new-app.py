@@ -111,17 +111,50 @@ def run(*cmd: str, cwd: Path | None = None) -> str:
     return subprocess.run(cmd, cwd=cwd, check=True, text=True, stdout=subprocess.PIPE).stdout
 
 
+FAILED = {"failure", "cancelled", "timed_out", "action_required", "startup_failure"}
+
+
+def gh_json(*cmd: str) -> Any:
+    return json.loads(subprocess.run(cmd, check=True, text=True, capture_output=True).stdout)
+
+
 def wait_merged(pr: str, repo: str) -> None:
+    """Wait for an auto-merging PR. Its newest CI run failed (ci.yml's workflow, CI, holds the
+    required `ci`: another workflow's failure doesn't block the merge), or auto-merge turned
+    off, ends the wait at once. A PR that doesn't merge is reported with its runs (PT-291:
+    the onboarding run deletes its app's repo, the only other record). The runs, not the
+    PR's checks: a fine-grained token has Actions read but no Checks permission."""
     print(f"waiting for {pr} to merge", file=sys.stderr)
-    view = ["gh", "pr", "view", pr, "-R", repo, "--json", "state", "-q", ".state"]
+    view = ["gh", "pr", "view", pr, "-R", repo, "--json"]
+    head = gh_json(*view, "headRefName")["headRefName"]
+    runs_cmd = ["gh", "run", "list", "-R", repo, "--branch", head, "--event", "pull_request"]
+    runs_cmd += ["--json", "databaseId,workflowName,name,status,conclusion,url"]
     for _ in range(90):  # 30 minutes; quietly, not a `run` line every 20 seconds
-        if (
-            subprocess.run(view, check=True, text=True, capture_output=True).stdout.strip()
-            == "MERGED"
-        ):
+        p = gh_json(*view, "state,mergeStateStatus,autoMergeRequest")
+        if p["state"] == "MERGED":
             return
+        runs = gh_json(*runs_cmd)
+        if p["state"] == "CLOSED" or not p["autoMergeRequest"]:
+            why = f"{pr} won't merge"
+            break
+        ci = [r for r in runs if r["workflowName"] == "CI"]  # newest first
+        if ci and ci[0]["conclusion"] in FAILED:
+            why = f"{pr} won't merge: a CI run failed"
+            break
         time.sleep(20)
-    sys.exit(f"{pr} not merged after 30 minutes")
+    else:
+        why = f"{pr} not merged after 30 minutes"
+    auto = "on" if p["autoMergeRequest"] else "off"
+    lines = [f"{why}. {p['state']}, merge state {p['mergeStateStatus']}, auto-merge {auto}"]
+    lines += [f"  {r['name']}: {r['conclusion'] or r['status']} {r['url']}" for r in runs]
+    if not runs:
+        lines.append(f"  no CI run on {head}")
+    for r in runs:  # the URLs die with an onboarding run's repo: keep the failed steps' ends
+        if r["conclusion"] in FAILED:
+            log = ["gh", "run", "view", str(r["databaseId"]), "-R", repo, "--log-failed"]
+            out = subprocess.run(log, text=True, capture_output=True).stdout
+            lines += [f"  | {line}" for line in out.splitlines()[-40:]]
+    sys.exit("\n".join(lines))
 
 
 def open_pr(repo: str, cwd: Path, branch: str, title: str, body: str, auto: bool) -> str:

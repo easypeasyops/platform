@@ -221,7 +221,9 @@ class World:
     def bare(self, repo: str) -> Path:
         return self.root / "gh/remotes" / f"{repo}.git"
 
-    def new_app(self, *args: str, ok: bool = True) -> subprocess.CompletedProcess[str]:
+    def new_app(
+        self, *args: str, ok: bool = True, timeout: float | None = None
+    ) -> subprocess.CompletedProcess[str]:
         script = self.platform / "scripts/new-app.py"
         result = subprocess.run(
             [sys.executable, str(script), *args],
@@ -229,6 +231,7 @@ class World:
             env=self.env,
             capture_output=True,
             text=True,
+            timeout=timeout,
         )
         assert (result.returncode == 0) is ok, result.stderr
         return result
@@ -577,7 +580,8 @@ def test_staging_waits_for_a_release_run_github_has_not_registered_yet(
     world.new_app("create", "shop", "--lang", "python")
     world.env["FAKE_GH_RUN_LATE"] = "1"  # the first `gh run list` answers []
     world.new_app("staging", "shop")  # one 5 s poll
-    assert len(world.calls("gh", "run", "list")) == 2
+    lists = world.calls("gh", "run", "list")
+    assert len([c for c in lists if "--event" not in c["cmd"]]) == 2  # the release's
     assert slack
     assert {r["run_lists"] for r in slack} == {2}  # found before the first Slack request
     assert _platform_pr(world, "staging")
@@ -814,6 +818,22 @@ def test_no_merge_opens_the_platform_pr_and_leaves_it_unmerged(world: World) -> 
     assert "--no-merge" in pr["body"]
     app_env = world.show(f"{ORG}/shop", "main", "apps/shop/deploy/envs/staging.yaml")
     assert yaml.safe_load(app_env)["image"]["digest"] == digest("shop/v0.1.0")
+
+
+def test_a_failed_check_stops_the_wait_and_names_the_check(world: World) -> None:
+    """PT-291: the app's digest PR's ci fails, so auto-merge never fires. staging stops at once
+    (the old wait polled 30 minutes; the timeout makes that a failure, not a hang) and says
+    which check failed and where, before the onboarding run deletes the repo."""
+    world.new_app("create", "shop", "--lang", "python")
+    world.env["FAKE_GH_CHECK_FAILS"] = "ci"
+    result = world.new_app("staging", "shop", ok=False, timeout=15)
+    repo = f"{ORG}/shop"
+    assert "won't merge: a CI run failed. OPEN, merge state BLOCKED, auto-merge on" in result.stderr
+    assert f"  ci: failure https://github.com/{repo}/actions/runs/7" in result.stderr
+    assert "  | ci\tBuild\terror: toomanyrequests: rate limit" in result.stderr
+    assert "not merged after 30 minutes" not in result.stderr
+    prs = json.loads((world.root / "gh/prs.json").read_text())
+    assert [p["repo"] for p in prs] == [repo]  # the digest PR alone: no platform PR
 
 
 @pytest.mark.parametrize(

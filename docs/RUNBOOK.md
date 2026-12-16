@@ -815,6 +815,10 @@ the laptop cluster.
 - **A failure reaches you** as the issue "Onboarding e2e is red", or "ztest reaper is red"
   (`scripts/run-issue.sh`). The next green run closes it. Manual runs report too, except the
   reaper's dry runs.
+- **Red at `new-app.py staging`, the digest PR not merged:** the run deletes the app's repo,
+  so the step's own last lines are the only record. They give the PR's state, merge state
+  and auto-merge, each of its CI runs, and the end of a failed run's log. A failed run ends
+  the wait at once; only a PR still pending waits the full 30 minutes.
 
 ## Adopter e2e
 
