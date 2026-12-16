@@ -473,9 +473,9 @@ went (PT-189). Every 5 minutes `scripts/staging-status.py` reads the Argo CD App
 digest Argo CD synced and posts the commit status `deploy/<app>-staging: success` on the
 platform commit that pinned that digest in `apps/<app>/envs/staging.yaml`. It posts as the
 GitHub App `stagingStatus` in `platform.yaml` names (PT-290; DESIGN, Who posts staging's
-status), with the App's key from Keychain; without `stagingStatus`, as the `gh` login of
-whoever installed it. Each status only once (`posted.json`). A pin that
-never got Synced and Healthy gets no status. The job runs only while the laptop is awake,
+status), with the App's key from Keychain. Without `stagingStatus` it posts as the `gh` login
+of whoever installed it, which the prod-pin check doesn't count. Each status only once
+(`posted.json`). A pin that never got Synced and Healthy gets no status. The job runs only while the laptop is awake,
 as the cluster does.
 
 ```bash
@@ -501,7 +501,7 @@ The App's key (rotate it the same way, when it may have leaked):
 
 A status the check doesn't count: `gh api repos/easypeasyops/platform/commits/<sha>/statuses
 --jq '.[] | .context + " " + .creator.login + " " + .state'` shows who posted it; only the
-App's `<slug>[bot]` (and, until the switch is proven, the owner) counts.
+App's `<slug>[bot]` counts.
 
 ## Prod chart pins
 

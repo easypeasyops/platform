@@ -16,8 +16,8 @@ whose first parent is main as it was; on main itself the change is already in, s
 Being on main doesn't mean it ran (PT-189): a chart new to prod also needs the commit status
 `deploy/<app>-staging: success` on a commit that pinned it in staging's file, which
 scripts/staging-status.py posts once <app>-staging is Synced and Healthy on it (RUNBOOK,
-Staging's deploy status). Only a status its poster posted counts (PT-290): the owner's
-login, or the GitHub App `stagingStatus.app` in platform.yaml names, as `<app>[bot]`. Anyone
+Staging's deploy status). Only a status its poster posted counts (PT-290): the GitHub App
+`stagingStatus.app` in platform.yaml names, as `<app>[bot]`. Anyone
 else who can write statuses could post the same context. A digest prod has had on main
 needs no status: a rollback is never held up.
 
@@ -38,10 +38,8 @@ import yaml
 # Out of CI, gh fills in {owner}/{repo} from this checkout's remote (PT-279).
 REPO = os.environ.get("GITHUB_REPOSITORY", "{owner}/{repo}")
 CONFIG = yaml.safe_load((Path(__file__).resolve().parent.parent / "platform.yaml").read_text())
-# Who may post deploy/<app>-staging (PT-290). The owner's login goes once the App posts.
-POSTERS = {CONFIG["owner"]["github"]} | (
-    {f"{CONFIG['stagingStatus']['app']}[bot]"} if "stagingStatus" in CONFIG else set()
-)
+# Who may post deploy/<app>-staging (PT-290): the App alone, proven on a real prod pin (#904).
+POSTERS = {f"{CONFIG['stagingStatus']['app']}[bot]"}
 DIGEST = re.compile(r"^  digest: (sha256:[0-9a-f]{64})", re.M)  # chart.digest
 
 
