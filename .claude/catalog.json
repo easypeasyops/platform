@@ -181,7 +181,9 @@
       ],
       "stage": "document",
       "scope": "generic",
-      "uses": []
+      "uses": [
+        "platform-ticket"
+      ]
     },
     {
       "name": "platform-lock-move",

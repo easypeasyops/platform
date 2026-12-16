@@ -14,11 +14,17 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 The setup has layers with separate jobs, so put each lesson in the one that fits it:
 - `CLAUDE.md`: only what every session needs.
 - `.claude/rules/*.md` with `paths:`: what applies to one area of the repo.
-- A skill: a workflow.
+- A skill: a workflow. A `scope: generic` skill keeps this repo's specifics in
+  `.claude/project/<skill>.md`.
+- An agent (`.claude/agents/`): what a subagent must know. Subagents don't read memory.
 - A hook: a "never" that must hold without anyone remembering it.
 - A memory: a fact about the owner or the project.
 
-Keep each change small: configuration is tuning, not architecture.
+Prefer the layer that enforces over the one that reminds: a hook or test holds every time,
+a rule holds when its paths load, prose in a skill holds when it is read and followed.
+Every line in `CLAUDE.md` or an always-loaded rule costs every session, so keep each change
+small (configuration is tuning, not architecture) and remove or merge a line where you can
+instead of only adding one.
 
 ## 1. Gather the friction
 
@@ -32,34 +38,57 @@ conversation was read); don't read whole transcripts. Look for:
   because it no longer fit.
 - **A prompt repeated by hand,** or a workflow done twice with no skill for it.
 - **A CI failure or rerun** whose cause a check, rule or test could have caught earlier.
+- **Time lost:** a long detour, a wrong premise acted on, a step redone.
 
 Quote each item: the message, the command or the failing line.
 
-## 2. Decide what each item becomes
+## 2. Find why the setup let it happen
+
+For each item, check the setup on `origin/main` and name which of these it was. The fix
+depends on it:
+
+| Why | Fix |
+|---|---|
+| **Missing:** nothing says it | Add it to the layer that fits |
+| **Not loaded:** it exists but didn't reach the session (a rule's `paths:` didn't match, a skill's description lacked the phrase the owner used, a subagent's brief left it out) | Fix the trigger, the `paths:` or the agent, not the text |
+| **Ignored:** it loaded but wasn't followed (buried, too long, vague) | Make it shorter and earlier, or move it up a layer to a hook or test |
+| **Wrong:** it said the wrong thing, or two layers disagree | Correct it, and delete the other copy |
+| **Not the setup:** the platform itself lacks a check, test or doc | A ticket through `/platform-ticket`, not a setup change |
+
+Adding more text to fix something that wasn't loaded or was ignored only makes the setup
+longer.
+
+## 3. Decide what each item becomes
 
 | Seen | Becomes |
 |---|---|
-| A skill step wrong, stale or missing | An edit to that skill (`.claude/skills/<name>/SKILL.md`) |
+| A skill step wrong, stale or missing | An edit to that skill (`.claude/skills/<name>/SKILL.md`, or its `.claude/project/` file for a repo specific) |
+| A skill that didn't trigger | Its `description`: the owner's words as a trigger phrase |
 | A rule needed only in one area | A line in `.claude/rules/<area>.md`, or a new file with `paths:` |
 | A "never" broken or nearly broken | A rule in `.claude/hooks/guard.py` plus a case in `tests/test_claude_hooks.py` |
+| Something a subagent got wrong | Its agent file, or the brief the skill gives it |
 | The same workflow done by hand 2+ times | A new skill: name, trigger phrases, steps |
 | A fact about the owner or the project | A memory file (global CLAUDE.md, "Memory") |
 | A skill not owned here (`~/.claude/skills`, a plugin) | The exact change, proposed only |
 
 Give each item a confidence:
-- **Seen once:** a note only. Don't change the setup for one occurrence.
-- **Seen 2 or more times, or a "never" broken once:** propose a change.
+- **Seen once:** search past sessions for the same friction first; a match makes it twice.
+  Still once: a note only. Don't change the setup for one occurrence.
+- **Seen 2 or more times, a "never" broken once, or one that cost prod or hours:** propose
+  a change.
 
-Before proposing, check that the change isn't there already: read the current skill, rule or
-hook on `origin/main`.
+Each proposed change says how it will be shown to work: a test case for a hook, the
+owner's exact phrase in a description, the file that now matches a rule's `paths:`, or the
+step a rerun of the session would now take.
 
-## 3. Propose
+## 4. Propose
 
-Present one table: the quote, where the change goes, and the confidence. Under it, put the
-exact diff for each proposed change. Leave out anything that only restates what a skill
+Present one table: the quote, why (from step 2), where the change goes, the confidence and
+how it's shown to work. Under it, put the exact diff for each proposed change, with the
+lines it removes as well as adds. Leave out anything that only restates what a skill
 already says.
 
-## 4. Apply on the owner's yes
+## 5. Apply on the owner's yes
 
 - **Repo changes:**
   - One PR per concern, from `origin/main` in the session's own worktree.
@@ -68,6 +97,7 @@ already says.
   - Squash auto-merge, with no tool attribution. The description says it changes nothing in
     the cluster.
 - **Memory files:** write them directly.
+- **Tickets** (the "not the setup" items): file them through `/platform-ticket`.
 - **Changes proposed only:** say where each one goes.
 
 Report what changed, with PR links, and what was left as a note.
