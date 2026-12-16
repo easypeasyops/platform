@@ -422,3 +422,39 @@ def test_the_ci_failure_and_lock_move_skills_find_the_same_app_repos() -> None:
     assert finds[0] == finds[1], "the two skills find the app repos differently"
     for skill in skills:
         assert not re.search(r"for r in [\w-]+ [\w-]+", skill.read_text()), f"{skill}: a repo list"
+
+
+# The Jira key and Confluence space as a skill writes them in a query, a ref or a title: in
+# their place a skill writes `<key>` and `<space>`, defined from platform.yaml as it loads.
+# Ticket numbers cited as history (an example's own ticket) and the descriptions' quoted
+# phrases (matched before the skill loads) stay.
+KEY, SPACE = ATLASSIAN["project"], ATLASSIAN["space"]
+KEY_USE = re.compile(
+    rf"project = {KEY}\b|projectKey(?:OrId)?: {KEY}\b|\b{KEY}-(?:<n>|n\b)"
+    rf"|\b{KEY.lower()}-<n>|claim {KEY}-|space = \"{SPACE}\""
+)
+
+
+def _instructions(text: str) -> str:
+    return "\n".join(line for line in text.splitlines() if not line.startswith("description:"))
+
+
+def test_no_skill_or_agent_hard_codes_the_jira_key_or_space() -> None:
+    copies = [
+        name
+        for name, text in tracked().items()
+        if name.startswith((".claude/skills/", ".claude/agents/"))
+        and KEY_USE.search(_instructions(text))
+    ]
+    assert copies == [], "write <key> or <space> and define it from platform.yaml"
+
+
+def test_a_skill_that_writes_key_or_space_defines_it() -> None:
+    skills = sorted((ROOT / ".claude/skills").glob("*/SKILL.md"))
+    for placeholder, key in (("<key>", "atlassian.project"), ("<space>", "atlassian.space")):
+        users = [s for s in skills if placeholder in _instructions(s.read_text())]
+        assert users, f"no skill writes {placeholder}: the test lost its subject"
+        for skill in users:
+            text = skill.read_text()
+            assert f"`{placeholder}` is `{key}`" in text, skill.parent.name
+            assert INJECTION in text, skill.parent.name

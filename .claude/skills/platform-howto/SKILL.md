@@ -4,9 +4,9 @@ stage: run
 description: Follow any PLAT how-to guide (Add a secret, Add a database, Add an SLO and its alerts, Add a CronJob, Send an app's alerts to Slack, Ship a release as a canary, Remove an app, ...) on a real app, reading the guide live from Confluence instead of a copy. Adds the session's rules on top, defers to a dedicated skill where one exists, and reports a wrong or missing step. Use when the owner says "add a secret to shortly", "give links a database", "add an SLO for aipostit", "did aipostit's purge cronjob run", "send links' alerts to Slack", "ship this release as a canary", "remove rust-hello" or "follow the how-to for ...".
 ---
 
-# Follow a PLAT how-to guide
+# Follow a wiki how-to guide
 
-The guides are the children of PLAT's
+The guides are the children of `<space>`'s
 [How-to guides](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/884737). Read
 them live, every time: this skill holds the rules, never a guide's steps. Without the
 Atlassian connector, say so and stop.
@@ -16,6 +16,8 @@ Atlassian connector, say so and stop.
 The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
+
+In commands below, `<space>` is `atlassian.space`.
 
 List the guides at run time (cloudId `atlassian.cloudId`), by title, not by a page ID
 (IDs are one site's, PT-283): `searchConfluence` with

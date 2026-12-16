@@ -10,7 +10,9 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-The how is PLAT's
+In commands below, `<space>` is `atlassian.space`.
+
+The how is `<space>`'s
 [Find everything one request logged](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/1114348),
 and the store is `docs/RUNBOOK.md`, "Logs" and "The access log". Read them from `main`;
 don't copy them here.

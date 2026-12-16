@@ -34,8 +34,8 @@ Check these, and only these (generic bugs, style and security are the `code-revi
 4. **Policy PRs name images.** A change under `deploy/policies/` says in the description which
    images it newly admits or refuses. Missing or vague: a finding.
 5. **PR hygiene**, when there is a description: no tool attribution, says what it changes on
-   the cluster (or that it changes nothing there), `PT-<n>: ...` for a ticket, and no
-   auto-merge if it touches `apps/<app>/envs/prod.yaml`.
+   the cluster (or that it changes nothing there), `<key>-<n>: ...` for a ticket (the key
+   is `atlassian.project` in `platform.yaml`), and no auto-merge if it touches `apps/<app>/envs/prod.yaml`.
 
 Report each finding as `file:line`, the rule (quote `CLAUDE.md`'s words), what breaks for whom,
 and the smallest fix. Then list the checks that passed in one line each. Say what you could not

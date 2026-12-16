@@ -10,9 +10,9 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<space>` is `atlassian.space`.
 
-The steps are the PLAT guide
+The steps are the `<space>` guide
 [My pod was refused](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/884779),
 and the messages, causes and break glass are `docs/RUNBOOK.md`, "Admission policy refuses
 pods". Read both from `main`; don't copy them here.

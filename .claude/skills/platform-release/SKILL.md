@@ -10,7 +10,7 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names).
 
 Which one: the request names it ("the chart", "servicemonitor"); a bare version that fits
 both, ask.
@@ -19,7 +19,7 @@ both, ask.
 |---|---|---|
 | Path | `charts/service` | `tools/servicemonitor` |
 | Version | `Chart.yaml` `version` | `pyproject.toml` `version`, then `uv lock -q` there |
-| Branch, PR title | `release-chart-<v>`, `service chart <v>` | `servicemonitor-<v>`, `servicemonitor <v>: <what it ships> (PT-n, …)` |
+| Branch, PR title | `release-chart-<v>`, `service chart <v>` | `servicemonitor-<v>`, `servicemonitor <v>: <what it ships> (<key>-n, …)` |
 | Tag, workflow | `service/v<v>`, `release-chart.yml` | `servicemonitor/v<v>`, `release.yml` |
 | Verify the digest | `gh attestation verify oci://ghcr.io/<org>/charts/service@<digest> --owner <org> --signer-workflow <platform>/.github/workflows/release-chart.yml` | `scripts/verify-image.sh ghcr.io/<platform>/servicemonitor@<digest>` |
 | Then | `/platform-chart-pin`, app by app | the ops deploy, step 4 |
@@ -85,7 +85,7 @@ is a new patch.
    `tools/servicemonitor/deploy/envs/ops.yaml`, commented `# servicemonitor/v<v>`, and
    nothing else. A release that needs a newer chart (0.9.0 needed 1.10.0, #424) also needs
    `/platform-chart-pin servicemonitor <chart>`: say so.
-2. Title `servicemonitor-ops: release <v>, <summary> (PT-n)`; the description gives from
+2. Title `servicemonitor-ops: release <v>, <summary> (<key>-n)`; the description gives from
    and to, the digest and its release run, and that on merge servicemonitor-ops rolls to
    the new image. Squash auto-merge (ops isn't prod).
 3. After the merge, `scripts/app-status.sh servicemonitor-ops --expect <digest>` exits 0
