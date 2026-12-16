@@ -2,7 +2,7 @@
 name: platform-ideas
 scope: generic
 stage: plan
-description: Come up with new, high-value ideas for the platform and, once the owner picks them, file them in Jira as PT epics and tickets. Use when they ask for "new ideas", "what should we build next", "what's missing", "how do we raise the radar", or "add epics and tickets for ...".
+description: Come up with new, high-value best-practice ideas that make the platform more reliable, scalable and maintainable and, once the owner picks them, file them in Jira as PT epics and tickets. Use when they ask for "new ideas", "what should we build next", "what's missing", "how do we raise the radar", or "add epics and tickets for ...".
 ---
 
 # Platform ideas
@@ -17,9 +17,17 @@ This repo's part of the skill, which wins where it says more:
 
 !`cat "$(git rev-parse --show-toplevel)/.claude/project/ideas.md"`
 
-Find the few changes that would help the platform most, ideas the owner wouldn't have listed
-themselves: grounded in what the repo shows today, new to the board, each teaching
-a best practice. `/platform-ticket`'s Jira rules apply.
+Find the few changes that would most improve the platform's **reliability, scalability and
+maintainability**: established best practices the owner wouldn't have listed themselves,
+grounded in what the repo shows today and new to the board. `/platform-ticket`'s Jira rules
+apply.
+
+- **Reliable:** it fails less, fails safely, and recovers by itself or by a tested step
+  (SLOs and error budgets, failover and restore drills, safe rollouts, admission policy).
+- **Scalable:** more apps, load, environments or clusters without more hand work or a
+  redesign (resource budgets, autoscaling, self-service onboarding, multi-cluster).
+- **Maintainable:** easy to change, test, upgrade and hand over (tests and gates in CI,
+  pinned and automated upgrades, one source of truth, docs that can't drift).
 
 ## 1. Gather the evidence (read only)
 
@@ -40,19 +48,22 @@ Draft about 12, keep the best 5 to 8. Each must be:
   before, because only open tickets were searched). A tracked gap can outlive the work that
   closed it; check it against shipped tickets before quoting it. One that
   nearly covers it gets a comment instead.
-- **Evidenced:** a gap this repo tracks, a repeated fix, a slow job, a hand step, or an industry
-  practice the platform lacks; quote it and say where.
-- **On goal:** this repo's part says what the goal is.
+- **A best practice:** a named, established practice (from SRE, Kubernetes, CNCF, DORA or
+  the tool's own docs) that serves one of the three, not a one-off fix. Name the practice
+  and the pillar.
+- **Evidenced:** a gap this repo tracks, a repeated fix, a slow job, a hand step, or the
+  practice missing here; quote it and say where.
+- **On goal:** ranked by what it does for the three; this repo's part says how to weigh
+  them.
 - **Sized:** one PR or a short stack; bigger is an epic with stories.
 
-Mix them as this repo's part says; otherwise one that fills the biggest gap, one that
-removes a hand step, one that teaches a new practice.
+Mix them: at least one per pillar, then as this repo's part says.
 
 ## 3. Show them
 
 Lead with the one you'd do first and why, then:
 
-| # | Idea | Why it helps (evidence) | Gap it fills | Size | Epic |
+| # | Idea | Pillar: practice | Why it helps (evidence) | Size | Epic |
 |---|---|---|---|---|---|
 
 Size: S (under a day, one PR), M (a short stack), L (a new epic). Epic: an existing one, or

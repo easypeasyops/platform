@@ -153,7 +153,7 @@
       "name": "platform-ideas",
       "kind": "skill",
       "path": ".claude/skills/platform-ideas/SKILL.md",
-      "summary": "Come up with new, high-value ideas for the platform and, once the owner picks them, file them in Jira as PT epics and tickets.",
+      "summary": "Come up with new, high-value best-practice ideas that make the platform more reliable, scalable and maintainable and, once the owner picks them, file them in Jira as PT epics and tickets.",
       "triggers": [
         "new ideas",
         "what should we build next",

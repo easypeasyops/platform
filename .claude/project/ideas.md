@@ -15,7 +15,14 @@ loads it after `platform.yaml`, so `<context>` means the same here.
 
 ## The goal
 
-A fast loop on a laptop cluster. Laptop-sleep and production-grade HA rank low unless the
-evidence is strong. Mix the ideas: one that raises the lowest radar axis, one that removes
-a hand step, one that teaches a new practice (SLO alerting, policy tests, chaos drills,
-SBOM diffing, preview environments, cost or resource budgets).
+A platform its apps can rely on, that takes more apps and clusters without more hand work,
+and that one engineer can keep changing safely: proven on scheduled kind and cloud runs,
+not only on the laptop. Weigh ideas by what they do for those three, then by the lowest
+radar axis (name it in the evidence). Laptop-only conveniences (sleep, local speed) rank
+low unless they block one of the three.
+
+Practices this platform doesn't have yet are good candidates, for example: error budgets
+and burn-rate alerts per app, PodDisruptionBudgets and topology spread, backup restore
+tests, progressive delivery for every app, per-namespace resource quotas, autoscaling,
+upgrade automation with version-skew checks, contract tests for the reusable workflows and
+the chart. Check each against the board and `origin/main` first.
