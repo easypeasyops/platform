@@ -15,9 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/check-prod-follows-staging.py"
 CONFIG = yaml.safe_load((ROOT / "platform.yaml").read_text())
 OWNER = CONFIG["owner"]["github"]
-# Who may post, as the check names them: the owner, and the App once platform.yaml names it.
-APP_BOT = {f"{CONFIG['stagingStatus']['app']}[bot]"} if "stagingStatus" in CONFIG else set()
-POSTERS = " or ".join(sorted({OWNER} | APP_BOT))
+# Who may post, as the check names them: the GitHub App platform.yaml names (PT-290).
+POSTER = f"{CONFIG['stagingStatus']['app']}[bot]"
 OLD, NEW, OTHER = ("sha256:" + c * 64 for c in "abc")
 
 
@@ -48,7 +47,7 @@ def _post(repo: Path, sha: str, creator: str, state: str) -> None:
 
 def _ran_healthy(repo: Path, sha: str) -> None:
     """What scripts/staging-status.py posts once shortly-staging is Synced and Healthy."""
-    _post(repo, sha, OWNER, "success")
+    _post(repo, sha, POSTER, "success")
 
 
 @pytest.fixture
@@ -112,27 +111,35 @@ def test_prod_to_a_digest_staging_has_on_main_but_never_ran_healthy_is_refused(
 
 
 def test_a_success_status_someone_else_posted_is_refused_naming_who_may_post(repo: Path) -> None:
-    """Anyone who can write statuses can post the context; only the owner's counts (PT-290)."""
+    """Anyone who can write statuses can post the context; only the App's counts (PT-290)."""
     _pin(repo, "staging", NEW)
     _post(repo, _commit(repo, "staging on NEW"), "mallory", "success")
     out = _pull_request(repo, refused=True, prod=NEW)
-    assert f"no deploy/shortly-staging status from {POSTERS} on its pin commit" in out
+    assert f"no deploy/shortly-staging status from {POSTER} on its pin commit" in out
 
 
-def test_the_owners_newest_status_failing_is_refused(repo: Path) -> None:
-    """A success the owner later withdrew with a failure does not count."""
+def test_a_success_status_the_owner_posted_is_refused(repo: Path) -> None:
+    """The owner's login posted until the App proved itself on a real prod pin (#904)."""
+    _pin(repo, "staging", NEW)
+    _post(repo, _commit(repo, "staging on NEW"), OWNER, "success")
+    out = _pull_request(repo, refused=True, prod=NEW)
+    assert f"no deploy/shortly-staging status from {POSTER} on its pin commit" in out
+
+
+def test_the_apps_newest_status_failing_is_refused(repo: Path) -> None:
+    """A success the App later withdrew with a failure does not count."""
     _pin(repo, "staging", NEW)
     pin = _commit(repo, "staging on NEW")
-    _post(repo, pin, OWNER, "success")
-    _post(repo, pin, OWNER, "failure")
+    _post(repo, pin, POSTER, "success")
+    _post(repo, pin, POSTER, "failure")
     assert "has not run Synced and Healthy" in _pull_request(repo, refused=True, prod=NEW)
 
 
 def test_a_failure_someone_else_posted_on_top_is_ignored(repo: Path) -> None:
-    """Only the owner's statuses decide, so another login can't block a good pin either."""
+    """Only the App's statuses decide, so another login can't block a good pin either."""
     _pin(repo, "staging", NEW)
     pin = _commit(repo, "staging on NEW")
-    _post(repo, pin, OWNER, "success")
+    _post(repo, pin, POSTER, "success")
     _post(repo, pin, "mallory", "failure")
     assert _pull_request(repo, prod=NEW) == ""
 
