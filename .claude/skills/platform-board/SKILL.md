@@ -39,6 +39,8 @@ in a started sprint: a status alone doesn't put one there.
 - Both: `project = <key> AND statusCategory = "In Progress" AND (sprint is EMPTY OR sprint not in openSprints())`.
   Anything In Progress belongs in the sprint (the owner, 2026-12-09): move each one in
   (`transitionJiraIssue` with `sprint`), even in a Brief, and name them in the report.
+  The transition's result doesn't show the sprint: read each back with
+  `key = <key>-<n> AND sprint in openSprints()` (one row, or move it again).
 
 Ask only for summary, status, priority, labels and assignee: the whole sprint doesn't fit
 one result.
@@ -60,7 +62,8 @@ one result.
   - **May never happen:** a red that needs a real failure. Offer
     to reword the item to a test that shows it; rewording is the owner's call.
 - **Blocked:** a "Waits on" that hasn't happened, the `parked` label, an open "Left for
-  the owner" comment.
+  the owner" comment, or an open ticket it "is blocked by" (the issue's links:
+  `getJiraIssue` with `view: evidence`).
 - **Claim:** `gh api repos/<platform>/git/matching-refs/heads/claim/ --jq '.[] | .ref + " " + .object.sha'`
   lists the `claim/<key>-<n>` refs `/platform-ticket-work` holds; the holder is in the
   `session:` line of `gh api repos/<platform>/git/commits/<sha> --jq .message`
@@ -74,7 +77,9 @@ one result.
   running and it has no open PR. Deleting it is the owner's call.
 
 Flag a status the evidence contradicts: PR merged and Done when holds but still In
-Progress, or In Progress with no PR and no recent comment.
+Progress, or In Progress with no PR and no comment in 3 days (stalled: say what it waits
+on, or that nothing shows).
+
 
 ## 3. Plan only: priority and sprint
 
@@ -85,15 +90,20 @@ Priority comes from what is true today, not from age:
 - **Medium:** wanted next, nothing blocks it.
 - **Low:** parked, or waiting on a decision or an event.
 
-Put what can start now in the sprint, highest first, no more than it can finish. Parked
-and waiting tickets stay in the backlog.
+Put what can start now in the sprint, highest first, no more than it can finish: about
+what closed in the last 14 days (`project = <key> AND issuetype != Epic AND resolved >= -14d`,
+`searchResultMode: count`), less what is already In Progress. Say the number you used.
+Parked and waiting tickets stay in the backlog. Read each move back as in section 1, and
+each priority change in the report's was/now column.
 
 ## 4. Report
 
 Lead with the answer:
 
-1. **Next:** one ticket and why: the highest priority that can start now (not parked,
-   waiting or held by another session), from the sprint or the backlog. A backlog one
+1. **Next:** one ticket and why. Finishing comes before starting: a ticket that can close
+   now (merged, Done when holds) or one that unblocks others goes first; else the highest
+   priority that can start now (not parked, waiting or held by another session), from the
+   sprint or the backlog. Ties: what this repo's part says. A backlog one
    needs a sprint move first (Brief offers it, Plan makes it). Two that touch different
    files can run side by side: say so.
 2. **Table:** ticket, status, sprint or backlog (Plan: priority was and now), the evidence
