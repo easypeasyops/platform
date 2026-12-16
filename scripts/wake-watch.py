@@ -15,8 +15,9 @@ wake is due, and it runs `cluster.sh wake` once:
 
 - Docker not answering yet (it resumes after the Mac): it waits for the next run.
 - The cluster down (no running kind node): nothing to wake, and nothing logged.
-- Another `cluster.sh` step or a kind e2e running: it waits for the next run, so two
-  cluster-loading steps never overlap (cluster.sh has no lock of its own).
+- Another `cluster.sh` step or a kind e2e running: it waits for the next run, so the wake
+  doesn't overlap them (cluster.sh has no lock of its own). A Docker-backed test in another
+  session isn't seen; the wake is light (one container restarted).
 - `cluster.sh wake` failing (the API server not back yet): it tries again on the next run,
   up to ATTEMPTS times.
 

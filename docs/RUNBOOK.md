@@ -137,8 +137,8 @@ itself (PT-306): `scripts/wake-watch.py`, the launchd agent `com.easypeasyops.wa
 minute and at a wake. When the wall clock moved more than 5 minutes past the Mac's awake clock
 (`CLOCK_UPTIME_RAW`, which stops in a sleep) since its last run, it runs `cluster.sh wake` once,
 from the main checkout. It does nothing while the cluster is down, waits while Docker isn't
-answering yet or another `cluster.sh` step or kind e2e runs (one cluster-loading step at a
-time), and tries a failing wake 3 times. It runs `cluster.sh wake` on a copy of
+answering yet or while another `cluster.sh` step or `kind-e2e.sh` runs (a Docker-backed test
+in another session isn't seen: the wake restarts one container), and tries a failing wake 3 times. It runs `cluster.sh wake` on a copy of
 `~/.kube/config`, so your current kube context stays as it was.
 
 **Install**, or update after a change to the script or `scripts/wake-watch.plist`
