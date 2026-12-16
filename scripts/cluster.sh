@@ -1034,13 +1034,18 @@ down() {
   kind delete cluster --name "$CLUSTER"
 }
 
+case "${1:-}" in
+  up | create | install | wake | down) cluster_lock "$1" ;;
+esac
 # The subcommand runs in a subshell, so its own EXIT trap (install's reports) leaves the
 # lock's alone; this shell, the lock's holder, releases it when the subshell ends.
+(
 case "${1:-}" in
-  up) cluster_lock up; (up) ;;
-  create) cluster_lock create; (create) ;;
-  install) cluster_lock install; (install) ;;
-  wake) cluster_lock wake; (wake) ;;
-  down) cluster_lock down; (down "${2:-}") ;;
+  up) up ;;
+  create) create ;;
+  install) install ;;
+  wake) wake ;;
+  down) down "${2:-}" ;;
   *) echo "usage: $0 up|create|install|wake|down [--purge-backups]" >&2; exit 2 ;;
 esac
+)
