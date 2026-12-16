@@ -14,6 +14,11 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`.
 
+This repo's part of the skill (its repos, its known causes, its owner's calls), which wins
+where it says more:
+
+!`cat "$(git rev-parse --show-toplevel)/.claude/project/ci-failure.md"`
+
 The argument is one or more PR numbers, sometimes mistyped (a dollar sign for `#`).
 
 Never write a positional shell variable (a dollar sign and a digit) in this file: the
@@ -22,13 +27,8 @@ nonsense. Use `gh --json ... -q` filters.
 
 ## 1. Find the repo
 
-The repo the conversation names, or look in all of them: the platform and the app repos,
-each org repo holding a `platform.lock`. PR numbers overlap across repos.
-
-```bash
-apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
-  while read -r r; do gh api "repos/<org>/$r/contents/platform.lock" --silent && echo "$r"; done)
-```
+The repo the conversation names, or look in all of them: this repo and the others its part
+lists (as `$apps`). PR numbers overlap across repos.
 
 ```bash
 for r in <github.repo> $apps; do
@@ -56,33 +56,26 @@ gh run view <run-id> -R <org>/<repo> --log-failed | sed 's/\x1b\[[0-9;]*m//g' \
 
 - The run id follows `/runs/` in the link. Skip `ci`: the gate fails whenever another job
   does.
-- Pending isn't failed: say what still runs (kind e2e takes 13 to 23 minutes).
+- Pending isn't failed: say what still runs.
 - The jobs API (`gh api repos/<org>/<repo>/actions/jobs/<job-id>/logs`) can come
-  back empty for a finished job (hotel_social_posts #246, app-template #32): use it only
-  while the run goes, with `grep -a`. Read around a hit with `sed -n '<a>,<b>p'`. The kind
-  e2e prints `ok` and `FAIL:` lines; an image scan prints Trivy's `Total:` and a row per CVE.
+  back empty for a finished job: use it only while the run goes, with `grep -a`. Read
+  around a hit with `sed -n '<a>,<b>p'`.
 
 ## 4. Classify it
 
-- **Real:** the error is in what the PR touches (#274: a test's namespace set; #430:
-  check-apps wanted a front-door probe).
+- **Real:** the error is in what the PR touches.
 - **Flaky:** the job passed on the same code elsewhere
   (`gh run list -R <org>/<repo> --limit 25 --json databaseId,headBranch`, then
-  `gh run view <id> --json jobs`). Known: links' `GitOps: analysis runs for the canary: ''`,
-  the drill's cleanup Job stuck Pending, an admission refusal reported by the other Kyverno
-  policy.
+  `gh run view <id> --json jobs`), or this repo's part knows it.
 - **Infra:** a runner, registry, Sigstore or network error while `main` passed minutes
   before (`gh run list -R <org>/<repo> --workflow ci.yml --branch main -L 5`).
-- **Stale:** `main` has the fix (rebase); a CVE every PR hits (fix it in its own PR, as
-  links #182, then rebase); the app's `platform.lock` is behind what the check expects
-  (links #157). In hotel_social_posts, "aipostit's SLO rules match their spec" fails when
-  the platform's generator changed: regenerate at the lock's commit (`/platform-lock-move`).
+- **Stale:** `main` has the fix (rebase); a CVE every PR hits (fix it in its own PR, then
+  rebase); a pin the check expects to have moved.
 - **Already fixed:** a red run on `main` (push, schedule or dispatch) can be older than the
   fix for its error. Before calling it open, find a merged PR or Done ticket naming that
   error, then `git merge-base --is-ancestor <fix sha> <the run's headSha>`. If the fix isn't
   an ancestor, the run predates it. A green run that includes the fix is the proof; quote
-  both. PT-158's three red EKS runs had two of these: PT-236's `/openapi/v2` retry and
-  PT-241's suspended oncall-drill.
+  both.
 
 ## 5. Act
 
@@ -92,10 +85,10 @@ gh run view <run-id> -R <org>/<repo> --log-failed | sed 's/\x1b\[[0-9;]*m//g' \
   same failure again is real, or a ticket to propose.
 - **Already fixed:** nothing to change; say which fix and which green run show it.
 - **Stale:** `git rebase origin/main` and `git push --force-with-lease`, on the PR's own
-  branch only. A pin that must move is `/platform-lock-move`.
+  branch only. A pin that must move: what this repo's part says.
 
-The owner's call: merging a links code or CI PR (never auto-merged there), a prod env file, a
-failure that needs a design choice (links #157's two options), a new ticket.
+The owner's call: a failure that needs a design choice, a new ticket, and what this repo's
+part adds.
 
 ## 6. Report
 
