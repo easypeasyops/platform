@@ -44,10 +44,12 @@ In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<gi
 3. Turn its "Done when" into the checks you'll run after the merge. Check first that the
    work isn't already done: the ticket Done, a merged `PT-<n>` PR, or each item already
    true on `origin/main` (grep the files it names, and search Done tickets for the same
-   title: PT-296 repeated PT-190's shipped cooldown). Then report it with the evidence,
-   release the claim and stop. An item outside this repo (a user-level skill, a memory, a
-   notes file) isn't a PR's: name it in the report as the owner's session's step, with the
-   exact change, and leave the ticket In Progress for it (PT-292's `/day-start` item).
+   title: PT-296 repeated PT-190's shipped cooldown). If it is, close it per
+   `/platform-ticket` section 4 (no work done: the comment names what covers it), release
+   the claim and stop. An item outside this repo (a user-level skill, a memory, a notes
+   file) isn't a PR's: do the rest, then name that item in the report as the owner's
+   session's step, with the exact change (PT-292's `/day-start` item; section 5 step 2
+   leaves the ticket In Progress for it).
 4. A branch `pt-<n>-<slug>` from `origin/main`, in the session's own worktree when it runs in
    one (`git switch -c`: a hook refuses writes to any other worktree); otherwise a new
    worktree on that branch. Never another session's branch.
@@ -103,9 +105,10 @@ demo branches (PT-293).
    `bind_pr` if needed). Without the `ccd_pr` tools (a terminal session), say so in one
    line and suggest `/steward` on the branch.
 5. Watch for the merge yourself; never ask the owner whether it merged. Start a background
-   wait on the PR's state (`gh pr view <n> --json state 2>/dev/null` about once a minute,
-   `run_in_background`; `gh event listen` gets HTTP 403 for this account, and `2>/dev/null`
-   keeps the hint `gh` prints suggesting it out of the output) and go to step 5
+   wait on the PR's state (`gh pr view <n> --json state` about once a minute,
+   `run_in_background`; `gh event listen` gets HTTP 403 for this account: send every `gh`
+   call's stderr to `/dev/null` to keep the hint it prints out of the output, and treat an
+   empty answer as an error to report, not as "not merged yet") and go to step 5
    when it says `MERGED`. A `CLOSED` PR: say so and stop. CI isn't polled: Auto-fix brings
    failures to the session. Without Auto-fix (no `ccd_pr` tools), the same wait checks CI
    too: `gh pr checks <n>`, a failed check spotted with `awk -F'\t' '$2 == "fail"'` (the
