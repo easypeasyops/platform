@@ -1479,6 +1479,29 @@ fails the run.
   that PR merges. Check it now with `uv run --script scripts/expiries.py`, or
   `gh workflow run expiries.yml`.
 
+## Schedule watch
+
+GitHub delays and drops scheduled runs in this repo (PT-96), and most scheduled workflows
+report a red run only by GitHub's email (PT-293). `schedule-watch.yml` (daily, 08:37 in Los
+Angeles, and on dispatch) runs `scripts/schedule-watch.py` over every workflow with an
+`on.schedule` and posts one message to #platform-alerts, as the alerts bot, with a line per
+workflow off schedule. All on time: no post. It reruns nothing, and the cloud runs' and the
+nightly's own reports stay.
+
+- **`latest scheduled run (<time>) ended failure: <url>`** (or `timed_out`,
+  `startup_failure`): open the run. It repeats daily until a scheduled run of that workflow
+  ends otherwise; a dispatched run doesn't clear it.
+- **`no scheduled run since <time>, over <n> hours ago (cron ...)`**: no scheduled run started
+  within the cron's longest gap, at least a day, plus 12 hours (a sub-daily cron gets a day:
+  GitHub runs the reapers' 3-hourly crons every 8 to 24 hours). `when GitHub registered it`
+  is a new workflow that never ran on schedule. Check the workflow isn't disabled
+  (`gh workflow list --all`), then start it by hand (`gh workflow run <file>`) if the run
+  matters now.
+
+A skipped run (a dormant workflow whose job a repository variable skips), a cancelled one and
+one still running count as on time. Check now with `uv run --script scripts/schedule-watch.py`
+(it reads the runs with your `gh` login), or `gh workflow run schedule-watch.yml`.
+
 ## App CronJob and Job alerts
 
 To the app's own channel, #<app>-alerts-<env> (Slack alerts, above), for every app's
