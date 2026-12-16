@@ -52,8 +52,11 @@ diagnostics() {
 }
 trap diagnostics EXIT
 
+# Client-side apply, not Helm 4's default server-side one: Argo Rollouts owns the stable and
+# canary Services' selectors and the route's weights, and a server-side upgrade fails on
+# that conflict (GKE run 49908722465); forcing it would point stable at the bad pods too.
 release() { # release <digest>: oncall-drill at that digest, canary on
-  helm upgrade --install "$APP" "$chart" --namespace "$NS" --values "$values" \
+  helm upgrade --install "$APP" "$chart" --namespace "$NS" --server-side=false --values "$values" \
     --values "$ROOT/deploy/kind/e2e-values.yaml" --set canary.enabled=true \
     --set-json "gateway.hostnames=[\"$HOST\"]" --set "image.digest=$1" >/dev/null
 }
