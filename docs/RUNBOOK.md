@@ -3061,7 +3061,7 @@ CI role admits a token from main only. Target: under 45 minutes, teardown includ
 part of the `ci` gate. Mondays at the GKE run's time (13:41 UTC), so both run on the same
 commit, and on a merge that changes what it tests: `infra/aws/**`, `deploy/profiles/eks/**`,
 `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
-`.github/actions/setup-eks/**`, `.github/workflows/cloud-run.yml` or
+`scripts/lib/alert-drill.sh`, `.github/actions/setup-eks/**`, `.github/workflows/cloud-run.yml` or
 `.github/workflows/eks-e2e.yml`. One at a time (the `eks-e2e` concurrency group). A cluster
 made by hand in the account (a laptop run) collides with it on the secrets' names, and the
 reaper deletes it after 3 hours: destroy it within that.
