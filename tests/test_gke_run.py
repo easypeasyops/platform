@@ -304,6 +304,23 @@ def test_the_restore_drill_runs_after_the_apps_checks_and_before_the_teardown() 
     assert install["env"]["BACKUPS"] == "1"
 
 
+def test_the_canary_drill_runs_with_the_apps_after_their_checks_and_before_the_restore_drill() -> (
+    None
+):
+    """PT-304: the run job's step that runs scripts/canary-drill.sh, only when the run has apps."""
+    steps = _run_steps()
+    names = [s.get("name", "") for s in steps]
+    assert names.count("The canary drill") == 1
+    canary = names.index("The canary drill")
+    assert (
+        names.index("The apps, as kind's e2e checks them")
+        < canary
+        < names.index("The restore drill")
+    )
+    assert steps[canary]["if"] == "inputs.apps"
+    assert steps[canary]["run"].strip() == "scripts/canary-drill.sh"
+
+
 def _fake_drill_kubectl(tmp_path: Path, job: str, log: str) -> None:
     """A kubectl for `drill`: dbcanary's base backup completed and WAL archiving, the drill's
     CronJob there, and its Job ending as `job` ("<succeeded>/<failed>") with `log`."""
@@ -614,6 +631,7 @@ def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
         "infra/gcp/**",
         "deploy/profiles/gke/**",
         "scripts/cloud-run.sh",
+        "scripts/canary-drill.sh",
         "scripts/cloud/gke.sh",
         "scripts/lib/e2e-checks.sh",
         ".github/actions/setup-gke/**",

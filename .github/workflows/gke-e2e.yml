@@ -25,6 +25,7 @@ on:
       - infra/gcp/**
       - deploy/profiles/gke/**
       - scripts/cloud-run.sh
+      - scripts/canary-drill.sh
       - scripts/cloud/gke.sh
       - scripts/lib/e2e-checks.sh
       - .github/actions/setup-gke/**

@@ -3,7 +3,7 @@ name: Cloud run
 # The platform on a cloud (PT-120, PT-152), the same steps for every provider: a fresh
 # cluster from the provider's Terraform root, the platform from this commit installed with
 # the provider's profile, the checks kind's e2e runs on every app namespace
-# (scripts/lib/e2e-checks.sh) and the restore drill, then everything deleted again, in
+# (scripts/lib/e2e-checks.sh), the canary drill and the restore drill, then everything deleted again, in
 # order: what Kubernetes made in the cloud first (drain), then `terraform destroy`, then a
 # check that nothing of the run is left. What only one cloud does is its hooks:
 # scripts/cloud/<provider>.sh, through scripts/cloud-run.sh <provider>, and the provider's
@@ -178,6 +178,14 @@ jobs:
         run: |
           . scripts/lib/e2e-checks.sh
           watchdog_check
+
+      # A bad release stopped by its canary (PT-304): oncall-drill v0.2.0 (`/` answers 500)
+      # shipped as a canary over v0.1.0, in a namespace of its own. Fails unless the analysis
+      # aborts it and every probe of stable answers. About 6 minutes.
+      - name: The canary drill
+        if: inputs.apps
+        timeout-minutes: 15
+        run: scripts/canary-drill.sh
 
       # A backup proven by restoring it (PT-137): dbcanary's first base backup and WAL in the
       # run's bucket, then its restore drill, run once now. A failed drill fails the run.
