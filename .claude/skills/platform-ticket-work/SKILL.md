@@ -111,8 +111,9 @@ demo branches (PT-293).
    empty answer as an error to report, not as "not merged yet") and go to step 5
    when it says `MERGED`. A `CLOSED` PR: say so and stop. CI isn't polled: Auto-fix brings
    failures to the session. Without Auto-fix (no `ccd_pr` tools), the same wait checks CI
-   too: `gh pr checks <n>`, a failed check spotted with `awk -F'\t' '$2 == "fail"'` (the
-   Mac's `grep` has no `-P`). A red check is `/platform-ci-failure`. It checks the PR
+   too: `gh pr checks <n> --json name,bucket --jq '.[] | select(.bucket == "fail") | .name'`
+   names a failed check (no awk field like the second column here: a skill invoked with
+   arguments has its dollar-number words replaced, which garbled the awk form). A red check is `/platform-ci-failure`. It checks the PR
    still merges as well, `--json state,mergeable`: a conflict is no failed check, and
    auto-merge just waits on it (#857 sat `CONFLICTING` after PT-277 and PT-279 merged into
    `platform.yaml` first). On `CONFLICTING`, rebase on `origin/main`, keep both sides where
