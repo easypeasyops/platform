@@ -1,3 +1,4 @@
+{{- /* PT-310 demo, do not merge: a template change with no CHANGELOG line. */}}
 {{- if include "service.canaryAnalysis" . }}
 {{- $a := .Values.canary.analysis }}
 {{- /* Argo's own placeholders, kept away from Helm's template engine. */}}
