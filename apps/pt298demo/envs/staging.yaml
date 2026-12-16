@@ -1,0 +1,12 @@
+# PT-298 demo, never merged: an app with no alert route.
+app: pt298demo
+env: staging
+chart:
+  version: 1.12.2
+  digest: sha256:18a4a25ab706cd712889a6b68c8ba08dc44d77cdcf4aa358dbfbfee489d4bab9
+values:
+  repoURL: https://github.com/easypeasyops/oncall-drill.git
+  revision: main
+  files:
+    - apps/oncall-drill/deploy/service/values.yaml
+    - apps/oncall-drill/deploy/envs/staging.yaml
