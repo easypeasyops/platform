@@ -1,7 +1,7 @@
 # The house format
 
 How a ticket or epic is written. `/platform-ticket` and `/platform-ideas` both file with
-it. PT-134, PT-135 and PT-145 are good models.
+it. Good models are in this repo's examples (`.claude/project/ticket.md`).
 
 - **Type:** Story for an outcome, Task for a chore or fix, Bug for an incident, Epic for a
   goal that needs several stories.
@@ -10,11 +10,11 @@ it. PT-134, PT-135 and PT-145 are good models.
 - **Summary:** what is true when it's done, as one plain sentence of about 60 to 110
   characters. Don't start it with "Add" or "Implement". When the ticket is about an app
   repo, start with its name, as in "links: ...". An epic is named as an outcome too:
-  "<Area>: <what is true when it's done>", as in PT-114 and PT-136.
+  "<Area>: <what is true when it's done>".
 - **Description,** in markdown:
   - `## Problem` (or `## Why`): what's wrong or missing today, with the evidence: numbers,
     file paths and PR numbers. End with where it was found, such as "Found while writing
-    PT-138's tests (#451)".
+    <key>-<n>'s tests (#<pr>)".
   - `## Design` (or `## Approach`): a few bullets, then "Not in scope" where it helps.
   - `## Done when`: bullets, each one checkable, such as a test passing, a CI time, a
     cluster metric or a RUNBOOK section.

@@ -115,4 +115,4 @@ sprint and backlog) means the board is running low: run `/platform-ideas` withou
 asked. Filing what it proposes still waits for the owner's pick.
 
 Quote what you saw and name what you couldn't check. End with `wrap_up`: the recommended
-ticket first ("Start PT-93"), then closing one that is ready.
+ticket first ("Start <key>-<n>"), then closing one that is ready.

@@ -437,6 +437,7 @@ CONTEXT, TIMEZONE = CONFIG["cluster"]["context"], OWNER["timezone"]
 KEY_USE = re.compile(
     rf"project = {KEY}\b|projectKey(?:OrId)?: {KEY}\b|\b{KEY}-(?:<n>|n\b)"
     rf"|\b{KEY.lower()}-<n>|claim {KEY}-|space = \"{SPACE}\""
+    rf"|\b{KEY}-\d+"
     rf"|{re.escape(CONTEXT)}|{re.escape(TIMEZONE)}"
 )
 

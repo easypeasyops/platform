@@ -44,8 +44,8 @@ apply.
 Draft about 12, keep the best 5 to 8. Each must be:
 
 - **New:** not an existing ticket, open or Done (search all summaries for its key words,
-  and check `origin/main` for what it would add: PT-296 repeated PT-190, shipped six days
-  before, because only open tickets were searched). A tracked gap can outlive the work that
+  and check `origin/main` for what it would add: an idea can repeat work shipped days before
+  when only open tickets are searched). A tracked gap can outlive the work that
   closed it; check it against shipped tickets before quoting it. One that
   nearly covers it gets a comment instead.
 - **A best practice:** a named, established practice (from SRE, Kubernetes, CNCF, DORA or

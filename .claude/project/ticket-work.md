@@ -8,6 +8,11 @@ loads it after `platform.yaml`, so `<key>`, `<platform>` and `<context>` mean th
 A PR that changes an `apps/<app>/envs/prod.yaml`, and a breaking change for apps (CLAUDE.md:
 expand, migrate, contract).
 
+## Examples
+
+- A ticket that repeated shipped work: PT-296 repeated PT-190's cooldown.
+- An item outside this repo: PT-292's `/day-start` item, a user-level skill.
+
 ## Before the change
 
 Read `docs/DESIGN.md` and `docs/RUNBOOK.md` for the part you touch.

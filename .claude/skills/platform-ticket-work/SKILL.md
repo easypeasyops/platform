@@ -50,12 +50,12 @@ says more:
 3. Turn its "Done when" into the checks you'll run after the merge. Check first that the
    work isn't already done: the ticket Done, a merged `<key>-<n>` PR, or each item already
    true on `origin/main` (grep the files it names, and search Done tickets for the same
-   title: PT-296 repeated PT-190's shipped cooldown). If it is, close it per
+   title: a ticket can repeat one already shipped). If it is, close it per
    `/platform-ticket` section 4 (no work done: the comment names what covers it), release
    the claim and stop. An item outside this repo (a user-level skill, a memory, a notes
    file) isn't a PR's: do the rest, then name that item in the report as the owner's
-   session's step, with the exact change (PT-292's `/day-start` item; section 5 step 2
-   leaves the ticket In Progress for it).
+   session's step, with the exact change (section 5 step 2 leaves the ticket In Progress
+   for it).
 4. A branch `<key>-<n>-<slug>` from `origin/main`, in the session's own worktree when it runs in
    one (`git switch -c`: a hook refuses writes to any other worktree); otherwise a new
    worktree on that branch. Never another session's branch.
