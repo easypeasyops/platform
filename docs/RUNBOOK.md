@@ -615,10 +615,10 @@ the PR, app-template at the commit `app-ref` pins, its values files from there
   run takes every app): the app's staging, else its one other environment, never prod; its
   code and values from its own repo at the env file's `values.revision` (this repo's PR
   commit for a tool whose values live here); the chart its env file pins, by digest; and
-  the platform from the PR. It skips, saying why in the step's log: `dbcanary`
-  (`dbcanary-e2e` runs it) and `shortly` (its database archives to the bucket, which this
-  e2e runs without; links' own kind e2e runs it), and an app with no environment but prod
-  (or one the PR removes). A PR that touches no app skips the job
+  the platform from the PR. It runs without the backup bucket, so `scripts/kind-e2e.sh`
+  turns an app database's backups off (PT-299). It skips, saying why in the step's log:
+  `dbcanary` (`dbcanary-e2e` runs it, with the bucket), and an app with no environment but
+  prod (or one the PR removes). A PR that touches no app skips the job
   (`ci` counts that as passed). **Red:** as `app-e2e`; a red app whose repo's main changed,
   not the PR, is that repo's to fix.
 

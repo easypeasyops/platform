@@ -78,13 +78,30 @@ def test_a_tool_with_values_in_this_repo_runs_at_the_prs_commit() -> None:
 
 
 def test_prod_only_and_skipped_apps_are_skipped_with_a_reason() -> None:
-    """Fails if shortly or dbcanary got an entry, or were dropped without a stderr line."""
-    paths = "apps/shortly/envs/prod.yaml\napps/dbcanary/envs/ops.yaml\n"
+    """Fails if dbcanary got an entry, or was dropped without a stderr line."""
+    paths = "charts/service/x\napps/dbcanary/envs/ops.yaml\n"
     entries, stderr = _run(paths=paths)
     assert entries == []
-    lines = stderr.splitlines()
-    assert any(line.startswith("skip dbcanary: ") for line in lines)
-    assert any(line.startswith("skip shortly: ") for line in lines)
+    assert any(line.startswith("skip dbcanary: ") for line in stderr.splitlines())
+
+
+def test_shortly_runs_its_staging_at_the_pinned_revision() -> None:
+    """Fails if a change under apps/shortly/ gave no single staging entry from staging.yaml."""
+    pin = _env_file("shortly", "staging")
+    entries, stderr = _run(paths="apps/shortly/envs/staging.yaml\n")
+    assert entries == [
+        {
+            "app": "shortly",
+            "env": "staging",
+            "app-repository": pin["values"]["repoURL"]
+            .removeprefix("https://github.com/")
+            .removesuffix(".git"),
+            "app-ref": pin["values"]["revision"],
+            "context": "apps/shortly",
+            "chart": f"oci://ghcr.io/{OWNER}/charts/service@{pin['chart']['digest']}",
+        }
+    ]
+    assert "skip shortly" not in stderr
 
 
 def test_all_covers_every_app_folder_and_never_prod() -> None:
