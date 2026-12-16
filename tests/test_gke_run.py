@@ -297,7 +297,8 @@ def test_the_restore_drill_runs_after_the_apps_checks_and_before_the_teardown() 
     names = [s.get("name", "") for s in steps]
     drill = names.index("The restore drill")
     assert names.index("The apps, as kind's e2e checks them") < drill
-    assert names[drill + 1 :] == ["Argo CD state (on failure)"]  # the teardown is the next job
+    # the teardown is the next job
+    assert names[drill + 1 :] == ["The node drill", "Argo CD state (on failure)"]
     assert 'scripts/cloud-run.sh "$PROVIDER" drill' in steps[drill]["run"]
     assert ".bucket.value.url" in steps[drill]["run"]
     (install,) = [s for s in steps if s.get("name") == INSTALL]
@@ -432,6 +433,18 @@ def test_the_alert_drill_fails_before_applying_when_the_live_rule_lacks_the_aler
     )
     assert not applied.exists()
     assert not [c for c in calls if c.startswith("apply")]
+
+
+def test_the_node_drill_runs_with_the_apps_after_the_restore_drill() -> None:
+    """PT-301: a node drained mid-run, shortly-staging keeps answering and its database
+    fails over: the run job's step that runs scripts/node-drill.sh, only when the run has apps."""
+    steps = _run_steps()
+    names = [s.get("name", "") for s in steps]
+    assert names.count("The node drill") == 1
+    node = names.index("The node drill")
+    assert names.index("The restore drill") < node
+    assert steps[node]["if"] == "inputs.apps"
+    assert steps[node]["run"].strip() == "scripts/node-drill.sh"
 
 
 def _fake_drill_kubectl(tmp_path: Path, job: str, log: str) -> None:
@@ -746,6 +759,7 @@ def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
         "scripts/cloud-run.sh",
         "scripts/canary-drill.sh",
         "scripts/cloud-new-app.sh",
+        "scripts/node-drill.sh",
         "scripts/cloud/gke.sh",
         "scripts/lib/e2e-checks.sh",
         "scripts/lib/alert-drill.sh",

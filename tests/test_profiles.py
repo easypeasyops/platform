@@ -41,7 +41,9 @@ def _keys(values: dict[str, Any], prefix: str = "") -> set[str]:
     out = set()
     for key, value in values.items():
         out.add(prefix + key)
-        if isinstance(value, dict):
+        # appValues' entries are another chart's (the service chart's) values, not platform
+        # chart keys: the key itself is checked, not what is under it.
+        if isinstance(value, dict) and key != "appValues":
             out |= _keys(value, f"{prefix}{key}.")
     return out
 
