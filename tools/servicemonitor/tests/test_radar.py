@@ -68,16 +68,17 @@ def test_the_first_week_is_drawn_with_nothing_to_compare(github: GitHub) -> None
         None,
     )
     assert view["last"] is None
-    assert len(view["rings"]) == 5  # 1 to 5; the 4th is the target
+    assert len(view["rings"]) == 5  # 1 to 5; the 5th is the target
+    assert view["target"] == "5" and view["target_ring"] == view["rings"][-1]
     # Supply-chain security, straight up at 4.5 of 5.
     assert view["now"].split()[0] == "200.0,58.0"
     assert [(a["name"], a["score"], a["below"]) for a in view["axes"]] == [
         ("Reliability and recovery", "2.5", True),
         ("Developer experience", "3.0", True),
-        ("Observability", "4.0", False),
-        ("Delivery safety", "4.0", False),
-        ("Operability and automation", "4.0", False),
-        ("Supply-chain security", "4.5", False),
+        ("Observability", "4.0", True),
+        ("Delivery safety", "4.0", True),
+        ("Operability and automation", "4.0", True),
+        ("Supply-chain security", "4.5", True),
     ]
     assert "first scoring, nothing to compare yet" in panel()
 
@@ -113,10 +114,10 @@ def test_a_screen_reader_gets_the_list_not_the_drawing(github: GitHub) -> None:
     assert re.search(r'<svg [^>]*aria-hidden="true"', text)
     items = [text_of(li) for li in re.findall(r"<li>.*?</li>", text)]
     assert items[:2] == [
-        "Developer experience 3.0 below 4 , the scoring before: 3.0",
-        "Reliability and recovery 3.5 below 4 , the scoring before: 2.5",
+        "Developer experience 3.0 below 5 , the scoring before: 3.0",
+        "Reliability and recovery 3.5 below 5 , the scoring before: 2.5",
     ]
-    assert items[-1] == "Supply-chain security 4.5 at target , the scoring before: 4.5"
+    assert items[-1] == "Supply-chain security 4.5 below 5 , the scoring before: 4.5"
     assert 'href="https://claude.ai/artifact/VemWi4hrxxuzhJf1L9rLuL">Full radar ↗</a>' in text
 
 

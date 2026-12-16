@@ -1034,7 +1034,7 @@
     },
     {
       "label": "Rubric",
-      "value": "0 absent · 1 ad hoc · 2 partly in place · 3 in place and tested · 4 enforced and covered by CI · 5 automated, enforced and proven under failure"
+      "value": "Since 2026-12-15, stricter, with a target of 5 on every axis: 0 absent · 1 ad hoc · 2 partly in place · 3 in place and tested · 4 enforced and covered by CI · 4.5 proven under an injected failure on kind · 5 proven under an injected failure on a scheduled cloud run, with no step by hand. Before 2026-12-15: 4 enforced and covered by CI, 5 automated, enforced and proven under failure, with a target of 4."
     },
     {
       "label": "Repository",
