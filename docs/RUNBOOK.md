@@ -660,8 +660,8 @@ drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (P
   - Grafana's and Argo CD's admin passwords, and an app's keys in the store (the first app
     in `deploy/secrets/app-stores.yaml`), are the ones Keychain kept.
 
-  It adds about 8 minutes to the job (run 48897517588), which makes it the night's longer
-  job: about 18 minutes against the e2e's 7. **Red:** the failing step and its `FAIL:`
+  It adds about 8 minutes to the job (run 48897517588): about 16 minutes, as long as the
+  apps' e2e, two rounds of about 8 (run 49714131004, PT-300). **Red:** the failing step and its `FAIL:`
   line say which. A red `down, then up` (and its retry): `up`'s `databases:` lines say
   what the restore did (The backup bucket, A rebuilt cluster's databases, below). A red
   `after` step: `no table rebuild_drill` or `row ... not there` means `up` started the
