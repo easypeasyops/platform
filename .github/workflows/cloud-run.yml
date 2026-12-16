@@ -179,6 +179,13 @@ jobs:
           . scripts/lib/e2e-checks.sh
           watchdog_check
 
+      # A real fault's alert reaches that receiver (PT-303): the chaos drill run once, its
+      # ExternalSecretsDown firing and then resolved there, the rule's 10 minutes cut to one
+      # for the run (scripts/lib/alert-drill.sh). About 5 minutes. Apps or not.
+      - name: A real fault's alert reaches the receiver
+        timeout-minutes: 20
+        run: scripts/cloud-run.sh "$PROVIDER" alert-drill
+
       # A bad release stopped by its canary (PT-304): oncall-drill v0.2.0 (`/` answers 500)
       # shipped as a canary over v0.1.0, in a namespace of its own. Fails unless the analysis
       # aborts it and every probe of stable answers. About 6 minutes.

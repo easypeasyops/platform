@@ -5,6 +5,7 @@
 #
 #   scripts/cloud-run.sh <provider> check                # kind e2e's checks on every app namespace
 #   scripts/cloud-run.sh <provider> drill <bucket_url>   # dbcanary's backups in the bucket, restored
+#   scripts/cloud-run.sh <provider> alert-drill          # a real fault's alert at the Watchdog's receiver (scripts/lib/alert-drill.sh)
 #   scripts/cloud-run.sh <provider> drain <run_id>       # what Kubernetes made in the cloud, deleted and gone
 #   scripts/cloud-run.sh <provider> leftovers <run_id> <since>   # what the run left; non-zero if any
 #   STATE_BUCKET=<b> scripts/cloud-run.sh <provider> reap [--dry-run]   # every run's, older than 3 hours
@@ -74,6 +75,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # e2e_checks, e2e_diagnostics, traces_check, pass, die
 # shellcheck source=scripts/lib/e2e-checks.sh
 source "$ROOT/scripts/lib/e2e-checks.sh"
+# alert_drill (PT-303)
+# shellcheck source=scripts/lib/alert-drill.sh
+source "$ROOT/scripts/lib/alert-drill.sh"
 
 PROVIDER=${1:-}
 [[ -f "$ROOT/scripts/cloud/$PROVIDER.sh" ]] || die "usage: $0 <provider> <step>: no scripts/cloud/$PROVIDER.sh"
@@ -337,6 +341,7 @@ drill() {
 case "${1:-}" in
   check) check ;;
   drill) shift; drill "$@" ;;
+  alert-drill) alert_drill ;;
   drain) shift; drain "$@" ;;
   leftovers) shift; leftovers "$@" ;;
   reap) shift; reap "$@" ;;
@@ -346,5 +351,5 @@ case "${1:-}" in
   private-control-plane) shift; private_control_plane "$@" ;;
   control-plane) shift; echo "control plane: $(cloud_control_plane_status "$@")" ;;
   no-secret-in-state) no_secret_in_state ;;
-  *) die "usage: $0 $PROVIDER check | drill <bucket_url> | drain <run_id> | leftovers <run_id> <since> | reap [--dry-run] | env | backend | forget | private-control-plane | control-plane | no-secret-in-state" ;;
+  *) die "usage: $0 $PROVIDER check | drill <bucket_url> | alert-drill | drain <run_id> | leftovers <run_id> <since> | reap [--dry-run] | env | backend | forget | private-control-plane | control-plane | no-secret-in-state" ;;
 esac

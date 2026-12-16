@@ -43,6 +43,7 @@ def test_the_eks_run_starts_beside_the_gke_run_and_on_a_merge_that_changes_it() 
         "deploy/profiles/eks/**",
         "scripts/cloud/eks.sh",
         "scripts/canary-drill.sh",
+        "scripts/lib/alert-drill.sh",
     } <= set(on["push"]["paths"])
     assert "workflow_dispatch" in on
 

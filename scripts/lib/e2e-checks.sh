@@ -232,7 +232,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         names = sorted({a["labels"].get("alertname", "") for a in body.get("alerts", [])})
-        print("delivered", body.get("receiver"), ",".join(names), flush=True)
+        print("delivered", body.get("receiver"), ",".join(names), body.get("status"), flush=True)
         self.send_response(200)
         self.end_headers()
     def log_message(self, *args):
