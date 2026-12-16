@@ -21,10 +21,6 @@ on:
         description: "Files left out of coverage (a regex on the path). The binary's entry point is the image smoke test's to prove, as Python's `# pragma: no cover` on main"
         type: string
         default: 'src/main\.rs$'
-      working-directory:
-        description: "The project's directory (its Cargo.toml, Cargo.lock and rust-toolchain.toml): an app in a domain repo is apps/<app>"
-        type: string
-        default: .
 
 permissions:
   contents: read
@@ -36,7 +32,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: ${{ inputs.working-directory }}
+        working-directory: .
     steps:
       # Actions pinned to commit SHAs: tags are mutable, SHAs are not.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,7 +50,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: inputs.run
         with:
-          workspaces: ${{ inputs.working-directory }}
+          workspaces: .
 
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         if: inputs.run
