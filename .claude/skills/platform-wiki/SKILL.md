@@ -44,6 +44,10 @@ The sections are in this repo's part.
 Prefer an existing page (search `text ~ "<key word>"` in the space). A new page only for a
 new job, a new thing to look up, or a new why; the section's Child pages macro lists it.
 
+A change can make other pages wrong: search the space for what it renames, removes or
+replaces (the old command, file, app or value) and list each page that still says it.
+Fix them in the same pass, each with its own `versionMessage`, or name them in the report.
+
 ## 2. Write it in the page's style
 
 Read the target in full as HTML (`getConfluenceContent`, `detail: full`); markdown reads
@@ -60,6 +64,11 @@ drop macros, so never write one back. Match it, and this repo's model pages:
 Add only what is new. Link repo files as
 `https://github.com/<org>/<repo>/blob/main/<path>`, and every PR and ticket. Never a
 secret, token or Keychain entry.
+
+Describe `main`, not a branch: every file you link must exist there
+(`git cat-file -e origin/main:<path>`), and every command and flag you write must be in
+that file on `origin/main`. Something not merged yet waits for its merge, or goes in a note
+panel saying so.
 
 ## 3. Publish
 
@@ -90,7 +99,7 @@ secret, token or Keychain entry.
    copy the `data-type="extension"` div from the page this repo's part names exactly,
    changing the whiteboard `url` and dropping `macroId`;
    not an `<a ... data-card-appearance="embed">` link. Other pages: offer one.
-5. Read the outline back to check the headings landed.
+5. Read the outline back to check the headings landed, and that the new links resolve.
 
 Report the page title and link, new or edited, and what you added in a line. End with
 `wrap_up`, the natural follow-up first ("Link it from the home page").
