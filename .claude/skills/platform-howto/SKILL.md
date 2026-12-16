@@ -17,7 +17,7 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<space>` is `atlassian.space`.
+In commands below, `<space>` is `atlassian.space`, `<context>` is `cluster.context`.
 
 List the guides at run time (cloudId `atlassian.cloudId`), by title, not by a page ID
 (IDs are one site's, PT-283): `searchConfluence` with
@@ -42,7 +42,7 @@ markdown`), and the pages and repo files it links to for the step you're on.
 
 The guide says what to do; these say how the session does it:
 
-- **Diagnosis is read only:** `kubectl --context kind-shortly` get, describe, logs; quote
+- **Diagnosis is read only:** `kubectl --context <context>` get, describe, logs; quote
   what you saw.
 - **A change is a PR.** The app's values, code and runbook live in the app's repo: open the
   PR there, or describe it when the owner wants to. A platform-side step (for example a store

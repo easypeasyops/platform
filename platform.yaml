@@ -22,6 +22,12 @@ owner:
   name: Emrah
   github: statsguy
   jiraAccountId: 712020:146c5399-cb32-43cf-ab80-07a58483ab0b
+  # The IANA zone skills and agents give times in.
+  timezone: America/Los_Angeles
+# The kubectl context of the cluster prod runs on, as skills write it (`<context>`). The
+# on-call scripts still name it themselves (scripts/oncall-*.py, staging-status.py, app-status.sh).
+cluster:
+  context: kind-shortly
 # The Mac's local names come from one prefix (PT-278): Keychain services <prefix>-*, launchd
 # labels com.<prefix>.*, ~/.local/state/<prefix>*, ~/.local/share/<prefix>,
 # ~/Library/Logs/<prefix>, and the Slack bot @<prefix>-alerts. Built in scripts/lib/platform.sh

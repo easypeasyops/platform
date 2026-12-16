@@ -10,7 +10,7 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<space>` is `atlassian.space`.
+In commands below, `<space>` is `atlassian.space`, `<context>` is `cluster.context`.
 
 The how is `<space>`'s
 [Find everything one request logged](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/1114348),
@@ -26,7 +26,7 @@ else. A request's lines are kept 30 days at most (less if the store outgrew its 
 Each query below runs in one shell command with the port-forward, which it stops after:
 
 ```bash
-kubectl --context kind-shortly -n monitoring port-forward svc/victoria-logs 19428:9428 >/dev/null 2>&1 & pf=$!; sleep 3
+kubectl --context <context> -n monitoring port-forward svc/victoria-logs 19428:9428 >/dev/null 2>&1 & pf=$!; sleep 3
 q() { curl -s -m 15 localhost:19428/select/logsql/query --data-urlencode "query=$1"; }
 q '<query>'
 kill $pf

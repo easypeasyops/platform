@@ -10,7 +10,7 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<context>` is `cluster.context`.
 
 `gke-e2e.yml` makes a GKE cluster (`infra/gcp/gke`), installs the platform with
 `PROFILE=gke`, runs kind's e2e checks on every app namespace (`scripts/cloud-run.sh gke check`),
@@ -34,7 +34,7 @@ gcloud container clusters list --format='table(name,location,status,resourceLabe
 
 No `in_progress` run and no cluster: nothing costs. A run's cluster is
 `platform-gh-<run id>-<attempt>`, its context `gke_<project>_<zone>_platform-gh-…`: check
-`kubectl config current-context` before assuming `kind-shortly`. No `gcloud`:
+`kubectl config current-context` before assuming `<context>`. No `gcloud`:
 `source "$(brew --prefix)/share/google-cloud-sdk/path.zsh.inc"`.
 
 ## 2. Start and watch
@@ -99,7 +99,7 @@ Only during *The apps* step:
 `gcloud container clusters get-credentials platform-<RUN_ID> --zone <zone> --dns-endpoint`,
 then `kubectl -n argocd port-forward svc/argocd-server 8080:443`, or curl the front door's
 IP (`kubectl -n gateway get gateway front-door -o jsonpath='{.status.addresses[0].value}'`)
-with a `Host:` header. Afterwards `kubectl config use-context kind-shortly`.
+with a `Host:` header. Afterwards `kubectl config use-context <context>`.
 
 Report the run (link, commit, times), each step's result, the issue, the teardown and the
 cost. When the next step is theirs, end with `wrap_up`, the exact command first.

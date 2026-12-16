@@ -10,14 +10,14 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<space>` is `atlassian.space`.
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<space>` is `atlassian.space`, `<context>` is `cluster.context`.
 
 The steps are the `<space>` guide
 [My pod was refused](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/884779),
 and the messages, causes and break glass are `docs/RUNBOOK.md`, "Admission policy refuses
 pods". Read both from `main`; don't copy them here.
 
-Read only. Run every command with `--context kind-shortly` and quote what you see. Never
+Read only. Run every command with `--context <context>` and quote what you see. Never
 `kubectl apply`, `edit`, `patch`, `delete` or `rollout restart`: a fix is a PR, and a
 restart or break glass is proposed and waits for the owner's yes.
 
@@ -26,10 +26,10 @@ restart or break glass is proposed and waits for the owner's yes.
 The namespace is `<app>-<env>` (or the kind e2e's, from its log).
 
 ```bash
-kubectl --context kind-shortly -n <ns> get events --sort-by=.lastTimestamp | grep -i -E 'denied|webhook' | tail
-kubectl --context kind-shortly -n argocd get application <app>-<env> -o jsonpath='{.status.operationState.message}'
-kubectl --context kind-shortly get imagevalidatingpolicy,validatingpolicy
-kubectl --context kind-shortly -n kyverno get pods
+kubectl --context <context> -n <ns> get events --sort-by=.lastTimestamp | grep -i -E 'denied|webhook' | tail
+kubectl --context <context> -n argocd get application <app>-<env> -o jsonpath='{.status.operationState.message}'
+kubectl --context <context> get imagevalidatingpolicy,validatingpolicy
+kubectl --context <context> -n kyverno get pods
 ```
 
 An event older than an hour is gone from the API: find it in the logs (Logs, Kubernetes

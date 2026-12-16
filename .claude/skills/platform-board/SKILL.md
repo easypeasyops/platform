@@ -10,7 +10,7 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names), `<context>` is `cluster.context`.
 
 Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
 the Atlassian connector; without it, say so and stop. The board shows only tickets
@@ -44,7 +44,7 @@ one result.
 - **PR:** `gh pr list --repo <platform> --state all --search "<key>-<n>"`, and the
   app repo the ticket names. Open, merged or closed; CI green?
 - **Done when:** once the PR merged, does each item hold? Read only: files on
-  `origin/main`, CI run times, `kubectl --context kind-shortly get ...`, Argo CD sync.
+  `origin/main`, CI run times, `kubectl --context <context> get ...`, Argo CD sync.
 - **Waits on:** merged but a Done when item still open: name the event its proof needs,
   and which kind it is:
   - **By hand now:** a dispatched cloud run, a drill (`scripts/oncall-drill.py`), a pause
