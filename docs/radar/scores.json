@@ -1025,6 +1025,60 @@
       "evidence": "Unchanged score. New: the on-call agent's never-list named a file that didn't exist, so platform-bootstrap.yaml was not guarded. It is guarded now, and a test refuses a glob that matches no file (PT-284). The on-call check, drill, guard and watchdog receiver take the repo and org from platform.yaml (PT-279).",
       "gaps": "Unchanged: the platform and decoy drills run by hand only, and the weekly drill doesn't cover them. platform-bootstrap itself still lands only at the next cluster.sh up. cluster.sh wake is still manual. Tools use the admin login with no SSO. The broken-token path is tested only by the rules' checks, not yet with a refused token.",
       "next": "Add the platform and decoy drills to the weekly drill, so the agent's revert path is proven on a schedule."
+    },
+    {
+      "week": "2026-12-16",
+      "commit": "8c67b25",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "Rescored against the stricter rubric: 5 holds. The weekly GKE and EKS runs (scheduled, green on 2026-12-15) try a foreign image and an unreleased digest in every app namespace and fail unless both are refused (PT-257; the 2026-12-15 gap that called this kind only was stale). A Dependabot PR that adds a package waits for review (PT-211).",
+      "gaps": "Unchanged: in kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. Version-only minor and patch bumps still merge on a green ci with no review. The bill-of-materials diff is a report only and fails nothing.",
+      "next": "Make the bill-of-materials diff fail a PR that adds a package, as the dependency diff already holds such a Dependabot PR."
+    },
+    {
+      "week": "2026-12-16",
+      "commit": "8c67b25",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "Rescored against the stricter rubric: 4.5 holds. The chaos drill injects failures on kind only. The weekly GKE and EKS runs restore dbcanary's backup from their bucket, but that is a restore exercise, not an injected failure. New: shortly now runs in the per-app kind e2e with its backups off (PT-299).",
+      "gaps": "Unchanged: the bucket is on the same laptop disk, and every app's database shares one bucket identity. One kind node is one failure domain, and each Argo CD component runs one replica. No injected failure runs on a cloud run.",
+      "next": "Run a chaos fault, such as killing the database primary, on the weekly GKE and EKS runs and fail unless it recovers."
+    },
+    {
+      "week": "2026-12-16",
+      "commit": "8c67b25",
+      "axis": "Observability",
+      "score": 4.5,
+      "evidence": "Rescored against the stricter rubric: 4.5 holds. New: the kind e2e and the cloud runs fail unless Alertmanager delivers the Watchdog to a test receiver (PT-287). A drill sends alerts with a refused Slack token and fails unless the failed send shows in /api/problems (PT-288). A daily check posts when a scheduled workflow went red or didn't run (PT-293). check-apps.py fails an app environment no alert route names (PT-298). A pod restarting beyond laptop wakes raises a ticket (PT-294).",
+      "gaps": "Fixed: a dead Alertmanager in CI and the cloud runs now fails the run; an app added by hand without routes now fails CI. Not fixed: PT-256 was closed without the work (Emrah, 2026-12-14, the laptop lacks the resources), so the 30-day error budget still looks back at most 10 days. The refused-token drill runs by hand only. Traces are off on the laptop cluster.",
+      "next": "Inject an observability failure on the weekly cloud runs, such as a scrape target going down, and fail unless its alert reaches the test receiver."
+    },
+    {
+      "week": "2026-12-16",
+      "commit": "8c67b25",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "Rescored against the stricter rubric: down from 5.0. A bad release aborted by canary analysis is proven only on the laptop's kind cluster, by the weekly launchd drill; no cloud run injects a delivery failure. New: a platform PR runs the kind e2e for each app it touches (PT-289), and the nightly runs every app app-e2e-apps.py lists (PT-300). Staging's status is posted by a GitHub App, and the prod-pin check counts only that App's status (PT-290).",
+      "gaps": "Fixed: the PR e2e no longer runs only the template app; staging's status no longer uses one person's gh login, and no one else's status counts. Unchanged: the poster is still a launchd job on the laptop, so prod pins wait while it sleeps. A PR can't run the GKE or EKS run.",
+      "next": "Run the canary drill, a bad release that analysis must abort, on the weekly GKE and EKS runs."
+    },
+    {
+      "week": "2026-12-16",
+      "commit": "8c67b25",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "Rescored against the stricter rubric: down from 5.0. New: a weekly run onboards a throwaway ztest- app through GitHub and Slack, deploys its released image on the runner's kind cluster, then a reaper removes it (PT-291, turned on 2026-12-15; one green run by hand, the first scheduled run is due today). A weekly run adopts the platform as a made-up org and brings it up on kind (PT-297). new-app.py create --team gives the app's team push (PT-282).",
+      "gaps": "Fixed: onboarding through GitHub and Slack and adoption by another org now run on a schedule. Open: both are proven on kind only, and the onboarding run has no scheduled green run yet (PT-291 is still In Progress).",
+      "next": "Once the onboarding run's scheduled runs are green, deploy its ztest app on the weekly GKE and EKS runs too, so onboarding is proven beyond kind."
+    },
+    {
+      "week": "2026-12-16",
+      "commit": "8c67b25",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "Rescored against the stricter rubric: 4.5 holds. New: a daily check in monitoring compares the live platform-bootstrap with git's and raises a problem in servicemonitor when a cluster.sh up is needed (PT-286). expiries.yaml lists what expires, and a Monday run posts what is due (PT-292). The on-call check holds an agent PR that touches any never path (PT-285).",
+      "gaps": "Partly fixed: a platform-bootstrap that differs from git's is now seen, but it still lands only at a cluster.sh up by hand. Unchanged: the platform, decoy and slack drills run by hand only. cluster.sh wake is still manual. Tools use the admin login with no SSO. Proof is on kind only.",
+      "next": "Add the platform and decoy drills to the weekly drill, so the agent's revert path is proven on a schedule."
     }
   ],
   "meta": [
