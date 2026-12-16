@@ -33,7 +33,10 @@ a best practice. `/platform-ticket`'s Jira rules apply.
 
 Draft about 12, keep the best 5 to 8. Each must be:
 
-- **New:** not an existing ticket (search open summaries for its key words). One that
+- **New:** not an existing ticket, open or Done (search all summaries for its key words,
+  and check `origin/main` for what it would add: PT-296 repeated PT-190, shipped six days
+  before, because only open tickets were searched). A radar gap can outlive the work that
+  closed it; check it against shipped tickets before quoting it. One that
   nearly covers it gets a comment instead.
 - **Evidenced:** a radar gap, a repeated fix, a slow job, a hand step, or an industry
   practice the platform lacks; quote it and say where.
