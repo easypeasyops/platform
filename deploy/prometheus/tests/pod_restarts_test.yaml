@@ -1,0 +1,71 @@
+# promtool unit tests for the platform's alert on pods restarting beyond the laptop's wakes
+# (deploy/argocd/platform/files/pod-restarts-rules.yaml). Run by tests/test_alerting.py.
+rule_files:
+  - ../../argocd/platform/files/pod-restarts-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # The node restarts once, at 30m, and kube-state-metrics comes back on a new pod IP
+  # (instance), so each count is two series. deploybot restarts 6 times, over 2 x 1 + 3:
+  # a ticket. kube-state-metrics restarts 5 times, at the line: nothing. cert-manager's
+  # controller restarts 10 times (sleeps), and an app's pod 20: left out, nothing.
+  - name: restarts beyond twice the node's and a margin raise a ticket
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.8:8080",namespace="kube-system",pod="coredns-a",uid="u1",container="coredns"}'
+        values: '0x29 _x90'
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.9:8080",namespace="kube-system",pod="coredns-a",uid="u1",container="coredns"}'
+        values: '_x30 1x89'
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.8:8080",namespace="deploybot-ops",pod="deploybot-a",uid="u2",container="app"}'
+        values: '0x29 _x90'
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.9:8080",namespace="deploybot-ops",pod="deploybot-a",uid="u2",container="app"}'
+        values: '_x30 2x9 6x79'
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.8:8080",namespace="monitoring",pod="kube-state-metrics-a",uid="u3",container="kube-state-metrics"}'
+        values: '0x29 _x90'
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.9:8080",namespace="monitoring",pod="kube-state-metrics-a",uid="u3",container="kube-state-metrics"}'
+        values: '_x30 5x89'
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.8:8080",namespace="cert-manager",pod="cert-manager-a",uid="u4",container="cert-manager-controller"}'
+        values: '0x29 _x90'
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.9:8080",namespace="cert-manager",pod="cert-manager-a",uid="u4",container="cert-manager-controller"}'
+        values: '_x30 10x89'
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.9:8080",namespace="shortly-prod",pod="shortly-a",uid="u5",container="app"}'
+        values: '_x30 0x9 20x79'
+    promql_expr_test:
+      - expr: platform:node_restarts_24h
+        eval_time: 110m
+        exp_samples:
+          - labels: 'platform:node_restarts_24h'
+            value: 1
+    alert_rule_test:
+      # 6 since 40m, for 10m: not yet at 45m.
+      - eval_time: 45m
+        alertname: PodRestartsBeyondWakes
+        exp_alerts: []
+      - eval_time: 110m
+        alertname: PodRestartsBeyondWakes
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              namespace: deploybot-ops
+              pod: deploybot-a
+              uid: u2
+              container: app
+            exp_annotations:
+              summary: "deploybot-ops/deploybot-a (app) restarted more than the node's restarts explain"
+              description: "Container app of deploybot-ops/deploybot-a restarted 6 times in the last 24 hours, more than 3 over twice the node's restarts. Something other than a laptop wake restarts it."
+              runbook_url: docs/RUNBOOK.md#a-pod-restarting-beyond-wakes
+
+  # The node restarted 3 times in the day, and a controller restarts twice each: 6, under
+  # 2 x 3 + 3. Nothing.
+  - name: two restarts per node restart are the wakes
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.8:8080",namespace="kube-system",pod="coredns-a",uid="u1",container="coredns"}'
+        values: '0x19 1x19 2x19 3x59'
+      - series: 'kube_pod_container_status_restarts_total{instance="10.244.0.8:8080",namespace="envoy-gateway-system",pod="envoy-gateway-a",uid="u6",container="envoy-gateway"}'
+        values: '0x19 2x19 4x19 6x59'
+    alert_rule_test:
+      - eval_time: 110m
+        alertname: PodRestartsBeyondWakes
+        exp_alerts: []

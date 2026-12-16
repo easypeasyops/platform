@@ -1727,6 +1727,40 @@ by as long as the laptop had slept. A restart with no `clockHealth` line in the 
 log is another kind: last state `Unknown`, exit code 255, is the node having restarted
 (Docker or the cluster stopped); `OOMKilled` or `Error` is a fault.
 
+## A pod restarting beyond wakes
+
+`PodRestartsBeyondWakes` (ticket; to the `tickets` placeholder, and on `/api/problems`): a
+container in a platform namespace restarted more than 3 over twice the node's restarts in
+the last 24 hours (PT-294). Rules: `deploy/argocd/platform/files/pod-restarts-rules.yaml`.
+It stays firing until the restarts leave the 24-hour window.
+
+What a wake explains: a node restart (Docker or the laptop restarting the kind node) restarts
+every container once, and one that needs the API server when it starts once more, since it
+comes up before kube-apiserver. coredns counts the node's restarts. cert-manager's
+controller is left out: it also restarts at sleeps that leave the node running (cert-manager
+alerts, above). An app's namespaces are left out: its own rules cover its pods.
+
+To read one:
+
+1. The counts: `platform:container_restarts:max{pod="<pod>"}` and
+   `platform:node_restarts_24h` in Prometheus (http://prometheus.localhost:8090/graph),
+   over the day. Steps at the node's restart times are wakes. Steps between them are the
+   problem.
+2. Why the last one ended: `kubectl -n <ns> get pod <pod> -o
+   jsonpath='{.status.containerStatuses[*].lastState.terminated}'`. `Unknown`, exit 255,
+   is the node restarting; `Error` seconds after start with `connection refused` to
+   `10.96.0.1:443` in `kubectl -n <ns> logs <pod> --previous` is the start before the API
+   server; `OOMKilled` is its memory limit; `Completed` after a `Liveness probe failed`
+   event is its probe.
+3. Earlier restarts: its lines and events in the logs (Logs; Kubernetes events), around
+   the steps from 1.
+
+Many restarts at a node restart (deploybot on 2026-12-11: 15 restarts across 5 node
+restarts in 50 minutes) is a pod that needs something slow to come back first: the fix is
+in what it waits for, not in the rule. The baseline counts coredns's pods: replaced within
+the day (a rollout), it undercounts and the alert can fire for ordinary wakes; with no
+coredns series at all it never fires.
+
 ## Prometheus data
 
 Prometheus keeps 10 days (`retention: 10d`, capped at 12 GB by `retentionSize`) on its own

@@ -308,6 +308,19 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
 spec:
   {{- include "platform.file" (dict "root" $ "name" "files/cert-manager-rules.yaml") | fromYaml | toYaml | nindent 2 }}
+---
+# A platform pod restarting more than the laptop's wakes explain (files/pod-restarts-rules.yaml,
+# PT-294), from kube-state-metrics, which the stack runs.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pod-restarts
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
+spec:
+  {{- include "platform.file" (dict "root" $ "name" "files/pod-restarts-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 {{- if .Values.components.policies }}
 ---
 # Kyverno's controllers scraped, and the alerts on them (files/kyverno-rules.yaml). The
