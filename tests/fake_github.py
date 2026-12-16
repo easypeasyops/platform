@@ -10,6 +10,11 @@ new-app.py's own git clones and pushes run unchanged. A release is a pushed tag,
 notes hold the digest digest(<tag>). Merging a PR moves the repo's main to the PR's branch.
 Every call is appended to calls.jsonl, the PRs are in prs.json.
 
+$FAKE_GH_RUN_LATE=<n>: the first n `gh run list` answer []. $FAKE_GH_CHECK_FAILS=<check>:
+`gh pr merge --auto` only records the auto-merge request, and the PR branch's pull_request
+`gh run list` has a run named <check>, conclusion failure, with a url and a failed log (`gh run
+view --log-failed`), so the PR never merges. Without it that run is `ci`, success.
+
 uv: `uv lock` is only recorded (it would reach PyPI); `uv run --script <script>` runs the
 script with this Python, except scripts/check-apps.py (helm and the network): the tests run
 that one themselves.
@@ -59,6 +64,11 @@ def calls() -> list[dict[str, Any]]:
     return [json.loads(line) for line in (DIR / "calls.jsonl").read_text().splitlines()]
 
 
+def failing() -> str:
+    """The check $FAKE_GH_CHECK_FAILS names, or ''."""
+    return os.environ.get("FAKE_GH_CHECK_FAILS", "")
+
+
 def gh(args: list[str]) -> str:
     prs_file = DIR / "prs.json"
     prs: list[dict[str, Any]] = json.loads(prs_file.read_text()) if prs_file.exists() else []
@@ -82,16 +92,37 @@ def gh(args: list[str]) -> str:
             out = url + "\n"
         case ["pr", "merge"]:
             pr = next(p for p in prs if p["url"] == args[2])
-            git("update-ref", "refs/heads/main", f"refs/heads/{pr['head']}", cwd=bare(pr["repo"]))
-            pr["merged"] = True
-        case ["pr", "view"]:
+            pr["auto"] = True
+            # $FAKE_GH_CHECK_FAILS=<check>: that check fails, so auto-merge never fires.
+            if not failing():
+                ref = f"refs/heads/{pr['head']}"
+                git("update-ref", "refs/heads/main", ref, cwd=bare(pr["repo"]))
+                pr["merged"] = True
+        case ["pr", "view"]:  # gh pr view <url> -R <repo> --json <fields>
             pr = next(p for p in prs if p["url"] == args[2])
-            out = "MERGED\n" if pr["merged"] else "OPEN\n"
+            view = {
+                "headRefName": pr["head"],
+                "state": "MERGED" if pr["merged"] else "OPEN",
+                "mergeStateStatus": "BLOCKED" if failing() else "CLEAN",
+                "autoMergeRequest": {"mergeMethod": "SQUASH"} if pr.get("auto") else None,
+            }
+            out = json.dumps({k: view[k] for k in opt(args, "--json").split(",")})
+        case ["run", "list"] if "--event" in args:  # a PR branch's pull_request runs
+            repo, head = opt(args, "-R"), opt(args, "--branch")
+            if not any(p["repo"] == repo and p["head"] == head for p in prs):
+                sys.exit(f"fake gh: no PR from {head} in {repo}")
+            run = {"databaseId": 7, "workflowName": "CI", "name": failing() or "ci"}
+            run["status"] = "completed"
+            run |= {"url": f"https://github.com/{repo}/actions/runs/7"}
+            out = json.dumps([run | {"conclusion": "failure" if failing() else "success"}])
+        case ["run", "view"]:  # gh run view <id> -R <repo> --log-failed
+            out = f"{failing()}\tBuild\terror: toomanyrequests: rate limit\n"
         case ["run", "list"]:
             ran = releases(opt(args, "-R"))
             # $FAKE_GH_RUN_LATE=<n>: GitHub hasn't registered the run yet for the first n lists
             # (main() has logged this call already).
-            lists = [c for c in calls() if c["cmd"][:2] == ["gh", "run"] and "list" in c["cmd"]]
+            lists = [c for c in calls() if c["cmd"][:3] == ["gh", "run", "list"]]
+            lists = [c for c in lists if "--event" not in c["cmd"]]
             late = len(lists) <= int(os.environ.get("FAKE_GH_RUN_LATE", "0"))
             out = json.dumps([{"databaseId": 1, "status": "completed"}] if ran and not late else [])
         case ["release", "list"]:
