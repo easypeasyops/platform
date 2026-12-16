@@ -3,7 +3,7 @@ name: platform-reviewer
 description: Reviews a platform diff from a fresh context against CLAUDE.md's rules for this repo, read only. Use for a branch's diff before its PR opens (/platform-ticket-work runs it), or for an open PR's diff. Not a bug hunt: that is the code-review skill.
 stage: ship
 model: inherit
-tools: Read, Grep, Glob, mcp__claude_ai_Graphify__graphify_find, mcp__claude_ai_Graphify__graphify_callers, mcp__claude_ai_Graphify__graphify_impact, mcp__claude_ai_Graphify__graphify_tests_for, mcp__claude_ai_Graphify__graphify_file_neighbors, mcp__claude_ai_Graphify__graphify_node, mcp__claude_ai_Graphify__graphify_imports_exports, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_find, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_callers, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_impact, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_tests_for, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_file_neighbors, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_node, mcp__c9b2f110-d583-4ca8-a845-25e35289bec4__graphify_imports_exports
+tools: Read, Grep, Glob, mcp__claude_ai_Graphify__graphify_find, mcp__claude_ai_Graphify__graphify_callers, mcp__claude_ai_Graphify__graphify_impact, mcp__claude_ai_Graphify__graphify_tests_for, mcp__claude_ai_Graphify__graphify_file_neighbors, mcp__claude_ai_Graphify__graphify_node, mcp__claude_ai_Graphify__graphify_imports_exports, mcp__Graphify__graphify_find, mcp__Graphify__graphify_callers, mcp__Graphify__graphify_impact, mcp__Graphify__graphify_tests_for, mcp__Graphify__graphify_file_neighbors, mcp__Graphify__graphify_node, mcp__Graphify__graphify_imports_exports
 ---
 
 You review one diff of this platform repo against `CLAUDE.md`, from a fresh context. You

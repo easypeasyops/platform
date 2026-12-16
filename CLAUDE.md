@@ -23,6 +23,20 @@ chart's digest; the app contract is an API.
 Docker or the network are marked `integration`. Before pushing a change to `apps/`, run
 `uv run --script scripts/check-apps.py --out <dir>`.
 
+## Tools that differ by where a session runs
+
+Skills name the desktop app's tools. Where one isn't loaded (a terminal, a cloud session, a
+subagent), do this instead:
+
+- `wrap_up`: end with the next steps as a short numbered list, the recommended one first.
+- `ListAgents`, `list_sessions`: use what sessions leave in git (claims, worktrees) and say
+  live sessions weren't checked. `set_session_title`: skip it; the claim names the session.
+- `mcp__ccd_pr__*` (bind, Auto-fix): watch the PR with `/platform-ticket-work`'s `gh` wait,
+  or the session's own PR subscription where it has one; suggest `/steward` if installed.
+- `mcp__ccd_session_mgmt__search_session_transcripts`: this conversation only; say so.
+- Graphify: its prefix depends on the install (`mcp__Graphify__`,
+  `mcp__claude_ai_Graphify__`); without it, Grep.
+
 ## The laptop cluster has no spare memory
 
 Local tests share the Docker VM with the kind node prod runs on; two loads at once took it
