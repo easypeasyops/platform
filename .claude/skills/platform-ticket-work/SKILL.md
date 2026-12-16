@@ -90,20 +90,20 @@ demo branches.
 4. Comment the PR link on the ticket, and bind the PR (`mcp__ccd_pr__get_status`, then
    `bind_pr` if needed). Without the `ccd_pr` tools (a terminal session), say so in one
    line and suggest `/steward` on the branch.
-5. Watch for the merge yourself; never ask the owner whether it merged. Start a background
-   wait on the PR's state (`gh pr view <n> --json state` about once a minute,
-   `run_in_background`; `gh event listen` gets HTTP 403 for this account: send every `gh`
-   call's stderr to `/dev/null` to keep the hint it prints out of the output, and treat an
-   empty answer as an error to report, not as "not merged yet") and go to step 5
-   when it says `MERGED`. A `CLOSED` PR: say so and stop. CI isn't polled: Auto-fix brings
-   failures to the session. Without Auto-fix (no `ccd_pr` tools), the same wait checks CI
-   too: `gh pr checks <n> --json name,bucket --jq '.[] | select(.bucket == "fail") | .name'`
-   names a failed check (no awk field like the second column here: a skill invoked with
-   arguments has its dollar-number words replaced, which garbled the awk form). A red check is `/platform-ci-failure`. It checks the PR
-   still merges as well, `--json state,mergeable`: a conflict is no failed check, and
-   auto-merge just waits on it (#857 sat `CONFLICTING` after PT-277 and PT-279 merged into
-   `platform.yaml` first). On `CONFLICTING`, rebase on `origin/main`, keep both sides where
-   both added, rerun the touched files' checks and `git push --force-with-lease`.
+5. Watch for the merge yourself; never ask the owner whether it merged.
+   - **Wait:** a background loop (`run_in_background`) on `gh pr view <n> --json
+     state,mergeable` about once a minute, every `gh` call's stderr to `/dev/null` (its
+     hints clutter the output). An empty answer is an error to report, not "not merged
+     yet". `gh event listen` gets HTTP 403 for this account.
+   - **Merged:** go to section 5. **Closed:** say so and stop.
+   - **CI:** Auto-fix brings failures to the session. Without it (no `ccd_pr` tools), the
+     same loop names a failed check with
+     `gh pr checks <n> --json name,bucket --jq '.[] | select(.bucket == "fail") | .name'`
+     (no awk field: a skill's arguments replace dollar-number words). A red check is
+     `/platform-ci-failure`.
+   - **Conflict:** `CONFLICTING` is no failed check, and auto-merge just waits on it.
+     Rebase on `origin/main`, keep both sides where both added, rerun the touched files'
+     checks and `git push --force-with-lease`.
 
 ## 5. After the merge
 
