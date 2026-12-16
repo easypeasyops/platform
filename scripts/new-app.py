@@ -97,6 +97,7 @@ OWNER = yaml.safe_load((PLATFORM / "platform.yaml").read_text())["owner"]["name"
 LOCKFILES = {"uv.lock": ["uv", "lock"]}
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 ROUTES = PLATFORM / "deploy/kind/monitoring-values.yaml"  # Alertmanager's three `apps` routes
+UNROUTED = PLATFORM / "apps/unrouted-apps.yaml"  # unroutedApps, the file's last key (PT-298)
 APPS_LIST = re.compile(r'(=~ "\()([a-z0-9|-]+)(\)-\(prod\|staging\)")')  # their app lists
 SLACK_API = os.environ.get("SLACK_API", "https://slack.com/api")  # the tests' is a fake
 if not re.fullmatch(r"https://slack\.com/api|http://127\.0\.0\.1:\d+", SLACK_API):
@@ -381,10 +382,24 @@ def add_routes(values: Path, app: str) -> None:
     values.write_text(text)
 
 
+def add_unrouted(unrouted: Path, app: str) -> None:
+    """Add app to the end of unroutedApps: check-apps.py fails an app no route names unless
+    it is there, with why."""
+    text = unrouted.read_text().replace("unroutedApps: {}\n", "unroutedApps:\n")
+    unrouted.write_text(text + f"  {app}: no Slack channels yet (new-app.py staging made none)\n")
+
+
 def add_env(
-    root: Path, app: str, repo: str, env: str, chart: tuple[str, str], hosts: list[str]
+    root: Path,
+    app: str,
+    repo: str,
+    env: str,
+    chart: tuple[str, str],
+    hosts: list[str],
+    routes: bool = False,
 ) -> None:
-    """Add <env> to apps/<app>/ in the platform checkout at root; staging also adds the store."""
+    """Add <env> to apps/<app>/ in the platform checkout at root; staging also adds the store,
+    and the app to the `apps` routes, or without routes (no channels) to unroutedApps."""
     envs_dir = root / f"apps/{app}/envs"
     envs_dir.mkdir(parents=True, exist_ok=True)
     (envs_dir / f"{env}.yaml").write_text(env_yaml(app, repo, env, *chart))
@@ -393,6 +408,10 @@ def add_env(
     add_probes(root / PROBES.relative_to(PLATFORM), app, env, hosts)
     if env == "staging":
         add_store(root / STORES.relative_to(PLATFORM), app)
+        if routes:
+            add_routes(root / ROUTES.relative_to(PLATFORM), app)
+        else:
+            add_unrouted(root / UNROUTED.relative_to(PLATFORM), app)
 
 
 def platform_pr(
@@ -408,7 +427,8 @@ def platform_pr(
 ) -> None:
     """The platform PR that adds <env> to apps/<app>/; auto-merges unless it is prod or not merge.
 
-    Staging's also adds the app's store, and with routes, the app to the `apps` routes.
+    Staging's also adds the app's store, and with routes, the app to the `apps` routes;
+    without, to unroutedApps.
     With env_file, it waits for that merge and loads the file's keys, with load-app-env.sh
     from the PR's own worktree: it has the store.
     Local: the files go into this checkout, uncommitted, and the keys load at once.
@@ -429,9 +449,7 @@ def platform_pr(
         wt = Path(tmp) / "platform"
         run("git", "worktree", "add", "-b", branch, str(wt), "origin/main", cwd=PLATFORM)
         try:
-            add_env(wt, app, repo, env, chart, hosts)
-            if routes:
-                add_routes(wt / ROUTES.relative_to(PLATFORM), app)
+            add_env(wt, app, repo, env, chart, hosts, routes)
             run(
                 "uv",
                 "run",
@@ -462,6 +480,11 @@ def platform_pr(
                     f" And it adds {app} to Alertmanager's `apps` routes "
                     "(`deploy/kind/monitoring-values.yaml`): its alerts post to "
                     f"#{app}-alerts-staging and #{app}-alerts-prod, which new-app.py created."
+                )
+            elif env == "staging":
+                body += (
+                    f" It lists {app} in `apps/unrouted-apps.yaml`: no Slack channels yet, so "
+                    "its alerts stay in Alertmanager."
                 )
             if env == "prod":
                 body += f"\n\nChanges an `envs/prod.yaml`: no auto-merge, {OWNER} merges it."
@@ -665,7 +688,8 @@ def staging(
         print(
             f"\n{app}'s alerts stay in Alertmanager until it has Slack channels: create "
             f"#{app}-alerts-staging and #{app}-alerts-prod, then add {app} to the `apps` "
-            "routes in deploy/kind/monitoring-values.yaml (RUNBOOK, Slack alerts)"
+            "routes in deploy/kind/monitoring-values.yaml and take it off "
+            "apps/unrouted-apps.yaml (RUNBOOK, Slack alerts)"
         )
     if not env_file:
         when = "In" if local else "Once the PR above has merged, pull it into"

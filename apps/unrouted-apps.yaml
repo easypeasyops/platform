@@ -1,0 +1,7 @@
+# The apps whose staging and prod alerts no `apps` route sends to Slack, each with why.
+# scripts/check-apps.py fails any other app environment that the three `apps` routes of
+# deploy/kind/monitoring-values.yaml don't name, and a listed app that they do (PT-298); an
+# ops environment (<app>-ops) is never routed. new-app.py staging adds an app it made no
+# Slack channels for (PT-235: a send to a missing channel fails); once they exist, add the
+# app to the routes and take it off here, in one PR (RUNBOOK, Slack alerts).
+unroutedApps: {}
