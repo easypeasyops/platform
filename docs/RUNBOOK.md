@@ -2982,7 +2982,8 @@ Alertmanager delivering the Watchdog (as kind's e2e, PT-287), the chaos drill's 
 (`scripts/canary-drill.sh`, PT-304: oncall-drill v0.1.0 with canary on, in
 `oncall-drill-canary`, then v0.2.0, whose `/` answers 500; red unless its AnalysisRun is
 `Failed`, the Rollout aborted, the front door answers 20 of 20 after it and a k6 Job's probes
-of `oncall-drill-stable` all succeed; its log quotes each), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
+of `oncall-drill-stable` all succeed; its log quotes each), a new app's first deploy
+(`scripts/cloud-new-app.sh`, PT-305: below), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
 then the teardown, a job of its own (the job *Cloud run* is the verdict, minutes before
 the run ends), which runs whatever happened before it: `drain`, `terraform destroy`,
 then `leftovers`, which fails the run if anything labelled `run-id=<run>` (or made by
@@ -3001,7 +3002,7 @@ It is dormant until the foundation is bootstrapped: it skips without
   is GCP's (auth and `gcloud`) is in the GKE hooks, `scripts/cloud/gke.sh` and
   `.github/actions/setup-gke`. DESIGN.md, The GKE run, lists the hooks.
 - **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
-  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud/gke.sh`,
+  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/cloud/gke.sh`,
   `scripts/lib/e2e-checks.sh`, `scripts/lib/alert-drill.sh`, `.github/actions/setup-gke/**`,
   `.github/workflows/cloud-run.yml` or `.github/workflows/gke-e2e.yml`, apps on. Everything else
   on main waits for Monday. One run at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
@@ -3033,6 +3034,18 @@ It is dormant until the foundation is bootstrapped: it skips without
     by <policy>` quotes the refusal it got (Admission policy refuses pods, above).
   - *Alertmanager delivers the Watchdog*: as in kind's e2e (A platform PR's app e2e).
   - *A real fault's alert reaches the receiver*: The chaos drill, In the cloud runs.
+  - *A new app's first deploy (new-app.py)* (PT-305): `new-app.py create` and `staging
+    --local` make a throwaway app, `app-template`, as the nightly's new-app job does (The
+    nightly app e2e), and its Application `app-template-staging` must be Synced and Healthy
+    within 8 minutes, then answer 200 through the front door within 2. Nothing on GitHub
+    changes. With no repo of its own, it runs the template's newest `app-template/v*`
+    release (the one image the admission policies admit for that name), and its values
+    files go into its Application inline. A `new-app.py` error is above the step's
+    `FAIL:` line: the same failure as the nightly's new-app job, so read that job too.
+    `isn't Synced and Healthy`: its Application's status and the namespace's state follow,
+    as for any app (Argo CD alerts; Admission policy refuses pods for a refused image).
+    `no 200`: the front door (The front door). The drain deletes its namespace with the
+    apps', so it leaves nothing of its own for `leftovers`.
   - *The restore drill*: the `FAIL:` line names the database (`dbcanary-ops/dbcanary-db`)
     and the step. No completed base backup or `ContinuousArchiving` not True: the database
     can't write to the bucket (its workload identity grant, `backup_principals` in
@@ -3096,7 +3109,7 @@ skips without the repository variable `AWS_CI_ROLE_ARN` (The AWS foundation, abo
 CI role admits a token from main only. Target: under 45 minutes, teardown included. Not
 part of the `ci` gate. Mondays at the GKE run's time (13:41 UTC), so both run on the same
 commit, and on a merge that changes what it tests: `infra/aws/**`, `deploy/profiles/eks/**`,
-`scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
+`scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
 `scripts/lib/alert-drill.sh`, `.github/actions/setup-eks/**`, `.github/workflows/cloud-run.yml` or
 `.github/workflows/eks-e2e.yml`. One at a time (the `eks-e2e` concurrency group). A cluster
 made by hand in the account (a laptop run) collides with it on the secrets' names, and the

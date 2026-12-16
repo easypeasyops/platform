@@ -745,6 +745,7 @@ def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
         "deploy/profiles/gke/**",
         "scripts/cloud-run.sh",
         "scripts/canary-drill.sh",
+        "scripts/cloud-new-app.sh",
         "scripts/cloud/gke.sh",
         "scripts/lib/e2e-checks.sh",
         "scripts/lib/alert-drill.sh",
