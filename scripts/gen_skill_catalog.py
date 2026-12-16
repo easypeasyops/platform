@@ -28,6 +28,9 @@ TRIGGER = re.compile(r"\s+(?:Use (?:when|for|this|it)|Trigger with)\b")
 KEY = re.compile(r"^([\w-]+):\s*(.*)$")
 # Where a skill sits in platform work, in this order on servicemonitor's Skills tab.
 STAGES = ("plan", "build", "ship", "run", "document")
+# Whether it would work in another repo with its own platform.yaml (generic) or only knows
+# this platform (platform): what a shared plugin can take.
+SCOPES = ("generic", "platform")
 
 
 def _split(text: str, path: Path) -> tuple[dict[str, str], str]:
@@ -76,10 +79,13 @@ def catalog(root: Path) -> list[dict[str, Any]]:
         stage = front.get("stage") or None
         if stage not in (None, *STAGES):
             raise ValueError(f"{path}: stage {stage!r} is not one of {', '.join(STAGES)}")
-        found.append((kind, path, front["name"], front["description"], stage, body))
-    names = {name for _, _, name, _, _, _ in found}
+        scope = front.get("scope") or None
+        if scope not in (None, *SCOPES):
+            raise ValueError(f"{path}: scope {scope!r} is not one of {', '.join(SCOPES)}")
+        found.append((kind, path, front["name"], front["description"], stage, scope, body))
+    names = {entry[2] for entry in found}
     entries = []
-    for kind, path, name, description, stage, body in found:
+    for kind, path, name, description, stage, scope, body in found:
         # A name counts only whole (not as the start of a longer word like platform-gh-x).
         uses = sorted(
             other
@@ -94,6 +100,7 @@ def catalog(root: Path) -> list[dict[str, Any]]:
                 "summary": summary(description),
                 "triggers": triggers(description),
                 "stage": stage,
+                "scope": scope,
                 "uses": uses,
             }
         )

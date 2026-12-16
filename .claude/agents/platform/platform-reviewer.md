@@ -1,5 +1,6 @@
 ---
 name: platform-reviewer
+scope: generic
 description: Reviews a platform diff from a fresh context against CLAUDE.md's rules for this repo, read only. Use for a branch's diff before its PR opens (/platform-ticket-work runs it), or for an open PR's diff. Not a bug hunt: that is the code-review skill.
 stage: ship
 model: inherit

@@ -1,5 +1,6 @@
 ---
 name: platform-release
+scope: platform
 stage: ship
 description: Release the service chart (service/vX.Y.Z) or servicemonitor (servicemonitor/vX.Y.Z). Open the version PR, push the tag on the owner's go-ahead, confirm the release published and verifies, then hand the chart's digest to /platform-chart-pin or deploy servicemonitor to ops. Use when they say "release the chart", "cut a chart release", "release 0.3.0", "Yes, release 0.8.0", "show me the command to tag", "push the tag", "tag the release" or "tag is pushed, continue".
 ---
