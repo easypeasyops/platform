@@ -7,6 +7,12 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## 1.12.2
+
+No change to what renders: the same chart as 1.12.1 under a new version, released to prove
+staging's deploy status posted by the `easypeasyops-staging-status` App on a real prod pin
+(PT-290). Moving a pin to it is optional.
+
 ## 1.12.1
 
 No ServiceMonitor for an app kept at no pods (`replicaCount: 0` without autoscaling, as
