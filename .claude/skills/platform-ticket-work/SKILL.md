@@ -2,7 +2,7 @@
 name: platform-ticket-work
 scope: generic
 stage: build
-description: Work a PT ticket end to end, without asking between steps. Start it in Jira, make the change in a worktree, run the checks for what it touched, open the PR with auto-merge, see CI through, then check its "Done when" after the merge, close it with the evidence and clean up. Use when the owner says "start PT-134", "work on PT-93", "pick up PT-150", "do PT-n", "yes, start it" about a ticket, or "file and start". Not for filing or closing a ticket on its own (/platform-ticket).
+description: Work a Jira ticket end to end, without asking between steps. Start it in Jira, make the change in a worktree, run the checks for what it touched, open the PR with auto-merge, see CI through, then check its "Done when" after the merge, close it with the evidence and clean up. Use when the owner says "start KEY-134", "work on KEY-93", "pick up KEY-150", "do KEY-n", "yes, start it" about a ticket, or "file and start". Not for filing or closing a ticket on its own (/platform-ticket). KEY is the project's Jira key (atlassian.project in platform.yaml).
 ---
 
 # Work a ticket
