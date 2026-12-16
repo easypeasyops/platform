@@ -112,7 +112,9 @@ values:
 
 Each environment's hostnames also go in `appFrontDoorProbes` in
 `apps/front-door-probes.yaml`, so the blackbox exporter probes them through the front door
-(CI fails on a hostname it doesn't probe). The PR stays in `apps/`, so it skips the app e2e
+(CI fails on a hostname it doesn't probe). Its staging and prod namespaces go in the three
+`apps` routes of `deploy/kind/monitoring-values.yaml` once its Slack channels exist; until
+then the app is in `apps/unrouted-apps.yaml`, with why (CI fails an app in neither). The PR stays in `apps/`, so it skips the app e2e
 and its CI takes about a minute.
 
 CI (`apps` job, `scripts/check-apps.py`) checks each env file the way Argo CD will use it: the

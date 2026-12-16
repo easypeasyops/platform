@@ -28,11 +28,15 @@ Then, across every app: 7. each hostname their HTTPRoutes serve is probed throug
 door, on the listener the route is on, and nothing else is but the tools' own routes
 (appFrontDoorProbes, apps/front-door-probes.yaml; frontDoorProbes, the tools' and
 servicemonitor's, deploy/argocd/platform/values.yaml). An environment that is off answers
-nothing: its hostnames are probed by nobody, or the probe would alert.
+nothing: its hostnames are probed by nobody, or the probe would alert. 8. Each app
+environment's namespace is in every one of Alertmanager's `apps` routes, which send its
+alerts to #<app>-alerts-<env> (deploy/kind/monitoring-values.yaml), unless its app is in
+unroutedApps (apps/unrouted-apps.yaml), which says why; an ops environment's never is.
 """
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -57,6 +61,13 @@ RBAC = "rbac.authorization.k8s.io"
 # registering an app doesn't run the app e2e) and the tools' (the chart's own values).
 APP_PROBES = "apps/front-door-probes.yaml"
 TOOL_PROBES = "deploy/argocd/platform/values.yaml"
+# Alertmanager's `apps` routes (PT-99, PT-235), and the apps they leave out on purpose (PT-298).
+ROUTES = "deploy/kind/monitoring-values.yaml"
+UNROUTED = "apps/unrouted-apps.yaml"
+# The environments no `apps` route names: an ops app (<app>-ops) is one of the platform's own
+# tools, whose alerts go to the platform's receivers by severity, not to an app channel.
+UNROUTED_ENVS = frozenset({"ops"})
+MATCHER = re.compile(r'(\w+)\s*(=~|=)\s*"(.*)"')
 # The first service chart with `suspended`, which an env file's `enabled: false` sets.
 SUSPENDED_SINCE = (1, 9, 0)
 errors: list[str] = []
@@ -64,6 +75,8 @@ errors: list[str] = []
 hostnames: dict[str, tuple[str, str]] = {}
 # The hostnames of environments that are off: the env file that serves each.
 off_hostnames: dict[str, str] = {}
+# Every env file's app and env.
+app_envs: dict[str, tuple[str, str]] = {}
 
 
 def fail(where: str, msg: str) -> None:
@@ -116,6 +129,7 @@ def check(env_file: Path, out: Path) -> None:
         return fail(where, f"missing field {e}")
     if (app, env) != (env_file.parent.parent.name, env_file.stem):
         return fail(where, f"app/env {app}/{env} don't match the path")
+    app_envs[where] = (app, env)
 
     # 6. On or off, and off only with a chart that can be.
     enabled = spec.get("enabled", True)
@@ -209,7 +223,40 @@ def main() -> int:
     apps = yaml.safe_load((ROOT / APP_PROBES).read_text())["appFrontDoorProbes"]
     tools = yaml.safe_load((ROOT / TOOL_PROBES).read_text())["frontDoorProbes"]
     check_probes(apps, tools)
+    routes = yaml.safe_load((ROOT / ROUTES).read_text())["alertmanager"]["config"]["route"]
+    unrouted = yaml.safe_load((ROOT / UNROUTED).read_text())["unroutedApps"] or {}
+    check_routes(routes["routes"], unrouted)
     return 1 if errors else 0
+
+
+def check_routes(routes: list[dict[str, Any]], unrouted: dict[str, str]) -> None:
+    """8. Each app environment's alerts reach its channel: <app>-<env> matches every `apps`
+    route, as its namespace and as its Application's name. One that doesn't keeps its alerts
+    in Alertmanager or the stack's default receivers, and nobody hears. An app without its
+    channels yet is in unroutedApps, with why (PT-235: a send to a missing channel fails); one
+    listed there that the routes name is stale."""
+    apps_routes = [r for r in routes if r["receiver"] == "apps"]
+    for where, (app, env) in sorted(app_envs.items()):
+        if env in UNROUTED_ENVS:
+            continue
+        name = f"{app}-{env}"
+        routed = sum(
+            any(
+                m[1] in ("namespace", "name")
+                and (re.fullmatch(m[3], name) if m[2] == "=~" else m[3] == name)
+                for m in map(MATCHER.fullmatch, route["matchers"])
+                if m
+            )
+            for route in apps_routes
+        )
+        if app in unrouted and routed:
+            fail(UNROUTED, f"unroutedApps has {app}, but the `apps` routes in {ROUTES} name {name}")
+        elif app not in unrouted and routed < len(apps_routes):
+            fail(
+                ROUTES,
+                f"{name} ({where}) is in {routed} of the {len(apps_routes)} `apps` routes: add "
+                f"{app} to each, or to unroutedApps in {UNROUTED} with why",
+            )
 
 
 def check_probes(apps: list[dict[str, str]], tools: list[dict[str, str]]) -> None:

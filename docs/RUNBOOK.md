@@ -1262,8 +1262,13 @@ list: the invites come first, so they happen even when the rerun then stops at a
 digest. Removing someone from a list doesn't remove them from a channel. The bot can invite
 only into a channel it is in, as it is in those it created: a channel made by hand stops it
 until the bot is invited there (`/invite @easypeasyops-alerts`). A member ID: Slack,
-the member's profile, ⋮, Copy member ID. With `--local`, or with no token, it prints the step
-instead: create both channels, then add the app to the three routes by hand. A Slack refusal
+the member's profile, ⋮, Copy member ID. With `--local`, or with no token, it lists the app
+in `apps/unrouted-apps.yaml` (`unroutedApps`, with why) and prints the step instead: create
+both channels, then, in one PR, add the app to the three routes by hand and take it off that
+list. **An app added by hand can't skip its routes** (PT-298): CI's `apps` job
+(`scripts/check-apps.py`) fails every `<app>-<env>` that the three `apps` routes don't name,
+unless the app is in `unroutedApps`, and fails a listed app the routes do name; an ops
+environment (`<app>-ops`) is the platform's and is never routed. A Slack refusal
 (`missing_scope`: the scopes above) stops it before anything else. A name Slack has taken
 by an archived or private channel stops it too: unarchive it or make it public, then rerun,
 or every send to it fails. Any other new

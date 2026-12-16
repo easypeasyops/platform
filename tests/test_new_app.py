@@ -51,6 +51,7 @@ PLATFORM_FILES = [
     "deploy/secrets/app-stores.yaml",
     "deploy/argocd/platform/values.yaml",
     "deploy/kind/monitoring-values.yaml",
+    "apps/unrouted-apps.yaml",
     *(str(p.relative_to(ROOT)) for p in sorted((ROOT / "deploy/kind/tools").glob("*.yaml"))),
 ]
 CHART_TAGS = ("service/v1.7.0", "service/v1.7.1")  # the platform's chart releases
@@ -564,6 +565,8 @@ def test_staging_creates_the_alert_channels_and_routes_the_app_to_them(
     assert "shop" in apps_routes_apps(values)  # all three, sorted
     assert "`apps` routes" in _platform_pr(world, "staging")["body"]
     assert "then add shop" not in result.stdout
+    unrouted = world.show(f"{ORG}/platform", "apps-shop-staging", "apps/unrouted-apps.yaml")
+    assert "shop" not in (yaml.safe_load(unrouted)["unroutedApps"] or {})
 
 
 def test_staging_waits_for_a_release_run_github_has_not_registered_yet(
@@ -645,6 +648,9 @@ def test_staging_without_a_slack_token_leaves_the_routes_and_says_what_to_do(
     )
     assert "shop" not in apps_routes_apps(values)
     assert "create #shop-alerts-staging and #shop-alerts-prod, then add shop" in result.stdout
+    unrouted = world.show(f"{ORG}/platform", "apps-shop-staging", "apps/unrouted-apps.yaml")
+    assert "shop" in yaml.safe_load(unrouted)["unroutedApps"]  # PT-298: check-apps step 8
+    assert "`apps/unrouted-apps.yaml`" in _platform_pr(world, "staging")["body"]
 
 
 def test_env_file_loads_the_keys_once_the_store_has_merged(world: World) -> None:
