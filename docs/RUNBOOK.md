@@ -552,6 +552,32 @@ scripts/sbom-diff.py <old>.json <new>.json --old-digest <old digest> --new-diges
 
 `imagetools inspect` only reads the registry: it starts no container.
 
+**Checks** (PT-307): given Trivy's scan of the new document and `scripts/sbom-policy.yaml`
+as JSON, the script also checks the packages the release adds or changes (removed and
+unchanged ones never count). A finding is a critical CVE with a fix available, or a licence
+outside the policy's `licences.allowed`. Licences are checked on the app's own dependencies
+(pypi, npm, cargo, ...): an OS package (deb, apk, rpm) declares every licence in its
+copyright file, so there the base image is the choice, and a generic one (the interpreter)
+none; a package declaring `NOASSERTION` or `NONE` isn't checked. By hand, after the loop above:
+
+```sh
+jq '.["linux/arm64"].SPDX' <new>.json >new.spdx.json
+trivy sbom --format json --scanners vuln --severity CRITICAL --ignore-unfixed \
+  --distro debian/<version> new.spdx.json >vulns.json  # the distro= in the deb purls
+yq -o=json scripts/sbom-policy.yaml >policy.json
+scripts/sbom-diff.py <old>.json <new>.json --old-digest <old digest> --new-digest <new digest> \
+  --vulns vulns.json --policy policy.json
+```
+
+`--distro` matters: BuildKit's document names no operating system, and without it Trivy
+scans only the language packages. Trivy refuses a document with two kinds of OS package
+("multiple types of OS packages", aipostit's vendored almalinux rpm): the script's
+`trivy_input()` leaves the stray ones out and gives the distro, as the workflow uses it. **An exception** is an entry under `exceptions` in
+`scripts/sbom-policy.yaml`: `package` as the finding names it (`pypi/pyyaml`), either `cve`
+(its id) or `licence` (the expression as the finding shows it), and a `reason`. It drops
+that one finding only; remove it once the package moves on. A licence the platform accepts
+everywhere goes in `licences.allowed` instead.
+
 **The PR comment** comes from `reusable-sbom-diff.yml`, on a PR that changes an env file's
 `image.digest`: one comment, replaced on each push (a push that no longer moves a digest
 says so). Here, servicemonitor's deploy PRs call it (`sbom-diff.yml`). An app calls it from
