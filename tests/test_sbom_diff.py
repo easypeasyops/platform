@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("sbom_diff", ROOT / "scripts/sbom-diff.py")
@@ -21,9 +22,12 @@ sd = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sd)
 
 
-def _pkg(name: str, version: str | None, purl: str | None) -> dict[str, Any]:
+def _pkg(
+    name: str, version: str | None, purl: str | None, licence: str | None = None
+) -> dict[str, Any]:
     refs = [{"referenceType": "purl", "referenceLocator": purl}] if purl else []
-    return {"name": name, "versionInfo": version, "externalRefs": refs}
+    found = {"name": name, "versionInfo": version, "externalRefs": refs}
+    return {**found, "licenseDeclared": licence} if licence else found
 
 
 def _sbom(*packages: dict[str, Any], platform: str = "linux/arm64") -> dict[str, Any]:
@@ -128,3 +132,155 @@ def test_the_reusable_workflow_finds_the_comment_by_the_scripts_marker() -> None
     assert match
     assert sd.MARKER.startswith(match.group(1))
     assert ".platform/scripts/sbom-diff.py" in workflow
+
+
+ALLOWED = ["MIT", "Apache-2.0", "BSD-2-Clause"]
+POLICY: dict[str, Any] = {"licences": {"allowed": ALLOWED}, "exceptions": []}
+BASE = _sbom(_pkg("requests", "2.32.3", "pkg:pypi/requests@2.32.3", "Apache-2.0"))
+BASE_PACKAGES = BASE["linux/arm64"]["SPDX"]["packages"]
+PYYAML = _pkg("pyyaml", "5.3", "pkg:pypi/pyyaml@5.3", "MIT")
+PYYAML_CVE = {
+    "VulnerabilityID": "CVE-2020-14343",
+    "PkgName": "pyyaml",
+    "PkgIdentifier": {"PURL": "pkg:pypi/pyyaml@5.3"},
+    "InstalledVersion": "5.3",
+    "FixedVersion": "5.4",
+    "Severity": "CRITICAL",
+}
+PYYAML_LINE = "pypi/pyyaml 5.3: CVE-2020-14343 is critical, fixed in 5.4"
+
+
+def _trivy(*vulns: dict[str, Any]) -> dict[str, Any]:
+    return {"Results": [{"Vulnerabilities": list(vulns)}]}
+
+
+def _findings(new: dict[str, Any], vulns: dict[str, Any], policy: dict[str, Any] = POLICY) -> Any:
+    change = sd.diff(sd.packages(BASE), sd.packages(new))
+    return sd.findings(change, sd.licences(new), vulns, policy)
+
+
+def test_licences_skip_os_packages_and_unasserted_values() -> None:
+    document = _sbom(
+        _pkg("a", "1", "pkg:pypi/a@1", "MIT"),
+        _pkg("b", "1", "pkg:deb/debian/b@1?arch=all", "GPL-3.0-only"),
+        _pkg("c", "1", "pkg:pypi/c@1", "NOASSERTION"),
+        _pkg("d", "1", "pkg:pypi/d@1", "NONE"),
+        _pkg("e", "1", "pkg:pypi/e@1"),
+    )
+    assert sd.licences(document) == {"pypi/a": {"MIT"}}
+
+
+@pytest.mark.parametrize(
+    ("expression", "ok"),
+    [
+        ("MIT", True),
+        ("mit", True),
+        ("GPL-3.0-only", False),
+        ("(Apache-2.0 AND BSD-2-Clause)", True),
+        ("GPL-3.0-only OR MIT", True),
+        ("MIT AND GPL-3.0-only", False),
+        ("GPL-3.0-only OR MIT AND Apache-2.0", True),
+        ("Apache-2.0 WITH LLVM-exception", True),
+        ("LicenseRef-Foo", False),
+        ("MIT AND", False),
+        ("(MIT", False),
+    ],
+)
+def test_a_licence_expression_is_judged_by_its_operators(expression: str, ok: bool) -> None:
+    assert sd.licence_allowed(expression, set(ALLOWED)) is ok
+
+
+def test_a_clean_diff_has_no_findings() -> None:
+    assert _findings(_sbom(*BASE_PACKAGES, PYYAML), _trivy()) == []
+
+
+def test_a_critical_cve_with_a_fix_on_an_added_package_is_a_finding() -> None:
+    assert _findings(_sbom(*BASE_PACKAGES, PYYAML), _trivy(PYYAML_CVE)) == [PYYAML_LINE]
+
+
+def test_a_high_or_unfixed_cve_is_not_a_finding() -> None:
+    new = _sbom(*BASE_PACKAGES, PYYAML)
+    high = {**PYYAML_CVE, "Severity": "HIGH"}
+    unfixed = {**PYYAML_CVE, "FixedVersion": ""}
+    assert _findings(new, _trivy(high, unfixed)) == []
+    assert _findings(new, {"Results": None}) == []
+
+
+def test_a_disallowed_licence_on_an_added_package_is_a_finding() -> None:
+    gpl = _pkg("gplthing", "1.0", "pkg:pypi/gplthing@1.0", "GPL-3.0-only")
+    assert _findings(_sbom(*BASE_PACKAGES, gpl), _trivy()) == [
+        "pypi/gplthing: licence GPL-3.0-only is not on the allowlist"
+    ]
+
+
+def test_an_exception_drops_only_its_own_finding() -> None:
+    new = _sbom(*BASE_PACKAGES, PYYAML)
+    other = {**PYYAML_CVE, "VulnerabilityID": "CVE-2099-1"}
+    excuse = {"package": "pypi/pyyaml", "cve": "CVE-2020-14343", "reason": "not reachable"}
+    assert _findings(new, _trivy(PYYAML_CVE, other), {**POLICY, "exceptions": [excuse]}) == [
+        "pypi/pyyaml 5.3: CVE-2099-1 is critical, fixed in 5.4"
+    ]
+    gpl = _pkg("gplthing", "1.0", "pkg:pypi/gplthing@1.0", "GPL-3.0-only")
+    excuse = {"package": "pypi/gplthing", "licence": "GPL-3.0-only", "reason": "dev tool"}
+    assert _findings(_sbom(*BASE_PACKAGES, gpl), _trivy(), {**POLICY, "exceptions": [excuse]}) == []
+
+
+def test_a_removed_package_with_a_critical_cve_is_not_a_finding() -> None:
+    old = _sbom(*BASE_PACKAGES, PYYAML)
+    change = sd.diff(sd.packages(old), sd.packages(BASE))
+    assert sd.findings(change, sd.licences(old), _trivy(PYYAML_CVE), POLICY) == []
+
+
+def test_an_os_package_licence_is_never_checked() -> None:
+    deb = _pkg("bash", "5.2", "pkg:deb/debian/bash@5.2?arch=arm64", "GPL-3.0-only")
+    assert _findings(_sbom(*BASE_PACKAGES, deb), _trivy()) == []
+
+
+def test_the_comment_reports_findings_and_whether_they_fail_the_job() -> None:
+    change = sd.diff(sd.packages(BASE), sd.packages(BASE))
+    clean = sd.comment(change, "a", "b", findings=[])
+    assert "No critical CVE with a fix and no licence outside the allowlist" in clean
+    report = sd.comment(change, "a", "b", findings=[PYYAML_LINE])
+    assert PYYAML_LINE in report
+    assert "report only" in report
+    assert "fails this job" in sd.comment(change, "a", "b", [PYYAML_LINE], fail_on="findings")
+
+
+def test_the_command_line_writes_findings_and_exits_zero(tmp_path: Path) -> None:
+    new = _sbom(*BASE_PACKAGES, PYYAML)
+    files = {"old": BASE, "new": new, "trivy": _trivy(PYYAML_CVE), "policy": POLICY}
+    for name, content in files.items():
+        (tmp_path / f"{name}.json").write_text(json.dumps(content))
+    out, found = tmp_path / "comment.md", tmp_path / "findings.txt"
+    run = subprocess.run(
+        [sys.executable, ROOT / "scripts/sbom-diff.py",
+         tmp_path / "old.json", tmp_path / "new.json",
+         "--old-digest", "d", "--new-digest", "d", "--vulns", tmp_path / "trivy.json",
+         "--policy", tmp_path / "policy.json", "--findings-out", found,
+         "--fail-on", "findings", "--out", out],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert run.returncode == 0, run.stderr
+    assert found.read_text().splitlines() == [PYYAML_LINE]
+    assert PYYAML_LINE in out.read_text()
+
+
+def test_the_policy_file_is_well_formed() -> None:
+    policy = yaml.safe_load((ROOT / "scripts/sbom-policy.yaml").read_text())
+    assert {"MIT", "Apache-2.0", "BSD-3-Clause"} <= set(policy["licences"]["allowed"])
+    for exception in policy["exceptions"] or []:
+        assert exception["package"]
+        assert exception["reason"].strip()
+        assert ("cve" in exception) != ("licence" in exception)
+
+
+def test_trivy_input_names_the_distro_and_drops_a_stray_os_package() -> None:
+    document = _sbom(
+        _pkg("bash", "5.2", "pkg:deb/debian/bash@5.2?arch=arm64&distro=debian-13.8"),
+        _pkg("libXau", "1.0.9", "pkg:rpm/almalinux/libXau@1.0.9-3.el8"),  # a wheel vendors it
+        PYYAML,
+        _pkg("sbom", None, None),
+    )
+    spdx, distro = sd.trivy_input(document)
+    assert distro == "debian/13.8"
+    assert [p["name"] for p in spdx["packages"]] == ["bash", "pyyaml", "sbom"]
