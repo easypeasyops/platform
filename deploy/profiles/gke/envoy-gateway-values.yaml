@@ -1,0 +1,7 @@
+# Envoy Gateway's controller on a cloud run's two nodes (PT-302), over
+# deploy/kind/envoy-gateway-values.yaml: two, leader-elected, with a PodDisruptionBudget, so
+# the node drill's drain (PT-301) leaves one to keep the proxies' config. kind keeps one.
+deployment:
+  replicas: 2
+podDisruptionBudget:
+  minAvailable: 1
