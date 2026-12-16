@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The wake watch (scripts/wake-watch.py, PT-306), as a launchd agent of the logged-in user:
+     run at load, then every minute; launchd runs a missed interval once at a wake. A template:
+     scripts/install-wake-watch.sh fills in __UV__, __SCRIPT__, __CLUSTER_SH__, __LOG__,
+     __LABEL__ and __PREFIX__ (platform.yaml's prefix: the script runs from a copy). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>__LABEL__</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__UV__</string>
+    <string>run</string>
+    <string>--quiet</string>
+    <string>--script</string>
+    <string>__SCRIPT__</string>
+    <string>--cluster-sh</string>
+    <string>__CLUSTER_SH__</string>
+  </array>
+  <!-- docker, kubectl (Docker Desktop's, or Homebrew's) and pgrep -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PLATFORM_PREFIX</key>
+    <string>__PREFIX__</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>60</integer>
+  <key>StandardOutPath</key>
+  <string>__LOG__</string>
+  <key>StandardErrorPath</key>
+  <string>__LOG__</string>
+</dict>
+</plist>
