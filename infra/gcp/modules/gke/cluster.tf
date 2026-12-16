@@ -87,7 +87,9 @@ resource "google_container_node_pool" "spot" {
   location = local.location
   # A regional cluster's pool has node_count nodes in each of its zones: only var.zone.
   node_locations = var.regional_control_plane ? [var.zone] : null
-  node_count     = 1 # one node, like kind's: one architecture (cluster contract, nodes)
+  # Two nodes, one architecture (cluster contract, nodes): the node drill drains one and
+  # the apps and the platform go on on the other (PT-301), so each holds them all.
+  node_count = 2
 
   management {
     auto_repair  = true

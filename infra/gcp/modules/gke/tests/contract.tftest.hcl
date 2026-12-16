@@ -157,7 +157,7 @@ run "generated_secrets" {
   }
 }
 
-# The trial: the control plane in the region, the one node still in the zone, and what
+# The trial: the control plane in the region, the two nodes still in the zone, and what
 # install and the hooks are handed names the region.
 run "regional_control_plane" {
   variables {
@@ -168,9 +168,9 @@ run "regional_control_plane" {
       google_container_cluster.this.location == "us-west1"
       && google_container_node_pool.spot.location == "us-west1"
       && google_container_node_pool.spot.node_locations == toset(["us-west1-a"])
-      && google_container_node_pool.spot.node_count == 1
+      && google_container_node_pool.spot.node_count == 2
     )
-    error_message = "A regional control plane keeps one node, in the zone."
+    error_message = "A regional control plane keeps the two nodes, in the zone."
   }
   assert {
     condition = (

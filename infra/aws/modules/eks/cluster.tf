@@ -108,7 +108,8 @@ resource "aws_launch_template" "node" {
   }
 }
 
-# One on-demand node, like kind's one node: one architecture (cluster contract, nodes).
+# Two on-demand nodes in one zone, one architecture (cluster contract, nodes): the node drill
+# (PT-301) drains one.
 resource "aws_eks_node_group" "this" {
   cluster_name    = aws_eks_cluster.this.name
   node_group_name = "main"
@@ -124,9 +125,9 @@ resource "aws_eks_node_group" "this" {
   }
 
   scaling_config {
-    desired_size = 1
-    min_size     = 1
-    max_size     = 1
+    desired_size = 2 # one is drained by the node drill (PT-301); the other holds it all
+    min_size     = 2
+    max_size     = 2
   }
 
   # Without the CNI the node never becomes Ready; without NAT it can't pull images.
