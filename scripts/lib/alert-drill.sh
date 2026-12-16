@@ -14,7 +14,8 @@
 # track. A route of its own sends the alert to the Watchdog's receiver with sendResolved.
 ALERT_DRILL_FOR=1m
 ALERT_DRILL_FIRE_WITHIN=300 # the drill's DRILL_FIRE_WITHIN: the shortened rule, and room
-ALERT_DRILL_WAIT=900        # seconds for the Job: up to 300 + 60 + 300 by its deadlines
+ALERT_DRILL_WAIT=780        # seconds for the Job: 120 to reach, 300 + 60 + 300 by its deadlines
+# (a fresh cluster has no policy left to remove); with the waits around it, under the step's 20 minutes
 
 alert_drill_cleanup() {
   kubectl -n external-secrets delete prometheusrule alert-drill --ignore-not-found >/dev/null || true
@@ -27,7 +28,7 @@ alert_drill() {
     || die "alert drill: no receiver $ns/watchdog-probe (the Watchdog step makes it)"
   trap alert_drill_cleanup EXIT
   manifest=$(mktemp)
-  kube -n external-secrets get prometheusrule external-secrets -o json | jq --arg for "$ALERT_DRILL_FOR" '
+  kube -n external-secrets get prometheusrule external-secrets -o json | jq --arg for "$ALERT_DRILL_FOR" --arg ns "$ns" '
     {apiVersion: "v1", kind: "List", items: [
       {apiVersion: .apiVersion, kind: .kind, metadata: {name: "alert-drill", namespace: "external-secrets"},
         spec: {groups: [{name: "alert-drill", rules: [.spec.groups[].rules[]
@@ -36,7 +37,7 @@ alert_drill() {
         metadata: {name: "alert-drill-probe", namespace: "monitoring"},
         spec: {route: {receiver: "probe", matchers: [{name: "alertname", value: "ExternalSecretsDown", matchType: "="}],
             groupWait: "0s", groupInterval: "30s", repeatInterval: "1h"},
-          receivers: [{name: "probe", webhookConfigs: [{url: "http://watchdog-probe.watchdog-probe.svc:8080/", sendResolved: true}]}]}}]}' >"$manifest"
+          receivers: [{name: "probe", webhookConfigs: [{url: "http://watchdog-probe.\($ns).svc:8080/", sendResolved: true}]}]}}]}' >"$manifest"
   [[ $(jq '.items[0].spec.groups[0].rules | length' "$manifest") == 1 ]] \
     || die "alert drill: no rule ExternalSecretsDown in external-secrets/external-secrets"
   kube apply -f "$manifest" >/dev/null
@@ -44,7 +45,7 @@ alert_drill() {
   until_loaded() {
     kube get --raw "$PROM/api/v1/rules?type=alert" | jq -e '.data.groups[] | select(.name == "alert-drill")' >/dev/null \
       && kube get --raw /api/v1/namespaces/monitoring/services/http:kps-alertmanager:9093/proxy/api/v2/status \
-      | jq -r .config.original | grep -q alert-drill-probe
+      | jq -e '.config.original | contains("alert-drill-probe")' >/dev/null
   }
   end=$((SECONDS + 180))
   until until_loaded 2>/dev/null; do
@@ -80,6 +81,7 @@ alert_drill() {
   done
   echo "${log:-the receiver got no ExternalSecretsDown}"
   [[ -n $firing ]] || die "alert drill: Alertmanager fired ExternalSecretsDown, but $ns's receiver never got it"
-  [[ -n $resolved ]] || die "alert drill: $ns's receiver got ExternalSecretsDown firing at $firing, never resolved"
+  [[ -n $resolved && $firing < $resolved ]] \
+    || die "alert drill: $ns's receiver got ExternalSecretsDown firing at $firing, not resolved after it"
   pass "alert drill: $ns's receiver got ExternalSecretsDown firing at $firing, resolved at $resolved"
 }

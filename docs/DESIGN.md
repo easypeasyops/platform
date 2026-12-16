@@ -619,7 +619,7 @@ What the children are for:
   The cloud runs run it once too (PT-303), so a fresh cluster proves a real fault's alert
   reaches a receiver, firing and resolved, not only that the Watchdog does: the same Job,
   with the rule's 10 minutes cut to 1 by a copy of the live rule that Argo CD doesn't
-  track, as 13 minutes more would take EKS's run past its 45.
+  track: about 5 minutes more instead of 13, as EKS's run already took 42 of its 45.
 - **Databases and backups.** CloudNativePG runs each app's Postgres from the `Cluster` its
   chart renders: failover, base backups and point-in-time recovery from an operator
   instead of a hand-rolled StatefulSet and dumps. Backups go through the Barman Cloud

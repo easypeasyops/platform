@@ -1697,8 +1697,8 @@ kubectl -n monitoring create job chaos-drill-fail-$(date +%s) --from=cronjob/cha
 **In the cloud runs** (PT-303) the drill runs once more, as the step *A real fault's alert
 reaches the receiver* (`scripts/cloud-run.sh <provider> alert-drill`,
 `scripts/lib/alert-drill.sh`), after the Watchdog's. It adds a copy of the live
-`ExternalSecretsDown` rule with `for: 1m` (`external-secrets/alert-drill`, not Argo CD's: 13
-minutes more would take EKS's run past 45) and a route that sends the alert to the
+`ExternalSecretsDown` rule with `for: 1m` (`external-secrets/alert-drill`, not Argo CD's: the
+full 10 minutes would add about 13 to the run, this adds about 5, and EKS took 42 without it) and a route that sends the alert to the
 Watchdog's receiver (`watchdog-probe`) with its resolved message, runs this Job with
 `DRILL_FIRE_WITHIN=300`, and fails unless that receiver logs it firing and then resolved.
 About 5 minutes. Its last line quotes both times:
