@@ -30,6 +30,14 @@ def _pin(repo: Path, env: str, digest: str) -> None:
     path.write_text(f"app: shortly\nenv: {env}\nchart:\n  version: 1.0.0\n  digest: {digest}\n")
 
 
+def _retired(repo: Path, *digests: str, text: str | None = None) -> None:
+    """apps/shortly/retired-digests.yaml (PT-314): digests prod was rolled back from."""
+    path = repo / "apps/shortly/retired-digests.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    items = "".join(f"  - {d}  # service 1.12.2, rolled back in #1\n" for d in digests)
+    path.write_text(text if text is not None else f"retired:\n{items}")
+
+
 def _commit(repo: Path, message: str) -> str:
     _git(repo, "add", "-A")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message)
@@ -70,9 +78,16 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _pull_request(repo: Path, refused: bool = False, **pins: str) -> str:
-    """The PR's merge commit, as CI checks it out; returns the script's output."""
+def _pull_request(
+    repo: Path, refused: bool = False, retired: list[str] | None = None, **pins: str
+) -> str:
+    """The PR's merge commit, as CI checks it out; returns the script's output.
+
+    retired, when given, is the retired-digests list the PR leaves (None leaves it alone).
+    """
     _git(repo, "switch", "-q", "-c", "pr")
+    if retired is not None:
+        _retired(repo, *retired)
     for env, digest in pins.items():
         _pin(repo, env, digest)
     _commit(repo, "the PR")
@@ -183,3 +198,49 @@ def test_unreadable_statuses_refuse_with_the_reason(repo: Path) -> None:
     (repo.parent / "statuses" / "FAIL").touch()
     out = _pull_request(repo, refused=True, prod=NEW)
     assert "can't read the pin commits' statuses: HTTP 401: Bad credentials" in out
+
+
+def _rolled_back_from_new(repo: Path) -> None:
+    """main: staging and prod ran NEW, prod went back to OLD, and NEW is on the retired list."""
+    _pin(repo, "staging", NEW)
+    _ran_healthy(repo, _commit(repo, "staging on NEW"))
+    _pin(repo, "prod", NEW)
+    _commit(repo, "prod on NEW")
+    _pin(repo, "prod", OLD)
+    _retired(repo, NEW)
+    _commit(repo, "prod rolled back from NEW, which is retired")
+
+
+def test_prod_to_a_retired_digest_is_refused_even_though_it_ran_before(repo: Path) -> None:
+    _rolled_back_from_new(repo)
+    out = _pull_request(repo, refused=True, prod=NEW)
+    assert "apps/shortly/retired-digests.yaml" in out
+    assert "rolled back" in out
+
+
+def test_prod_to_a_retired_digest_the_pull_request_removes_from_the_list_passes(
+    repo: Path,
+) -> None:
+    _rolled_back_from_new(repo)
+    assert _pull_request(repo, retired=[], prod=NEW) == ""
+
+
+def test_a_rollback_that_retires_the_digest_in_the_same_pull_request_passes(repo: Path) -> None:
+    _pin(repo, "staging", NEW)
+    _commit(repo, "staging on NEW")
+    _pin(repo, "prod", NEW)
+    _commit(repo, "prod on NEW")
+    assert _pull_request(repo, retired=[NEW], prod=OLD) == ""
+    assert not list((repo.parent / "statuses").iterdir())
+
+
+@pytest.mark.parametrize("text", ["retired:\n", "retired: []\n", "other: 1\n"])
+def test_a_list_with_no_entries_retires_nothing(repo: Path, text: str) -> None:
+    _pin(repo, "staging", NEW)
+    _commit(repo, "staging on NEW")
+    _pin(repo, "prod", NEW)
+    _commit(repo, "prod on NEW")
+    _pin(repo, "prod", OLD)
+    _retired(repo, text=text)
+    _commit(repo, "prod back on OLD, an empty list")
+    assert _pull_request(repo, prod=NEW) == ""

@@ -545,6 +545,13 @@ status job's identity (PT-189, PT-290; Staging's deploy status above). A status 
 posted with that context doesn't count. A digest prod itself ran before needs no status, so a
 rollback is never held up. `/platform-chart-pin` waits for the status before it opens prod's PR.
 
+A digest prod was rolled back from is retired (PT-314): the rollback PR that moves prod's
+chart off it also adds it to `apps/<app>/retired-digests.yaml` (`retired:`, one digest a
+line, a comment with the version and the PR), and `/platform-rollback` does so. A later prod
+pin to it is refused while the list names it, whatever its history. Re-pinning it means it
+was fixed: remove it from the list in that same PR, the owner's call. Rolling back to an
+older digest that isn't listed stays unblocked, with no status needed.
+
 When the status is missing:
 
 - **Staging isn't Synced and Healthy on it:** that is the finding. Fix staging first

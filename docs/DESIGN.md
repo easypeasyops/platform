@@ -174,7 +174,9 @@ staging has not had on main, so staging and prod can't move in one PR (PT-175). 
 isn't having run: a chart new to prod also needs staging's Application to have been Synced
 and Healthy on it, which a laptop job (`scripts/staging-status.py`) posts as a commit status
 on staging's pin commit, since CI can't reach the laptop cluster. A digest prod ran before
-needs no status, so a rollback is never held up (PT-189). The app's image digest is checked
+needs no status, so a rollback is never held up (PT-189), unless prod was rolled back from it:
+`apps/<app>/retired-digests.yaml` lists those, and a prod pin to one is refused until the
+same PR removes it from the list (PT-314). The app's image digest is checked
 the same way in its own repo (links' `test_prod_runs_only_what_staging_ran`).
 
 **Who posts staging's status.** Anyone who can write statuses on the repo could post
