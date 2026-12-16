@@ -260,7 +260,9 @@
       ],
       "stage": "run",
       "scope": "platform",
-      "uses": []
+      "uses": [
+        "platform-rollback"
+      ]
     },
     {
       "name": "platform-rollback",
@@ -277,7 +279,8 @@
       "stage": "run",
       "scope": "platform",
       "uses": [
-        "platform-chart-pin"
+        "platform-chart-pin",
+        "platform-request-trace"
       ]
     },
     {

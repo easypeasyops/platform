@@ -38,6 +38,15 @@ events: `involvedObject.namespace:=<ns> reason:=FailedCreate`). No denial at all
 it isn't a refusal: say so and stop (`scripts/app-status.sh <app>-<env>` shows the rest).
 A kind e2e failure: the message is in the run's log (`gh run view <id> --log-failed`).
 
+Then the impact, before the cause:
+
+- **One app or all:** `kubectl --context <context> get events -A --sort-by=.lastTimestamp | grep -i -E 'denied|failed calling webhook' | tail`.
+  The same refusal in several namespaces is the platform's (a policy change, Kyverno
+  down): lead with that, every app's rollout is blocked.
+- **Still serving:** `scripts/app-status.sh <app>-<env>`. A refusal blocks new pods only;
+  the running ones keep serving. Ready pods falling (old ones replaced and refused) is an
+  outage: say so first, and the fastest fix wins (step 3).
+
 ## 2. Name the policy and rule
 
 Match the quoted message to its source in `deploy/policies/` on `origin/main`
@@ -66,14 +75,23 @@ provenance refusal, `scripts/verify-image.sh <ref>` says why the image fails.
   repo: describe the change, don't make it from here.
 - **The platform:** an image the app really needs is outside the allowlist. The fix is a
   PR to `deploy/policies/allowed-images.yaml` that says which images it newly admits
-  (`CLAUDE.md`, This repo is an API). Kyverno down or unable to reach `ghcr.io` or
+  (`CLAUDE.md`, This repo is an API). A policy changed shortly before the first denial
+  (`git log origin/main --since=<a day before it> -- deploy/policies`) and now refuses what
+  it admitted: the platform broke the contract, and the fix is reverting or widening that
+  change, not the app's values. Kyverno down or unable to reach `ghcr.io` or
   Sigstore: the RUNBOOK's restart, proposed.
 - **Suspicious:** provenance from another repo, an app image from another app's tag, a
   non-workflow build. Don't fix it: report who pushed the image (`gh api` on the
   package's versions) and stop for the owner.
 
-## 4. Report
+## 4. Check the fix
+
+Once the fix is merged (or the restart done), `scripts/app-status.sh <app>-<env>` exits 0
+and step 1's events show no new denial. Quote both; a fix not seen working is a guess.
+
+## 5. Report
 
 The namespace, the refused object and image, the message quoted, the policy and rule with
-their file, who fixes it, and the fix (a PR here, or the change the app needs). Say what
-you couldn't see (an expired event, the logs not reachable).
+their file, the impact (one app or all, still serving or not), who fixes it, and the fix (a
+PR here, or the change the app needs). Say what you couldn't see (an expired event, the
+logs not reachable).

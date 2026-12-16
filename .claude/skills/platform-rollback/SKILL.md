@@ -41,6 +41,11 @@ change it would make, and opens nothing.
    `image.digest` line, its `# <app> vX.Y.Z` comment, and `image.repository` if it has one.
 3. On the cluster, read-only: `scripts/app-status.sh <app>-<env>`. Quote it: it is the
    "before" the rollback is measured against.
+4. Did the release cause it? Its deploy time (the env file's last commit, step 2) against
+   when the trouble began, in `owner.timezone`. Unchanged since before the trouble: a
+   rollback won't help. Say so, and name what did change instead (a platform merge on
+   `main`, the chart pin, the database) before opening a PR; the owner's explicit "roll it
+   back" still goes ahead, with what you saw.
 
 ## 2. The release to go back to
 
@@ -85,7 +90,14 @@ After the merge, Argo CD applies it within one or two minutes:
 Ready and on the digest). Rerun before calling it stuck; then quote the Application's
 conditions. A canary that aborted showed Degraded; the rollback makes it Healthy again.
 
-Report the environment, from and to (versions and digests), the PR, the time from the
-dispatch or edit to every pod ready, and the migrations check. The rolled-back release
+Healthy isn't fixed: check the symptom that started it is gone, and quote the check (the
+owner's failing request tried again, or the app hostname's 5xx at the front door over the
+last 5 minutes, queried as `/platform-request-trace` does). Still there: the release
+wasn't the cause; say so rather than rolling back further.
+
+Report the environment, from and to (versions and digests), the PR, the times (trouble
+began, rollback dispatched, every pod ready, symptom gone), the migrations check and the
+symptom check. For prod, propose an issue in the app's repo for the bad release, with
+those times and the evidence: its fix is the app's, in its repo. The rolled-back release
 stays bad until a fixed one ships: say so, and that rolling forward is the guide's "Roll
 forward again".
