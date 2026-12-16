@@ -29,7 +29,7 @@ Both start only from `main` (the cloud refuses another ref's token). A run's ID 
 | Region | `gcp.region` | `aws.region`, the project's only one |
 | Reaper | `gke-reaper.yml`, every 3 h | `eks-reaper.yml`, after each run and every 3 h; a dispatch is a dry run unless `-f dry-run=false` |
 | Issue when red | "GKE e2e is red" | "EKS e2e is red" |
-| Cost | about 0.25 USD an hour; `gke-run-cost.yml` | control plane, NAT gateway and nodes by the hour; no cost workflow |
+| Cost | about 0.25 USD an hour; measured per run by `gke-run-cost.yml` | about 0.35 USD a one-hour run, an on-demand estimate (DESIGN.md); not measured per run |
 | RUNBOOK | "The weekly GKE run" | "The weekly EKS run", "The AWS foundation" |
 
 Where the aws-mcp tools are loaded, run the AWS reads below through them; on AWS, also follow
@@ -125,11 +125,11 @@ Billing lags about a day, so ask the day after.
 - **GKE:** `gh workflow run gke-run-cost.yml --repo <platform> -f run-id=gh-<run id>-<attempt>`
   (empty: the latest run in the export). Read the step "The run's cost": by service, before
   and after credits. "No … in billing_export yet": wait a day.
-- **EKS:** no workflow. Cost Explorer gives the run's day by service
-  (`aws ce get-cost-and-usage --time-period Start=<day>,End=<day after> --granularity DAILY
-  --metrics UnblendedCost --group-by Type=DIMENSION,Key=SERVICE`), which is the run's cost only
-  when nothing else ran that day. By run only if `run-id` is an active cost allocation tag
-  (`aws ce list-cost-allocation-tags --tag-keys run-id`); say which one you report.
+- **EKS:** no per-run figure, by the owner's decision: cost allocation tags and a Data
+  Export need advanced AWS features, which would remove the project's spend limit. Report
+  DESIGN.md's on-demand estimate (about 0.35 USD for a one-hour run, more with a second
+  node) scaled by the run's duration, and say it is an estimate. Don't propose turning on
+  advanced features to get a measured one.
 
 No figure: say so and quote what came back; never report a zero cost.
 
