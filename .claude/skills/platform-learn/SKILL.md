@@ -22,7 +22,8 @@ Keep each change small: configuration is tuning, not architecture.
 ## 1. Gather the friction
 
 Start with this conversation. For "the last ticket" or "this week", search past sessions instead
-(`mcp__ccd_session_mgmt__search_session_transcripts`); don't read whole transcripts. Look for:
+(`mcp__ccd_session_mgmt__search_session_transcripts`; without it, say only this
+conversation was read); don't read whole transcripts. Look for:
 - **A correction from the owner:** "no", "don't", "I said", "again", a rejected tool call, or an
   answer they had to give twice.
 - **A hook refusal or ask** from `.claude/hooks/guard.py` or an agent's guard.
