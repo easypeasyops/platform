@@ -17,6 +17,10 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads:
 
 In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<key>` is `atlassian.project` (lowercase in branch and ref names).
 
+This repo's examples for this skill and its house format:
+
+!`cat "$(git rev-parse --show-toplevel)/.claude/project/ticket.md"`
+
 Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
 the Atlassian connector; without it, say so and stop. The owner's accountId comes from
 `atlassianUserInfo`. The active sprint's id: `executeRead` `listJiraBoards` with
@@ -25,9 +29,8 @@ the Atlassian connector; without it, say so and stop. The owner's accountId come
 
 ## 1. Filing
 
-1. **Check the premise** in the repo or cluster, read only. "File a ticket for the Kyverno
-   policy migration" (2026-12-01) had nothing to migrate; the real gap became PT-134. If
-   it's wrong, name the real gap and file only on their yes.
+1. **Check the premise** in the repo or cluster, read only: an ask can rest on a gap
+   that isn't there (this repo's examples have one). If it's wrong, name the real gap and file only on their yes.
 2. **Duplicates:** `project = <key> AND text ~ "<key words>" ORDER BY created DESC`, with two
    or three key words. An open one nearly covers it: offer a comment there. A Done one:
    say what it shipped.
@@ -75,8 +78,7 @@ wrong or too big, with the question.
    only.
 2. **Comment** (`addOrEditJiraIssueComment`): "Done when, checked", the merged PR with link
    and merge commit, then one bullet per item with what shows it (a run link, a number, a
-   file on `main`). Evidence that covers less than asked gets a caveat line (PT-121: 2 days,
-   not 7).
+   file on `main`). Evidence that covers less than asked gets a caveat line ("2 days, not 7").
 3. **Then** `transitionJiraIssue` with `transitionName: "Done"`.
 
 - Part landed: the comment says what is left; it stays In Progress.

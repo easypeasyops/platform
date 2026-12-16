@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a PLAT how-to whiteboard SVG from a small spec (PT-219).
+"""Build a how-to page's whiteboard SVG from a small spec.
 
 Spec: dict with title, subtitle, legend [(label, fill)], boxes {id: (col, row, fill,
 title, [lines])}, sections [(id, title, fill, [box ids])], edges [(from, to, sa, ea,
