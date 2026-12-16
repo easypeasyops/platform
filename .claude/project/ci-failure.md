@@ -14,6 +14,7 @@ apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
 
 ## Reading the logs
 
+- `ci` is the gate job: it fails whenever another job does. Skip it.
 - kind e2e takes 13 to 23 minutes: pending isn't failed. It prints `ok` and `FAIL:` lines;
   an image scan prints Trivy's `Total:` and a row per CVE.
 - The jobs API came back empty for finished jobs in hotel_social_posts #246 and

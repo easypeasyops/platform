@@ -7,8 +7,8 @@ description: Add what was just built or explained to the platform's Confluence s
 
 # Platform wiki
 
-The space is for app developers, sorted by what the reader is trying to do (Diátaxis).
-The repo is the source of truth: a page summarises and links; it doesn't copy YAML
+The space is sorted by what the reader is trying to do (Diátaxis); this repo's part below
+says who reads it. The repo is the source of truth: a page summarises and links; it doesn't copy YAML
 or tables that will go stale.
 
 The Atlassian values and the owner, from `platform.yaml` as this skill loads:
@@ -17,12 +17,17 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads:
 
 In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<space>` is `atlassian.space`.
 
+This repo's part of the skill (its sections, its model pages), which wins where it says
+more:
+
+!`cat "$(git rev-parse --show-toplevel)/.claude/project/wiki.md"`
+
 Site `atlassian.site` (cloudId `atlassian.cloudId`), space `atlassian.space` (spaceId
 `atlassian.spaceId`). Without the Atlassian connector, say so and stop. Make its
 calls one at a time: parallel ones got "Too many requests".
 
 The owner asking is the go-ahead for the page you choose. Ask first only when it could sit in
-two sections, or would change what a page tells app developers to do.
+two sections, or when this repo's part says to.
 
 ## 1. Find the page
 
@@ -34,14 +39,7 @@ written here: page IDs are one site's. A section's ID is the `id` of the page
 with that title in the tree (`title = "<title>"` added to the CQL); the home is the space's
 homepage, the tree's root.
 
-| Section | For | Fits when the new info is |
-|---|---|---|
-| The home page | what the platform gives and asks, components | a new component or promise |
-| Tutorials | learning by doing: "Your first app: from app-template to prod" | a step or shortcut in creating an app |
-| How-to guides | one job each, for an app that runs | a task an app developer does |
-| Reference | the app contract, chart, workflows, `platform.lock`, environments | a value, input, pin or name |
-| Explanation | why it works this way | a design reason or a comparison |
-| Platform team | the team's decisions and incidents | internal, not for app developers |
+The sections are in this repo's part.
 
 Prefer an existing page (search `text ~ "<key word>"` in the space). A new page only for a
 new job, a new thing to look up, or a new why; the section's Child pages macro lists it.
@@ -49,14 +47,12 @@ new job, a new thing to look up, or a new why; the section's Child pages macro l
 ## 2. Write it in the page's style
 
 Read the target in full as HTML (`getConfluenceContent`, `detail: full`); markdown reads
-drop macros, so never write one back. Match it:
+drop macros, so never write one back. Match it, and this repo's model pages:
 
 - **How-to:** a one-line goal, `**How it works:**`, numbered `## 1. ...` steps with exact
-  commands, a "Working example:" link into an app repo, `## If it doesn't work`. Model:
-  "Add a secret".
-- **Explanation:** "This page explains ...", `## The short version` bullets, links to
-  `docs/DESIGN.md` sections. Plans that haven't run are estimates in a note panel, as in
-  "Where the platform runs: kind on the laptop, GKE and EKS".
+  commands, a "Working example:" link, `## If it doesn't work`.
+- **Explanation:** "This page explains ...", `## The short version` bullets, links to the
+  design doc. Plans that haven't run are estimates in a note panel.
 - **Reference:** a short table per topic, each row linking to where the value is defined.
 - **Tutorial:** keep the manual steps; a shortcut gets its own section ("Next time: one
   script") with a pointer from the top. Measured times from a real run, dated.
@@ -71,8 +67,7 @@ secret, token or Keychain entry.
    `inputs: {toolName: "updateConfluencePage"}` (or `"createConfluencePage"`).
 2. **Edit:** `updateConfluenceContent` with node `edits` (`insertNodeAfter` or
    `replaceNode` on a `localId` from the HTML read), that read's `snapshotToken`, and a
-   `versionMessage` naming the change and ticket ("Steps 7 and 9: copy from rust-hello,
-   java-hello was removed"). A stale token: read again and redo. A draft
+   `versionMessage` naming the change and ticket. A stale token: read again and redo. A draft
    edit refused with "RangeError from ProseMirror" (a corrupt collab draft, even for a
    whole-body write): read the published page (no `draft`) and redo the edit with its
    `v:<n>` token.
@@ -82,8 +77,8 @@ secret, token or Keychain entry.
    its GIFs or images (`createConfluenceAttachment`, then embed each by its `fileId`).
 4. **Whiteboard:** a new how-to or explanation page gets one by default: its
    "How it works" (or main mechanism) drawn from the real flow in the repo, in the style
-   of the whiteboard "Where the platform runs: kind, GKE and EKS infrastructure" (titled
-   sections, filled boxes, a colour legend, a footnote). Build the SVG on a fixed grid,
+   of this repo's model whiteboard (titled sections, filled boxes, a colour legend, a
+   footnote). Build the SVG on a fixed grid,
    each box at most 3 short lines, from a JSON spec:
    `scripts/whiteboard.py` (boxes, sections, arrows) or `scripts/flowchart.py` (yes/no
    decisions), examples in `scripts/examples/`. Create it under the page
@@ -92,8 +87,8 @@ secret, token or Keychain entry.
    (`content_format: png`) and look at it (overlaps, clipped text) before embedding: give
    the title `font-scale` and don't start a box with "1." (it imports as a list); write
    "Step 1:". Embed it under that paragraph with the `native-embed:whiteboard` extension:
-   copy the `data-type="extension"` div from the HTML of "Where the platform runs: kind on
-   the laptop, GKE and EKS" exactly, changing the whiteboard `url` and dropping `macroId`;
+   copy the `data-type="extension"` div from the page this repo's part names exactly,
+   changing the whiteboard `url` and dropping `macroId`;
    not an `<a ... data-card-appearance="embed">` link. Other pages: offer one.
 5. Read the outline back to check the headings landed.
 

@@ -54,8 +54,8 @@ gh run view <run-id> -R <org>/<repo> --log-failed | sed 's/\x1b\[[0-9;]*m//g' \
   | grep -naE '##\[error\]|FAIL|Total: |CVE-|^.{29}E  |Error' | tail -30
 ```
 
-- The run id follows `/runs/` in the link. Skip `ci`: the gate fails whenever another job
-  does.
+- The run id follows `/runs/` in the link. Skip a gate job that only fails because
+  another did (this repo's part names it).
 - Pending isn't failed: say what still runs.
 - The jobs API (`gh api repos/<org>/<repo>/actions/jobs/<job-id>/logs`) can come
   back empty for a finished job: use it only while the run goes, with `grep -a`. Read
