@@ -54,7 +54,9 @@ q '_time:15m {kubernetes.pod_namespace="envoy-gateway-system", kubernetes.contai
 One request or many? Count before picking one: the door query with
 `| stats by (response_code, response_flags) count() requests` in place of its `fields`.
 Many failing the same way is an incident on the app, not one request: say so first, with
-the count and since when; a deploy just before it points at `/platform-rollback`.
+the count and since when; a deploy just before it points at `/platform-rollback`. Once it
+is fixed, the proof is the same count at zero over the last 5 minutes and
+`scripts/alerts-firing.sh <app>-<env>` showing none of the incident's alerts; quote both.
 
 Several match: list them (time, path, status) and ask which, unless one fits what the owner
 said.
