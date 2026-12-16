@@ -562,8 +562,8 @@ major-bumped, and a count of the other version changes. It reads `linux/arm64` (
 kind node) unless given `--platform`. A package is its purl without version or qualifiers (`pypi/protobuf`,
 `deb/debian/login`). A major bump is the version's first number changing, after any epoch.
 A name listed more than once (pip in the base image and the venv) shows all its versions.
-It is a report only: nothing fails on it. Read it for a package nobody expected (a new
-transitive dependency) and for a major bump the release notes don't mention. A
+The list itself fails nothing (the checks below can). Read it for a package nobody
+expected (a new transitive dependency) and for a major bump the release notes don't mention. A
 date-versioned package (`tzdata 2025b`, `ca-certificates 20250419`) is a major bump on
 every update: expected. Lockfile changes in this repo's own PRs are
 `scripts/dependency-diff.py`'s (PT-211).
@@ -608,8 +608,15 @@ everywhere goes in `licences.allowed` instead.
 
 **The PR comment** comes from `reusable-sbom-diff.yml`, on a PR that changes an env file's
 `image.digest`: one comment, replaced on each push (a push that no longer moves a digest
-says so). Here, servicemonitor's deploy PRs call it (`sbom-diff.yml`). An app calls it from
-its own CI on PRs to its env files:
+says so). It runs the checks above on each moved release (Trivy v0.70.0, as the release
+scan) and lists the findings in the comment. Its `fail-on` input says what they do:
+`nothing`, the default for now, shows each as a warning and fails nothing; `findings` fails
+the job, after the comment is posted. A bill of materials it can't read or scan is a finding
+too: with `findings`, rerun the job, or fix the release (built without `sbom: true`). Only
+a moved digest is checked: an env file's first release (no digest before) isn't. The
+default becomes `findings` once the apps' locks have moved (PT-307's expand, then contract).
+Here, servicemonitor's deploy PRs call it (`sbom-diff.yml`). An app calls it from its own
+CI on PRs to its env files (add `fail-on: findings` under `with:` to enforce now):
 
 ```yaml
   sbom-diff:
@@ -622,8 +629,11 @@ its own CI on PRs to its env files:
         apps/<app>/deploy/envs/prod.yaml
 ```
 
-"Could not read the bills of materials" in the comment: the release has none (built without
-`sbom: true`) or the registry refused the read; the run's log has `imagetools`' error.
+"Could not read or scan the bills of materials" in the comment: the release has none (built
+without `sbom: true`), the registry refused the read, or Trivy failed (its database
+download, say); the run's log has the error. A red job with a finding: upgrade the package
+in the app and release again, or add an exception (above) in a platform PR, then move the
+app's lock to it.
 
 ## A platform PR's app e2e
 

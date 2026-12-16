@@ -4,9 +4,14 @@ name: Bill of materials diff (reusable)
 # `image.digest` the PR changes, what changed between the two releases' bills of materials
 # (scripts/sbom-diff.py at the caller's platform.lock commit), as one PR comment the job
 # replaces on each push. The images are public: `imagetools inspect` reads the registry with
-# no login and starts no container. A report only: it fails nothing, and a step that can't
-# read a bill of materials says so in the comment. A push that no longer moves a digest
-# replaces the comment with that. Other events skip the job.
+# no login and starts no container. A push that no longer moves a digest replaces the
+# comment with that. Other events skip the job.
+#
+# It also checks the packages each release adds or changes (PT-307): a critical CVE with a
+# fix (Trivy on the new bill of materials) or a licence outside scripts/sbom-policy.yaml's
+# allowlist is a finding, unless the policy lists it as an exception. So is a bill of
+# materials it can't read or scan. `fail-on: nothing` (the default for now) only reports
+# them, in the comment and as warnings; `findings` fails the job after the comment is posted.
 on:
   workflow_call:
     inputs:
@@ -22,6 +27,10 @@ on:
         description: "The platform commit to run (a SHA); empty: the caller's platform.lock"
         type: string
         default: ""
+      fail-on:
+        description: "nothing (report only, the default for now) or findings (a critical CVE with a fix or a disallowed licence fails the job)"
+        type: string
+        default: nothing
 
 permissions:
   contents: read
@@ -69,16 +78,30 @@ jobs:
           path: .platform
           persist-credentials: false
 
+      # The same Trivy as the release scan (reusable-image.yml), on the bill of materials. If
+      # it can't install, each release is "could not scan": a warning, or red with `findings`.
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        continue-on-error: true
+        with:
+          version: v0.70.0
+
       - name: Diff each moved release
         id: diff
         env:
           FILES: ${{ inputs.files }}
           REPOSITORY: ${{ inputs.repository }}
           BASE: ${{ github.event.pull_request.base.sha }}
+          FAIL_ON: ${{ inputs.fail-on }}
         run: |
+          [[ "$FAIL_ON" == nothing || "$FAIL_ON" == findings ]] || { echo "::error::fail-on is nothing or findings, not: $FAIL_ON"; exit 1; }
           body="$RUNNER_TEMP/comment.md"
           sections="$RUNNER_TEMP/sections.md"
+          findings="$RUNNER_TEMP/findings.txt"
           : >"$sections"
+          : >"$findings"
+          # The workflow's SHA and platform.lock's must match: an older lock has no policy.
+          [[ -f .platform/scripts/sbom-policy.yaml ]] || { echo "::error::platform.lock predates PT-307 (no scripts/sbom-policy.yaml): pin this workflow and the lock to the same commit"; exit 1; }
+          yq -o=json .platform/scripts/sbom-policy.yaml >"$RUNNER_TEMP/policy.json"
           while read -r file; do
             [[ -n "$file" ]] || continue
             new=$(yq '.image.digest // ""' "$file" 2>/dev/null || true)
@@ -95,13 +118,30 @@ jobs:
               docker buildx imagetools inspect "$repo@$digest" --format '{{ json .SBOM }}' \
                 >"$RUNNER_TEMP/${digest#sha256:}.json" || ok=0
             done
+            new_json="$RUNNER_TEMP/${new#sha256:}.json"
             if ((ok)); then
-              python3 .platform/scripts/sbom-diff.py \
-                "$RUNNER_TEMP/${old#sha256:}.json" "$RUNNER_TEMP/${new#sha256:}.json" \
-                --old-digest "$old" --new-digest "$new" | tail -n +2 >>"$sections" || ok=0
+              # Trivy's input and --distro (scripts/sbom-diff.py's trivy_input).
+              distro=$(python3 - "$new_json" "$RUNNER_TEMP/scan.json" <<'PY'
+          import json, runpy, sys
+          spdx, distro = runpy.run_path(".platform/scripts/sbom-diff.py")["trivy_input"](json.load(open(sys.argv[1])))
+          json.dump(spdx, open(sys.argv[2], "w"))
+          print(distro)
+          PY
+              ) && { [[ -n "$distro" ]] || echo "::warning::$file: no distro in the OS packages' purls: Trivy scans the language packages only"; } \
+                && trivy sbom --quiet --format json --scanners vuln --severity CRITICAL --ignore-unfixed \
+                ${distro:+--distro "$distro"} --output "$RUNNER_TEMP/vulns.json" "$RUNNER_TEMP/scan.json" || ok=0
             fi
-            # shellcheck disable=SC2016 # the backticks are Markdown's
-            ((ok)) || printf '\nCould not read the bills of materials of `%s`: see the run.\n' "$repo" >>"$sections"
+            if ((ok)); then
+              python3 .platform/scripts/sbom-diff.py "$RUNNER_TEMP/${old#sha256:}.json" "$new_json" \
+                --old-digest "$old" --new-digest "$new" --vulns "$RUNNER_TEMP/vulns.json" \
+                --policy "$RUNNER_TEMP/policy.json" --findings-out "$findings" --fail-on "$FAIL_ON" \
+                | tail -n +2 >>"$sections" || ok=0
+            fi
+            if ! ((ok)); then
+              # shellcheck disable=SC2016 # the backticks are Markdown's
+              printf '\nCould not read or scan the bills of materials of `%s`: see the run.\n' "$repo" >>"$sections"
+              echo "$file: could not read or scan the bills of materials of $repo" >>"$findings"
+            fi
             echo >>"$sections"
           done <<<"$FILES"
           # The comment's first line, which finds it again on the next push.
@@ -114,6 +154,7 @@ jobs:
           [[ -s "$sections" ]] && echo "moved=true" >>"$GITHUB_OUTPUT" || true
 
       # One comment per PR: replaced on each push, made only once a digest moves.
+      # Posted before the checks fail the job, so a red job always has its comment.
       - name: Post or replace the comment
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,3 +171,14 @@ jobs:
           elif [[ "$MOVED" == true ]]; then
             gh pr comment "$PR" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"
           fi
+
+      - name: Checks (fail-on)
+        env:
+          FAIL_ON: ${{ inputs.fail-on }}
+        run: |
+          findings="$RUNNER_TEMP/findings.txt"
+          [[ -s "$findings" ]] || { echo "No finding."; exit 0; }
+          level=warning
+          [[ "$FAIL_ON" == findings ]] && level=error
+          while read -r line; do echo "::$level::$line"; done <"$findings"
+          [[ "$level" == warning ]] || exit 1
