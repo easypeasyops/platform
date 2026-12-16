@@ -884,8 +884,9 @@ cloud (`gke-e2e.yml`), which keeps what is that cloud's to decide: the schedule,
 paths, the concurrency group and the issue. Its steps around Terraform are
 `scripts/cloud-run.sh <provider> <step>`: `check`, `drill`, `drain`, `leftovers`, `reap`,
 and for the workflow `env`, `backend`, `forget`, `private-control-plane`, `control-plane` and
-`no-secret-in-state`. The canary drill (PT-304) is a script of its own,
-`scripts/canary-drill.sh`: nothing in it is a cloud's. A provider is two files, its hooks:
+`no-secret-in-state`. The canary drill (PT-304) and a new app's first deploy (PT-305) are scripts
+of their own, `scripts/canary-drill.sh` and `scripts/cloud-new-app.sh`: nothing in them is a
+cloud's. A provider is two files, its hooks:
 
 | Hook | GKE's |
 | --- | --- |
