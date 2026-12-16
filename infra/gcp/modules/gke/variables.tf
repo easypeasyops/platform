@@ -41,7 +41,7 @@ variable "node_service_account" {
 }
 
 variable "machine_type" {
-  description = "Each of the two Spot nodes' type. e2-standard-4 (4 vCPU, 16 GB): the platform's ~5.3 GiB and 905m budgets, the apps and GKE's own pods, all on one while the node drill drains the other (DESIGN.md, The GKE run)."
+  description = "Each of the two Spot nodes' type. e2-standard-4 (4 vCPU, 16 GB): the platform's ~5.3 GiB and 905m budgets (plus the clouds' second replicas, ~0.4 GiB and ~115m: PT-302), the apps and GKE's own pods, all on one while the node drill drains the other (DESIGN.md, The GKE run)."
   type        = string
   default     = "e2-standard-4"
 }
