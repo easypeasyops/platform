@@ -60,6 +60,15 @@ components:
 # whose keys only a person can load, on a cluster nobody loads them into (the gke and eks
 # profiles: deploybot). Read only with components.apps.
 suspendedApps: []
+# Values this cluster gives one environment (<app>-<env>), over its own files and the
+# cluster's values above: what a cloud run's drill needs of an app (the gke and eks
+# profiles: shortly-staging's replicas and database instances for the node drill, PT-301).
+# Read only with components.apps.
+appValues: {}
+# The front door's Envoy proxies (deploy/kind/gateway/gateway.yaml's one). More than one gets
+# a PodDisruptionBudget too: the cloud profiles' 2 keep it answering while the node drill
+# drains a node (PT-301). kind keeps 1: no memory to spare.
+frontDoorReplicas: 1
 
 # What the blackbox exporter asks for through the front door, every minute, as a user would
 # (templates/monitoring.yaml: one Probe each; docs/RUNBOOK.md, The front door): the tools'

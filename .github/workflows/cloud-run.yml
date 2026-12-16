@@ -217,6 +217,14 @@ jobs:
         timeout-minutes: 30
         run: scripts/cloud-run.sh "$PROVIDER" drill "$(jq -r .bucket.value.url "$OUTPUTS")"
 
+      # A node lost mid-run (PT-301): the one holding shortly-staging's database primary is
+      # drained, and the run fails unless shortly keeps answering through the front door and
+      # the database fails over to the other node. Then uncordoned. scripts/node-drill.sh.
+      - name: The node drill
+        if: inputs.apps
+        timeout-minutes: 12
+        run: scripts/node-drill.sh
+
       - name: Argo CD state (on failure)
         if: (failure() || cancelled()) && steps.context.outcome == 'success'
         run: |

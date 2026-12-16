@@ -10,3 +10,11 @@
 # oncall-drill's staging is broken on purpose by the laptop's drill (PT-232), through its
 # repo's main: a cloud run that overlaps a drill would deploy the fault (PT-241).
 suspendedApps: [deploybot-ops, oncall-drill-staging]
+# The node drill drains the node holding shortly-staging's database primary (PT-301): two
+# app pods (the chart spreads them and adds their PodDisruptionBudget), two database
+# instances to fail over to, and two front door proxies. shortly's own files say one each.
+appValues:
+  shortly-staging:
+    replicaCount: 2
+    database: { cluster: { instances: 2 } }
+frontDoorReplicas: 2

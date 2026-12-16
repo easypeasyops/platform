@@ -8,6 +8,7 @@ its Application's valuesObject; kind passes none, and the object stays byte for 
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -136,6 +137,116 @@ def test_the_cloud_profiles_suspend_deploybot_and_the_drill(profile: str) -> Non
     (PT-241)."""
     values = yaml.safe_load((ROOT / f"deploy/profiles/{profile}/platform.yaml").read_text())
     assert values["suspendedApps"] == ["deploybot-ops", "oncall-drill-staging"]
+
+
+CLUSTER = {
+    "api_server": {"cidrs": ["10.0.0.2/32"], "port": 443},
+    "bucket": {"url": "gs://b/", "endpoint": None, "credentials": "workloadIdentity"},
+}
+STAGING = {"replicaCount": 2, "database": {"cluster": {"instances": 2}}}
+OTHER = {"resources": {"limits": {"memory": "1Gi"}}}
+
+
+def _branches(patch: str) -> tuple[dict[str, Any], Any, str]:
+    """The templatePatch's per-environment valuesObject branches: {env: values}, the else
+    branch's values (None without one), and the patch with the whole if/end block removed."""
+    lines = patch.splitlines(keepends=True)
+    first = next(i for i, ln in enumerate(lines) if '(printf "%s-%s" .app .env) "' in ln)
+    last = next(i for i in range(first, len(lines)) if lines[i].strip() == "{{- end }}")
+
+    def values(line: str) -> Any:
+        raw = line.split("valuesObject: ", 1)[1]
+        return json.loads(raw.replace("{{ .app }}", "aipostit").replace("{{ .env }}", "prod"))
+
+    by_env: dict[str, Any] = {}
+    otherwise = None
+    env = None
+    for i in range(first, last):
+        line = lines[i]
+        if (m := re.search(r'\.app \.env\) "([^"]+)" \}\}', line)) is not None:
+            env = m.group(1)
+            assert line.strip().startswith("{{- if eq" if not by_env else "{{- else if eq")
+        elif line.strip() == "{{- else }}":
+            env = None
+        elif "valuesObject: " in line:
+            if env is None:
+                otherwise = values(line)
+            else:
+                by_env[env] = values(line)
+    return by_env, otherwise, "".join(lines[:first] + lines[last + 1 :])
+
+
+def test_an_environment_s_own_values_go_over_the_cluster_s_in_its_branch() -> None:
+    """PT-301: appValues names an environment (<app>-<env>); its Application's valuesObject is
+    the cluster's values deep-merged with its own, every other environment's the cluster's
+    only, and nothing else in the ApplicationSet changes."""
+    appvalues = {"shortly-staging": STAGING, "other-prod": OTHER}
+    (appset,) = _appsets(
+        "--set",
+        "components.apps=true",
+        "--set-json",
+        f"cluster={json.dumps(CLUSTER)}",
+        "--set-json",
+        f"appValues={json.dumps(appvalues)}",
+    )
+    original = yaml.safe_load(FILE.read_text())
+    patch = appset["spec"].pop("templatePatch")
+    original_patch = original["spec"].pop("templatePatch")
+    assert appset == original
+    by_env, otherwise, rest = _branches(patch)
+    cluster_only: dict[str, Any] = {
+        "networkPolicy": {
+            "apiServerTo": [{"ipBlock": {"cidr": "10.0.0.2/32"}}],
+            "apiServerPort": 443,
+        },
+        "database": {
+            "cluster": {
+                "backup": {
+                    "credentials": "workloadIdentity",
+                    "destinationPath": "gs://b/aipostit-prod",
+                }
+            }
+        },
+    }
+    assert otherwise == cluster_only
+    backup = cluster_only["database"]["cluster"]["backup"]
+    assert by_env == {
+        "shortly-staging": {
+            **cluster_only,
+            "replicaCount": 2,
+            "database": {"cluster": {"backup": backup, "instances": 2}},
+        },
+        "other-prod": {**cluster_only, **OTHER},
+    }
+    assert rest == original_patch
+
+
+def test_an_environment_s_values_without_the_cluster_s_have_a_branch_and_no_else() -> None:
+    """With no cluster values there is no common valuesObject: only the named environment
+    gets one, and the rest have none, as before."""
+    (appset,) = _appsets(
+        "--set",
+        "components.apps=true",
+        "--set-json",
+        f"appValues={json.dumps({'shortly-staging': STAGING})}",
+    )
+    patch = appset["spec"]["templatePatch"]
+    by_env, otherwise, rest = _branches(patch)
+    assert by_env == {"shortly-staging": STAGING}
+    assert otherwise is None
+    assert "{{- else }}" not in patch
+    assert patch.count("valuesObject: ") == 1
+    assert rest == yaml.safe_load(FILE.read_text())["spec"]["templatePatch"]
+
+
+@pytest.mark.parametrize("profile", ["gke", "eks"])
+def test_the_cloud_profiles_run_shortly_s_staging_on_two_nodes(profile: str) -> None:
+    """PT-301, the node drill: two replicas and two database instances for shortly's staging,
+    and two proxies at the front door, so a drained node leaves each still answering."""
+    values = yaml.safe_load((ROOT / f"deploy/profiles/{profile}/platform.yaml").read_text())
+    assert values["appValues"]["shortly-staging"]["replicaCount"] == 2
+    assert values["appValues"]["shortly-staging"]["database"]["cluster"]["instances"] == 2
+    assert values["frontDoorReplicas"] == 2
 
 
 def test_where_traces_run_every_app_sends_to_the_collector() -> None:
