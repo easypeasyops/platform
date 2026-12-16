@@ -480,7 +480,23 @@ def test_argo_cd_manages_itself_from_what_cluster_sh_bootstraps() -> None:
         check=True,
     )
     assert read.stdout.split() == [pin["repo"], pin["version"], pin["digest"]]
-    assert '--namespace argocd --values "$ROOT/deploy/kind/argocd-values.yaml"' in script
+    # The same layering as the Application's, kind's file then the profile's of the same name
+    # when there is one (PT-302).
+    assert 'local values=(--values "$ROOT/deploy/kind/argocd-values.yaml")' in script
+    assert (
+        'if [[ -n "${PROFILE:-}" && -f "$ROOT/deploy/profiles/$PROFILE/argocd-values.yaml" ]]'
+        in script
+    )
+    assert 'values+=(--values "$ROOT/deploy/profiles/$PROFILE/argocd-values.yaml")' in script
+    (with_profile,) = [
+        a for a in _render(*ALL_ON, "profile=gke") if a["metadata"]["name"] == "argocd"
+    ]
+    helm = with_profile["spec"]["sources"][0]["helm"]
+    assert helm["valueFiles"] == [
+        "$values/deploy/kind/argocd-values.yaml",
+        "$values/deploy/profiles/gke/argocd-values.yaml",
+    ]
+    assert helm["ignoreMissingValueFiles"] is True
     assert 'helm upgrade --install argocd "$ARGOCD_CHART@$ARGOCD_DIGEST"' in script
     # A fresh cluster's bootstrap (PT-147): the same chart and values, no Helm release,
     # applied as the field manager the Application syncs with.
@@ -488,7 +504,9 @@ def test_argo_cd_manages_itself_from_what_cluster_sh_bootstraps() -> None:
     assert (
         'helm template argocd "$ARGOCD_CHART@$ARGOCD_DIGEST" --version "$ARGOCD_VERSION"' in fresh
     )
-    assert '--namespace argocd --values "$ROOT/deploy/kind/argocd-values.yaml"' in fresh
+    assert '--namespace argocd "${values[@]}"' in fresh
+    upgrade = script[script.index("helm upgrade --install") :]
+    assert '--namespace argocd "${values[@]}"' in upgrade[: upgrade.index("\n}")]
     assert "kubectl apply --server-side --field-manager=argocd-controller" in fresh
     crds = yaml.safe_load((ROOT / "deploy/kind/argocd-values.yaml").read_text())["crds"]
     options = crds["annotations"]["argocd.argoproj.io/sync-options"].split(",")
