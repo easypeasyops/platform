@@ -22,13 +22,17 @@ Arguments: a `request_id`, or `<app>-<env>` with a time (default: the last 15 mi
 a status or path to find one. Read only: a port-forward to the log store and queries, nothing
 else. A request's lines are kept 30 days at most (less if the store outgrew its disk).
 
+A time the owner gives is in `owner.timezone`; the store's `_time` is UTC. Query an absolute
+range with the offset, as in `_time:[2026-12-16T14:00:00-08:00, 2026-12-16T14:10:00-08:00]`,
+and report times in their zone.
+
 ## 1. Reach the store
 
 Each query below runs in one shell command with the port-forward, which it stops after:
 
 ```bash
 kubectl --context <context> -n monitoring port-forward svc/victoria-logs 19428:9428 >/dev/null 2>&1 & pf=$!; sleep 3
-q() { curl -s -m 15 localhost:19428/select/logsql/query --data-urlencode "query=$1"; }
+q() { curl -s -m 15 localhost:19428/select/logsql/query --data-urlencode "query=${1}"; }
 q '<query>'
 kill $pf
 ```
@@ -46,6 +50,11 @@ q '_time:15m {kubernetes.pod_namespace="envoy-gateway-system", kubernetes.contai
 ```
 
 - From the app, by its namespace: `q '_time:15m {kubernetes.pod_namespace="<app>-<env>"} status:=500 | fields _time, request_id, route, _msg'`.
+
+One request or many? Count before picking one: the door query with
+`| stats by (response_code, response_flags) count() requests` in place of its `fields`.
+Many failing the same way is an incident on the app, not one request: say so first, with
+the count and since when; a deploy just before it points at `/platform-rollback`.
 
 Several match: list them (time, path, status) and ask which, unless one fits what the owner
 said.
@@ -79,7 +88,7 @@ trace exists only where Tempo runs, which is a kind e2e or a cloud run while its
 never the laptop (RUNBOOK, Traces). There, the trace shows where the time went:
 
 ```bash
-kubectl -n traces port-forward service/tempo 13200:3200 >/dev/null 2>&1 & pf=$!; sleep 3
+kubectl --context <the run's context> -n traces port-forward service/tempo 13200:3200 >/dev/null 2>&1 & pf=$!; sleep 3
 curl -s -m 15 localhost:13200/api/v2/traces/<trace_id> | jq '[.trace.resourceSpans[] | .resource.attributes as $r | .scopeSpans[].spans[] | {service: ($r[] | select(.key == "service.name") | .value.stringValue), name, ms: ((.endTimeUnixNano | tonumber) - (.startTimeUnixNano | tonumber)) / 1e6}]'
 kill $pf
 q '_time:1d trace_id:="<trace_id>" | fields _time, kubernetes.pod_namespace, _msg, level | sort by (_time)'
@@ -94,4 +103,5 @@ No `trace_id` on the lines, or no Tempo: skip this step and say so.
 A table in time order: time, where (namespace / container), the line (`_msg`), level and
 status. With a trace, add its slowest spans (service, name, ms). Then one line: what
 happened to the request and where. Name what you couldn't see (lines past retention, an app
-that doesn't log the ID, no trace).
+that doesn't log the ID, no trace). A line holding a token, cookie, password or
+`Authorization` value is quoted with `<redacted>` in its place.
