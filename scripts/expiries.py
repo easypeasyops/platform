@@ -16,7 +16,7 @@ a value that looks like a token (RUNBOOK, Expiries).
 import argparse
 import re
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,7 @@ FIELDS = ("name", "expires", "what", "where", "used_by", "renew")
 # GitHub, Slack, Atlassian and AWS key prefixes, a PEM block, or any long unbroken run of
 # token characters: a secret's value, never a name.
 TOKEN = re.compile(
-    r"gh[pousr]_|github_pat_|xox[abposr]-|ATATT|AKIA[0-9A-Z]{12}|-----BEGIN|[A-Za-z0-9_\-+=]{40,}"
+    r"gh[pousr]_|github_pat_|xox[abposr]-|ATATT|AKIA[0-9A-Z]{12}|-----BEGIN|[A-Za-z0-9+=]{40,}"
 )
 
 
@@ -44,7 +44,8 @@ def problems(entries: Any) -> list[str]:
             if entry.get(field) in (None, ""):
                 found.append(f"{name}: no {field}")
         expires = entry.get("expires")
-        if expires is not None and not isinstance(expires, date) and expires != "unknown":
+        is_day = isinstance(expires, date) and not isinstance(expires, datetime)
+        if expires is not None and not is_day and expires != "unknown":
             found.append(f"{name}: expires is {expires!r}, not a YYYY-MM-DD date or unknown")
         for field, value in entry.items():
             if TOKEN.search(str(value)):

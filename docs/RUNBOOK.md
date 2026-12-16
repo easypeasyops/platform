@@ -1458,7 +1458,7 @@ entry missing a field or holding something that looks like a token.
 The workflow `expiries.yml` (Mondays, and on dispatch) runs `scripts/expiries.py` and posts
 one message to #platform-alerts, as the alerts bot, naming each entry past its date, due
 within 30 days, or `unknown`, with its renew step. Nothing due: no post. A malformed list
-fails the run. `/day-start` reads the same file.
+fails the run.
 
 - **Add an entry** the moment something with an expiry is made, in the PR that starts using
   it, or a PR of its own.

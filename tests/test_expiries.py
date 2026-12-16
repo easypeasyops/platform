@@ -76,18 +76,23 @@ def test_a_due_entry_is_named_with_how_to_renew_it(tmp_path: Path, expires: str,
     [
         (_entry(expires=None), "SOME_TOKEN: no expires"),
         (_entry(expires="soon"), "not a YYYY-MM-DD date or unknown"),
+        (_entry(expires="2027-03-15 10:00:00"), "not a YYYY-MM-DD date or unknown"),
         (_entry(renew=""), "SOME_TOKEN: no renew"),
         ({k: v for k, v in _entry().items() if k != "renew"}, "SOME_TOKEN: no renew"),
         (_entry(where="ghp_" + "a1B2" * 9), "where looks like it holds a token"),
         (_entry(what="github_pat_11ABC"), "what looks like it holds a token"),
         (_entry(renew="xoxb-123-456"), "renew looks like it holds a token"),
         (_entry(where="Ab3" * 15), "where looks like it holds a token"),
+        (_entry(where="some-app-private-key-" * 3), None),
     ],
 )
 def test_a_malformed_entry_fails_and_prints_no_message(
-    tmp_path: Path, entry: dict[str, Any], problem: str
+    tmp_path: Path, entry: dict[str, Any], problem: str | None
 ) -> None:
     run = _run(tmp_path, [entry], today="2027-03-20")  # past due: it would post
+    if problem is None:  # a long hyphenated name is no token
+        assert run.returncode == 0, run.stderr
+        return
     assert run.returncode == 1
     assert run.stdout == ""
     assert problem in run.stderr
