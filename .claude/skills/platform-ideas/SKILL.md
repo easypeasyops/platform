@@ -1,5 +1,6 @@
 ---
 name: platform-ideas
+scope: generic
 stage: plan
 description: Come up with new, high-value ideas for the platform and, once the owner picks them, file them in Jira as PT epics and tickets. Use when they ask for "new ideas", "what should we build next", "what's missing", "how do we raise the radar", or "add epics and tickets for ...".
 ---

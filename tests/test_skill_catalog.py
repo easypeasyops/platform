@@ -41,7 +41,7 @@ def test_entries_summaries_and_relations(tmp_path: Path) -> None:
     # A folded description with ": " unquoted, which YAML would refuse.
     write(
         tmp_path / ".claude/skills/release/SKILL.md",
-        "---\nname: release\nstage: ship\ndescription: >-\n"
+        "---\nname: release\nstage: ship\nscope: generic\ndescription: >-\n"
         "  Cut a release: open the PR, then hand off.\n"
         '  Use when he says "release" or "cut 1.0".\n---\n\nThen /pin, never pin-old or release.\n',
     )
@@ -61,6 +61,7 @@ def test_entries_summaries_and_relations(tmp_path: Path) -> None:
             "summary": "Does the work.",
             "triggers": [],
             "stage": None,
+            "scope": None,
             "uses": ["pin"],
         },
         {
@@ -70,6 +71,7 @@ def test_entries_summaries_and_relations(tmp_path: Path) -> None:
             "summary": "Move a pin.",
             "triggers": ["pin it"],
             "stage": None,
+            "scope": None,
             "uses": [],
         },
         {
@@ -79,6 +81,7 @@ def test_entries_summaries_and_relations(tmp_path: Path) -> None:
             "summary": "Cut a release: open the PR, then hand off.",
             "triggers": ["release", "cut 1.0"],
             "stage": "ship",
+            "scope": "generic",
             # Not itself, and not "pin-old": a name counts only whole.
             "uses": ["pin"],
         },
@@ -98,3 +101,17 @@ def test_an_unknown_stage_is_refused(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="stage 'deploy' is not one of plan, build"):
         gen.catalog(tmp_path)
+
+
+def test_an_unknown_scope_is_refused(tmp_path: Path) -> None:
+    write(
+        tmp_path / ".claude/skills/x/SKILL.md",
+        "---\nname: x\nscope: shared\ndescription: X.\n---\n",
+    )
+    with pytest.raises(ValueError, match="scope 'shared' is not one of generic, platform"):
+        gen.catalog(tmp_path)
+
+
+def test_every_skill_and_agent_here_has_a_scope() -> None:
+    unscoped = [e["name"] for e in gen.catalog(ROOT) if e["scope"] is None]
+    assert unscoped == [], "add scope: generic or scope: platform to its frontmatter"

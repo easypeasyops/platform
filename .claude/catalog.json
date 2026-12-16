@@ -7,6 +7,7 @@
       "summary": "The platform's DevOps engineer, for work delegated out of the main session.",
       "triggers": [],
       "stage": null,
+      "scope": "platform",
       "uses": [
         "platform-board",
         "platform-chart-pin",
@@ -27,6 +28,7 @@
       "summary": "Reviews a platform diff from a fresh context against CLAUDE.md's rules for this repo, read only.",
       "triggers": [],
       "stage": "ship",
+      "scope": "generic",
       "uses": [
         "platform-lock-move"
       ]
@@ -38,6 +40,7 @@
       "summary": "Writes or fixes the platform's Docker-free pytest tests, RED then GREEN, editing only tests/** and tools/<tool>/tests/**.",
       "triggers": [],
       "stage": "build",
+      "scope": "platform",
       "uses": []
     },
     {
@@ -59,6 +62,7 @@
         "which session is on which ticket"
       ],
       "stage": "plan",
+      "scope": "generic",
       "uses": [
         "platform-ideas",
         "platform-ticket-work"
@@ -78,6 +82,7 @@
         "merged it, verify prod"
       ],
       "stage": "ship",
+      "scope": "platform",
       "uses": [
         "platform-release"
       ]
@@ -97,6 +102,7 @@
         "check 185 and 186 CI"
       ],
       "stage": "build",
+      "scope": "generic",
       "uses": [
         "platform-lock-move"
       ]
@@ -115,6 +121,7 @@
         "how can I see a webpage running inside my gke cluster"
       ],
       "stage": "ship",
+      "scope": "platform",
       "uses": []
     },
     {
@@ -133,6 +140,7 @@
         "follow the how-to for ..."
       ],
       "stage": "run",
+      "scope": "platform",
       "uses": [
         "platform-lock-move",
         "platform-pod-refused",
@@ -154,6 +162,7 @@
         "add epics and tickets for ..."
       ],
       "stage": "plan",
+      "scope": "generic",
       "uses": [
         "platform-ticket"
       ]
@@ -171,6 +180,7 @@
         "/platform-learn"
       ],
       "stage": "document",
+      "scope": "generic",
       "uses": []
     },
     {
@@ -186,6 +196,7 @@
         "move hotel_social_posts platform.lock to main"
       ],
       "stage": "build",
+      "scope": "platform",
       "uses": [
         "platform-ci-failure"
       ]
@@ -204,6 +215,7 @@
         "kind e2e failed with admission webhook"
       ],
       "stage": "run",
+      "scope": "platform",
       "uses": []
     },
     {
@@ -222,6 +234,7 @@
         "tag is pushed, continue"
       ],
       "stage": "ship",
+      "scope": "platform",
       "uses": [
         "platform-chart-pin",
         "platform-ticket"
@@ -240,6 +253,7 @@
         "find the request_id for that error"
       ],
       "stage": "run",
+      "scope": "platform",
       "uses": []
     },
     {
@@ -255,6 +269,7 @@
         "dry run a rollback of shortly staging"
       ],
       "stage": "run",
+      "scope": "platform",
       "uses": [
         "platform-chart-pin"
       ]
@@ -278,6 +293,7 @@
         "delete pt-89"
       ],
       "stage": "plan",
+      "scope": "generic",
       "uses": [
         "platform-board",
         "platform-ideas",
@@ -298,6 +314,7 @@
         "file and start"
       ],
       "stage": "build",
+      "scope": "generic",
       "uses": [
         "platform-board",
         "platform-ci-failure",
@@ -322,6 +339,7 @@
         "to the platform doc, add ..."
       ],
       "stage": "document",
+      "scope": "generic",
       "uses": []
     }
   ]

@@ -1,5 +1,6 @@
 ---
 name: platform-learn
+scope: generic
 stage: document
 description: Turn what went wrong or got repeated in a platform session into exact changes to the setup that would have prevented it (a skill step, a path-scoped rule, a hook, a memory, or a new skill), and apply them on the owner's yes. Use when they say "what did we learn", "learn from this session", "improve the skills from this", "retro this ticket" or "/platform-learn", and at the end of /platform-ticket-work when the session hit friction.
 ---

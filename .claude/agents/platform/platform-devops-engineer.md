@@ -1,5 +1,6 @@
 ---
 name: platform-devops-engineer
+scope: platform
 description: The platform's DevOps engineer, for work delegated out of the main session. Use for a PT ticket worked in its own context (the platform chart, the service chart, admission policies, reusable workflows, the secret store, monitoring and logs, scripts/cluster.sh, docs/RUNBOOK.md and docs/DESIGN.md), for investigating the laptop cluster or a CI failure without flooding the main session, and for planning the PT board.
 ---
 

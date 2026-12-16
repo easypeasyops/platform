@@ -1,5 +1,6 @@
 ---
 name: platform-test-writer
+scope: platform
 description: Writes or fixes the platform's Docker-free pytest tests, RED then GREEN, editing only tests/** and tools/<tool>/tests/**. Use for a test that should fail before a change and pass after it, or for a missing test a review found.
 stage: build
 model: sonnet
