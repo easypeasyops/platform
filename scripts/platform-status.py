@@ -87,7 +87,7 @@ def main() -> int:
             _git("fetch", "--quiet", "origin")
         return rev == want or _git("merge-base", "--is-ancestor", want, rev).returncode == 0
 
-    context = os.environ.get("KUBE_CONTEXT", CONFIG["cluster"]["context"])
+    context = os.environ.get("KUBE_CONTEXT") or CONFIG["cluster"]["context"]
     got = subprocess.run(
         ["kubectl", "--context", context, "-n", "argocd", "get", "applications", "-o", "json"],
         capture_output=True,
