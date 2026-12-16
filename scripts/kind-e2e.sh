@@ -13,7 +13,8 @@
 #     scripts/load-app-env.sh (the keys are the rendered secretKeyRefs into the chart's
 #     <release>-env Secret: no per-app list);
 #   - the chart at CHART with the values files apps/<app>/envs/<env>.yaml lists, in its
-#     order, from APP_REPO, then deploy/kind/e2e-values.yaml; the image is the local IMAGE.
+#     order, from APP_REPO, then deploy/kind/e2e-values.yaml, and a database's backups off
+#     when the cluster has no bucket (BACKUPS=0); the image is the local IMAGE.
 #     For an app the platform doesn't deploy (app-template in the platform's own CI), there
 #     is no env file: VALUES_FILES lists them instead (paths in APP_REPO, in order, separated
 #     by spaces or newlines). Both at once is an error: one list, never a silent choice.
@@ -54,6 +55,12 @@ else
   die "no apps/$app/envs/$env.yaml (the platform at this commit doesn't run $app in $env) and no VALUES_FILES"
 fi
 values+=(--values "$ROOT/deploy/kind/e2e-values.yaml")
+# Without the bucket (cluster.sh up with BACKUPS=0: no backups namespace) a database can't
+# archive to it: turn its backups off, as links' k8s-e2e.sh does (PT-299). No-op for an app
+# without a database.
+if ! kubectl get namespace backups >/dev/null 2>&1; then
+  values+=(--set "database.cluster.backup.enabled=false")
+fi
 # Where the traces path runs (TRACES=1), the app's otel.endpoint is the collector's, as the
 # apps ApplicationSet sets it (deploy/argocd/platform/templates/apps.yaml; PT-181).
 if kubectl -n traces get deployment trace-collector >/dev/null 2>&1; then

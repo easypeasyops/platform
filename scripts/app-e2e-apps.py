@@ -33,8 +33,6 @@ ROOT = Path(__file__).resolve().parent.parent
 # Apps this e2e can't run, and why. Each is still checked by `apps` (check-apps.py).
 SKIP = {
     "dbcanary": "dbcanary-e2e runs it, with its database and the bucket",
-    "shortly": "its database archives to the backup bucket, which this e2e runs without "
-    "(BACKUPS=0), and kind-e2e.sh doesn't turn backups off; links' own kind e2e runs it",
 }
 
 
