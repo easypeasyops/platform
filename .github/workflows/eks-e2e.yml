@@ -20,6 +20,7 @@ on:
       - infra/aws/**
       - deploy/profiles/eks/**
       - scripts/cloud-run.sh
+      - scripts/canary-drill.sh
       - scripts/cloud/eks.sh
       - scripts/lib/e2e-checks.sh
       - .github/actions/setup-eks/**

@@ -38,9 +38,12 @@ def test_the_eks_run_starts_beside_the_gke_run_and_on_a_merge_that_changes_it() 
     on = _load(WORKFLOWS / "eks-e2e.yml")[True]  # type: ignore[index]
     assert on["schedule"] == _load(WORKFLOWS / "gke-e2e.yml")[True]["schedule"]  # type: ignore[index]
     assert on["push"]["branches"] == ["main"]
-    assert {"infra/aws/**", "deploy/profiles/eks/**", "scripts/cloud/eks.sh"} <= set(
-        on["push"]["paths"]
-    )
+    assert {
+        "infra/aws/**",
+        "deploy/profiles/eks/**",
+        "scripts/cloud/eks.sh",
+        "scripts/canary-drill.sh",
+    } <= set(on["push"]["paths"])
     assert "workflow_dispatch" in on
 
 

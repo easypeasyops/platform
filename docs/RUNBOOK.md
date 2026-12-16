@@ -344,7 +344,9 @@ app kept for it: staging only (`http://staging.oncall-drill.localhost:8080`, ale
 The GKE and EKS runs keep it off (`suspendedApps` in their profiles, logged as
 `== oncall-drill-staging: off (suspended), not checked`): Argo CD deploys its staging from
 its repo's `main`, so a cloud run that overlapped a drill deployed the fault and went red
-(EKS run 49057741306, PT-241). The laptop and the nightly kind e2e still run it.
+(EKS run 49057741306, PT-241). The laptop and the nightly kind e2e still run it. Their
+canary drill (PT-304, The weekly GKE run) uses its v0.1.0 and v0.2.0 by digest, in
+`oncall-drill-canary`, a namespace of the run's own: never its staging, never its `main`.
 
 The first two faults are PLAT's "Break it on purpose" (`docs/tapes/break-it/`). The other
 two (PT-248) deliver the same bad release through a merge to **this repo's `main`**, so
@@ -2902,7 +2904,11 @@ install the platform at the run's commit with `PROFILE=gke`, the checks kind's e
 every app namespace (`scripts/cloud-run.sh gke check`, the same `scripts/lib/e2e-checks.sh`;
 its step 6 dry-runs a foreign image and an unreleased one of the app, and fails unless
 `app-allowed-images` and `require-release-provenance` refuse them by name, PT-171, PT-257),
-Alertmanager delivering the Watchdog (as kind's e2e, PT-287), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
+Alertmanager delivering the Watchdog (as kind's e2e, PT-287), the canary drill
+(`scripts/canary-drill.sh`, PT-304: oncall-drill v0.1.0 with canary on, in
+`oncall-drill-canary`, then v0.2.0, whose `/` answers 500; red unless its AnalysisRun is
+`Failed`, the Rollout aborted, the front door answers 20 of 20 after it and a k6 Job's probes
+of `oncall-drill-stable` all succeed; its log quotes each), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
 then the teardown, a job of its own (the job *Cloud run* is the verdict, minutes before
 the run ends), which runs whatever happened before it: `drain`, `terraform destroy`,
 then `leftovers`, which fails the run if anything labelled `run-id=<run>` (or made by
@@ -2920,7 +2926,7 @@ It is dormant until the foundation is bootstrapped: it skips without
   is GCP's (auth and `gcloud`) is in the GKE hooks, `scripts/cloud/gke.sh` and
   `.github/actions/setup-gke`. DESIGN.md, The GKE run, lists the hooks.
 - **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
-  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/cloud/gke.sh`,
+  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud/gke.sh`,
   `scripts/lib/e2e-checks.sh`, `.github/actions/setup-gke/**`,
   `.github/workflows/cloud-run.yml` or `.github/workflows/gke-e2e.yml`, apps on. Everything else
   on main waits for Monday. One run at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
@@ -3007,14 +3013,14 @@ It is dormant until the foundation is bootstrapped: it skips without
 
 ## The weekly EKS run
 
-`eks-e2e.yml` (PT-158) is the weekly GKE run on EKS: the same `cloud-run.yml` steps with
+`eks-e2e.yml` (PT-158) is the weekly GKE run on EKS: the same `cloud-run.yml` steps (the canary drill among them, PT-304) with
 `provider: eks` (`infra/aws/eks`, `PROFILE=eks`, the hooks `scripts/cloud/eks.sh` and
 `.github/actions/setup-eks`), its state under `eks/<run>/` in `<account_id>-tfstate`. It
 skips without the repository variable `AWS_CI_ROLE_ARN` (The AWS foundation, above); the
 CI role admits a token from main only. Target: under 45 minutes, teardown included. Not
 part of the `ci` gate. Mondays at the GKE run's time (13:41 UTC), so both run on the same
 commit, and on a merge that changes what it tests: `infra/aws/**`, `deploy/profiles/eks/**`,
-`scripts/cloud-run.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
+`scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
 `.github/actions/setup-eks/**`, `.github/workflows/cloud-run.yml` or
 `.github/workflows/eks-e2e.yml`. One at a time (the `eks-e2e` concurrency group). A cluster
 made by hand in the account (a laptop run) collides with it on the secrets' names, and the
