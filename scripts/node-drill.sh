@@ -6,9 +6,10 @@
 # Drains the node that holds shortly-staging's database primary while asking shortly's
 # /readyz (which pings the database) through the front door every second, then uncordons it.
 # It fails if more than NODE_DRILL_MAX_FAILED probes fail, if CloudNativePG hasn't promoted
-# the replica on the other node within NODE_DRILL_FAILOVER seconds, or if the drain doesn't
-# finish within NODE_DRILL_DRAIN seconds. The cloud profiles give what it needs: two nodes,
-# shortly-staging's two pods (their PodDisruptionBudget the chart's) and two database
+# the replica on the other node within NODE_DRILL_FAILOVER seconds, if the drain doesn't
+# finish within NODE_DRILL_DRAIN seconds, or if Argo CD doesn't sync shortly-staging within
+# NODE_DRILL_SYNC seconds while the node is still cordoned (PT-302). The cloud profiles give
+# what it needs: two nodes, shortly-staging's two pods (their PodDisruptionBudget the chart's) and two database
 # instances, and two front door proxies (appValues, frontDoorReplicas).
 set -euo pipefail
 
@@ -21,6 +22,7 @@ NS=shortly-staging
 MAX_FAILED=${NODE_DRILL_MAX_FAILED:-20} # probes, one a second: the switchover's few seconds
 FAILOVER=${NODE_DRILL_FAILOVER:-120}    # seconds from the cordon to a new, ready primary
 DRAIN=${NODE_DRILL_DRAIN:-420}          # seconds for kubectl drain
+SYNC=${NODE_DRILL_SYNC:-300}            # seconds for the sync during the drain (PT-302)
 
 NODE="" PROBER="" LOG=$(mktemp)
 finish() {
@@ -89,8 +91,27 @@ done
 rc=0
 wait "$drain" || rc=$?
 drained=$((SECONDS - start))
-sleep 10 # the probe after the drain, too
 tail -5 "$LOG.drain"
+
+# A sync lands while the node is still cordoned (PT-302): nothing is committed; Argo CD is
+# asked to sync shortly-staging, as its UI's Sync does, and the run waits for it to succeed.
+synced="" phase=""
+if ((rc == 0)); then
+  before=$(kube -n argocd get application "$NS" -o jsonpath='{.status.operationState.startedAt}')
+  kube -n argocd patch application "$NS" --type merge \
+    -p '{"operation":{"initiatedBy":{"username":"node-drill"},"sync":{}}}' >/dev/null
+  sync_start=$SECONDS
+  while ((SECONDS - sync_start < SYNC)); do
+    state=$(kube -n argocd get application "$NS" -o jsonpath='{.status.operationState.startedAt} {.status.operationState.phase}')
+    phase=${state#* }
+    if [[ "${state%% *}" != "$before" && "$phase" == Succeeded ]]; then
+      synced=$((SECONDS - sync_start))
+      break
+    fi
+    sleep 3
+  done
+fi
+sleep 5 # the probe after the drain and the sync, too
 
 total=$(wc -l <"$LOG" | tr -d ' ')
 failed=$(grep -vc '^200$' "$LOG" || true)
@@ -98,4 +119,5 @@ echo "probes: $total, failed: $failed ($(grep -v '^200$' "$LOG" | sort | uniq -c
 [[ -n "$failover" ]] || die "$NS/$db: no new ready primary ${FAILOVER}s after cordoning $NODE (still $primary)"
 ((rc == 0)) || die "kubectl drain $NODE failed after ${drained}s"
 ((failed <= MAX_FAILED)) || die "$failed of $total probes of $host/readyz failed (at most $MAX_FAILED)"
-pass "node drill: drained $NODE in ${drained}s, $db failed over to $now in ${failover}s, $total probes of $host/readyz, $failed failed (at most $MAX_FAILED)"
+[[ -n "$synced" ]] || die "Argo CD didn't sync $NS within ${SYNC}s while $NODE was drained (last phase: ${phase:-none})"
+pass "node drill: drained $NODE in ${drained}s, $db failed over to $now in ${failover}s, $total probes of $host/readyz, $failed failed (at most $MAX_FAILED); a sync of $NS during the drain in ${synced}s"

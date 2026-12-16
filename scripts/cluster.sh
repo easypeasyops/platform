@@ -885,7 +885,7 @@ take_over_apps() {
 
 # Argo CD. Once its `argocd` Application exists, the Application owns it: installing it here
 # too would put this checkout's values over git's, maybe an older Argo CD.
-# On a fresh cluster (PT-147): the chart rendered from the same pin and values file as the
+# On a fresh cluster (PT-147): the chart rendered from the same pin and values files as the
 # Application, applied server-side as Argo CD's own field manager, as precreate_crds makes
 # the CRDs. No Helm release, so nothing to hand over once Argo CD has synced itself
 # (take_over_from_helm). The chart's pre-install hook (the Job that makes the Redis
@@ -902,11 +902,17 @@ install_argocd() {
     return 0
   fi
   local manifest workload
+  # The values files the Application layers: kind's, then the profile's when it has one
+  # (the clouds' replicas, PT-302).
+  local values=(--values "$ROOT/deploy/kind/argocd-values.yaml")
+  if [[ -n "${PROFILE:-}" && -f "$ROOT/deploy/profiles/$PROFILE/argocd-values.yaml" ]]; then
+    values+=(--values "$ROOT/deploy/profiles/$PROFILE/argocd-values.yaml")
+  fi
   if [[ "${ARGOCD_HELM:-0}" == 0 ]] \
     && ! kubectl -n argocd get secret -l owner=helm,name=argocd -o name 2>/dev/null | grep -q .; then
     manifest=$(mktemp)
     if ! helm template argocd "$ARGOCD_CHART@$ARGOCD_DIGEST" --version "$ARGOCD_VERSION" \
-      --namespace argocd --values "$ROOT/deploy/kind/argocd-values.yaml" >"$manifest" 2>"$manifest.err"; then
+      --namespace argocd "${values[@]}" >"$manifest" 2>"$manifest.err"; then
       cat "$manifest.err" >&2
       return 1
     fi
@@ -941,7 +947,7 @@ json.dump({"apiVersion": "v1", "kind": "List", "items": items}, sys.stdout)
     return 0
   fi
   if ! helm upgrade --install argocd "$ARGOCD_CHART@$ARGOCD_DIGEST" --version "$ARGOCD_VERSION" \
-    --namespace argocd --values "$ROOT/deploy/kind/argocd-values.yaml" \
+    --namespace argocd "${values[@]}" \
     --server-side=true --force-conflicts --take-ownership \
     --wait --timeout 5m >/dev/null; then
     kubectl -n argocd get pods -o wide >&2 || true

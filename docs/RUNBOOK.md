@@ -2986,7 +2986,8 @@ of `oncall-drill-stable` all succeed; its log quotes each), a new app's first de
 (`scripts/cloud-new-app.sh`, PT-305: below), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
 the node drill (`scripts/node-drill.sh`, PT-301: the node holding shortly-staging's database
 primary drained while shortly's `/readyz` is asked through the front door every second;
-its last line quotes the probes, the failed ones and the failover time),
+then a sync of shortly-staging with the node still cordoned, PT-302; its last line quotes
+the probes, the failed ones, the failover time and the sync's),
 then the teardown, a job of its own (the job *Cloud run* is the verdict, minutes before
 the run ends), which runs whatever happened before it: `drain`, `terraform destroy`,
 then `leftovers`, which fails the run if anything labelled `run-id=<run>` (or made by
@@ -3064,6 +3065,9 @@ It is dormant until the foundation is bootstrapped: it skips without
     cordoned node (the operator's log). Too many failed probes: the codes are counted on the
     `probes:` line (000: no answer, 503: no database), the nodes, pods and PDBs follow. The
     node is uncordoned either way; a drain left half done changes nothing for the teardown.
+    `Argo CD didn't sync`: the application controller (one replica) hadn't restarted on
+    the other node, or the repo server (two) couldn't render; the *Argo CD state* step and
+    `argocd` pods follow. The last phase is the operation's.
   - *Drain*, *Destroy* or *Nothing left in the cloud*: something may be left and costing money.
     Clean up by hand (below), now.
 - **Clean up by hand**, with the run's ID from its log (`RUN_ID`) and the project's:

@@ -249,6 +249,44 @@ def test_the_cloud_profiles_run_shortly_s_staging_on_two_nodes(profile: str) -> 
     assert values["frontDoorReplicas"] == 2
 
 
+def _values(path: str) -> dict[str, Any]:
+    return yaml.safe_load((ROOT / path).read_text())  # type: ignore[no-any-return]
+
+
+@pytest.mark.parametrize("profile", ["gke", "eks"])
+def test_the_cloud_profiles_run_two_of_each_control_plane_part_with_a_budget(
+    profile: str,
+) -> None:
+    """PT-302: Argo CD's server, repo server and ApplicationSet controller, Envoy Gateway's
+    controller and Kyverno's admission controller are two, each with a PodDisruptionBudget of
+    minAvailable 1, so the node drill's drain never takes the last one. Argo CD's application
+    controller stays one: this one cluster goes to one shard, and dynamicClusterDistribution
+    would make it a Deployment that the teardown and cluster.sh address as a StatefulSet."""
+    argocd = _values(f"deploy/profiles/{profile}/argocd-values.yaml")
+    for part in ("server", "repoServer", "applicationSet"):
+        assert argocd[part]["replicas"] == 2, part
+        assert argocd[part]["pdb"] == {"enabled": True, "minAvailable": 1}, part
+    assert "controller" not in argocd
+    assert _values("deploy/kind/argocd-values.yaml")["controller"]["replicas"] == 1
+
+    envoy = _values(f"deploy/profiles/{profile}/envoy-gateway-values.yaml")
+    assert envoy["deployment"]["replicas"] == 2
+    assert envoy["podDisruptionBudget"]["minAvailable"] == 1
+
+    # Kyverno has no profile file: kind's is used everywhere.
+    admission = _values("deploy/kind/kyverno-values.yaml")["admissionController"]
+    assert admission["replicas"] == 2
+    assert admission["podDisruptionBudget"] == {"enabled": True, "minAvailable": 1}
+
+
+def test_kind_keeps_one_of_each_for_argo_cd_and_envoy_gateway() -> None:
+    """The laptop has no memory to spare: the two come only from the cloud profiles."""
+    argocd = _values("deploy/kind/argocd-values.yaml")
+    for part in ("server", "repoServer", "applicationSet"):
+        assert argocd[part]["replicas"] == 1, part
+    assert _values("deploy/kind/envoy-gateway-values.yaml")["deployment"]["replicas"] == 1
+
+
 def test_where_traces_run_every_app_sends_to_the_collector() -> None:
     """PT-174: with components.traces, every app's otel.endpoint is the collector's OTLP/HTTP
     Service, as its values and the traces path's NetworkPolicy name it; without, none."""

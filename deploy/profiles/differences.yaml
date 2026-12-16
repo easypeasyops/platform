@@ -4,6 +4,12 @@
 #   paths  render paths, <Kind>/<name>.<field path>; * matches anything, [ ] is literal
 #   gke, eks  that cloud's values here: its markers, with `markers` below. A marker of one
 #          cloud found anywhere in the other's render fails (a value in a file both share)
+# Not listed, since both clouds share them: where the clouds differ from kind. The node
+# drill's (PT-301, PT-302): two nodes; shortly-staging's two pods and database instances and
+# the front door's two proxies (platform.yaml); two of Argo CD's server, repo server and
+# ApplicationSet controller (argocd-values.yaml) and of Envoy Gateway's controller
+# (envoy-gateway-values.yaml), each with a PodDisruptionBudget. Kyverno's admission
+# controller is two everywhere. DESIGN, Profiles.
 markers:
   gke: [cloud.google.com, googleapis.com]
   eks: [amazonaws.com]

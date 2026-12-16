@@ -1,0 +1,19 @@
+# Argo CD on a cloud run's two nodes (PT-302), over deploy/kind/argocd-values.yaml: two of
+# each stateless part, spread by the chart's soft anti-affinity, each with a
+# PodDisruptionBudget, so the node drill's drain (PT-301) never takes the last one. kind
+# keeps one each: no memory to spare.
+#
+# The application controller stays one. More replicas shard clusters, and this one cluster
+# goes to one shard: the other idles. Its failover across replicas (dynamicClusterDistribution)
+# makes it a Deployment, where the teardown's drain and cluster.sh stop and restart the
+# StatefulSet by name. A drained node's controller starts on the other node; the drill's
+# sync waits for it.
+server:
+  replicas: 2
+  pdb: { enabled: true, minAvailable: 1 }
+repoServer:
+  replicas: 2
+  pdb: { enabled: true, minAvailable: 1 }
+applicationSet:
+  replicas: 2 # leader-elected
+  pdb: { enabled: true, minAvailable: 1 }
