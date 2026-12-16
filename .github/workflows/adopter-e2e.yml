@@ -1,0 +1,165 @@
+name: Adopter e2e
+
+# The platform adopted by a made-up org, every week (PT-297): scripts/adopt-as.sh rewrites
+# platform.yaml and its copies as PLAT's "Adopt the platform" says, fails on any name of ours
+# left outside its allowed paths, and the adopter's own check (test_platform_config.py)
+# must pass. On a PR, only that: a minute, and not part of the ci gate. Weekly and by hand,
+# the platform then comes up on this runner's kind cluster, as the nightly's start-up does,
+# from the made-up org's repo.
+#
+# That repo doesn't exist on GitHub, so this runner serves it: the rewritten tree, one
+# commit, at https://github.com/<org>/<repo>.git through scripts/git-https-server.py. The
+# cluster's DNS answers github.com with the runner (a CoreDNS hosts entry) and Argo CD takes
+# the repository as insecure (its self-signed certificate). Everything else Argo CD fetches
+# is a chart from an OCI registry, so a URL still naming our repo finds nothing and fails
+# the start-up. Apps are out of scope (ARGOCD_APPS=0): a made-up org has no released service
+# chart or images.
+on:
+  pull_request:
+  schedule:
+    # Thursdays 11:43 UTC: 03:43 in Los Angeles in winter, 04:43 in summer. Off the hour,
+    # and away from Monday's cloud runs and Wednesday's onboarding.
+    - cron: "43 11 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adopter-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  adopt:
+    name: adopt as a made-up org
+    runs-on: ubuntu-latest
+    # The names take a minute; the platform's start-up about 12 and its one retry as many.
+    timeout-minutes: 60
+    env:
+      ORG: acme-adopter
+      REPO: acme-platform
+      PREFIX: acmeplat
+      UP: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # test_platform_config.py renders the platform chart for another org.
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - name: Adopt as the made-up org, then no name of ours left
+        run: scripts/adopt-as.sh "$ORG" "$REPO" "$PREFIX"
+
+      # The two left out need a release of the adopter's own for the provenance canary,
+      # which a made-up org can't have (scripts/adopt-as.sh keeps ours).
+      - name: The adopter's check passes
+        run: >-
+          uv run pytest -n 0 -q tests/test_platform_config.py tests/test_bootstrap_check.py
+          --deselect tests/test_platform_config.py::test_the_canary_s_image_is_one_the_policies_check
+          --deselect tests/test_platform_config.py::test_nothing_under_deploy_names_the_org_but_its_copies
+
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        if: env.UP == 'true'
+        with:
+          cluster_name: shortly
+          config: deploy/kind/cluster.yaml
+
+      # The rewritten tree as one commit on the made-up repo's main, served on the kind
+      # network's gateway (this runner) at 443, as github.com would be.
+      - name: The made-up org's repo, served as GitHub would
+        if: env.UP == 'true'
+        run: |
+          git add -A
+          sha=$(git -c user.name=adopter-e2e -c user.email=adopter-e2e@users.noreply.github.com \
+            commit-tree -m "adopt as $ORG" "$(git write-tree)")
+          git init -q --bare "$RUNNER_TEMP/git/$ORG/$REPO.git"
+          git push -q "$RUNNER_TEMP/git/$ORG/$REPO.git" "${sha}:refs/heads/main"
+          echo "PLATFORM_REVISION=$sha" >>"$GITHUB_ENV"
+          ip=$(docker network inspect kind | jq -r '.[0].IPAM.Config[] | select(.Subnet | contains(":") | not) | .Gateway')
+          echo "GIT_HOST=$ip" >>"$GITHUB_ENV"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=github.com \
+            -keyout "$RUNNER_TEMP/git.key" -out "$RUNNER_TEMP/git.crt" 2>/dev/null
+          sudo sysctl -q net.ipv4.ip_unprivileged_port_start=443
+          nohup python3 scripts/git-https-server.py "$RUNNER_TEMP/git" "$RUNNER_TEMP/git.crt" \
+            "$RUNNER_TEMP/git.key" "$ip" 443 >"$RUNNER_TEMP/git-server.log" 2>&1 &
+          sleep 2
+          GIT_SSL_NO_VERIFY=true git ls-remote "https://$ip/$ORG/$REPO.git"
+          echo "serving $ORG/$REPO at $sha on $ip:443"
+
+      - name: Argo CD and the cluster's DNS pointed at it
+        if: env.UP == 'true'
+        run: |
+          kubectl create namespace argocd
+          kubectl -n argocd create secret generic adopter-repo --from-literal=type=git \
+            --from-literal=url="https://github.com/$ORG/$REPO.git" --from-literal=insecure=true
+          kubectl -n argocd label secret adopter-repo argocd.argoproj.io/secret-type=repository
+          kubectl -n kube-system get configmap coredns -o json \
+            | jq --arg ip "$GIT_HOST" '.data.Corefile |= sub("forward \\."; "hosts {\n       \($ip) github.com\n       fallthrough\n    }\n    forward .")' \
+            | kubectl apply -f -
+          kubectl -n kube-system rollout restart deployment coredns
+          kubectl -n kube-system rollout status deployment coredns --timeout=120s
+
+      # As the nightly: start-up flaked once in four runs (PT-81), so one more try.
+      - name: Platform through Argo CD, from the made-up org
+        id: up
+        if: env.UP == 'true'
+        continue-on-error: true
+        timeout-minutes: 18
+        run: scripts/cluster.sh up
+        env:
+          ARGOCD_APPS: "0" # no app: a made-up org has no released chart or images
+          SLACK: "0" # no bot token in CI; alerts stay in Alertmanager (PT-97)
+
+      - name: Platform through Argo CD (retry, the first try failed)
+        if: env.UP == 'true' && steps.up.outcome == 'failure'
+        timeout-minutes: 18
+        run: |
+          echo "::warning::platform start-up failed on its first try; retrying it once"
+          kubectl -n argocd get applications || true
+          scripts/cluster.sh up
+        env:
+          ARGOCD_APPS: "0"
+          SLACK: "0"
+
+      - name: Argo CD synced the made-up org's commit
+        if: env.UP == 'true'
+        run: |
+          got=$(kubectl -n argocd get application platform \
+            -o jsonpath='{.spec.source.repoURL} {.status.sync.revision}')
+          echo "platform root: $got"
+          [[ "$got" == "https://github.com/$ORG/$REPO.git $PLATFORM_REVISION" ]] \
+            || { echo "::error::the root isn't synced from $ORG/$REPO at $PLATFORM_REVISION: $got"; exit 1; }
+          grep -c 'git-upload-pack' "$RUNNER_TEMP/git-server.log" | sed 's/$/ fetches from the made-up repo/'
+
+      - name: The git server's log
+        if: always() && env.UP == 'true'
+        run: tail -n 40 "$RUNNER_TEMP/git-server.log" || true
+
+  # A red week opens one issue, or comments on it while it's open (scripts/run-issue.sh); a
+  # green one closes it. Not on a PR, and a cancelled run reports nothing.
+  report:
+    needs: adopt
+    if: >-
+      always() && github.event_name == 'schedule'
+      && (needs.adopt.result == 'failure' || needs.adopt.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read # scripts/run-issue.sh
+      actions: read # the run's jobs, for its first red step
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the adopter run's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COLOUR: ${{ needs.adopt.result == 'success' && 'green' || 'red' }}
+        run: scripts/run-issue.sh "$COLOUR" "Adopter e2e is red"

@@ -409,6 +409,12 @@ chart doesn't render the ApplicationSet (`components.apps` off, the laptop), the
 applies `apps/applicationset.yaml` as it is, and each `apps/<app>/project.yaml` allows only
 our registry: app data that `new-app.py` writes, outside this ticket.
 
+Renders and tests can't show a name that only breaks a live cluster, so `adopter-e2e.yml`
+(PT-297) adopts the checkout as a made-up org with `scripts/adopt-as.sh` and, weekly, brings
+the platform up from it on kind. GitHub has no such repo, so the runner serves it and the
+cluster's DNS sends `github.com` there: no second org to keep, and a URL still naming ours
+fails the start-up instead of quietly reading our repo (RUNBOOK, Adopter e2e).
+
 ## The platform chart
 
 `deploy/argocd/platform/` is a Helm chart whose templates are Argo CD Applications
