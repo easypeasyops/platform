@@ -438,6 +438,7 @@ KEY_USE = re.compile(
     rf"project = {KEY}\b|projectKey(?:OrId)?: {KEY}\b|\b{KEY}-(?:<n>|n\b)"
     rf"|\b{KEY.lower()}-<n>|claim {KEY}-|space = \"{SPACE}\""
     rf"|\b{KEY}-\d+"
+    rf"|\b{SPACE}\b|{re.escape(ATLASSIAN['site'])}"
     rf"|{re.escape(CONTEXT)}|{re.escape(TIMEZONE)}"
 )
 
@@ -474,9 +475,10 @@ def test_a_skill_that_writes_a_placeholder_defines_it() -> None:
             assert INJECTION in text, skill.parent.name
 
 
-def test_generic_descriptions_do_not_name_the_jira_key_or_space() -> None:
+def test_descriptions_do_not_name_the_jira_key_or_space() -> None:
     """A description is matched before the skill loads platform.yaml, so a generic skill's
-    says "Jira" and "KEY-<n>", not this project's key or space."""
+    says "Jira" and "KEY-<n>", not this project's key or space. Platform-scoped ones too:
+    the key and space are config there as well."""
     named = re.compile(rf"\b(?:{KEY}|{SPACE})\b")
     found = []
     for path in [
@@ -484,8 +486,6 @@ def test_generic_descriptions_do_not_name_the_jira_key_or_space() -> None:
         *(ROOT / ".claude/agents").rglob("*.md"),
     ]:
         text = path.read_text()
-        if "\nscope: generic\n" not in text:
-            continue
         description = next(line for line in text.splitlines() if line.startswith("description:"))
         if named.search(description):
             found.append(path.relative_to(ROOT).as_posix())

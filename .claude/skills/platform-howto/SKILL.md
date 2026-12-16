@@ -2,13 +2,13 @@
 name: platform-howto
 scope: platform
 stage: run
-description: Follow any PLAT how-to guide (Add a secret, Add a database, Add an SLO and its alerts, Add a CronJob, Send an app's alerts to Slack, Ship a release as a canary, Remove an app, ...) on a real app, reading the guide live from Confluence instead of a copy. Adds the session's rules on top, defers to a dedicated skill where one exists, and reports a wrong or missing step. Use when the owner says "add a secret to shortly", "give links a database", "add an SLO for aipostit", "did aipostit's purge cronjob run", "send links' alerts to Slack", "ship this release as a canary", "remove rust-hello" or "follow the how-to for ...".
+description: Follow any how-to guide in the platform's Confluence space (Add a secret, Add a database, Add an SLO and its alerts, Add a CronJob, Send an app's alerts to Slack, Ship a release as a canary, Remove an app, ...) on a real app, reading the guide live from Confluence instead of a copy. Adds the session's rules on top, defers to a dedicated skill where one exists, and reports a wrong or missing step. Use when the owner says "add a secret to shortly", "give links a database", "add an SLO for aipostit", "did aipostit's purge cronjob run", "send links' alerts to Slack", "ship this release as a canary", "remove rust-hello" or "follow the how-to for ...".
 ---
 
 # Follow a wiki how-to guide
 
-The guides are the children of `<space>`'s
-[How-to guides](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/884737). Read
+The guides are the children of the page "How-to guides" in the space `atlassian.space`
+(section 1 finds it by title). Read
 them live, every time: this skill holds the rules, never a guide's steps. Without the
 Atlassian connector, say so and stop.
 

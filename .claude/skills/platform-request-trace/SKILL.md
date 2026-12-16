@@ -13,8 +13,8 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 In commands below, `<space>` is `atlassian.space`, `<context>` is `cluster.context`.
 
-The how is `<space>`'s
-[Find everything one request logged](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/1114348),
+The how is the `<space>` page "Find everything one request logged"
+(find it by title: `searchConfluence` with `space = "<space>" AND type = page AND title = "Find everything one request logged"`, cloudId `atlassian.cloudId`),
 and the store is `docs/RUNBOOK.md`, "Logs" and "The access log". Read them from `main`;
 don't copy them here.
 

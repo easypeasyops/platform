@@ -12,9 +12,10 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`.
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<space>` is `atlassian.space`.
 
-The how and why are PLAT's [Roll back a release](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/1146953):
+The how and why are the `<space>` page "Roll back a release"
+(find it by title: `searchConfluence` with `space = "<space>" AND type = page AND title = "Roll back a release"`, cloudId `atlassian.cloudId`):
 read it first, and follow it where this skill is silent. What an environment runs is the
 `image.digest` in the app's own `apps/<app>/deploy/envs/<env>.yaml`, on its repo's `main`;
 a rollback is a PR there that puts the previous release's digest back. Roll back first,
