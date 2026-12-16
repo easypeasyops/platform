@@ -411,12 +411,15 @@ def test_another_org_s_platform_names_ours_nowhere() -> None:
 def test_the_ci_failure_and_lock_move_skills_find_the_same_app_repos() -> None:
     """Both find the app repos at run time, as the org's repos holding a platform.lock, with
     the same command, never from a list that drifts (PT-279: oncall-drill was missing)."""
+    # ci-failure's repo-specific part holds its command (.claude/project/ci-failure.md).
     skills = [
-        ROOT / f".claude/skills/{s}/SKILL.md" for s in ("platform-ci-failure", "platform-lock-move")
+        ROOT / ".claude/project/ci-failure.md",
+        ROOT / ".claude/skills/platform-lock-move/SKILL.md",
+        ROOT / ".claude/skills/platform-ci-failure/SKILL.md",
     ]
     finds = [
         re.findall(r"```bash\napps=\$\(gh repo list <org> .*?\n```", s.read_text(), re.S)
-        for s in skills
+        for s in skills[:2]
     ]
     assert all(len(f) == 1 for f in finds), "each skill finds the app repos once"
     assert "contents/platform.lock" in finds[0][0]

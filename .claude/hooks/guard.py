@@ -70,7 +70,7 @@ TOGETHER = [
      "(a refactor leaves them byte-identical)."),
     (("scripts/gen_slo_rules.py",),
      "Regenerate the slo-rules.values.yaml fixtures: scripts/test-slo-generator.sh."),
-    ((".claude/skills/*", ".claude/agents/*"),
+    ((".claude/skills/*", ".claude/agents/*", ".claude/project/*"),
      "Regenerate .claude/catalog.json: scripts/gen_skill_catalog.py."),
     (("docs/RUNBOOK.md", "docs/DESIGN.md"),
      "docs/RUNBOOK.md and docs/DESIGN.md change in the same PR as what they describe."),

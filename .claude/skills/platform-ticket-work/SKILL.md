@@ -7,8 +7,8 @@ description: Work a PT ticket end to end, without asking between steps. Start it
 
 # Work a ticket
 
-Stop only for the owner's calls: a `prod.yaml` PR, a breaking change for apps, a real
-trade-off, or a wrong ticket plan. When you stop, say why in one line, comment on the ticket, and end with `wrap_up`, the
+Stop only for the owner's calls: a real trade-off, a wrong ticket plan, or what this repo's
+part below adds. When you stop, say why in one line, comment on the ticket, and end with `wrap_up`, the
 recommended option first. A wrong or uncheckable "Done when" is a reason to stop.
 
 The Atlassian values and the owner, from `platform.yaml` as this skill loads:
@@ -16,6 +16,11 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads:
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<key>` is `atlassian.project` (lowercase in branch and ref names), `<context>` is `cluster.context`.
+
+This repo's part of the skill (its checks, its stops, its evidence), which wins where it
+says more:
+
+!`cat "$(git rev-parse --show-toplevel)/.claude/project/ticket-work.md"`
 
 ## 1. Start
 
@@ -57,31 +62,12 @@ In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<gi
 
 ## 2. Change
 
-Read `docs/DESIGN.md` and `docs/RUNBOOK.md` for the part you touch. Work found outside the
-ticket is a new ticket to propose, not a wider PR.
-
-A GIF for a wiki page: record it with Claude in Chrome's GIF recording; if Chrome isn't
-reachable, headless Playwright's `record_video_dir`, then ffmpeg (crop, `palettegen`,
-`paletteuse`) to a GIF.
-A terminal step: a VHS tape (`brew install vhs`) committed under `docs/tapes/`. Set
-`Env GIT_PAGER cat` and `Env GH_PAGER cat` (a pager hangs the tape until its timeout), wait with
-`Wait+Screen@<timeout> /regex/` on a regex that the typed command can't
-match, and check the last frame for secrets before uploading.
+Read what this repo's part says to read first. Work found outside the ticket is a new
+ticket to propose, not a wider PR.
 
 ## 3. Check what you touched
 
-Docker-free checks on the touched files only; CI runs the rest.
-
-| You touched | Run |
-|---|---|
-| `tests/`, Python | `uv run pytest -n 0 -m "not integration" <test files>` (pytest doesn't deselect `integration` by default, and those start Docker), `uv run ruff check` and `ruff format --check`, `uv run mypy` on them |
-| `tools/servicemonitor/` | from that folder, `uv run pytest <test files>` (it has no pytest-xdist, so no `-n 0`) |
-| `scripts/*.sh`, `tools/*/scripts/*.sh` | `shellcheck -x <file>` |
-| `charts/service/` | `scripts/chart-golden.sh` (intended change: `UPDATE=1` first) |
-| `apps/` | `uv run --script scripts/check-apps.py --out <scratch dir>` |
-| `.claude/skills/`, `.claude/agents/` | `scripts/gen_skill_catalog.py`, then `uv run pytest -n 0 tests/test_skill_catalog.py` |
-| `scripts/gen_slo_rules.py` | `scripts/test-slo-generator.sh` |
-| `infra/` | `terraform fmt -check -recursive infra`; in the changed root, `terraform -chdir=<dir> init -backend=false -input=false -lockfile=readonly`, then `validate` |
+Run this repo's checks for the files you touched.
 
 Quote the real result; what you couldn't run goes in the PR description.
 
@@ -99,9 +85,8 @@ demo branches.
    the draft description.
    Fix each finding, or say in the description why it stands.
 2. Title `<key>-<n>: <what is true now>`. The description: what changed and why, what you
-   ran, its place in a stack, and what it changes on the cluster.
-3. Squash auto-merge, unless it changes an `apps/<app>/envs/prod.yaml`: then say it's
-   ready for the owner and stop.
+   ran, its place in a stack, and what else this repo's part asks it to say.
+3. Squash auto-merge, unless this repo's part says to stop for the owner.
 4. Comment the PR link on the ticket, and bind the PR (`mcp__ccd_pr__get_status`, then
    `bind_pr` if needed). Without the `ccd_pr` tools (a terminal session), say so in one
    line and suggest `/steward` on the branch.
@@ -118,19 +103,12 @@ demo branches.
    still merges as well, `--json state,mergeable`: a conflict is no failed check, and
    auto-merge just waits on it (#857 sat `CONFLICTING` after PT-277 and PT-279 merged into
    `platform.yaml` first). On `CONFLICTING`, rebase on `origin/main`, keep both sides where
-   both added, rerun the touched files' checks and `git push --force-with-lease`. Write the
-   wait as a bash script (`bash <file>`): the shell is zsh, where an unquoted `$list` in a
-   `for` stays one word. The same goes for a diagnosis helper such as
-   `K="kubectl --context <context>"; $K get pods`: zsh runs `$K` as one word, so put it
-   in a bash script too.
+   both added, rerun the touched files' checks and `git push --force-with-lease`.
 
 ## 5. After the merge
 
 1. Check each "Done when" item, read only: a file on `origin/main`, a CI time
-   (`gh run list`), a deploy (`scripts/app-status.sh <app>-<env>`), a metric or object on
-   `<context>`. If it touches what apps run, trigger their lock PRs now
-   (`/platform-lock-move`). A ticket that ends in a release and an ops deploy: tag and
-   deploy it with `/platform-release` (step 4 for servicemonitor to ops). A CI gate ("a PR that does X is red") is shown on real CI:
+   (`gh run list`), or the evidence and follow-ups this repo's part names. A CI gate ("a PR that does X is red") is shown on real CI:
    one draft PR per case from `origin/main`, titled `<key>-<n> demo, do not merge: ...`, never
    auto-merged; quote the job's link and error line, then close it with `--delete-branch`.
 2. All hold: the evidence goes on the PR as a comment, then close the ticket with it

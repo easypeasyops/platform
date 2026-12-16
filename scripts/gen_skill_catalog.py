@@ -31,6 +31,7 @@ STAGES = ("plan", "build", "ship", "run", "document")
 # Whether it would work in another repo with its own platform.yaml (generic) or only knows
 # this platform (platform): what a shared plugin can take.
 SCOPES = ("generic", "platform")
+PROJECT_PART = re.compile(r"\.claude/project/[\w-]+\.md")
 
 
 def _split(text: str, path: Path) -> tuple[dict[str, str], str]:
@@ -82,6 +83,11 @@ def catalog(root: Path) -> list[dict[str, Any]]:
         scope = front.get("scope") or None
         if scope not in (None, *SCOPES):
             raise ValueError(f"{path}: scope {scope!r} is not one of {', '.join(SCOPES)}")
+        # A skill's repo-specific part (.claude/project/<file>.md, which it loads) counts as
+        # its body: what that part names, the skill uses.
+        for part in sorted(set(PROJECT_PART.findall(body))):
+            if (root / part).is_file():
+                body += "\n" + (root / part).read_text()
         found.append((kind, path, front["name"], front["description"], stage, scope, body))
     names = {entry[2] for entry in found}
     entries = []

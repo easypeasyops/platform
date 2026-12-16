@@ -13,6 +13,10 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads:
 
 In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<key>` is `atlassian.project` (lowercase in branch and ref names), `<context>` is `cluster.context`.
 
+This repo's part of the skill, which wins where it says more:
+
+!`cat "$(git rev-parse --show-toplevel)/.claude/project/board.md"`
+
 Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
 the Atlassian connector; without it, say so and stop. The board shows only tickets
 in a started sprint: a status alone doesn't put one there.
@@ -45,16 +49,15 @@ one result.
 - **PR:** `gh pr list --repo <platform> --state all --search "<key>-<n>"`, and the
   app repo the ticket names. Open, merged or closed; CI green?
 - **Done when:** once the PR merged, does each item hold? Read only: files on
-  `origin/main`, CI run times, `kubectl --context <context> get ...`, Argo CD sync.
+  `origin/main`, CI run times, and what this repo's part adds.
 - **Waits on:** merged but a Done when item still open: name the event its proof needs,
   and which kind it is:
-  - **By hand now:** a dispatched cloud run, a drill (`scripts/oncall-drill.py`), a pause
-    or a check run by hand. Offer it, with its cost (cloud runs) or what it breaks (a
-    drill breaks oncall-drill's staging), one cluster load at a time.
+  - **By hand now:** a dispatched run, a drill, a pause or a check run by hand. Offer it,
+    with its cost or what it breaks.
   - **Scheduled:** a weekly run or drill, or "a day of …". Give the date.
-  - **Not built yet:** proof that needs a fault or a tool nobody has made (PT-248 for
-    the agent's shipped and reverted fixes). Name that ticket, or offer to file one.
-  - **May never happen:** a red that needs a real failure (PT-140's red reaper). Offer
+  - **Not built yet:** proof that needs a fault or a tool nobody has made. Name that
+    ticket, or offer to file one.
+  - **May never happen:** a red that needs a real failure. Offer
     to reword the item to a test that shows it; rewording is the owner's call.
 - **Blocked:** a "Waits on" that hasn't happened, the `parked` label, an open "Left for
   the owner" comment.
