@@ -471,3 +471,21 @@ def test_a_skill_that_writes_a_placeholder_defines_it() -> None:
             text = skill.read_text()
             assert f"`{placeholder}` is `{key}`" in text, skill.parent.name
             assert INJECTION in text, skill.parent.name
+
+
+def test_generic_descriptions_do_not_name_the_jira_key_or_space() -> None:
+    """A description is matched before the skill loads platform.yaml, so a generic skill's
+    says "Jira" and "KEY-<n>", not this project's key or space."""
+    named = re.compile(rf"\b(?:{KEY}|{SPACE})\b")
+    found = []
+    for path in [
+        *(ROOT / ".claude/skills").glob("*/SKILL.md"),
+        *(ROOT / ".claude/agents").rglob("*.md"),
+    ]:
+        text = path.read_text()
+        if "\nscope: generic\n" not in text:
+            continue
+        description = next(line for line in text.splitlines() if line.startswith("description:"))
+        if named.search(description):
+            found.append(path.relative_to(ROOT).as_posix())
+    assert found == [], "write Jira, KEY-<n> or the wiki instead of the project's key or space"
