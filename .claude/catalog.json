@@ -91,7 +91,7 @@
       "name": "platform-ci-failure",
       "kind": "skill",
       "path": ".claude/skills/platform-ci-failure/SKILL.md",
-      "summary": "Find out why a PR's CI failed in one of the org's repos (the platform's, or an app's: any repo holding a platform.lock), classify it (a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report.",
+      "summary": "Find out why a PR's CI failed in one of the org's repos (the platform's, or an app's: any repo holding a platform.lock), classify it (a broken main, a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report.",
       "triggers": [
         "274 ci failed",
         "430 failed",
