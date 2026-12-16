@@ -1,5 +1,5 @@
 # The run's own VPC, deleted with it, so a leftover can't hide in a shared one. Two zones,
-# as EKS needs for the control plane's network interfaces; the node is in the first only,
+# as EKS needs for the control plane's network interfaces; the nodes are in the first only,
 # as an EBS volume is in one zone. Private node subnets, egress through one NAT gateway
 # (cluster contract, egress). The public subnets hold the NAT gateway and the front door's
 # NLB. The VPC is kind's pod range: the VPC CNI gives pods addresses from the node's subnet.

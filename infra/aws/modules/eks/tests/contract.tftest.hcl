@@ -110,8 +110,8 @@ run "cluster" {
     error_message = "NetworkPolicy is ignored unless the VPC CNI's agent is on."
   }
   assert {
-    condition     = aws_eks_node_group.this.capacity_type == "ON_DEMAND" && aws_eks_node_group.this.scaling_config[0].desired_size == 1 && length(aws_eks_node_group.this.subnet_ids) == 1
-    error_message = "One on-demand node, in one zone."
+    condition     = aws_eks_node_group.this.capacity_type == "ON_DEMAND" && aws_eks_node_group.this.scaling_config[0].desired_size == 2 && length(aws_eks_node_group.this.subnet_ids) == 1
+    error_message = "Two on-demand nodes, in one zone."
   }
   assert {
     condition     = jsondecode(aws_eks_addon.ebs_csi.configuration_values) == { defaultStorageClass = { enabled = true }, controller = { extraVolumeTags = { run-id = "weekly-1" } }, node = { metadataSources = "kubernetes" } }

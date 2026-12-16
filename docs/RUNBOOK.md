@@ -2862,7 +2862,7 @@ or to a line (`#L10`), is never listed as changed.
 ## A GKE run, by hand
 
 `infra/gcp/gke/` (PT-119) makes one run's cluster in the foundation's project: a zonal GKE
-Standard cluster on one Spot node, its own VPC and Cloud NAT, a backup bucket, and the
+Standard cluster on two Spot nodes in one zone, its own VPC and Cloud NAT, a backup bucket, and the
 Secret Manager secrets the `platform` store reads (DESIGN.md, The GKE run). The weekly
 workflow does this as CI (below); by hand it is, with the foundation bootstrapped:
 
@@ -2937,7 +2937,7 @@ It is dormant until the foundation is bootstrapped: it skips without
   store, and a run installs with `SLACK=0`.
 - **Read a failure:** the first red step says where.
   - *Create the cluster*: Terraform's error; quota or the free trial's CPU cap shows here.
-    A run that loses its Spot node is run again.
+    A run that loses a Spot node is run again.
   - *Install the platform*: install's start-up report and the *Argo CD state* step: which
     Application isn't Synced/Healthy and why, as for kind (Argo CD alerts). A batch of the
     platform's CRDs whose apply got no answer from the new control plane (its `/openapi/v2`

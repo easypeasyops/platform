@@ -124,9 +124,9 @@ resource "aws_eks_node_group" "this" {
   }
 
   scaling_config {
-    desired_size = 1
-    min_size     = 1
-    max_size     = 1
+    desired_size = 2 # one is drained by the node drill (PT-301); the other holds it all
+    min_size     = 2
+    max_size     = 2
   }
 
   # Without the CNI the node never becomes Ready; without NAT it can't pull images.

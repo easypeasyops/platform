@@ -47,7 +47,7 @@ variable "kubernetes_version" {
 }
 
 variable "instance_type" {
-  description = "The one on-demand node's type. 4 vCPU and 16 GB, as GKE's e2-standard-4 (DESIGN.md, The GKE run). On-demand: the account's plan denies Spot (DESIGN.md, The AWS foundation)."
+  description = "Each of the two on-demand nodes' type. 4 vCPU and 16 GB, as GKE's e2-standard-4, so one holds everything while the node drill drains the other (DESIGN.md, The GKE run). On-demand: the account's plan denies Spot (DESIGN.md, The AWS foundation)."
   type        = string
   default     = "m6a.xlarge"
 }

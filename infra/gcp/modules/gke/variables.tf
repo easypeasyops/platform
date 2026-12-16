@@ -14,12 +14,12 @@ variable "region" {
 }
 
 variable "zone" {
-  description = "The zone of the zonal cluster and of the node pool's one node, in region."
+  description = "The zone of the zonal cluster and of the node pool's two nodes, in region."
   type        = string
 }
 
 variable "regional_control_plane" {
-  description = "A trial: a regional control plane (three replicas across region, reachable while GKE resizes it) instead of the zonal one, whose resize stalls the install for 5 to 9 minutes. The one node stays in zone. Its fee is outside GKE's free tier."
+  description = "A trial: a regional control plane (three replicas across region, reachable while GKE resizes it) instead of the zonal one, whose resize stalls the install for 5 to 9 minutes. The two nodes stay in zone. Its fee is outside GKE's free tier."
   type        = bool
   default     = false
 }
@@ -41,7 +41,7 @@ variable "node_service_account" {
 }
 
 variable "machine_type" {
-  description = "The one Spot node's type. e2-standard-4 (4 vCPU, 16 GB): the platform's ~5.3 GiB and 905m budgets, the apps and GKE's own pods (DESIGN.md, The GKE run)."
+  description = "Each of the two Spot nodes' type. e2-standard-4 (4 vCPU, 16 GB): the platform's ~5.3 GiB and 905m budgets, the apps and GKE's own pods, all on one while the node drill drains the other (DESIGN.md, The GKE run)."
   type        = string
   default     = "e2-standard-4"
 }
