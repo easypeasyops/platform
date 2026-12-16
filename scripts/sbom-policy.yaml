@@ -23,6 +23,7 @@ licences:
     - LGPL-3.0-or-later
     - MIT
     - MIT-0
+    - MIT-CMU # pillow
     - MPL-2.0
     - PSF-2.0
     - Python-2.0
@@ -34,4 +35,9 @@ licences:
 # A finding that is accepted, each with why: `package` (the key the comment shows, such as
 # pypi/pyyaml) and either `cve` (its id) or `licence` (the expression, as the comment shows
 # it). An entry drops that one finding only. Remove it once the package moves on.
-exceptions: []
+exceptions:
+  - package: pypi/python-dateutil
+    licence: LicenseRef-Dual-License
+    reason: >-
+      Its metadata says "Dual License", which the scanner can't map; its LICENSE file is
+      Apache-2.0 OR BSD-3-Clause, both allowed (aipostit 0.5.4, 2026-12-16).
