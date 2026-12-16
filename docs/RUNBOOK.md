@@ -740,6 +740,35 @@ the laptop cluster.
   (`scripts/run-issue.sh`). The next green run closes it. Manual runs report too, except the
   reaper's dry runs.
 
+## Adopter e2e
+
+`adopter-e2e.yml` proves another org can adopt the platform (PT-297; PLAT, Adopt the
+platform). Its job `adopt as a made-up org` runs `scripts/adopt-as.sh made-up-<run id>
+acme-platform acmeplat`: the adopter's step 2 on the checkout (`platform.yaml`'s org, repo,
+prefix and staging-status App, and the copies no file can read it for), then the adopter's
+check, `test_platform_config.py` and `test_bootstrap_check.py`.
+
+- **On every PR** that's all, in about a minute. It isn't part of `ci`, so a red one doesn't
+  block the merge, but read it: `still names <org> after adopting as made-up-<run id>` with the
+  file and line is a name an adopter would have to find by hand. Read it from
+  `platform.yaml` (or the chart's `org`/`repoURL`). Only these may keep it: docs and
+  `*.md`, tests and fixtures, `apps/`, `tools/servicemonitor/`, `expiries.yaml`, the
+  provenance canary and the label domain `<org>.github.io` (the script's comment says why).
+- **Weekly** (Thursdays at 03:43 in Los Angeles, 04:43 in summer; the cron is 11:43 UTC) and
+  by hand (`gh workflow run adopter-e2e.yml`), the platform then comes up on the runner's kind
+  cluster with `scripts/cluster.sh up` (`ARGOCD_APPS=0`, `SLACK=0`), from the made-up repo.
+  That repo isn't on GitHub: the runner serves the rewritten tree as one commit at
+  `https://github.com/made-up-<run id>/acme-platform.git` (`scripts/git-https-server.py`), the
+  cluster's CoreDNS answers `github.com` with the runner, and Argo CD takes that repository
+  as insecure (a self-signed certificate). Charts come from OCI registries, so only git goes
+  there; a URL still naming our repo gets a 404 and the start-up fails. No apps: a made-up
+  org has no released chart or images.
+- **Red at the start-up:** the retry's `kubectl -n argocd get applications` and the step
+  `The git server's log` show which Application failed and what it fetched. A
+  `repository not found` for our repo is a URL that doesn't come from `repoURL`.
+- **A failure reaches you** as the issue "Adopter e2e is red" (scheduled runs only). The next
+  green one closes it.
+
 ## Argo CD alerts
 
 Tickets, never pages: a stuck Argo CD doesn't break what already runs, it stops new changes
