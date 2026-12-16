@@ -115,3 +115,14 @@ def test_an_unknown_scope_is_refused(tmp_path: Path) -> None:
 def test_every_skill_and_agent_here_has_a_scope() -> None:
     unscoped = [e["name"] for e in gen.catalog(ROOT) if e["scope"] is None]
     assert unscoped == [], "add scope: generic or scope: platform to its frontmatter"
+
+
+def test_a_skill_uses_what_its_project_part_names(tmp_path: Path) -> None:
+    write(
+        tmp_path / ".claude/skills/work/SKILL.md",
+        "---\nname: work\ndescription: Work.\n---\n\n"
+        '!`cat "$(git rev-parse --show-toplevel)/.claude/project/work.md"`\n',
+    )
+    write(tmp_path / ".claude/skills/pin/SKILL.md", "---\nname: pin\ndescription: Pin.\n---\n")
+    write(tmp_path / ".claude/project/work.md", "Then /pin.\n")
+    assert [e["uses"] for e in gen.catalog(tmp_path) if e["name"] == "work"] == [["pin"]]
