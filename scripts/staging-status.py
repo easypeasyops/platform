@@ -15,9 +15,9 @@ Application `<app>-staging` that is Synced and Healthy, it takes the service cha
 Argo CD synced, finds the platform commit on main that pinned that digest in
 apps/<app>/envs/staging.yaml, and posts the commit status `deploy/<app>-staging: success`
 on it. It posts as the GitHub App platform.yaml's `stagingStatus` names, with the key
-`load-key` put in Keychain (PT-290); without `stagingStatus`, as the `gh` login of whoever
-installed it, which the prod-pin check doesn't count. It reads the cluster only, and posts each
-status once (STATE/posted.json). A pin that never got Synced and Healthy gets no status.
+`load-key` put in Keychain (PT-290), never as a person's `gh` login. It reads the cluster
+only, and posts each status once (STATE/posted.json). A pin that never got Synced and
+Healthy gets no status.
 """
 
 import base64
@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG = yaml.safe_load((ROOT / "platform.yaml").read_text())
 GITHUB = CONFIG["github"]  # PT-279
 PREFIX = CONFIG["prefix"]  # PT-278
-APP = CONFIG.get("stagingStatus")  # the GitHub App that posts (PT-290); None: the gh login
+APP = CONFIG["stagingStatus"]  # the GitHub App that posts (PT-290)
 REPO = f"{GITHUB['org']}/{GITHUB['repo']}"
 CHART_REPO = f"oci://ghcr.io/{GITHUB['org']}/charts/service"
 STATE = Path(os.environ.get("STAGING_STATUS_STATE", Path.home() / f".local/state/{PREFIX}-staging"))
@@ -154,13 +154,13 @@ def app_token(app: dict[str, Any]) -> str:
     return token
 
 
-def post(sha: str, app: str, digest: str, token: str | None) -> None:
+def post(sha: str, app: str, digest: str, token: str) -> None:
     subprocess.run(
         ["gh", "api", f"repos/{REPO}/statuses/{sha}", "--silent",
          "-f", "state=success", "-f", f"context={status_context(app)}",
          "-f", f"description=Synced and Healthy on chart {digest[:19]}…"],
         check=True, capture_output=True, text=True,
-        env=os.environ | {"GH_TOKEN": token} if token else None,
+        env=os.environ | {"GH_TOKEN": token},
     )  # fmt: skip
 
 
@@ -190,11 +190,11 @@ def run(dry_run: bool) -> str:
             continue
         if not dry_run:
             try:
-                if APP and token is None:
+                if token is None:
                     token = app_token(APP)
                 post(sha, app, digest, token)
             except (RuntimeError, OSError) as error:  # no key, or GitHub refused the App
-                notes.append(f"{app}: not posted on {sha[:7]}: App {APP and APP['app']}: {error}")
+                notes.append(f"{app}: not posted on {sha[:7]}: App {APP['app']}: {error}")
                 continue
             except subprocess.CalledProcessError as error:
                 notes.append(f"{app}: not posted on {sha[:7]}: {error.stderr.strip()[:200]}")

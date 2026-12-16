@@ -97,3 +97,12 @@ def test_a_commit_that_deleted_the_file_is_not_the_pin(tmp_path: Path) -> None:
 
 def test_the_status_name_is_the_one_the_prod_pin_check_reads() -> None:
     assert status.status_context("shortly") == "deploy/shortly-staging"
+
+
+def test_a_status_is_posted_with_the_apps_token_never_a_gh_login(monkeypatch: Any) -> None:
+    """Only the App's status counts for a prod pin (PT-290), so gh always gets its token."""
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(status.subprocess, "run", lambda *args, **kwargs: calls.append(kwargs))
+    token = "app-installation-token"  # noqa: S105 (a stand-in; nothing reaches GitHub)
+    status.post("5465019" * 5 + "abcde", "shortly", NEW, token)
+    assert calls[0]["env"]["GH_TOKEN"] == token
