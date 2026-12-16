@@ -26,8 +26,11 @@ jobs:
   # so nothing here can drift from them:
   #   - app-template: ci.yml's app-e2e inputs (its app-ref pin, values files, this commit's
   #     chart).
-  # aipostit left the platform (apps: remove aipostit, rust-hello and deploybot); its code
-  # stays in hotel_social_posts, and git history has its entry here.
+  #   - every app under apps/ that scripts/app-e2e-apps.py --all lists, as a manual run of
+  #     ci.yml's touched-apps-e2e takes them (PT-300): each app's staging (else non-prod)
+  #     env file, its repo's pin and its chart digest. The apps the script's SKIP names
+  #     don't run here; it prints each, with why, in this job's log (dbcanary: the restore
+  #     drill below runs it).
   matrix:
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -37,6 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Apps, their pins and charts
         id: matrix
         run: |
@@ -47,7 +51,8 @@ jobs:
           template=${template//"$owner"/$GITHUB_REPOSITORY_OWNER}
           jq -e '."app-ref" | test("^[0-9a-f]{40}$")' <<<"$template" >/dev/null \
             || { echo "::error::ci.yml's app-e2e has no app-ref commit: $template"; exit 1; }
-          jq -nc --argjson a "$template" '[$a]' \
+          apps=$(THIS_REF="$GITHUB_SHA" scripts/app-e2e-apps.py --all)
+          jq -nc --argjson a "$template" --argjson apps "$apps" '[$a] + $apps' \
             | tee /dev/stderr | sed 's/^/include=/' >>"$GITHUB_OUTPUT"
 
   e2e:
@@ -55,6 +60,7 @@ jobs:
     needs: matrix
     strategy:
       fail-fast: false # one red app mustn't hide the others
+      max-parallel: 2 # as ci.yml's touched-apps-e2e
       matrix:
         include: ${{ fromJSON(needs.matrix.outputs.include) }}
     uses: ./.github/workflows/reusable-kind-e2e.yml

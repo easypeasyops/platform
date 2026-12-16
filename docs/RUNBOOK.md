@@ -633,8 +633,14 @@ drops) scheduled runs in this repo at any hour, so a later cron wouldn't help (P
 
 - **What it runs:** app-template's python-template in staging with `ci.yml`'s `app-e2e`
   inputs (its `app-ref`, values files and main's chart). The `matrix` job reads them;
-  renaming `app-e2e` or its inputs breaks it, loudly. aipostit's entry left with the app
-  (git history has it).
+  renaming `app-e2e` or its inputs breaks it, loudly. Then every app under `apps/` that
+  `scripts/app-e2e-apps.py --all` lists, the entries a manual run of `touched-apps-e2e`
+  takes (A platform PR's app e2e, above; PT-300): today deploybot (ops), oncall-drill
+  (staging) and servicemonitor (ops), each at its env file's pin and chart digest. At most
+  two at once (`max-parallel`, as `touched-apps-e2e`). The apps the script skips are in
+  the `matrix` job's log, one `skip <app>: <why>` line each: dbcanary (the restore drill
+  below runs it) and, while the per-app e2e can't run it, shortly. An app added under
+  `apps/` joins the night by itself.
 - **And a restore drill** (PT-170): the job `restore drill (dbcanary on kind)` brings up a
   kind cluster of its own with the backups on and Argo CD deploying dbcanary alone
   (`APPS=dbcanary scripts/cluster.sh up`). It waits for dbcanary's first base backup and WAL
