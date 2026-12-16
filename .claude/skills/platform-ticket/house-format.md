@@ -1,11 +1,11 @@
-# The PT house format
+# The house format
 
-How a PT ticket or epic is written. `/platform-ticket` and `/platform-ideas` both file with
+How a ticket or epic is written. `/platform-ticket` and `/platform-ideas` both file with
 it. PT-134, PT-135 and PT-145 are good models.
 
 - **Type:** Story for an outcome, Task for a chore or fix, Bug for an incident, Epic for a
   goal that needs several stories.
-- **Parent:** the epic it serves. List them with `project = PT AND issuetype = Epic`: the
+- **Parent:** the epic it serves. List them with `project = <key> AND issuetype = Epic`: the
   list changes, so don't work from memory.
 - **Summary:** what is true when it's done, as one plain sentence of about 60 to 110
   characters. Don't start it with "Add" or "Implement". When the ticket is about an app

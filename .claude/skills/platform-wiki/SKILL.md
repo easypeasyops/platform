@@ -4,7 +4,7 @@ stage: document
 description: Add what was just built or explained to the platform's Confluence space PLAT. Pick the right Diátaxis page (tutorial, how-to, reference or explanation) or a new one, write in that page's style, keep it short, and link the repo files and PRs it describes. Use when the owner says "add these to PLAT doc", "add this info on the platform doc tutorial", "i want this in the conflunce doc", "can you add this to the confluence wiki space PLAT" or "to the platform doc, add ...".
 ---
 
-# Platform wiki (PLAT)
+# Platform wiki
 
 The space is for app developers, sorted by what the reader is trying to do (Diátaxis,
 PT-90). The repo is the source of truth: a page summarises and links; it doesn't copy YAML
@@ -14,7 +14,7 @@ The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<space>` is `atlassian.space`.
 
 Site `atlassian.site` (cloudId `atlassian.cloudId`), space `atlassian.space` (spaceId
 `atlassian.spaceId`). Without the Atlassian connector, say so and stop. Make its
@@ -26,9 +26,9 @@ two sections, or would change what a page tells app developers to do.
 ## 1. Find the page
 
 The tree: `searchConfluence` with
-`space = "PLAT" AND type IN (page, folder, whiteboard) ORDER BY created ASC` and
+`space = "<space>" AND type IN (page, folder, whiteboard) ORDER BY created ASC` and
 `expand: ancestors` (`live_doc` in the CQL is refused), in the space `atlassian.space`
-(written `PLAT` here). Find a section or model page there by its title, never by an ID
+(`<space>`). Find a section or model page there by its title, never by an ID
 written here: page IDs are one site's (PT-283). A section's ID is the `id` of the page
 with that title in the tree (`title = "<title>"` added to the CQL); the home is the space's
 homepage, the tree's root.

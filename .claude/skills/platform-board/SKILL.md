@@ -4,13 +4,13 @@ stage: plan
 description: Brief the owner on the PT board or plan it. By default a read-only brief of the active sprint that checks each open ticket against its PR and "Done when" and recommends the next ticket; asked to plan, it also sets each open ticket's priority and puts what can start now in the sprint. Use when they say "what is next", "anything left", "go over in progress tasks", "what is the state of PT-<n>", "why is PT-<n> still open", "plan the board", "prioritise the PT board", "groom the board" or "what goes in the next sprint", "who is working on what" or "which session is on which ticket". Not for filing, starting or closing one ticket (/platform-ticket).
 ---
 
-# The PT board
+# The board
 
 The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names).
 
 Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
 the Atlassian connector; without it, say so and stop. The board shows only tickets
@@ -24,14 +24,14 @@ in a started sprint: a status alone doesn't put one there.
 
 ## 1. The tickets
 
-- Brief: `project = PT AND sprint in openSprints() AND statusCategory != Done ORDER BY status, priority DESC`
+- Brief: `project = <key> AND sprint in openSprints() AND statusCategory != Done ORDER BY status, priority DESC`
   (no started sprint: `futureSprints()`, and say so). A question about one ticket briefs
   only that one, in full. Then the backlog's To Do, the candidates for next:
-  `project = PT AND (sprint is EMPTY OR sprint not in openSprints()) AND statusCategory = "To Do" AND issuetype != Epic ORDER BY priority DESC`.
+  `project = <key> AND (sprint is EMPTY OR sprint not in openSprints()) AND statusCategory = "To Do" AND issuetype != Epic ORDER BY priority DESC`.
   For these, check only Blocked, Session and Claim below: they have no PR or Done when
   to check yet.
-- Plan: `project = PT AND statusCategory != Done ORDER BY priority DESC`.
-- Both: `project = PT AND statusCategory = "In Progress" AND (sprint is EMPTY OR sprint not in openSprints())`.
+- Plan: `project = <key> AND statusCategory != Done ORDER BY priority DESC`.
+- Both: `project = <key> AND statusCategory = "In Progress" AND (sprint is EMPTY OR sprint not in openSprints())`.
   Anything In Progress belongs in the sprint (the owner, 2026-12-09): move each one in
   (`transitionJiraIssue` with `sprint`), even in a Brief, and name them in the report.
 
@@ -41,7 +41,7 @@ one result.
 ## 2. Each ticket's evidence
 
 - **Comments:** `listJiraIssueComments` (reading the issue gives only their count).
-- **PR:** `gh pr list --repo <platform> --state all --search "PT-<n>"`, and the
+- **PR:** `gh pr list --repo <platform> --state all --search "<key>-<n>"`, and the
   app repo the ticket names. Open, merged or closed; CI green?
 - **Done when:** once the PR merged, does each item hold? Read only: files on
   `origin/main`, CI run times, `kubectl --context kind-shortly get ...`, Argo CD sync.
@@ -58,14 +58,14 @@ one result.
 - **Blocked:** a "Waits on" that hasn't happened, the `parked` label, an open "Left for
   the owner" comment.
 - **Claim:** `gh api repos/<platform>/git/matching-refs/heads/claim/ --jq '.[] | .ref + " " + .object.sha'`
-  lists the `claim/pt-<n>` refs `/platform-ticket-work` holds; the holder is in the
+  lists the `claim/<key>-<n>` refs `/platform-ticket-work` holds; the holder is in the
   `session:` line of `gh api repos/<platform>/git/commits/<sha> --jq .message`
-  (a claim whose message doesn't start `claim PT-` predates that: holder unknown).
+  (a claim whose message doesn't start `claim <key>-` predates that: holder unknown).
 - **Session:** the sessions running on this machine, terminal and desktop: `ListAgents`
   (by name and `[ref]`), and `list_sessions` (desktop only, with state, branch and PR).
-  A session is on a ticket when its claim names it or its title or branch has `PT-<n>`:
+  A session is on a ticket when its claim names it or its title or branch has `<key>-<n>`:
   link it and say its state. Without those tools, use what sessions leave in git: the
-  claims and `pt-<n>` worktrees (`git worktree list`); say that live sessions weren't
+  claims and `<key>-<n>` worktrees (`git worktree list`); say that live sessions weren't
   checked. Flag a stale claim: its ticket is Done, its PR merged, or its session isn't
   running and it has no open PR. Deleting it is the owner's call.
 
@@ -94,19 +94,19 @@ Lead with the answer:
    files can run side by side: say so.
 2. **Table:** ticket, status, sprint or backlog (Plan: priority was and now), the evidence
    (PR, merged, Done when met, partly or not), the next step and who takes it. Link
-   everything the table names: the ticket (`[PT-<n>](https://<atlassian.site>/browse/PT-<n>)`),
+   everything the table names: the ticket (`[<key>-<n>](https://<atlassian.site>/browse/<key>-<n>)`),
    each PR, CI or GKE run and GitHub issue by its full URL, and a session as
    `[its title](#local_<id>)`. Never a bare `#123` or run ID. When most of the In
    Progress tickets are merged and waiting, group the rows by their Waits on kind
    (being built, by hand now, scheduled, not built yet, may never happen), so the ones
    that can close tonight stand out.
-3. **Who's on what:** each session or claim on a PT ticket: the ticket, the session
+3. **Who's on what:** each session or claim on a ticket: the ticket, the session
    (linked) and its state, terminal or desktop, since when, and whether the claim is stale.
    Asked only "who is working on what", give just this.
 4. **Waiting on the owner:** what only they can do (merge a prod PR, push a tag, sign in,
    decide), each with the exact command or click.
 
-Fewer than 10 open tickets (`project = PT AND statusCategory != Done AND issuetype != Epic`,
+Fewer than 10 open tickets (`project = <key> AND statusCategory != Done AND issuetype != Epic`,
 sprint and backlog) means the board is running low: run `/platform-ideas` without being
 asked. Filing what it proposes still waits for the owner's pick.
 

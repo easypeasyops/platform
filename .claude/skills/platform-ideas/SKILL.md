@@ -10,7 +10,7 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names).
 
 Find the few changes that would help the platform most, ideas the owner wouldn't have listed
 himself: grounded in what the repo and cluster show today, new to the board, each teaching
@@ -21,7 +21,7 @@ a best practice. `/platform-ticket`'s Jira rules apply.
 - **Radar:** the latest six rows of `docs/radar/scores.json` (`score`, `gaps`, `next`) and
   the rubric in its `meta`. The goal is 5 on every axis under the stricter rubric of
   2026-12-15 (a 5 is proven on a scheduled cloud run); the lowest axis counts most.
-- **Board** (PT): epics (`issuetype = Epic`); open work (`statusCategory != Done`: summary,
+- **Board** (`<key>`): epics (`issuetype = Epic`); open work (`statusCategory != Done`: summary,
   status, parent); recent work (`resolved >= -14d`: summary, labels). Repeated fixes in
   one area point at a missing root cause.
 - **Repo:** `docs/DESIGN.md` and `docs/RUNBOOK.md`: TODO, "later", "not yet", "by hand".
