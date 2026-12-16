@@ -3,7 +3,7 @@ name: platform-ci-failure
 scope: generic
 stage: build
 description: >-
-  Find out why a PR's CI failed in one of the org's repos (the platform's, or an app's: any repo holding a platform.lock), classify it (a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report. Use when the owner says "274 ci failed", "430 failed", "ci 181 failed", "$164 failed", "kind e2e failed on 157", "merged 174, 175 fails ci" or "check 185 and 186 CI".
+  Find out why a PR's CI failed in one of the org's repos (the platform's, or an app's: any repo holding a platform.lock), classify it (a broken main, a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report. Use when the owner says "274 ci failed", "430 failed", "ci 181 failed", "$164 failed", "kind e2e failed on 157", "merged 174, 175 fails ci" or "check 185 and 186 CI".
 ---
 
 # A PR's CI failed
@@ -60,13 +60,23 @@ gh run view <run-id> -R <org>/<repo> --log-failed | sed 's/\x1b\[[0-9;]*m//g' \
 - The jobs API (`gh api repos/<org>/<repo>/actions/jobs/<job-id>/logs`) can come
   back empty for a finished job: use it only while the run goes, with `grep -a`. Read
   around a hit with `sed -n '<a>,<b>p'`.
+- No clear error: compare with the job's last green run
+  (`gh run list -R <org>/<repo> --workflow <file> --status success -L 1`). What changed
+  between them is the short list of causes: the PR's diff, `main`'s new commits, an action
+  or dependency version, the runner image (its version is in the job's *Set up job* step).
 
 ## 4. Classify it
 
-- **Real:** the error is in what the PR touches.
-- **Flaky:** the job passed on the same code elsewhere
-  (`gh run list -R <org>/<repo> --limit 25 --json databaseId,headBranch`, then
-  `gh run view <id> --json jobs`), or this repo's part knows it.
+Check `main` first: `gh run list -R <org>/<repo> --workflow <file> --branch main -L 5`.
+
+- **Broken main:** the same job fails the same way on `main`'s latest run. The PR didn't
+  cause it, and every PR will hit it: fix `main` once, in its own PR, then rebase or rerun
+  the PRs it blocks. Several PRs red on one error is usually this.
+- **Real:** the error is in what the PR touches, and `main` is green.
+- **Flaky:** the same job passed on the same commit (a rerun, or another run with the
+  same `headSha`: `gh run list -R <org>/<repo> --limit 50 --json databaseId,headSha,conclusion`),
+  or this repo's part knows it. Passing on other code doesn't make it flaky. Count how
+  often it failed this way in those 50 runs: one flake that keeps coming back is a defect.
 - **Infra:** a runner, registry, Sigstore or network error while `main` passed minutes
   before (`gh run list -R <org>/<repo> --workflow ci.yml --branch main -L 5`).
 - **Stale:** `main` has the fix (rebase); a CVE every PR hits (fix it in its own PR, then
@@ -79,10 +89,19 @@ gh run view <run-id> -R <org>/<repo> --log-failed | sed 's/\x1b\[[0-9;]*m//g' \
 
 ## 5. Act
 
+A fix makes the check pass by making the code right, never by making the check weaker:
+skipping or deleting a test, loosening an assertion, adding a retry around a real error,
+raising a timeout with no cause, or dropping a CVE from a scan. Any of those is the owner's
+call, with the evidence for it.
+
+- **Broken main:** one PR against `main` that fixes it (or reverts the change that broke
+  it, if that is smaller and its author's work can return later); then rebase or rerun
+  the blocked PRs. Don't fix it on each PR's branch.
 - **Real:** fix it on the PR's branch in a worktree of that repo, nothing else; run the
   targeted checks, commit, push. A fix that belongs elsewhere is its own PR.
 - **Flaky or infra:** `gh run rerun <run-id> -R <org>/<repo> --failed`, once. The
-  same failure again is real, or a ticket to propose.
+  same failure again is real, or a ticket to propose. A flake seen three or more times in
+  the last 50 runs: propose a ticket for its cause, with the run links.
 - **Already fixed:** nothing to change; say which fix and which green run show it.
 - **Stale:** `git rebase origin/main` and `git push --force-with-lease`, on the PR's own
   branch only. A pin that must move: what this repo's part says.
@@ -92,8 +111,10 @@ part adds.
 
 ## 6. Report
 
-Lead with the class and repo#PR, then the failing job and step, the error line quoted, what
-you did (commit or rerun id) and what happens next. If you pushed or reran and Auto-fix is
+Lead with the class and repo#PR, then the failing job and step, the error line quoted, the
+evidence for the class (the `main` run, the same-commit pass, the fix's ancestry), what you
+did (commit or rerun id) and what happens next. A cause this repo's part doesn't list yet:
+propose its line under "Known causes", so the next session classifies it in one step. If you pushed or reran and Auto-fix is
 off (or the `ccd_pr` tools aren't loaded: then offer `/steward` instead), end with `wrap_up`, "Yes, turn on Auto-fix" first (`mcp__ccd_pr__set_monitor`,
 `auto_fix: true`; only for a PR in a repo matching this session's folders, one PR per
 session). A decision for them goes there instead, recommended option first.
