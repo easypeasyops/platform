@@ -3,7 +3,7 @@ name: Cloud run
 # The platform on a cloud (PT-120, PT-152), the same steps for every provider: a fresh
 # cluster from the provider's Terraform root, the platform from this commit installed with
 # the provider's profile, the checks kind's e2e runs on every app namespace
-# (scripts/lib/e2e-checks.sh) and the restore drill, then everything deleted again, in
+# (scripts/lib/e2e-checks.sh), the canary drill and the restore drill, then everything deleted again, in
 # order: what Kubernetes made in the cloud first (drain), then `terraform destroy`, then a
 # check that nothing of the run is left. What only one cloud does is its hooks:
 # scripts/cloud/<provider>.sh, through scripts/cloud-run.sh <provider>, and the provider's

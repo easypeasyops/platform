@@ -880,7 +880,8 @@ cloud (`gke-e2e.yml`), which keeps what is that cloud's to decide: the schedule,
 paths, the concurrency group and the issue. Its steps around Terraform are
 `scripts/cloud-run.sh <provider> <step>`: `check`, `drill`, `drain`, `leftovers`, `reap`,
 and for the workflow `env`, `backend`, `forget`, `private-control-plane`, `control-plane` and
-`no-secret-in-state`. A provider is two files, its hooks:
+`no-secret-in-state`. The canary drill (PT-304) is a script of its own,
+`scripts/canary-drill.sh`: nothing in it is a cloud's. A provider is two files, its hooks:
 
 | Hook | GKE's |
 | --- | --- |
@@ -910,6 +911,7 @@ second cloud is a second hooks file and setup action, never an `if` in the steps
 | A run ends by proving it left nothing | `cloud-run.sh gke leftovers` lists what carries the run's label, and what Kubernetes made since the run began, which carries none (a description naming a Kubernetes object). One run at a time, so "since" is this run's |
 | A reaper by gcloud alone, after each run and every 3 hours | A run killed mid-way (runner lost, cancelled twice) never tears down. `gke-reaper.yml` deletes anything older than 3 hours that has a `run-id` label, was made by Kubernetes, or is named `platform-<run>` (the VPC takes no labels), in dependency order, then the runs' state; it starts when a run ends, the cron being a backstop for the slots GitHub drops (PT-203). Terraform isn't needed, and a half-written state can't stop it. A run's job times out after 2 hours, so a live run is never touched; the project holds nothing but runs. It goes red when it deleted anything, so a missed teardown is never silent |
 | A backup proven by restoring it (PT-137) | A run installs with `BACKUPS=1`: no SeaweedFS (the bucket is the run's), and the restore drills, which read the bucket by workload identity as the databases write it (`scripts/restore-db.sh` copies the source's `googleCredentials`). After the apps' checks, `cloud-run.sh gke drill` waits for the database canary's first base backup and WAL in the bucket, then runs its drill once (`drill-dbcanary-ops`, the CronJob Kyverno generated), and the run fails unless it passes. On kind the same drill runs daily, against SeaweedFS |
+| A bad release stopped by its canary (PT-304) | `scripts/canary-drill.sh` ships oncall-drill v0.2.0 (`/` answers 500) as a canary over v0.1.0 and fails unless the analysis aborts it and every probe of stable answers. oncall-drill, not app-template: app-template has no release that answers errors, oncall-drill is the drills' app made from it. By digest, never its `main` (PT-241). In `oncall-drill-canary`, with Helm and no Argo CD: the profiles keep its staging off, and Argo CD would revert a hand-made release there |
 | A rerun is a new run | Its ID is `gh-<run id>-<attempt>`: a rerun gets its own names, labels and state, never a half-destroyed one's |
 | Dormant until the foundation exists, admitted only by name | Like `terraform-plan.yml`, it skips without the repository variables, and the provider admits it only from main and as listed in `ci_workflows` |
 | A run's cost by its label, from the billing export | The budget sees only the month. Cloud Billing's detailed usage cost export (a BigQuery dataset the foundation makes) has each resource's cost by hour with its labels, so `scripts/gke-run-cost.sh` sums a run's by `run-id` and service, and adds what carries no label (Cloud NAT, the load balancer Kubernetes made) in the run's hours: the project holds nothing but runs. `gke-run-cost.yml` writes it weekly into its summary, two days after the run, since the export lags a day. CI may read that dataset and no other |
@@ -950,7 +952,7 @@ GKE's; `infra/aws/eks/` is the root a run applies, reading the
 | Generated secrets write-only, deleted at once | As on GKE (PT-141): `secret_string_wo`, nothing of the value in state. `recovery_window_in_days = 0`, so the next run can make the same name |
 
 **The weekly pair** (PT-158). `eks-e2e.yml` calls `cloud-run.yml` with `provider: eks`, as
-`gke-e2e.yml` does with `gke`: the same steps, the same checks and drill. EKS's hooks:
+`gke-e2e.yml` does with `gke`: the same steps, the same checks and drills. EKS's hooks:
 
 | Hook | EKS's |
 | --- | --- |
@@ -967,7 +969,7 @@ GKE's; `infra/aws/eks/` is the root a run applies, reading the
 | Weekly on the GKE run's cron, and on a merge that changes it | The same cron starts both clouds on the same commit. Until the manual install (PT-157) was done, both the run and the reaper were dispatch only: its laptop cluster shared the account, tagged `run-id`, and lived longer than 3 hours |
 
 **What the two runs prove, and what they don't.** Green on both on one commit: the same
-install, apps, checks and restore drill pass unchanged on two clouds, and the only
+install, apps, checks, canary drill and restore drill pass unchanged on two clouds, and the only
 differences are the create step, a profile and the hooks. They don't prove:
 
 - **The control plane's endpoint.** GKE's is reached only through its IAM-checked DNS

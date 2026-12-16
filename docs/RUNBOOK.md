@@ -344,8 +344,8 @@ app kept for it: staging only (`http://staging.oncall-drill.localhost:8080`, ale
 The GKE and EKS runs keep it off (`suspendedApps` in their profiles, logged as
 `== oncall-drill-staging: off (suspended), not checked`): Argo CD deploys its staging from
 its repo's `main`, so a cloud run that overlapped a drill deployed the fault and went red
-(EKS run 49057741306, PT-241). The laptop and the nightly kind e2e still run it. Their
-canary drill (PT-304, The weekly GKE run) uses its v0.1.0 and v0.2.0 by digest, in
+(EKS run 49057741306, PT-241). The laptop and the nightly kind e2e still run it. The cloud
+runs' canary drill (PT-304, The weekly GKE run) uses its v0.1.0 and v0.2.0 by digest, in
 `oncall-drill-canary`, a namespace of the run's own: never its staging, never its `main`.
 
 The first two faults are PLAT's "Break it on purpose" (`docs/tapes/break-it/`). The other
@@ -2922,7 +2922,8 @@ It is dormant until the foundation is bootstrapped: it skips without
 
 - **Where a step lives** (PT-152): `gke-e2e.yml` calls `.github/workflows/cloud-run.yml`
   with `provider: gke`, so its log shows the steps under the job *GKE e2e / Cloud run*.
-  The steps are the same for every cloud and call `scripts/cloud-run.sh gke <step>`; what
+  The steps are the same for every cloud and call `scripts/cloud-run.sh gke <step>` (the
+  canary drill: `scripts/canary-drill.sh`); what
   is GCP's (auth and `gcloud`) is in the GKE hooks, `scripts/cloud/gke.sh` and
   `.github/actions/setup-gke`. DESIGN.md, The GKE run, lists the hooks.
 - **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
