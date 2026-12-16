@@ -87,7 +87,9 @@ provenance refusal, `scripts/verify-image.sh <ref>` says why the image fails.
 ## 4. Check the fix
 
 Once the fix is merged (or the restart done), `scripts/app-status.sh <app>-<env>` exits 0
-and step 1's events show no new denial. Quote both; a fix not seen working is a guess.
+and step 1's events show no new denial, and `scripts/alerts-firing.sh <app>-<env>` shows no
+alert left from it (a Deployment short of replicas, a CronJob that didn't run). Quote all
+three; a fix not seen working is a guess.
 
 ## 5. Report
 

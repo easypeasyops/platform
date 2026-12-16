@@ -92,7 +92,9 @@ conditions. A canary that aborted showed Degraded; the rollback makes it Healthy
 
 Healthy isn't fixed: check the symptom that started it is gone, and quote the check (the
 owner's failing request tried again, or the app hostname's 5xx at the front door over the
-last 5 minutes, queried as `/platform-request-trace` does). Still there: the release
+last 5 minutes, queried as `/platform-request-trace` does), and the alerts firing in its
+namespace, `scripts/alerts-firing.sh <app>-<env>` (none, or none from the trouble; it covers
+what isn't HTTP). Still there: the release
 wasn't the cause; say so rather than rolling back further.
 
 Report the environment, from and to (versions and digests), the PR, the times (trouble

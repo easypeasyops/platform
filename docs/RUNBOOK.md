@@ -30,6 +30,7 @@ newer; `scripts/install-prereqs.sh` installs them).
 | Grafana | http://grafana.localhost:8090, user `admin`; password: `security find-generic-password -s easypeasyops-grafana-admin -w`, the same after every rebuild (PT-204). Without Keychain (Linux): `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' \| base64 -d` |
 | Prometheus UI (targets, rules, alerts) | http://prometheus.localhost:8090 |
 | Alertmanager UI (routing, silences) | http://alertmanager.localhost:8090 |
+| Alerts firing now (read only) | `scripts/alerts-firing.sh [<namespace>]` (Slack alerts) |
 | Admission policies and their state | `kubectl get imagevalidatingpolicy,validatingpolicy`; reports: `kubectl get policyreport -A` |
 
 **What `cluster.sh up` does.** Two steps, which also run on their own. `create` is what only
@@ -1456,6 +1457,15 @@ one, above; `not_in_channel` or `channel_not_found`: add the app to that channel
 **Silence** a known alert while you work on it: Alertmanager's UI
 (http://alertmanager.localhost:8090, New Silence) or `amtool silence add alertname=<name>
 namespace=<ns> --duration=2h --comment="<why>"`.
+
+**Which alerts fire now**, read only (PT-313): `scripts/alerts-firing.sh [<namespace>]`.
+It reads Alertmanager's active, unsilenced alerts through the API server proxy (no
+port-forward, no write) and prints each one's name, namespace, severity and since when,
+oldest first; `KUBE_CONTEXT` picks the cluster (default `kind-shortly`). `Watchdog` always
+fires, with no namespace: seeing it means Alertmanager answered. With a namespace,
+`no alerts firing in <namespace>` after a fix is the proof the incident skills
+(`/platform-rollback`, `/platform-pod-refused`, `/platform-request-trace`) quote, beside
+their log query: it covers what isn't HTTP (CronJobs, databases, certificates).
 
 ## When alerting itself is down
 
