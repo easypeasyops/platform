@@ -49,9 +49,9 @@ for the owner and stop. The description says what it changes on the cluster.
 ## After the merge
 
 "Done when" evidence here: a deploy (`scripts/app-status.sh <app>-<env>`), a metric or
-object on `<context>`. Read the cluster only once Argo CD runs the merge commit: an
-Application's `status.sync.revision` is it, and `Synced/Healthy` (`kubectl --context
-<context> -n argocd get applications -o custom-columns=NAME:.metadata.name,REV:.status.sync.revision,STATE:.status.sync.status,HEALTH:.status.health.status`).
+object on `<context>`. Read the cluster only once Argo CD runs the merge commit:
+`scripts/platform-status.py <merge sha>` exits 0 (every Application from this repo at that
+commit or later, Synced and Healthy) and prints the ones that aren't until then.
 
 A merge that broke something reaches prod at once: undo it with a revert PR
 (`git revert <merge sha>` on a new branch from `origin/main`, squash auto-merge), never a

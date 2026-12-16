@@ -59,7 +59,11 @@ cluster doesn't have yet, as after `down`. Before the apps root, `up` moves its 
 aside, then creates its namespace and its Cluster, bootstrapped from those backups (The
 backup bucket, A rebuilt cluster's databases, below). The app's Application then adopts it.
 From then on git decides what runs: a merged change reaches the
-cluster within a minute.
+cluster within a minute. `scripts/platform-status.py <merge sha>` says when it has: it
+exits 0 once every Application with a source from this repo has synced that commit (or a
+later one) and is Synced and Healthy, and otherwise prints the ones that aren't and exits 1
+(read only; `KUBE_CONTEXT` picks the cluster). For an app environment's deploy, its pods
+and its chart, `scripts/app-status.sh <app>-<env>`.
 
 **Node memory.** Docker Desktop's 12 GB setting gives the node 11902Mi (10 GB until PT-121,
 when the platform no longer fitted), and the node needs about 3 GiB of it free. The danger is swap, not running out: the VM swaps to a file on the
