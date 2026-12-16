@@ -27,6 +27,7 @@ on:
       - scripts/cloud-run.sh
       - scripts/canary-drill.sh
       - scripts/cloud-new-app.sh
+      - scripts/node-drill.sh
       - scripts/cloud/gke.sh
       - scripts/lib/e2e-checks.sh
       - scripts/lib/alert-drill.sh

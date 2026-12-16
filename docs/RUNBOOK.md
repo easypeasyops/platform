@@ -2984,6 +2984,9 @@ Alertmanager delivering the Watchdog (as kind's e2e, PT-287), the chaos drill's 
 `Failed`, the Rollout aborted, the front door answers 20 of 20 after it and a k6 Job's probes
 of `oncall-drill-stable` all succeed; its log quotes each), a new app's first deploy
 (`scripts/cloud-new-app.sh`, PT-305: below), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
+the node drill (`scripts/node-drill.sh`, PT-301: the node holding shortly-staging's database
+primary drained while shortly's `/readyz` is asked through the front door every second;
+its last line quotes the probes, the failed ones and the failover time),
 then the teardown, a job of its own (the job *Cloud run* is the verdict, minutes before
 the run ends), which runs whatever happened before it: `drain`, `terraform destroy`,
 then `leftovers`, which fails the run if anything labelled `run-id=<run>` (or made by
@@ -3002,7 +3005,7 @@ It is dormant until the foundation is bootstrapped: it skips without
   is GCP's (auth and `gcloud`) is in the GKE hooks, `scripts/cloud/gke.sh` and
   `.github/actions/setup-gke`. DESIGN.md, The GKE run, lists the hooks.
 - **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
-  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/cloud/gke.sh`,
+  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/cloud/gke.sh`,
   `scripts/lib/e2e-checks.sh`, `scripts/lib/alert-drill.sh`, `.github/actions/setup-gke/**`,
   `.github/workflows/cloud-run.yml` or `.github/workflows/gke-e2e.yml`, apps on. Everything else
   on main waits for Monday. One run at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
@@ -3055,6 +3058,12 @@ It is dormant until the foundation is bootstrapped: it skips without
     line; read it as Restore drills, below, says, with "credentials" meaning the copy's
     workload identity (`restore-drill` namespace, `backup_principals`), not `drill-backup`.
     The backups, Clusters and Jobs it lists follow.
+  - *The node drill*: the `FAIL:` line says which limit broke. Not 2 ready instances or
+    one node: the profile's `appValues`/`frontDoorReplicas` didn't reach the cluster, or the
+    node pool isn't two (PR #931). No new primary: CloudNativePG didn't switch over off the
+    cordoned node (the operator's log). Too many failed probes: the codes are counted on the
+    `probes:` line (000: no answer, 503: no database), the nodes, pods and PDBs follow. The
+    node is uncordoned either way; a drain left half done changes nothing for the teardown.
   - *Drain*, *Destroy* or *Nothing left in the cloud*: something may be left and costing money.
     Clean up by hand (below), now.
 - **Clean up by hand**, with the run's ID from its log (`RUN_ID`) and the project's:
@@ -3109,7 +3118,7 @@ skips without the repository variable `AWS_CI_ROLE_ARN` (The AWS foundation, abo
 CI role admits a token from main only. Target: under 45 minutes, teardown included. Not
 part of the `ci` gate. Mondays at the GKE run's time (13:41 UTC), so both run on the same
 commit, and on a merge that changes what it tests: `infra/aws/**`, `deploy/profiles/eks/**`,
-`scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
+`scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
 `scripts/lib/alert-drill.sh`, `.github/actions/setup-eks/**`, `.github/workflows/cloud-run.yml` or
 `.github/workflows/eks-e2e.yml`. One at a time (the `eks-e2e` concurrency group). A cluster
 made by hand in the account (a laptop run) collides with it on the secrets' names, and the

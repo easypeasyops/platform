@@ -390,7 +390,8 @@ spec:
     path: deploy/kind/gateway
     {{- $sources := $v.cluster.front_door_sources }}
     {{- $service := $v.cluster.gateway_service }}
-    {{- if or $sources $service }}
+    {{- $replicas := int $v.frontDoorReplicas }}
+    {{- if or $sources $service (gt $replicas 1) }}
     # The front door's Service as the cluster's create step hands it (cluster contract,
     # LoadBalancer): its type and annotations (gateway_service; EKS: the AWS Load Balancer
     # Controller's NLB, tagged with the run), and the only addresses that reach its load
@@ -415,6 +416,16 @@ spec:
               path: /spec/provider/kubernetes/envoyService/annotations
               value: {{ toJson . }}
             {{- end }}
+            {{- end }}
+            {{- if gt $replicas 1 }}
+            # More than one proxy (the cloud profiles, PT-301): a node drain evicts one at a
+            # time, so the front door keeps answering.
+            - op: replace
+              path: /spec/provider/kubernetes/envoyDeployment/replicas
+              value: {{ $replicas }}
+            - op: add
+              path: /spec/provider/kubernetes/envoyPDB
+              value: { minAvailable: 1 }
             {{- end }}
     {{- else }}
     directory: { include: gateway.yaml }

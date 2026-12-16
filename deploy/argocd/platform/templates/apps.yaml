@@ -7,7 +7,8 @@ Application's valuesObject, over the app's own files: they are the cluster's fac
 app's. Inserted into the template patch as JSON; `{{ .app }}-{{ .env }}` in the bucket's path
 is the ApplicationSet's to fill. With components.traces, every app's otel.endpoint is the
 collector's OTLP/HTTP address (PT-174): an app that sends no spans ignores it, and the chart
-opens its egress to the collector only then. `suspendedApps` widens the env file's `enabled: false`
+opens its egress to the collector only then. `appValues` adds one environment's own values
+over those, by name (the cloud profiles' node drill: PT-301). `suspendedApps` widens the env file's `enabled: false`
 condition to those environments, by name. This repo's URL and the service chart's registry are
 the chart's `repoURL` and `org` (platform.yaml's, from cluster.sh: PT-275); with ours, the file
 is unchanged.
@@ -30,10 +31,19 @@ is unchanged.
 {{- if .Values.components.traces }}
 {{- $_ := set $over "otel" (dict "endpoint" "http://trace-collector.traces.svc:4318") }}
 {{- end }}
-{{- if $over }}
+{{- if or $over .Values.appValues }}
 {{- $anchor := "            releaseName: {{ .app | quote }}\n" }}
 {{- if not (contains $anchor $appset) }}{{ fail "files/applicationset.yaml: no releaseName line to add the cluster's values after" }}{{ end }}
-{{- $appset = replace $anchor (printf "%s            valuesObject: %s\n" $anchor (toJson $over)) $appset }}
+{{- $line := "            valuesObject: %s\n" }}
+{{- $values := ternary (printf $line (toJson $over)) "" (not (empty $over)) }}
+{{- with .Values.appValues }}
+{{- $byEnv := "" }}
+{{- range $env, $own := . }}
+{{- $byEnv = printf "%s            {{- %s eq (printf \"%%s-%%s\" .app .env) %s }}\n%s" $byEnv (ternary "if" "else if" (eq $byEnv "")) (quote $env) (printf $line (toJson (mergeOverwrite (deepCopy $over) $own))) }}
+{{- end }}
+{{- $values = printf "%s%s%s            {{- end }}\n" $byEnv (ternary "            {{- else }}\n" "" (not (empty $over))) $values }}
+{{- end }}
+{{- $appset = replace $anchor (printf "%s%s" $anchor $values) $appset }}
 {{- end }}
 {{- with .Values.suspendedApps }}
 {{- $off := "{{- if and (hasKey . \"enabled\") (not .enabled) }}" }}

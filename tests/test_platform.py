@@ -329,6 +329,30 @@ def test_with_front_door_sources_only_they_reach_the_load_balancer(tmp_path: Pat
     assert service["type"] == "LoadBalancer"
 
 
+def test_more_front_door_replicas_add_the_replica_count_and_a_budget_to_the_patch() -> None:
+    """frontDoorReplicas above 1 (the cloud profiles, PT-301): the EnvoyProxy gets that many
+    proxies and a PodDisruptionBudget, with no front_door_sources or gateway_service; at the
+    default of 1 the Application is as it was."""
+    source = _gateway("frontDoorReplicas=2")
+    assert "directory" not in source
+    (patch,) = source["kustomize"]["patches"]
+    assert patch["target"]["kind"] == "EnvoyProxy"
+    assert yaml.safe_load(patch["patch"]) == [
+        {
+            "op": "replace",
+            "path": "/spec/provider/kubernetes/envoyDeployment/replicas",
+            "value": 2,
+        },
+        {
+            "op": "add",
+            "path": "/spec/provider/kubernetes/envoyPDB",
+            "value": {"minAvailable": 1},
+        },
+    ]
+    assert _gateway("frontDoorReplicas=1")["directory"] == {"include": "gateway.yaml"}
+    assert _gateway()["directory"] == {"include": "gateway.yaml"}
+
+
 def _stores(tmp_path: Path, secret_store: dict[str, Any]) -> dict[str, Any]:
     """The ClusterSecretStores Argo CD builds from deploy/secrets with the Application's patch."""
     if shutil.which("kubectl") is None:

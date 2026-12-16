@@ -469,7 +469,11 @@ name over kind's (`ignoreMissingValueFiles`: most charts need none). Without a p
 nothing is added and kind renders as before. A profile's `platform.yaml` may also list
 environments the cluster runs suspended (`suspendedApps`, as `enabled: false` does, for
 the apps' ApplicationSet in the platform chart), for an app whose keys only a person
-loads, into the laptop's store (the gke and eks profiles: deploybot, links' release bot). A
+loads, into the laptop's store (the gke and eks profiles: deploybot, links' release bot).
+It may give one environment values of the cluster's own (`appValues`, over the app's files
+and the cluster's values) and run more than one front door proxy (`frontDoorReplicas`, with
+a PodDisruptionBudget): the gke and eks profiles give shortly-staging two pods and two
+database instances, and the front door two proxies, for the node drill (PT-301). A
 difference that a values file can't express is a [Cluster contract](#cluster-contract)
 leak: it is fixed in the contract or recorded there.
 

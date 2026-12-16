@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# The node drill (PT-301), a cloud run's step after its checks, on the current kube context:
+#
+#   scripts/node-drill.sh
+#
+# Drains the node that holds shortly-staging's database primary while asking shortly's
+# /readyz (which pings the database) through the front door every second, then uncordons it.
+# It fails if more than NODE_DRILL_MAX_FAILED probes fail, if CloudNativePG hasn't promoted
+# the replica on the other node within NODE_DRILL_FAILOVER seconds, or if the drain doesn't
+# finish within NODE_DRILL_DRAIN seconds. The cloud profiles give what it needs: two nodes,
+# shortly-staging's two pods (their PodDisruptionBudget the chart's) and two database
+# instances, and two front door proxies (appValues, frontDoorReplicas).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# kube, pass, die
+# shellcheck source=scripts/lib/e2e-checks.sh
+source "$ROOT/scripts/lib/e2e-checks.sh"
+
+NS=shortly-staging
+MAX_FAILED=${NODE_DRILL_MAX_FAILED:-20} # probes, one a second: the switchover's few seconds
+FAILOVER=${NODE_DRILL_FAILOVER:-120}    # seconds from the cordon to a new, ready primary
+DRAIN=${NODE_DRILL_DRAIN:-420}          # seconds for kubectl drain
+
+NODE="" PROBER="" LOG=$(mktemp)
+finish() {
+  local rc=$?
+  [[ -z "$PROBER" ]] || kill "$PROBER" 2>/dev/null || true
+  [[ -z "$NODE" ]] || kube uncordon "$NODE" >/dev/null || true
+  if ((rc != 0)); then
+    kubectl get nodes -o wide || true
+    kubectl -n "$NS" get pods,pdb -o wide || true
+    kubectl -n "$NS" get clusters.postgresql.cnpg.io -o wide || true
+    kubectl get pods -A --field-selector status.phase!=Running,status.phase!=Succeeded || true
+  fi
+}
+trap finish EXIT
+
+# What the drill needs, before it drains anything.
+nodes=$(kube get nodes -o json | jq '[.items[] | select(any(.status.conditions[]; .type == "Ready" and .status == "True"))] | length')
+((nodes >= 2)) || die "the node drill needs two ready nodes; $nodes"
+db=$(kube -n "$NS" get clusters.postgresql.cnpg.io -o jsonpath='{.items[0].metadata.name}')
+[[ -n "$db" ]] || die "no database Cluster in $NS"
+ready=$(kube -n "$NS" get cluster "$db" -o jsonpath='{.status.readyInstances}')
+[[ "$ready" == 2 ]] || die "$NS/$db has ${ready:-0} ready instances, not 2 (the profile's appValues)"
+primary=$(kube -n "$NS" get cluster "$db" -o jsonpath='{.status.currentPrimary}')
+NODE=$(kube -n "$NS" get pod "$primary" -o jsonpath='{.spec.nodeName}')
+# CloudNativePG switches over off a cordoned node only to a replica on another node
+# (internal/controller/replicas.go); its anti-affinity only prefers that.
+others=$(kube -n "$NS" get pods -l "cnpg.io/cluster=$db" -o json |
+  jq --arg n "$NODE" '[.items[] | select(.spec.nodeName != $n)] | length')
+((others >= 1)) || die "both of $NS/$db's instances are on $NODE: nothing to fail over to"
+front_door=$(kube -n gateway get gateway front-door -o jsonpath='{.status.addresses[0].value}')
+host=$(kube -n "$NS" get httproute -o jsonpath='{.items[0].spec.hostnames[0]}')
+url="http://$front_door/readyz"
+code=$(curl -s -o /dev/null -w '%{http_code}' -m 3 -H "Host: $host" "$url" || true)
+[[ "$code" == 200 ]] || die "$host/readyz answers ${code:-nothing} before the drill"
+echo "primary $primary on $NODE; shortly's pods on: $(kube -n "$NS" get pods \
+  -l app.kubernetes.io/name=shortly -o jsonpath='{range .items[*]}{.spec.nodeName} {end}')"
+
+# The probe: one line per second, the answer's code (000: none within 2 s).
+(
+  while :; do
+    c=$(curl -s -o /dev/null -w '%{http_code}' -m 2 -H "Host: $host" "$url" || true)
+    echo "${c:-000}" >>"$LOG"
+    sleep 1
+  done
+) &
+PROBER=$!
+sleep 5
+
+start=$SECONDS
+kube cordon "$NODE" >/dev/null
+# CloudNativePG moves the primary off a node that can't take pods (a switchover); the
+# drain's evictions wait on the primary's own PodDisruptionBudget until it has.
+kubectl drain "$NODE" --ignore-daemonsets --delete-emptydir-data --force \
+  --timeout="${DRAIN}s" >"$LOG.drain" 2>&1 &
+drain=$!
+failover=""
+while ((SECONDS - start < FAILOVER)); do
+  now=$(kube -n "$NS" get cluster "$db" -o jsonpath='{.status.currentPrimary}')
+  if [[ -n "$now" && "$now" != "$primary" ]] &&
+    [[ "$(kube -n "$NS" get pod "$now" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" == True ]]; then
+    failover=$((SECONDS - start))
+    break
+  fi
+  sleep 2
+done
+rc=0
+wait "$drain" || rc=$?
+drained=$((SECONDS - start))
+sleep 10 # the probe after the drain, too
+tail -5 "$LOG.drain"
+
+total=$(wc -l <"$LOG" | tr -d ' ')
+failed=$(grep -vc '^200$' "$LOG" || true)
+echo "probes: $total, failed: $failed ($(grep -v '^200$' "$LOG" | sort | uniq -c | xargs || true))"
+[[ -n "$failover" ]] || die "$NS/$db: no new ready primary ${FAILOVER}s after cordoning $NODE (still $primary)"
+((rc == 0)) || die "kubectl drain $NODE failed after ${drained}s"
+((failed <= MAX_FAILED)) || die "$failed of $total probes of $host/readyz failed (at most $MAX_FAILED)"
+pass "node drill: drained $NODE in ${drained}s, $db failed over to $now in ${failover}s, $total probes of $host/readyz, $failed failed (at most $MAX_FAILED)"
