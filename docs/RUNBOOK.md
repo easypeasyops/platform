@@ -535,6 +535,21 @@ A status the check doesn't count: `gh api repos/easypeasyops/platform/commits/<s
 --jq '.[] | .context + " " + .creator.login + " " + .state'` shows who posted it; only the
 App's `<slug>[bot]` counts.
 
+## Service chart changes
+
+A PR that changes `charts/service/templates/`, `values.yaml` or `values.schema.json` is red on
+CI's `chart changelog` job (`scripts/check-chart-changelog.py`, PT-310) until
+`charts/service/CHANGELOG.md` gains a line under `## Unreleased` (or the next version's
+heading, one main doesn't have yet). That line is what an app reads before moving its pin, so
+it says what renders differently and whether an app must react (a major). A release's
+version PR renames `## Unreleased` to the version's `## <v>` heading, so no line is left
+without a version.
+
+With nothing to tell apps (a comment, a template change that renders the same): put a line
+`CHANGELOG: none` in the PR description, or add the `changelog-none` label, then rerun the
+job; it reads both live. A change only to `charts/service/tests/` or `Chart.yaml` isn't
+checked.
+
 ## Prod chart pins
 
 A PR that moves `apps/<app>/envs/prod.yaml` to a service chart digest is refused by the

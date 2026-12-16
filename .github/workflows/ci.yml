@@ -133,6 +133,35 @@ jobs:
       - name: Schema-validate the golden renders
         run: scripts/validate-manifests.sh charts/service/tests/*/*.golden.yaml
 
+  # A PR that changes the chart's templates or values adds a line to its CHANGELOG.md, or
+  # says it has nothing to tell apps (PT-310). The description and labels are read live, so
+  # rerunning this job after adding `CHANGELOG: none` or the label sees them.
+  chart-changelog:
+    name: chart changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      pull-requests: read # the PR's description and labels
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the PR merge commit and its first parent
+
+      - name: The chart's CHANGELOG says what changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [[ -n "$PR" ]]; then
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+            PR_BODY=$(jq -r '.body // ""' <<<"$pr")
+            PR_LABELS=$(jq -r '.labels[].name' <<<"$pr")
+            export PR_BODY PR_LABELS
+          fi
+          python3 scripts/check-chart-changelog.py
+
   # apps/: what Argo CD will do with every env file (scripts/check-apps.py): its project
   # allows it, its chart digest is a released, verified service chart of the version it
   # names, and the chart renders with the app's values from the app's repo. Then the
@@ -628,6 +657,7 @@ jobs:
     needs:
       - manifests
       - chart
+      - chart-changelog
       - chart-release
       - apps
       - tests

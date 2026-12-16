@@ -165,7 +165,8 @@ shows as the manifests Argo CD will apply, not as template edits.
 **Releases.** A `service/vX.Y.Z` tag publishes the chart to
 `oci://ghcr.io/easypeasyops/charts/service` with Sigstore provenance, and the GitHub
 Release's notes hold its digest (README, Releasing the service chart). Semantic versioning
-since 1.0.0: a change an app must react to is a major version (`CHANGELOG.md`). Apps are
+since 1.0.0: a change an app must react to is a major version (`CHANGELOG.md`, which CI's
+`chart changelog` job requires a line in for every template or values change). Apps are
 pinned by digest, one environment per PR, staging first; `scripts/check-apps.py` verifies in
 CI that each pinned digest is a release whose provenance verifies and that the chart
 renders with the app's values fetched from its repo. Staging first is checked, not only
