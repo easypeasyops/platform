@@ -7,11 +7,11 @@ description: >-
 
 # Pin an app to a chart release
 
-The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`.
 
 This moves the chart an app renders with; the app's image and values are its own repo's.
 Arguments: `<app> <version> [<env>]`. The env defaults to the next one not on that

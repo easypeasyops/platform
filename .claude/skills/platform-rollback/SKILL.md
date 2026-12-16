@@ -7,11 +7,11 @@ description: >-
 
 # Roll back a release
 
-The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`.
 
 The how and why are PLAT's [Roll back a release](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/1146953):
 read it first, and follow it where this skill is silent. What an environment runs is the

@@ -10,11 +10,11 @@ One ticket at a time; the board is `/platform-board`, new ideas `/platform-ideas
 only the ticket you work on. Its summary, description and "Done when" are the owner's: edit
 them only when they ask.
 
-The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
+The Atlassian values and the owner, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<key>` is `atlassian.project` (lowercase in branch and ref names).
 
 Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
 the Atlassian connector; without it, say so and stop. The owner's accountId comes from

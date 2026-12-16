@@ -6,15 +6,15 @@ description: Add what was just built or explained to the platform's Confluence s
 
 # Platform wiki
 
-The space is for app developers, sorted by what the reader is trying to do (Diátaxis,
-PT-90). The repo is the source of truth: a page summarises and links; it doesn't copy YAML
+The space is for app developers, sorted by what the reader is trying to do (Diátaxis).
+The repo is the source of truth: a page summarises and links; it doesn't copy YAML
 or tables that will go stale.
 
-The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
+The Atlassian values and the owner, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<space>` is `atlassian.space`.
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<space>` is `atlassian.space`.
 
 Site `atlassian.site` (cloudId `atlassian.cloudId`), space `atlassian.space` (spaceId
 `atlassian.spaceId`). Without the Atlassian connector, say so and stop. Make its
@@ -29,7 +29,7 @@ The tree: `searchConfluence` with
 `space = "<space>" AND type IN (page, folder, whiteboard) ORDER BY created ASC` and
 `expand: ancestors` (`live_doc` in the CQL is refused), in the space `atlassian.space`
 (`<space>`). Find a section or model page there by its title, never by an ID
-written here: page IDs are one site's (PT-283). A section's ID is the `id` of the page
+written here: page IDs are one site's. A section's ID is the `id` of the page
 with that title in the tree (`title = "<title>"` added to the CQL); the home is the space's
 homepage, the tree's root.
 
@@ -71,7 +71,7 @@ secret, token or Keychain entry.
 2. **Edit:** `updateConfluenceContent` with node `edits` (`insertNodeAfter` or
    `replaceNode` on a `localId` from the HTML read), that read's `snapshotToken`, and a
    `versionMessage` naming the change and ticket ("Steps 7 and 9: copy from rust-hello,
-   java-hello was removed (PT-104)"). A stale token: read again and redo. A draft
+   java-hello was removed"). A stale token: read again and redo. A draft
    edit refused with "RangeError from ProseMirror" (a corrupt collab draft, even for a
    whole-body write): read the published page (no `draft`) and redo the edit with its
    `v:<n>` token.
@@ -79,7 +79,7 @@ secret, token or Keychain entry.
    `parent: {spaceId: "<atlassian.spaceId>", parentContentId: <section id>}`.
    A draft page can't hold attachments (the upload is a 404): publish it before uploading
    its GIFs or images (`createConfluenceAttachment`, then embed each by its `fileId`).
-4. **Whiteboard:** a new how-to or explanation page gets one by default (PT-219): its
+4. **Whiteboard:** a new how-to or explanation page gets one by default: its
    "How it works" (or main mechanism) drawn from the real flow in the repo, in the style
    of the whiteboard "Where the platform runs: kind, GKE and EKS infrastructure" (titled
    sections, filled boxes, a colour legend, a footnote). Build the SVG on a fixed grid,

@@ -6,7 +6,7 @@ description: Gather everything one request logged, read only, from its request_i
 
 # Trace one request
 
-The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 

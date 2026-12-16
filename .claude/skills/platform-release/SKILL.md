@@ -6,11 +6,11 @@ description: Release the service chart (service/vX.Y.Z) or servicemonitor (servi
 
 # Release the chart or servicemonitor
 
-The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names).
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<key>` is `atlassian.project` (lowercase in branch and ref names).
 
 Which one: the request names it ("the chart", "servicemonitor"); a bare version that fits
 both, ask.

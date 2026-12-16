@@ -6,11 +6,11 @@ description: Brief the owner on the PT board or plan it. By default a read-only 
 
 # The board
 
-The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
+The Atlassian values and the owner, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<key>` is `atlassian.project` (lowercase in branch and ref names), `<context>` is `cluster.context`.
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<key>` is `atlassian.project` (lowercase in branch and ref names), `<context>` is `cluster.context`.
 
 Project `atlassian.project` on `atlassian.site` (cloudId `atlassian.cloudId`), through
 the Atlassian connector; without it, say so and stop. The board shows only tickets

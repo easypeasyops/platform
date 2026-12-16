@@ -6,11 +6,11 @@ description: Diagnose a pod an admission policy refused in an app's namespace, r
 
 # A refused pod
 
-The owner and the Atlassian values, from `platform.yaml` as this skill loads (PT-277):
+The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
-In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>` (PT-279), `<space>` is `atlassian.space`, `<context>` is `cluster.context`.
+In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<space>` is `atlassian.space`, `<context>` is `cluster.context`.
 
 The steps are the `<space>` guide
 [My pod was refused](https://consultingcem.atlassian.net/wiki/spaces/PLAT/pages/884779),

@@ -13,14 +13,14 @@ Atlassian connector, say so and stop.
 
 ## 1. Find the guide
 
-The Atlassian values and the owner, from `platform.yaml` as this skill loads (PT-274, PT-277):
+The Atlassian values and the owner, from `platform.yaml` as this skill loads:
 
 !`cat "$(git rev-parse --show-toplevel)/platform.yaml"`
 
 In commands below, `<space>` is `atlassian.space`, `<context>` is `cluster.context`.
 
 List the guides at run time (cloudId `atlassian.cloudId`), by title, not by a page ID
-(IDs are one site's, PT-283): `searchConfluence` with
+(IDs are one site's): `searchConfluence` with
 `space = "<atlassian.space>" AND type = page AND title = "How-to guides"` for its `id`, then
 `space = "<atlassian.space>" AND type = page AND parent = <that id> ORDER BY title`.
 Match the request to one title. None fits: say which guides there are and stop. Two fit:
