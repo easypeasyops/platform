@@ -28,9 +28,10 @@ jobs:
   #     chart).
   #   - every app under apps/ that scripts/app-e2e-apps.py --all lists, as a manual run of
   #     ci.yml's touched-apps-e2e takes them (PT-300): each app's staging (else non-prod)
-  #     env file, its repo's pin and its chart digest. The apps the script's SKIP names
-  #     don't run here; it prints each, with its reason, in this job's log (dbcanary's
-  #     names ci.yml's dbcanary-e2e; here, the restore drill below runs it).
+  #     env file, its repo's pin and its chart digest; shortly too, its database's backups
+  #     off (PT-299). The apps the script's SKIP names (today only dbcanary) don't run here;
+  #     it prints each, with its reason, in this job's log (dbcanary's names ci.yml's
+  #     dbcanary-e2e; here, the restore drill below runs it).
   matrix:
     runs-on: ubuntu-latest
     timeout-minutes: 2
