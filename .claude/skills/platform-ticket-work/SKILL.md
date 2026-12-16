@@ -65,6 +65,14 @@ says more:
 Read what this repo's part says to read first. Work found outside the ticket is a new
 ticket to propose, not a wider PR.
 
+- **A fix or a new gate:** a test that fails without the change comes first (RED, then
+  GREEN), where one can run here; say in the PR when none can.
+- **Size:** within the repo's PR rules (CLAUDE.md). Bigger is a stack planned now, each PR
+  green on its own, the refactor apart from the behaviour change; say the plan in the
+  first PR's description.
+- **Never make a check pass by weakening it** (a skipped test, a looser assertion, a
+  dropped scan finding): that is the owner's call.
+
 ## 3. Check what you touched
 
 Run this repo's checks for the files you touched.
@@ -108,7 +116,11 @@ demo branches.
 ## 5. After the merge
 
 1. Check each "Done when" item, read only: a file on `origin/main`, a CI time
-   (`gh run list`), or the evidence and follow-ups this repo's part names. A CI gate ("a PR that does X is red") is shown on real CI:
+   (`gh run list`), or the evidence and follow-ups this repo's part names. Evidence counts
+   from after the merge only (`/platform-ticket` section 4): a run that includes the merge
+   commit, the cluster once it runs that commit.
+   An item that fails because the merge broke something (not because it is unfinished):
+   undo it first, as this repo's part says, then fix it in a new PR. A CI gate ("a PR that does X is red") is shown on real CI:
    one draft PR per case from `origin/main`, titled `<key>-<n> demo, do not merge: ...`, never
    auto-merged; quote the job's link and error line, then close it with `--delete-branch`.
 2. All hold: the evidence goes on the PR as a comment, then close the ticket with it
