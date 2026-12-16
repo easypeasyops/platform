@@ -13,6 +13,10 @@ hour: a scoring merged here shows there without a release.
   `platform-radar-weekly` task. Since 2026-11-16 it runs daily (Emrah; weekly again later) and
   adds rows only on a day the repo changed, so "the week before" on the radars is the scoring
   before.
+- The bar (Emrah, 2026-12-15): 5 on every axis, under a stricter rubric where a 5 must be
+  proven under an injected failure on a scheduled cloud run with no step by hand, and proof on
+  kind alone tops out at 4.5. Scorings before that day used the old rubric (target 4), so the
+  first scoring after it may drop without anything getting worse.
 - The axes, in order: Supply-chain security, Reliability and recovery, Observability, Delivery
-  safety, Developer experience, Operability and automation. The epics that raise the ones below 4
-  are named after them in Jira (PT-42, PT-43).
+  safety, Developer experience, Operability and automation. The epics that raise the ones below the
+  target are named after them in Jira (PT-42, PT-43).

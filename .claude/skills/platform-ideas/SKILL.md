@@ -19,7 +19,8 @@ a best practice. `/platform-ticket`'s Jira rules apply.
 ## 1. Gather the evidence (read only)
 
 - **Radar:** the latest six rows of `docs/radar/scores.json` (`score`, `gaps`, `next`) and
-  the rubric in its `meta`. The goal is at least 4 on every axis; an axis below counts most.
+  the rubric in its `meta`. The goal is 5 on every axis under the stricter rubric of
+  2026-12-15 (a 5 is proven on a scheduled cloud run); the lowest axis counts most.
 - **Board** (PT): epics (`issuetype = Epic`); open work (`statusCategory != Done`: summary,
   status, parent); recent work (`resolved >= -14d`: summary, labels). Repeated fixes in
   one area point at a missing root cause.

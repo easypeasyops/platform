@@ -116,7 +116,7 @@ A digest it doesn't know (the query failed, or no pod runs) is never read as a m
 The Overview's Platform Radar (`app/radar.py`) is the platform's weekly self-assessment,
 read from `docs/radar/scores.json` on `main` (`RADAR_URL`, by default its
 raw.githubusercontent.com address), cached for an hour, so a week merged there shows within
-the hour without a release. The newest week is a radar over the target ring at 4, the week
+the hour without a release. The newest week is a radar over the target ring at 5, the week
 before it dashed, and a list weakest first (what a screen reader gets), with a link to the
 full radar (`RADAR_LINK_URL`). A file that can't be fetched or read hides the panel, with
 one line saying why, and is asked for again after a minute. In the cluster that takes egress

@@ -2,8 +2,9 @@
 measures, read from docs/radar/scores.json on `main` (docs/radar/README.md), so a week
 merged there shows here within the hour, without a release.
 
-The newest scoring is drawn as a radar over the target ring at 4, with the one before it
-dashed, and listed weakest first, each axis at target or below 4. The list is what a screen
+The newest scoring is drawn as a radar over the target ring at 5 (the stricter rubric of
+2026-12-15: a 5 is proven on a scheduled cloud run), with the one before it dashed, and
+listed weakest first, each axis at target or below it. The list is what a screen
 reader gets; the drawing, the same numbers, is hidden from it.
 
 A file that can't be fetched or read leaves the panel out, with one line saying why: never
@@ -27,7 +28,7 @@ URL = os.environ.get(
 LINK = os.environ.get("RADAR_LINK_URL", "https://claude.ai/artifact/VemWi4hrxxuzhJf1L9rLuL")
 TTL = 3600.0
 RETRY = 60.0
-TARGET = 4.0
+TARGET = 5.0
 TOP = 5.0
 CX, CY, R = 200, 130, 80  # the drawing's centre and outer ring, in a 400 × 260 viewBox
 
@@ -101,6 +102,8 @@ def _view(weeks: list[tuple[str, str, dict[str, float]]]) -> dict[str, Any]:
         "before": before
         and {"week": before[0], "average": f"{sum(before[2].values()) / len(before[2]):.2f}"},
         "rings": [_shape([k] * n) for k in range(1, int(TOP) + 1)],
+        "target": f"{TARGET:g}",
+        "target_ring": _shape([TARGET] * n),
         "spokes": "".join(
             "M{} {}L{:.1f} {:.1f}".format(CX, CY, *_point(i, n, TOP)) for i in range(n)
         ),
