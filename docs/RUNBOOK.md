@@ -1447,6 +1447,26 @@ kubectl -n restore-drill annotate externalsecret drill-backup force-sync=$(date 
 (every key in the file replaces what the Secret held; it prints key names, never values),
 then restart the app's pods, which read their env at start.
 
+## Expiries
+
+`expiries.yaml` lists everything the platform depends on that expires on a date: tokens,
+keys, certificates made by hand, settings, trials (PT-292). Each entry has `name`,
+`expires` (a date, or `unknown` until you find it), `what`, `where` it lives, `used_by` and
+`renew`. Names and dates only, never a secret's value: `tests/test_expiries.py` fails on an
+entry missing a field or holding something that looks like a token.
+
+The workflow `expiries.yml` (Mondays, and on dispatch) runs `scripts/expiries.py` and posts
+one message to #platform-alerts, as the alerts bot, naming each entry past its date, due
+within 30 days, or `unknown`, with its renew step. Nothing due: no post. A malformed list
+fails the run. `/day-start` reads the same file.
+
+- **Add an entry** the moment something with an expiry is made, in the PR that starts using
+  it, or a PR of its own.
+- **Renew one:** follow its `renew` step (a new token, then `gh secret set <name>` with it),
+  then move its `expires` to the new date in a PR. The message repeats every Monday until
+  that PR merges. Check it now with `uv run --script scripts/expiries.py`, or
+  `gh workflow run expiries.yml`.
+
 ## App CronJob and Job alerts
 
 To the app's own channel, #<app>-alerts-<env> (Slack alerts, above), for every app's

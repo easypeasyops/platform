@@ -1,0 +1,38 @@
+name: Expiries
+
+# Posts to #platform-alerts when anything in expiries.yaml is past its date, due within 30
+# days, or of unknown date (PT-292, scripts/expiries.py), as the alerts bot
+# (scripts/ci-slack.sh). With nothing due it posts nothing. A malformed list fails the run
+# (RUNBOOK, Expiries).
+on:
+  schedule:
+    # Mondays 16:23 UTC: 08:23 in Los Angeles in winter, 09:23 in summer. Off the hour.
+    - cron: "23 16 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  expiries:
+    name: Expiries due
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Post what is due
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+        run: |
+          text=$(uv run --script scripts/expiries.py)
+          if [[ -z "$text" ]]; then
+            echo "nothing due: not posted"
+          else
+            echo "$text"
+            scripts/ci-slack.sh "$text"
+          fi
