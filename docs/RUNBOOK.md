@@ -1721,9 +1721,11 @@ To read one:
 3. Earlier restarts: its lines and events in the logs (Logs; Kubernetes events), around
    the steps from 1.
 
-Many restarts at one node restart (deploybot crash-looped 5 times at one on 2026-12-11) is
-a pod that needs something slow to come back first: the fix is in what it waits for, not
-in the rule.
+Many restarts at a node restart (deploybot on 2026-12-11: 15 restarts across 5 node
+restarts in 50 minutes) is a pod that needs something slow to come back first: the fix is
+in what it waits for, not in the rule. The baseline counts coredns's pods: replaced within
+the day (a rollout), it undercounts and the alert can fire for ordinary wakes; with no
+coredns series at all it never fires.
 
 ## Prometheus data
 

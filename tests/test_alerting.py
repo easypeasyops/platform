@@ -316,7 +316,7 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         ),
         # A platform pod restarting beyond the wakes (PT-294): a ticket, not the channel.
         (
-            ["alertname=PodRestartsBeyondWakes", "namespace=cert-manager", "severity=ticket"],
+            ["alertname=PodRestartsBeyondWakes", "namespace=deploybot-ops", "severity=ticket"],
             "tickets",
         ),
         (["namespace=monitoring", "severity=info"], "null"),
