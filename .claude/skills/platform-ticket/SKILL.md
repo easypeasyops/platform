@@ -32,15 +32,19 @@ the Atlassian connector; without it, say so and stop. The owner's accountId come
 1. **Check the premise** in the repo or cluster, read only: an ask can rest on a gap
    that isn't there (this repo's examples have one). If it's wrong, name the real gap and file only on their yes.
 2. **Duplicates:** `project = <key> AND text ~ "<key words>" ORDER BY created DESC`, with two
-   or three key words. An open one nearly covers it: offer a comment there. A Done one:
-   say what it shipped.
+   or three key words; Done ones too, and read a Done one's last comment: it may have been
+   closed as won't do on purpose, and filing it again reopens a decision the owner made.
+   An open one nearly covers it: offer a comment there. A Done one: say what it shipped, or
+   why it was dropped. Work in flight without a ticket shows as an open PR:
+   `gh pr list --repo <platform> --state open --search "<key words>"`.
 3. **Write it** in the [house format](house-format.md), show the summary, epic and Done
    when, and file on their yes ("yes, file it"; "create a task" or "create an epic" is the
    yes): `createJiraIssue` with `projectKey: <key>`, `parent`, `labels`, `priority`,
    `assignee`.
 4. **Sprint:** "move to sprint", "file and start" or "then fix it" adds
-   `assignToSprint: "active"` (the upcoming sprint's id when none is started); otherwise
-   the backlog. "Start" or "file and start" then goes on to `/platform-ticket-work`.
+   `sprint: {"state": "active"}` (`"future"` when none is started); otherwise the backlog.
+   A result with `sprintAssignment.assigned: false` still filed the ticket: don't file it
+   again, move it as in section 3. "Start" or "file and start" then goes on to `/platform-ticket-work`.
    A bug found while working (the owner, 2026-12-12; no separate bug sprint): it goes in the
    active sprint only when a sprint ticket's "Done when" can't be shown without its fix,
    and the ticket says which; otherwise the backlog with a priority, for `/platform-board`
@@ -75,7 +79,10 @@ wrong or too big, with the question.
 
 1. **Read first:** the ticket, its comments and its PR (`gh pr view <n> --repo <platform>`).
    "Close <key>-n if #m finished it": the PR merged and each "Done when" holds, checked read
-   only.
+   only. Evidence counts only from after the merge: a CI or scheduled run whose `headSha`
+   includes the merge commit (`git merge-base --is-ancestor <merge sha> <run's headSha>`),
+   or the cluster or file as it is now. A run from the PR's branch shows the branch, not
+   `main`.
 2. **Comment** (`addOrEditJiraIssueComment`): "Done when, checked", the merged PR with link
    and merge commit, then one bullet per item with what shows it (a run link, a number, a
    file on `main`). Evidence that covers less than asked gets a caveat line ("2 days, not 7").

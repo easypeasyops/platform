@@ -329,6 +329,8 @@
         "platform-lock-move",
         "platform-release",
         "platform-reviewer",
+        "platform-rollback",
+        "platform-test-writer",
         "platform-ticket"
       ]
     },

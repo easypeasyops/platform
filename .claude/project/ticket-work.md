@@ -15,7 +15,8 @@ expand, migrate, contract).
 
 ## Before the change
 
-Read `docs/DESIGN.md` and `docs/RUNBOOK.md` for the part you touch.
+Read `docs/DESIGN.md` and `docs/RUNBOOK.md` for the part you touch. A test to write RED then
+GREEN goes to the `platform-test-writer` agent (it edits only the tests).
 
 A GIF for a wiki page: record it with Claude in Chrome's GIF recording; if Chrome isn't
 reachable, headless Playwright's `record_video_dir`, then ffmpeg (crop, `palettegen`,
@@ -48,7 +49,14 @@ for the owner and stop. The description says what it changes on the cluster.
 ## After the merge
 
 "Done when" evidence here: a deploy (`scripts/app-status.sh <app>-<env>`), a metric or
-object on `<context>`. If it touches what apps run, trigger their lock PRs now
+object on `<context>`. Read the cluster only once Argo CD runs the merge commit: an
+Application's `status.sync.revision` is it, and `Synced/Healthy` (`kubectl --context
+<context> -n argocd get applications -o custom-columns=NAME:.metadata.name,REV:.status.sync.revision,STATE:.status.sync.status,HEALTH:.status.health.status`).
+
+A merge that broke something reaches prod at once: undo it with a revert PR
+(`git revert <merge sha>` on a new branch from `origin/main`, squash auto-merge), never a
+hand change on the cluster. An app environment that broke after a platform change it
+pinned: `/platform-rollback`. If it touches what apps run, trigger their lock PRs now
 (`/platform-lock-move`). A ticket that ends in a release and an ops deploy: tag and deploy
 it with `/platform-release` (step 4 for servicemonitor to ops).
 
