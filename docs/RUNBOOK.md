@@ -536,8 +536,9 @@ A PR that changes `charts/service/templates/`, `values.yaml` or `values.schema.j
 CI's `chart changelog` job (`scripts/check-chart-changelog.py`, PT-310) until
 `charts/service/CHANGELOG.md` gains a line under `## Unreleased` (or the next version's
 heading, one main doesn't have yet). That line is what an app reads before moving its pin, so
-it says what renders differently and whether an app must react (a major). The release's
-version PR (`/platform-release`) puts those lines under the version's `## <v>` heading.
+it says what renders differently and whether an app must react (a major). A release's
+version PR renames `## Unreleased` to the version's `## <v>` heading, so no line is left
+without a version.
 
 With nothing to tell apps (a comment, a template change that renders the same): put a line
 `CHANGELOG: none` in the PR description, or add the `changelog-none` label, then rerun the
