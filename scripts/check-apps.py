@@ -31,7 +31,7 @@ servicemonitor's, deploy/argocd/platform/values.yaml). An environment that is of
 nothing: its hostnames are probed by nobody, or the probe would alert. 8. Each app
 environment's namespace is in every one of Alertmanager's `apps` routes, which send its
 alerts to #<app>-alerts-<env> (deploy/kind/monitoring-values.yaml), unless its app is in
-unroutedApps (apps/unrouted-apps.yaml), which says why; an ops environment's never is.
+unroutedApps (apps/unrouted-apps.yaml), which says why; an ops environment's needn't be.
 """
 
 import argparse
@@ -236,6 +236,9 @@ def check_routes(routes: list[dict[str, Any]], unrouted: dict[str, str]) -> None
     channels yet is in unroutedApps, with why (PT-235: a send to a missing channel fails); one
     listed there that the routes name is stale."""
     apps_routes = [r for r in routes if r["receiver"] == "apps"]
+    for app, why in sorted(unrouted.items()):
+        if not isinstance(why, str) or not why.strip():
+            fail(UNROUTED, f"unroutedApps has {app} without why")
     for where, (app, env) in sorted(app_envs.items()):
         if env in UNROUTED_ENVS:
             continue

@@ -82,6 +82,14 @@ def test_an_unrouted_app_with_a_reason_is_skipped(routes: list[dict[str, Any]]) 
     assert _check(routes, envs, {"shop": WHY}) == []
 
 
+@pytest.mark.parametrize("why", ["", None])
+def test_an_unrouted_app_without_why_is_an_error(routes: list[dict[str, Any]], why: Any) -> None:
+    envs = {"apps/shop/envs/staging.yaml": ("shop", "staging")}
+    assert _check(routes, envs, {"shop": why}) == [
+        "apps/unrouted-apps.yaml: unroutedApps has shop without why"
+    ]
+
+
 def test_an_unrouted_app_the_routes_name_is_stale(routes: list[dict[str, Any]]) -> None:
     envs = {"apps/shortly/envs/staging.yaml": ("shortly", "staging")}
     assert _check(routes, envs, {"shortly": WHY}) == [
