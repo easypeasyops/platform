@@ -15,6 +15,7 @@ name: Adopter e2e
 # the start-up. Apps are out of scope (ARGOCD_APPS=0): a made-up org has no released service
 # chart or images.
 on:
+  push: { branches: [pt-297-second-org-kind] } # TEMPORARY: a new workflow can only be dispatched from main
   pull_request:
   schedule:
     # Thursdays 11:43 UTC: 03:43 in Los Angeles in winter, 04:43 in summer. Off the hour,
