@@ -1,0 +1,29 @@
+# Everything the platform depends on that expires on a date: tokens, keys, certificates
+# made by hand, settings, trials (PT-292). expiries.yml posts to #platform-alerts on Mondays
+# when an entry is past its date, due within 30 days, or `unknown`.
+# Add an entry the moment something with an expiry is made, and move its date when it is
+# renewed (RUNBOOK, Expiries). Names and dates only, never a secret's value: the repository
+# is public, and tests/test_expiries.py fails on anything that looks like a token.
+#
+# No expiry (checked 2026-12-15): the GitHub App keys (easypeasyops-staging-status,
+# easypeasyops-release, easypeasyops-deploybot; rotate only if leaked), SLACK_BOT_TOKEN
+# (token rotation off), and cloud CI (GCP Workload Identity Federation and AWS OIDC roles
+# hold no long-lived key). The gcloud and aws sign-ins expire daily.
+expiries:
+  - name: ZTEST_GH_TOKEN
+    expires: 2027-03-15
+    what: Fine-grained PAT ztest-onboarding-e2e, owner easypeasyops, made 2026-12-15
+    where: Secret ZTEST_GH_TOKEN, environment ztest, easypeasyops/platform
+    used_by: onboarding-e2e.yml, ztest-reaper.yml (PT-291)
+    renew: >-
+      github.com/settings/personal-access-tokens, Regenerate, then
+      gh secret set ZTEST_GH_TOKEN --env ztest -R easypeasyops/platform
+  - name: CONFLUENCE_API_TOKEN
+    expires: unknown # at most 2027-12-13 (set 2026-12-13)
+    what: Atlassian API token for the PLAT wiki
+    where: Secret CONFLUENCE_API_TOKEN, easypeasyops/platform
+    used_by: wiki-drift.yml
+    renew: >-
+      Read its real date at id.atlassian.com/manage-profile/security/api-tokens and set it
+      here; to renew, make a new one there, then gh secret set CONFLUENCE_API_TOKEN -R
+      easypeasyops/platform
