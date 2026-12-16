@@ -21,6 +21,11 @@ Staging's deploy status). Only a status its poster posted counts (PT-290): the G
 else who can write statuses could post the same context. A digest prod has had on main
 needs no status: a rollback is never held up.
 
+Unless prod was rolled back from it (PT-314): apps/<app>/retired-digests.yaml lists the chart
+digests a prod rollback left, and a prod pin to one is refused while the list, as the change
+leaves it, still names it. Removing it from the list in the same PR is the owner saying it
+was fixed. A digest is listed by the rollback that leaves it (/platform-rollback).
+
 The image digest is the app's: its repo checks it the same way (links:
 apps/shortly/tests/test_gitops.py, test_prod_runs_only_what_staging_ran).
 
@@ -50,6 +55,13 @@ def git(*args: str) -> str:
 def digest(text: str) -> str | None:
     found = DIGEST.search(text)
     return found[1] if found else None
+
+
+def retired(app_dir: Path) -> set[str]:
+    """The chart digests apps/<app>/retired-digests.yaml lists (`retired:`), none if absent."""
+    path = app_dir / "retired-digests.yaml"
+    listed = yaml.safe_load(path.read_text()) if path.exists() else None
+    return set((listed or {}).get("retired") or [])
 
 
 def pin_commits(base: str, path: Path, digest: str) -> list[str]:
@@ -91,6 +103,14 @@ def problems() -> list[str]:
             before = None  # a new prod environment
         if prod is None or prod == before:
             continue
+        app_dir = prod_file.parent.parent
+        if prod in retired(app_dir):
+            found.append(
+                f"{prod_file} sets chart {prod}, which {app_dir}/retired-digests.yaml retires:"
+                " prod was rolled back from it. Once it is fixed, remove it from that list in"
+                " this PR"
+            )
+            continue
         staging_file = prod_file.with_name("staging.yaml")
         history = git("log", "-p", "--format=", base, "--", str(staging_file))
         if f"digest: {prod}" not in history:
@@ -102,7 +122,7 @@ def problems() -> list[str]:
             continue
         if f"digest: {prod}" in git("log", "-p", "--format=", base, "--", str(prod_file)):
             continue  # prod ran it before: a rollback
-        app = prod_file.parent.parent.name
+        app = app_dir.name
         pins = pin_commits(base, staging_file, prod)
         try:
             ran = any(ran_healthy(sha, app) for sha in pins)

@@ -30,7 +30,8 @@ pin is `chart.version` and `chart.digest` in `apps/<app>/envs/<env>.yaml`.
    `deploy/<app>-staging: success` (`gh api repos/<platform>/commits/<sha>/statuses
    --jq '.[] | .context + " " + .creator.login + " " + .state'`), which `scripts/staging-status.py` posts within 5
    minutes of Healthy. CI checks both: the `apps` job refuses a prod pin to a digest staging
-   hasn't had on main or hasn't that status for, unless prod ran the digest before
+   hasn't had on main or hasn't that status for, unless prod ran the digest before, and
+   always to one `apps/<app>/retired-digests.yaml` lists
    (`scripts/check-prod-follows-staging.py`; RUNBOOK, Prod chart pins).
 4. What changes for the app: `charts/service/CHANGELOG.md`'s sections after its pinned
    version, up to `<version>`. A major among them: name each removed or renamed value the

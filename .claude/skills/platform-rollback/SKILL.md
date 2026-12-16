@@ -3,7 +3,7 @@ name: platform-rollback
 scope: platform
 stage: run
 description: >-
-  Roll an app environment back to the release before the one it runs: find that release and its digest, open the rollback PR in the app's repo (its own rollback workflow or promote script where it has one), then check read-only that the environment runs that digest, Synced, Healthy and Ready. Use when the owner says "roll back shortly staging", "aipostit prod is broken, roll it back", "go back to v0.7.2", "rollback rust-hello" or "dry run a rollback of shortly staging". Not for the service chart's pin (/platform-chart-pin) or a roll forward with a fix (a new release).
+  Roll an app environment back to the release before the one it runs: find that release and its digest, open the rollback PR in the app's repo (its own rollback workflow or promote script where it has one), then check read-only that the environment runs that digest, Synced, Healthy and Ready. Use when the owner says "roll back shortly staging", "aipostit prod is broken, roll it back", "go back to v0.7.2", "rollback rust-hello" or "dry run a rollback of shortly staging". Not for moving the service chart's pin forward (/platform-chart-pin) or a roll forward with a fix (a new release).
 ---
 
 # Roll back a release
@@ -46,6 +46,13 @@ change it would make, and opens nothing.
    rollback won't help. Say so, and name what did change instead (a platform merge on
    `main`, the chart pin, the database) before opening a PR; the owner's explicit "roll it
    back" still goes ahead, with what you saw.
+5. The chart pin caused it in prod (`apps/<app>/envs/prod.yaml` here moved just before):
+   roll the chart back instead, in this repo. A PR that puts the digest prod ran before back
+   in `chart:` (with its version) and retires the one it leaves: add it to
+   `apps/<app>/retired-digests.yaml` under `retired:` with a comment naming its version and
+   this PR (RUNBOOK, Prod chart pins). The `apps` check then refuses that digest in prod
+   until a PR removes it from the list, which is the owner saying it was fixed. No auto-merge:
+   tell the owner it is ready, then check it as in section 4.
 
 ## 2. The release to go back to
 
