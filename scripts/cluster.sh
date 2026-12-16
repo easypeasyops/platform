@@ -81,6 +81,9 @@ source "$ROOT/scripts/lib/bucket.sh"
 # Grafana's and Argo CD's admin passwords, kept in Keychain across rebuilds: create (PT-204)
 # shellcheck source=scripts/lib/admin-logins.sh
 source "$ROOT/scripts/lib/admin-logins.sh"
+# One run at a time: up, create, install, wake and down take it (PT-308)
+# shellcheck source=scripts/lib/cluster-lock.sh
+source "$ROOT/scripts/lib/cluster-lock.sh"
 # The org and repo the cluster pulls from and admits (platform.yaml, PT-275)
 # shellcheck source=scripts/lib/platform-config.sh
 source "$ROOT/scripts/lib/platform-config.sh"
@@ -1031,11 +1034,13 @@ down() {
   kind delete cluster --name "$CLUSTER"
 }
 
+# The subcommand runs in a subshell, so its own EXIT trap (install's reports) leaves the
+# lock's alone; this shell, the lock's holder, releases it when the subshell ends.
 case "${1:-}" in
-  up) up ;;
-  create) create ;;
-  install) install ;;
-  wake) wake ;;
-  down) down "${2:-}" ;;
+  up) cluster_lock up; (up) ;;
+  create) cluster_lock create; (create) ;;
+  install) cluster_lock install; (install) ;;
+  wake) cluster_lock wake; (wake) ;;
+  down) cluster_lock down; (down "${2:-}") ;;
   *) echo "usage: $0 up|create|install|wake|down [--purge-backups]" >&2; exit 2 ;;
 esac
