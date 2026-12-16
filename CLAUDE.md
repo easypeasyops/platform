@@ -10,8 +10,10 @@ chart's digest; the app contract is an API.
 
 - A change an app must react to (workflow input renamed or made required, chart value
   removed, stricter policy) is breaking: expand (accept both), migrate the apps, then
-  contract. Never in one PR. Apps catch breaks on their lock PRs, not here: after a change
-  to what apps run, move their locks with `/platform-lock-move`.
+  contract. Never in one PR. A workflow input's contract PR is red while an app's `ci.yml`
+  still sends it or misses a newly required one (`scripts/check-workflow-inputs.py`). Other
+  breaks apps catch on their lock PRs, not here: after a change to what apps run, move their
+  locks with `/platform-lock-move`.
 - Never rewrite `main`'s history.
 - An app's code, values and runbook live in its own repo: describe the change it needs, don't
   make it from here.
