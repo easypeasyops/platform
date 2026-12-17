@@ -657,13 +657,12 @@ everywhere goes in `licences.allowed` instead.
 `image.digest`: one comment, replaced on each push (a push that no longer moves a digest
 says so). It runs the checks above on each moved release (Trivy v0.70.0, as the release
 scan) and lists the findings in the comment. Its `fail-on` input says what they do:
-`nothing`, the default for now, shows each as a warning and fails nothing; `findings` fails
-the job, after the comment is posted. A bill of materials it can't read or scan is a finding
+`findings`, the default, fails the job after the comment is posted; `nothing` shows each as
+a warning and fails nothing. A bill of materials it can't read or scan is a finding
 too: with `findings`, rerun the job, or fix the release (built without `sbom: true`). Only
-a moved digest is checked: an env file's first release (no digest before) isn't. The
-default becomes `findings` once the apps' locks have moved (PT-307's expand, then contract).
+a moved digest is checked: an env file's first release (no digest before) isn't.
 Here, servicemonitor's deploy PRs call it (`sbom-diff.yml`). An app calls it from its own
-CI on PRs to its env files (add `fail-on: findings` under `with:` to enforce now):
+CI on PRs to its env files (`fail-on: nothing` under `with:` makes it a report only):
 
 ```yaml
   sbom-diff:

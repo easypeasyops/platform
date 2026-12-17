@@ -10,8 +10,8 @@ name: Bill of materials diff (reusable)
 # It also checks the packages each release adds or changes (PT-307): a critical CVE with a
 # fix (Trivy on the new bill of materials) or a licence outside scripts/sbom-policy.yaml's
 # allowlist is a finding, unless the policy lists it as an exception. So is a bill of
-# materials it can't read or scan. `fail-on: nothing` (the default for now) only reports
-# them, in the comment and as warnings; `findings` fails the job after the comment is posted.
+# materials it can't read or scan. `fail-on: findings` (the default) fails the job after the
+# comment is posted; `nothing` only reports them, in the comment and as warnings.
 on:
   workflow_call:
     inputs:
@@ -28,9 +28,9 @@ on:
         type: string
         default: ""
       fail-on:
-        description: "nothing (report only, the default for now) or findings (a critical CVE with a fix or a disallowed licence fails the job)"
+        description: "findings (the default: a critical CVE with a fix or a disallowed licence fails the job) or nothing (report only)"
         type: string
-        default: nothing
+        default: findings
 
 permissions:
   contents: read

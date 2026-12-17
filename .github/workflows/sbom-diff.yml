@@ -2,7 +2,8 @@ name: Bill of materials diff
 
 # servicemonitor's deploy PRs (a new digest in its env file) carry a comment listing what
 # changed in the image's bill of materials (PT-261, reusable-sbom-diff.yml, the same one apps
-# call). A report only: not in `ci`'s needs, and it fails nothing.
+# call). A finding turns the job red (`fail-on`'s default), but it isn't in `ci`'s needs, so
+# it doesn't block the merge.
 on:
   pull_request:
     paths:
