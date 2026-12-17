@@ -127,17 +127,19 @@ IMAGE = "sha256:" + "ef" * 32
 SHA = "1234567890abcdef1234567890abcdef12345678"
 
 
-def _appset() -> str:
+def _appset(values_lines: str | None = None) -> str:
     """The apps ApplicationSet as `kubectl get applicationset apps -o json` has it on a
     cloud: apps/applicationset.yaml, its template patch with the platform chart's
-    valuesObject line (the cluster's values, as JSON) added."""
+    valuesObject line (the cluster's values, as JSON) added, or `values_lines` instead."""
     appset = yaml.safe_load((ROOT / "apps/applicationset.yaml").read_text())
     values = json.dumps({"otel": {"endpoint": "http://collector.traces:4317"}, "app": "{{ .app }}"})
-    appset["spec"]["templatePatch"] += f"        helm:\n      valuesObject: {values}\n"
+    if values_lines is None:
+        values_lines = f"      valuesObject: {values}\n"
+    appset["spec"]["templatePatch"] += f"        helm:\n{values_lines}"
     return json.dumps(appset)
 
 
-def _setup(tmp_path: Path, state: str) -> dict[str, str]:
+def _setup(tmp_path: Path, state: str, values_lines: str | None = None) -> dict[str, str]:
     """A copy of the scripts and platform.yaml (the script's ROOT) and the fake binaries.
     `state` is what the Application's sync/health reads."""
     repo = tmp_path / "repo"
@@ -148,7 +150,7 @@ def _setup(tmp_path: Path, state: str) -> dict[str, str]:
     (repo / "scripts/new-app.py").write_text("")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    (tmp_path / "appset.json").write_text(_appset())
+    (tmp_path / "appset.json").write_text(_appset(values_lines))
     checkout = tmp_path / "tmp/app-template"
     env_dir = repo / "apps/app-template/envs"
     fakes = {
@@ -206,8 +208,10 @@ esac
     }
 
 
-def _run(tmp_path: Path, state: str) -> subprocess.CompletedProcess[str]:
-    env = _setup(tmp_path, state)
+def _run(
+    tmp_path: Path, state: str, values_lines: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    env = _setup(tmp_path, state, values_lines)
     return subprocess.run(
         [tmp_path / "repo" / SCRIPT],
         env={**os.environ, **env},
@@ -259,3 +263,51 @@ def test_the_script_fails_naming_the_application_that_never_syncs(tmp_path: Path
     run = _run(tmp_path, "OutOfSync/Healthy")
     assert run.returncode == 1
     assert "FAIL: app-template-staging isn't Synced and Healthy after 480s" in run.stderr
+
+
+def _conditional(named: str) -> str:
+    """The valuesObject lines as the platform chart renders them on a cloud profile: one
+    branch for `named`, the rest in the else (deploy/argocd/platform/templates/apps.yaml)."""
+    return (
+        f'            {{{{- if eq (printf "%s-%s" .app .env) "{named}" }}}}\n'
+        '            valuesObject: {"database":{"cluster":{"instances":2}},'
+        '"otel":{"endpoint":"http://named"},"replicaCount":2}\n'
+        "            {{- else }}\n"
+        '            valuesObject: {"otel":{"endpoint":"http://else"}}\n'
+        "            {{- end }}\n"
+    )
+
+
+@needs_jq
+@pytest.mark.parametrize(
+    ("named", "endpoint", "from_branch"),
+    [
+        ("shortly-staging", "http://else", False),
+        ("app-template-staging", "http://named", True),
+    ],
+)
+def test_the_script_takes_the_valuesobject_branch_argo_cd_would_use(
+    tmp_path: Path, named: str, endpoint: str, from_branch: bool
+) -> None:
+    """On the cloud profiles the template patch holds a valuesObject line per branch of a
+    Go-template conditional: the script takes the branch naming app-template-staging, else
+    the else branch, never both (two JSON documents break jq --argjson, GKE run 49922792253)."""
+    run = _run(tmp_path, "Synced/Healthy", _conditional(named))
+    assert run.returncode == 0, run.stderr + run.stdout
+    app = json.loads((tmp_path / "application.json").read_text())
+    values = app["spec"]["sources"][0]["helm"]["valuesObject"]
+    assert values["otel"] == {"endpoint": endpoint}
+    assert ("replicaCount" in values) is from_branch
+    assert ("database" in values) is from_branch
+
+
+@needs_jq
+def test_the_script_dies_naming_a_valuesobject_that_is_not_json(tmp_path: Path) -> None:
+    """A valuesObject that is not one JSON object stops the run at once, naming it, before
+    anything is applied."""
+    run = _run(tmp_path, "Synced/Healthy", "      valuesObject: {otel: {endpoint: x}}\n")
+    assert run.returncode == 1
+    fail = [line for line in run.stderr.splitlines() if line.startswith("FAIL:")]
+    assert fail, run.stderr
+    assert "valuesObject" in fail[0]
+    assert not (tmp_path / "application.json").exists()
