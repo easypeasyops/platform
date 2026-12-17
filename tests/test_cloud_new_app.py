@@ -19,6 +19,8 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.test_gke_run import WITH_APPS_IF
+
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = "scripts/cloud-new-app.sh"
 STEP = "A new app's first deploy (new-app.py)"
@@ -40,8 +42,8 @@ def _problems(steps: list[dict[str, Any]]) -> list[str]:
     at = names.index(STEP)
     step = steps[at]
     problems = []
-    if step.get("if") != "inputs.apps":
-        problems.append("not gated on inputs.apps")
+    if step.get("if") != WITH_APPS_IF:
+        problems.append("not gated on the apps and the steps before it")
     if step.get("run") != SCRIPT:
         problems.append(f"does not run {SCRIPT}")
     if not step.get("timeout-minutes"):
@@ -61,7 +63,7 @@ def test_the_new_app_step_runs_between_the_watchdog_and_the_drill_with_uv() -> N
     script, and sits where the cluster is up and checked but before the drill ends the run."""
     assert _problems(_run_steps()) == []
     setup = [s for s in _run_steps() if "astral-sh/setup-uv@" in s.get("uses", "")]
-    assert [s.get("if") for s in setup] == ["inputs.apps"]
+    assert [s.get("if") for s in setup] == [WITH_APPS_IF]
 
 
 def test_the_workflow_check_notices_a_missing_or_misplaced_step() -> None:
@@ -77,7 +79,7 @@ def test_the_workflow_check_notices_a_missing_or_misplaced_step() -> None:
     assert "not between the Watchdog and the restore drill" in _problems(moved)
     ungated = copy.deepcopy(steps)
     del ungated[names.index(STEP)]["if"]
-    assert _problems(ungated) == ["not gated on inputs.apps"]
+    assert _problems(ungated) == ["not gated on the apps and the steps before it"]
 
 
 def test_the_cloud_workflows_run_on_a_change_to_the_script() -> None:
@@ -187,6 +189,7 @@ esac
 """,
         "curl": '#!/usr/bin/env bash\n[[ "$*" == *http_code* ]] && printf 200 || echo hello\n',
         "kubectl": f"""#!/usr/bin/env bash
+echo "$*" >>{tmp_path}/kubectl-calls
 case "$*" in
   *"get applicationset apps"*) cat {tmp_path}/appset.json ;;
   "apply -f -") cat >{tmp_path}/application.json ;;
@@ -263,6 +266,56 @@ def test_the_script_fails_naming_the_application_that_never_syncs(tmp_path: Path
     run = _run(tmp_path, "OutOfSync/Healthy")
     assert run.returncode == 1
     assert "FAIL: app-template-staging isn't Synced and Healthy after 480s" in run.stderr
+
+
+def _kubectl_calls(tmp_path: Path) -> list[str]:
+    calls = tmp_path / "kubectl-calls"
+    return calls.read_text().splitlines() if calls.exists() else []
+
+
+def _deletes(calls: list[str], kind: str) -> list[int]:
+    """The positions of the calls that delete the throwaway app's <kind>, without waiting."""
+    return [
+        i
+        for i, call in enumerate(calls)
+        if "delete" in call.split()
+        and kind in call.split()
+        and "app-template-staging" in call.split()
+        and "--wait=false" in call.split()
+    ]
+
+
+@needs_jq
+def test_a_failed_first_deploy_deletes_the_application_then_its_namespace(
+    tmp_path: Path,
+) -> None:
+    """PT-316: an app that never syncs is left running in the cluster, for the drills after
+    it to share the node with. Once its Application is applied, a failure deletes the
+    Application first (so Argo CD can't sync it back), then the namespace."""
+    run = _run(tmp_path, "OutOfSync/Healthy")
+    assert run.returncode == 1
+    calls = _kubectl_calls(tmp_path)
+    (application,) = _deletes(calls, "application")
+    (namespace,) = _deletes(calls, "namespace")
+    assert "-n argocd" in calls[application]
+    assert application < namespace
+
+
+@needs_jq
+def test_a_failure_before_the_application_is_applied_deletes_nothing(tmp_path: Path) -> None:
+    """No app-template/v* release: the script stops before it made anything in the cluster."""
+    env = _setup(tmp_path, "Synced/Healthy")
+    (tmp_path / "bin/gh").write_text("#!/usr/bin/env bash\n")
+    run = subprocess.run(
+        [tmp_path / "repo" / SCRIPT],
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 1
+    assert "has no app-template/v* release" in run.stderr
+    assert not [c for c in _kubectl_calls(tmp_path) if "delete" in c.split()]
 
 
 def _conditional(named: str) -> str:

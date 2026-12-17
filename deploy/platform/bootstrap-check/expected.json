@@ -1,5 +1,6 @@
 {
   "optional": [
+    "appValues.shortly-staging.replicaCount",
     "components.apps",
     "components.traces",
     "profile"

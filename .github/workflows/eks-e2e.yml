@@ -35,6 +35,13 @@ on:
         description: "Let Argo CD deploy the apps and check them (false: the platform alone)"
         type: boolean
         default: true
+      # shortly-staging at one replica: the node drill without its second pod, to see it go
+      # red (PT-301, PT-316). For that run only: nothing is committed, and a schedule or a
+      # push has no inputs, so they run the profile's.
+      staging_replicas:
+        description: "shortly-staging's app replicas for this run (empty: the profile's)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -56,6 +63,7 @@ jobs:
       apps: ${{ github.event_name != 'workflow_dispatch' || inputs.apps }}
       state-bucket: ${{ vars.AWS_ACCOUNT_ID }}-tfstate
       auth-identity: ${{ vars.AWS_CI_ROLE_ARN }}
+      staging-replicas: ${{ inputs.staging_replicas }}
 
   # As gke-e2e.yml's: a red run opens or comments on the issue "EKS e2e is red", a green run
   # that checked the apps closes it (scripts/run-issue.sh). Cancelled or skipped: nothing.
@@ -73,7 +81,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Open, update or close the run's issue
-        if: needs.eks.result == 'failure' || github.event_name != 'workflow_dispatch' || inputs.apps
+        # A run with staging_replicas isn't the profile's: it neither opens nor closes it.
+        if: inputs.staging_replicas == '' && (needs.eks.result == 'failure' || github.event_name != 'workflow_dispatch' || inputs.apps)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

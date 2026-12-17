@@ -46,6 +46,13 @@ on:
         description: "A regional control plane instead of the zonal one (a trial)"
         type: boolean
         default: false
+      # shortly-staging at one replica: the node drill without its second pod, to see it go
+      # red (PT-301, PT-316). For that run only: nothing is committed, and a schedule or a
+      # push has no inputs, so they run the profile's.
+      staging_replicas:
+        description: "shortly-staging's app replicas for this run (empty: the profile's)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -71,6 +78,7 @@ jobs:
       state-bucket: ${{ vars.GCP_PROJECT_ID }}-tfstate
       auth-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
       auth-identity: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+      staging-replicas: ${{ inputs.staging_replicas }}
 
   # A red run opens the issue "GKE e2e is red", or comments on it while it's open, with the
   # run's first red step; a green run that checked the apps closes it (PT-140,
@@ -89,7 +97,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Open, update or close the run's issue
-        if: needs.gke.result == 'failure' || github.event_name != 'workflow_dispatch' || inputs.apps
+        # A run with staging_replicas isn't the profile's: it neither opens nor closes it.
+        if: inputs.staging_replicas == '' && (needs.gke.result == 'failure' || github.event_name != 'workflow_dispatch' || inputs.apps)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
