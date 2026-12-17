@@ -1079,6 +1079,60 @@
       "evidence": "Rescored against the stricter rubric: 4.5 holds. New: a daily check in monitoring compares the live platform-bootstrap with git's and raises a problem in servicemonitor when a cluster.sh up is needed (PT-286). expiries.yaml lists what expires, and a Monday run posts what is due (PT-292). The on-call check holds an agent PR that touches any never path (PT-285).",
       "gaps": "Partly fixed: a platform-bootstrap that differs from git's is now seen, but it still lands only at a cluster.sh up by hand. Unchanged: the platform, decoy and slack drills run by hand only. cluster.sh wake is still manual. Tools use the admin login with no SSO. Proof is on kind only.",
       "next": "Add the platform and decoy drills to the weekly drill, so the agent's revert path is proven on a schedule."
+    },
+    {
+      "week": "2026-12-17",
+      "commit": "3888f87",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "5 holds. New: a PR that moves an image digest now goes red when the release's bill of materials adds or changes a package with a critical CVE that has a fix, or a disallowed licence (PT-307, sbom-policy.yaml). Dependency updates auto-merge only once their release is a few days old (PT-296).",
+      "gaps": "Partly fixed: the bill-of-materials diff now fails on findings, but a clean new package still passes it with no review. Unchanged: in kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. Version-only minor and patch bumps merge on a green ci with no review.",
+      "next": "Make a release that adds any package wait for review, as a Dependabot PR that adds one already does."
+    },
+    {
+      "week": "2026-12-17",
+      "commit": "3888f87",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "4.5 holds. New: the GKE and EKS runs drain the node holding shortly-staging's database primary and fail unless shortly keeps answering and the database fails over (PT-301, two nodes per cloud). In the cloud profiles Argo CD's server, repo server and ApplicationSet controller and Envoy Gateway's controller run two with disruption budgets (PT-302). Both clouds went green with the drill on push runs on 2026-12-17. The first scheduled run with it is Monday 2026-12-21; until it is green, 5 waits, as the record has asked for a scheduled run since 2026-12-15.",
+      "gaps": "Fixed: an injected failure now runs on the cloud runs. Open: the node drill was the failing step in the three red cloud runs checked on 2026-12-17 (PT-316 still In Progress). Argo CD's application controller stays one replica. The bucket is on the same laptop disk and every app's database shares one bucket identity; prod is one kind node.",
+      "next": "Get a scheduled GKE and EKS run green with the node drill, and keep it green from week to week."
+    },
+    {
+      "week": "2026-12-17",
+      "commit": "3888f87",
+      "axis": "Observability",
+      "score": 4.5,
+      "evidence": "4.5 holds. New: the GKE and EKS runs set off a real fault (External Secrets' scrape cut, its pod deleted) and fail unless ExternalSecretsDown reaches the test receiver, firing and resolved (PT-303). Green on both clouds on push runs on 2026-12-17. The first scheduled run with it is Monday 2026-12-21; until it is green, 5 waits, as the record has asked for a scheduled run since 2026-12-15. A daily alert no longer fires on kube-controller-manager's wake restarts (PT-318).",
+      "gaps": "Fixed: the previous next, an injected observability failure on the cloud runs, is done. Open: the refused-Slack-token drill still runs by hand only (oncall-drill.py slack). The 30-day error budget still looks back at most 10 days (PT-256 closed without the work). Traces are off on the laptop cluster.",
+      "next": "Run the refused-token drill on a schedule, in the weekly drill or the cloud runs, so a broken Slack route is caught without a hand step."
+    },
+    {
+      "week": "2026-12-17",
+      "commit": "3888f87",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "4.5 holds. New: the GKE and EKS runs ship oncall-drill's bad v0.2.0 as a canary and fail unless analysis aborts it and stable keeps serving (PT-304); green on both clouds on push runs on 2026-12-17. The first scheduled run with it is Monday 2026-12-21; until it is green, 5 waits, as the record has asked for a scheduled run since 2026-12-15. A digest prod was rolled back from is refused in prod until a PR un-retires it (PT-314). A service chart change goes red without a CHANGELOG line (PT-310). A PR that removes a workflow input an app still sends is red (PT-311).",
+      "gaps": "Fixed: the previous next, the canary drill on the cloud runs, is done. Unchanged: staging's status poster is still a launchd job on the laptop, so prod pins wait while it sleeps. A PR can't run the GKE or EKS run.",
+      "next": "Move staging's status poster off the laptop, so a prod pin never waits on a sleeping machine."
+    },
+    {
+      "week": "2026-12-17",
+      "commit": "3888f87",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "4.5 holds. New: the GKE and EKS runs make a throwaway app with new-app.py and fail unless Argo CD deploys it Synced and Healthy and it answers through the front door (PT-305); green on both clouds on push runs on 2026-12-17. The first scheduled run with it is Monday 2026-12-21; until it is green, 5 waits, as the record has asked for a scheduled run since 2026-12-15. new-app.py says why a PR it waits on doesn't merge (PT-291, now Done). scripts/platform-status.py waits until the cluster runs a platform commit (PT-312).",
+      "gaps": "Open: the onboarding run through GitHub and Slack failed its first scheduled run (2026-12-16); only dispatched runs are green since. The cloud runs use new-app.py --local, so the GitHub and Slack path is still proven on kind only.",
+      "next": "Get the onboarding run's scheduled runs green, then take its GitHub and Slack path to the cloud runs."
+    },
+    {
+      "week": "2026-12-17",
+      "commit": "3888f87",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "4.5 holds. New: a launchd wake watch runs cluster.sh wake by itself after the laptop sleeps (PT-306). A second cluster.sh up, create, install, wake or down refuses to start while one runs (PT-308). scripts/alerts-firing.sh lists the alerts firing now and incident skills quote it (PT-313). The cloud install retries an API server read timeout (PT-315). The EKS reaper deletes a left VPC's route tables (PT-319).",
+      "gaps": "Fixed: cluster.sh wake is no longer a hand step. Unchanged: a platform-bootstrap that differs from git's lands only at a cluster.sh up by hand. The platform, decoy and slack drills run by hand only. Tools use the admin login with no SSO. Proof is on kind only.",
+      "next": "Add the platform and decoy drills to the weekly drill, so the agent's revert path is proven on a schedule."
     }
   ],
   "meta": [
