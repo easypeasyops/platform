@@ -292,7 +292,7 @@ cloud_reap() {
         reap_one subnet "$id" aws ec2 delete-subnet --subnet-id
       done
       for id in $(aws ec2 describe-route-tables --filters "Name=vpc-id,Values=$vpc" \
-        --query 'RouteTables[?!Associations[?Main]].RouteTableId' --output text); do
+        --query 'RouteTables[?!(Associations[?Main])].RouteTableId' --output text); do
         reap_one route-table "$id" aws ec2 delete-route-table --route-table-id
       done
       reap_one vpc "$vpc" aws ec2 delete-vpc --vpc-id

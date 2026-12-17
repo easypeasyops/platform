@@ -6,6 +6,8 @@ import os
 import subprocess
 from pathlib import Path
 
+import jmespath
+
 ROOT = Path(__file__).resolve().parent.parent
 OLD = "2026-01-01T00:00:00+00:00"
 LB = "arn:aws:elasticloadbalancing:us-east-2:1:loadbalancer/net/k8s-front/1"
@@ -140,6 +142,31 @@ def test_the_reaper_deletes_an_old_run_in_order_and_goes_red(tmp_path: Path) -> 
     ]
     assert "eks wait cluster-deleted --name platform-gh-1-1" in calls
     assert not [c for c in calls if "platform-gh-2-1" in c and "delete" in c]  # a live run
+
+
+def test_the_reaper_query_picks_every_route_table_but_the_main_one(tmp_path: Path) -> None:
+    """PT-319: the fake aws ignores --query, so run the one the reaper sent on a response
+    shaped like the live one. JMESPath's `!` binds tighter than a filter: `!Associations[?Main]`
+    is `(!Associations)[?Main]`, null for every table, so no route table was ever deleted
+    and DeleteVpc failed with DependencyViolation."""
+    _, calls = _eks(tmp_path, "reap", answers=OLD_RUN)
+    (call,) = [
+        c
+        for c in calls
+        if c.startswith("ec2 describe-route-tables --filters Name=vpc-id,Values=vpc-1 ")
+    ]
+    query = call.split(" --query ")[1].split(" --output ")[0]
+    response = {
+        "RouteTables": [
+            {"RouteTableId": "rtb-main", "Associations": [{"Main": True, "SubnetId": None}]},
+            {"RouteTableId": "rtb-orphan", "Associations": []},
+            {
+                "RouteTableId": "rtb-subnet",
+                "Associations": [{"Main": False, "SubnetId": "subnet-a"}],
+            },
+        ]
+    }
+    assert jmespath.search(query, response) == ["rtb-orphan", "rtb-subnet"]
 
 
 def test_a_dry_run_deletes_nothing(tmp_path: Path) -> None:
