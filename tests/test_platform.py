@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import urllib.request
@@ -507,7 +508,7 @@ def test_argo_cd_manages_itself_from_what_cluster_sh_bootstraps() -> None:
     assert '--namespace argocd "${values[@]}"' in fresh
     upgrade = script[script.index("helm upgrade --install") :]
     assert '--namespace argocd "${values[@]}"' in upgrade[: upgrade.index("\n}")]
-    assert "kubectl apply --server-side --field-manager=argocd-controller" in fresh
+    assert 'apply_retry "argocd: install" --server-side --field-manager=argocd-controller' in fresh
     crds = yaml.safe_load((ROOT / "deploy/kind/argocd-values.yaml").read_text())["crds"]
     options = crds["annotations"]["argocd.argoproj.io/sync-options"].split(",")
     assert {"Prune=false", "ServerSideApply=true"} <= set(options)
@@ -1812,26 +1813,42 @@ def test_precreate_crds_counts_a_crd_without_conditions_as_not_established() -> 
     assert out.splitlines() == ["new.x=", "done.x=True", "not-yet.x=False"]
 
 
-def _apply_crd_batch(tmp_path: Path, errors: list[str]) -> subprocess.CompletedProcess[str]:
-    """Runs cluster.sh's apply_crd_batch with a kubectl that fails with each of `errors` in
-    turn, then succeeds, and a sleep that doesn't wait. Each kubectl call is logged."""
+def _apply_retry(
+    tmp_path: Path, errors: list[str], label: str, args: str, stdin: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Runs cluster.sh's apply_retry with a kubectl that fails with each of `errors` in turn,
+    then succeeds, and a sleep that doesn't wait. Each kubectl call is logged to `calls`, and
+    the stdin of one ending in `-f -` is appended to `stdin_seen`."""
     script = (ROOT / "scripts/cluster.sh").read_text()
-    start = script.index("\napply_crd_batch() {")
+    start = script.index("\napply_retry() {")
     function = script[start : script.index("\n}\n", start) + 3]
     for n, error in enumerate(errors, 1):
         (tmp_path / f"error{n}").write_text(error)
     stub = tmp_path / "kubectl"
     stub.write_text(
-        f'#!/bin/sh\necho "$*" >>{tmp_path}/calls\nn=$(wc -l <{tmp_path}/calls | tr -d " ")\n'
+        f'#!/bin/sh\necho "$*" >>{tmp_path}/calls\n'
+        f'case "$*" in *"-f -") cat >>{tmp_path}/stdin_seen;; esac\n'
+        f'n=$(wc -l <{tmp_path}/calls | tr -d " ")\n'
         f"[ -f {tmp_path}/error$n ] && {{ cat {tmp_path}/error$n >&2; exit 1; }}\nexit 0\n"
     )
     stub.chmod(0o755)
     return subprocess.run(
-        ["bash", "-c", f"{function}sleep() {{ :; }}\napply_crd_batch {tmp_path}/batch6.json"],
+        ["bash", "-c", f"{function}sleep() {{ :; }}\napply_retry {shlex.quote(label)} {args}"],
         capture_output=True,
         text=True,
+        input=stdin,
         env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
     )
+
+
+def _apply_crd_batch(tmp_path: Path, errors: list[str]) -> subprocess.CompletedProcess[str]:
+    args = f"--server-side --field-manager=argocd-controller -f {tmp_path}/batch6.json"
+    return _apply_retry(tmp_path, errors, "crds: batch6.json", args)
+
+
+def _apply_argocd_install(tmp_path: Path, errors: list[str]) -> subprocess.CompletedProcess[str]:
+    args = f"--server-side --field-manager=argocd-controller -n argocd -f {tmp_path}/m.json"
+    return _apply_retry(tmp_path, errors, "argocd: install", args)
 
 
 OPENAPI_TIMEOUT = (
@@ -1867,6 +1884,46 @@ def test_a_crd_batch_fails_at_once_on_any_other_error(tmp_path: Path) -> None:
     assert len((tmp_path / "calls").read_text().splitlines()) == 1
     assert "try 1" not in run.stderr
     assert invalid in run.stderr
+
+
+BOOTSTRAP_TIMEOUT = (
+    'error: error validating "/tmp/tmp.pPefsj8eoA.json": error validating data: unexpected '
+    "error when reading response body. Please retry. Original error: net/http: request "
+    "canceled (Client.Timeout or context cancellation while reading body)"
+)
+
+
+def test_argocds_install_apply_tries_again_when_the_api_server_did_not_answer(
+    tmp_path: Path,
+) -> None:
+    """EKS run 49922792110: the bootstrap apply's validation read timed out, with no
+    openapi/v2 in the error, and ended the install with the server fine (PT-315)."""
+    run = _apply_argocd_install(tmp_path, [BOOTSTRAP_TIMEOUT])
+    assert run.returncode == 0, run.stderr
+    calls = (tmp_path / "calls").read_text().splitlines()
+    apply = f"apply --server-side --field-manager=argocd-controller -n argocd -f {tmp_path}/m.json"
+    assert calls == [apply, apply]
+    assert "argocd: install try 1: the API server didn't answer, again in 5 s" in run.stderr
+
+
+def test_argocds_install_apply_gives_up_after_three_more_tries(tmp_path: Path) -> None:
+    run = _apply_argocd_install(tmp_path, [BOOTSTRAP_TIMEOUT] * 4)
+    assert run.returncode == 1
+    assert len((tmp_path / "calls").read_text().splitlines()) == 4
+
+
+def test_apply_retry_gives_each_try_the_same_stdin(tmp_path: Path) -> None:
+    run = _apply_retry(tmp_path, [BOOTSTRAP_TIMEOUT], "stdin", "--server-side -f -", "kind: X\n")
+    assert run.returncode == 0, run.stderr
+    assert (tmp_path / "stdin_seen").read_text() == "kind: X\nkind: X\n"
+
+
+def test_install_argocd_applies_its_bootstrap_through_apply_retry() -> None:
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    start = script.index("\ninstall_argocd() {")
+    function = script[start : script.index("\n}\n", start)]
+    assert 'apply_retry "argocd: install"' in function
+    assert "kubectl " + "apply --server-side" not in function
 
 
 @pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
