@@ -3076,7 +3076,8 @@ It is dormant until the foundation is bootstrapped: it skips without
   easypeasyops/platform --ref main -f staging_replicas=1` (`eks-e2e.yml` takes it too)
   runs shortly-staging with one pod for that run only, nothing committed, to show the
   drill can go red: one pod has no PodDisruptionBudget, so the drain takes it and the
-  probes fail until it is back. Expected red, so such a run neither opens nor closes the
+  probes fail until it is back. Red only if that is more than `NODE_DRILL_MAX_OUTAGE` (30 s)
+  in one stretch (PT-316): not yet seen under that limit. Expected red, so such a run neither opens nor closes the
   issue. It goes red only if shortly's pod was on the drained node, the one holding the
   database primary: the drill's `primary ... on <node>; shortly's pods on: ...` line says
   where they were. Check `gh run list -w gke-e2e.yml` first: a dispatch queued behind a

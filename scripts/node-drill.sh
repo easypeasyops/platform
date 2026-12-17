@@ -45,8 +45,6 @@ finish() {
       echo "--- cnpg-system/cloudnative-pg since the cordon ---"
       kubectl -n cnpg-system logs deploy/cloudnative-pg --since="$(($(date +%s) - cordoned + 30))s" \
         | grep -F "$NS" | tail -150 || true
-    fi
-    if [[ -n "${primary:-}" ]]; then
       echo "--- $NS/$primary, postgres before its last restart ---"
       kubectl -n "$NS" logs "$primary" -c postgres --previous --tail=100 || true
     fi
