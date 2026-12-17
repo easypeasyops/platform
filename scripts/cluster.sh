@@ -174,10 +174,10 @@ install() {
   # brings only the apps' AppProjects, and before the platform: the ApplicationSet refuses
   # to generate an Application whose project doesn't exist yet.
   if apps_in_chart; then
-    kubectl apply -f "$APPS_ROOT/apps-project.yaml" >/dev/null
+    apply_retry "apps: project" -f "$APPS_ROOT/apps-project.yaml"
     kubectl create -f "$APPS_ROOT/apps-root.yaml" --dry-run=client -o json \
       | jq '.spec.source.directory.include = "*/project.yaml"' \
-      | kubectl apply --server-side --field-manager=cluster-sh --force-conflicts -f - >/dev/null
+      | apply_retry "apps: root" --server-side --field-manager=cluster-sh --force-conflicts -f -
   fi
   platform
   argocd_first_sync_report # before refresh_argocd_api_list, which may restart the controller
@@ -201,7 +201,7 @@ install() {
     if [[ -n "${APPS:-}" ]]; then
       apps_only
     elif ! apps_in_chart; then
-      kubectl apply -f "$APPS_ROOT/apps-project.yaml" -f "$APPS_ROOT/apps-root.yaml" >/dev/null
+      apply_retry "apps: root" -f "$APPS_ROOT/apps-project.yaml" -f "$APPS_ROOT/apps-root.yaml"
     fi
     for f in $(app_env_files); do # one Application per file: <app>-<env>
       # An environment that is off (enabled: false, PT-126) with a database shows Suspended:
@@ -298,19 +298,26 @@ root_params() {
 # Argo CD is installed. Argo CD's own CRDs come with its install. Without yq
 # (scripts/install-prereqs.sh), or if a chart won't render, Argo CD creates those CRDs as
 # before, minutes slower.
-apply_crd_batch() {
-  # One batch of precreate_crds, tried again up to 3 times when the API server didn't
-  # answer kubectl (PT-236): on a new EKS control plane the read of /openapi/v2 that
-  # kubectl's validation does first timed out twice (runs 48477485409, 48900122890), with
-  # the server fine. Any other error fails at once.
-  local file=$1 out try
+apply_retry() {
+  # kubectl apply with the arguments after $1, tried again up to 3 times when the API server
+  # didn't answer kubectl (PT-236): on a new EKS control plane the read of /openapi/v2 that
+  # kubectl's validation does first timed out (CRD batches, runs 48477485409, 48900122890;
+  # Argo CD's bootstrap, run 49922792110, PT-315), with the server fine. Any other error
+  # fails at once. $1 names the apply in the retry line. With -f -, stdin is read once and
+  # given to each try. Its output is kubectl's stderr only (warnings, errors).
+  local what=$1 out try input=""
+  shift
+  if [[ " $* " == *" -f - "* ]]; then input=$(cat); fi
   for try in 1 2 3 4; do
-    out=$(kubectl apply --server-side --field-manager=argocd-controller -f "$file" 2>&1 >/dev/null) && return 0
+    if out=$(kubectl apply "$@" 2>&1 >/dev/null <<<"$input"); then
+      if [[ -n "$out" ]]; then echo "$out" >&2; fi
+      return 0
+    fi
     if ((try == 4)) || ! grep -qE 'openapi/v2|Client\.Timeout|i/o timeout|TLS handshake timeout|connection refused|connection reset' <<<"$out"; then
       echo "$out" >&2
       return 1
     fi
-    echo "crds: ${file##*/} try $try: the API server didn't answer, again in $((try * 5)) s: $(head -1 <<<"$out")" >&2
+    echo "$what try $try: the API server didn't answer, again in $((try * 5)) s: $(head -1 <<<"$out")" >&2
     sleep $((try * 5))
   done
 }
@@ -372,13 +379,13 @@ print(" ".join(sorted(seen)))' "$tmp/crds.json")
     # In 8 batches side by side: kubectl applies a List one object at a time, and on a new
     # GKE control plane each CRD took about 1 s, 106 s for the 101 (PT-148, run
     # 47000018332; kind: 10 s). A failed batch fails the install, as the one apply did,
-    # unless the API server only didn't answer (apply_crd_batch).
+    # unless the API server only didn't answer (apply_retry).
     pids=()
     for i in 0 1 2 3 4 5 6 7; do
       jq --argjson i "$i" '.items |= [to_entries[] | select(.key % 8 == $i) | .value]' \
         "$tmp/crds.json" >"$tmp/batch$i.json"
       jq -e '.items | length > 0' "$tmp/batch$i.json" >/dev/null || continue
-      apply_crd_batch "$tmp/batch$i.json" &
+      apply_retry "crds: batch$i.json" --server-side --field-manager=argocd-controller -f "$tmp/batch$i.json" &
       pids+=("$!")
     done
     for pid in "${pids[@]}"; do wait "$pid"; done
@@ -635,7 +642,7 @@ platform() {
   fi
   # The project, to bootstrap: the root's platform-project child keeps it in sync from git
   # after that (wave -2).
-  kubectl apply -f "$ROOT/deploy/argocd/platform-project.yaml" >/dev/null
+  apply_retry "platform: project" -f "$ROOT/deploy/argocd/platform-project.yaml"
   # The bootstrap, with what git can't know already set: it renders the root Application
   # from git (deploy/argocd/root/, PT-188), so a change to the root lands when it merges.
   # One apply with the values already set: applying the file as it is, then patching,
@@ -663,7 +670,7 @@ if os.environ["CLUSTER_OUTPUTS"]:
     values["cluster"] = {k: o["value"] for k, o in outputs.items()}
 app["spec"]["source"]["helm"]["valuesObject"] = values
 json.dump(app, sys.stdout)' \
-    | kubectl apply --server-side --field-manager=cluster-sh --force-conflicts -f - >/dev/null
+    | apply_retry "platform: bootstrap" --server-side --field-manager=cluster-sh --force-conflicts -f -
   echo "platform: syncing deploy/argocd/platform at $revision ($(jq -r '.[] | select(.name == "arch") | .value' <<<"$params")) through Argo CD"
   # The root as this run's values render it, before the root's own wait: on a re-run that
   # changes them, the root's last comparison would otherwise pass for the new one.
@@ -898,7 +905,7 @@ take_over_apps() {
 # records are gone) and wins each field (--force-conflicts); the Application then syncs them
 # back to git, and take_over_from_helm hands the release over.
 install_argocd() {
-  kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl create namespace argocd --dry-run=client -o yaml | apply_retry "argocd: namespace" -f -
   kubectl label namespace argocd --overwrite pod-security.kubernetes.io/enforce=restricted >/dev/null
   if [[ "${ARGOCD_HELM:-0}" == 0 ]] && kubectl -n argocd get application argocd >/dev/null 2>&1; then
     echo "argocd: managed by its own Application, not installed with Helm (ARGOCD_HELM=1 does)"
@@ -936,7 +943,7 @@ while pos < len(text.rstrip()):  # one object after another
     items.append(o)
 json.dump({"apiVersion": "v1", "kind": "List", "items": items}, sys.stdout)
 ' >"$manifest.json"
-    kubectl apply --server-side --field-manager=argocd-controller -n argocd -f "$manifest.json" >/dev/null
+    apply_retry "argocd: install" --server-side --field-manager=argocd-controller -n argocd -f "$manifest.json"
     rm -f "$manifest" "$manifest.err" "$manifest.json"
     for workload in $(kubectl -n argocd get deployment,statefulset -o name); do
       if ! kubectl -n argocd rollout status "$workload" --timeout=5m >/dev/null; then
