@@ -63,7 +63,8 @@ digest=$(gh release view "$tag" -R "$ORG/$APP" --json body --jq .body | grep -oE
 # ------------------------------------------------------------------ its Application
 appset=$(kube -n argocd get applicationset apps -o json)
 # The cluster's values, which the platform chart writes into the template patch as JSON:
-# one line, or with appValues one per `if eq "<app>-<env>"` branch and an `else` (apps.yaml).
+# one line, or with appValues one per `if eq "<app>-<env>"` branch and, when the cluster
+# has values of its own, an `else` (apps.yaml).
 # The line Argo CD would take for $NS: its own branch, else the `else`, else the bare line.
 over=$(jq -r .spec.templatePatch <<<"$appset" | awk -v key="$NS" '
   /\{\{-? *(if|else if) eq / { cond = 1; pick = !taken && index($0, "\"" key "\"") > 0; next }

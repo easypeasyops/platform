@@ -3108,8 +3108,11 @@ It is dormant until the foundation is bootstrapped: it skips without
     `FAIL:` line: the same failure as the nightly's new-app job, so read that job too.
     `isn't Synced and Healthy`: its Application's status and the namespace's state follow,
     as for any app (Argo CD alerts; Admission policy refuses pods for a refused image).
-    `no 200`: the front door (The front door). The drain deletes its namespace with the
-    apps', so it leaves nothing of its own for `leftovers`.
+    `no 200`: the front door (The front door). `isn't one JSON object`: the cluster's
+    values the platform chart wrote into the apps ApplicationSet's template patch
+    (`deploy/argocd/platform/templates/apps.yaml`) don't parse; read them with `kubectl -n
+    argocd get applicationset apps -o jsonpath='{.spec.templatePatch}'`. The drain deletes
+    its namespace with the apps', so it leaves nothing of its own for `leftovers`.
   - *The restore drill*: the `FAIL:` line names the database (`dbcanary-ops/dbcanary-db`)
     and the step. No completed base backup or `ContinuousArchiving` not True: the database
     can't write to the bucket (its workload identity grant, `backup_principals` in
