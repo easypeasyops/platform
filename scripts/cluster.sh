@@ -34,6 +34,9 @@
 #                                       # handed over (`terraform output -json`), as the
 #                                       # root's `cluster` values (DESIGN, Cluster contract).
 #                                       # Unset on kind
+#   STAGING_REPLICAS=1 scripts/cluster.sh install # shortly-staging's app replicas over the
+#                                       # profile's appValues, as a root parameter: nothing
+#                                       # committed (a cloud run's dispatch, PT-316). Unset: the profile's
 #   WAIT_SCALE=2 scripts/cluster.sh install # every Argo CD wait twice as long: a new
 #                                       # cloud control plane that is still growing (the
 #                                       # GKE run). Unset: 1
@@ -275,6 +278,11 @@ root_params() {
   # Off unless asked for, unlike the others, and then left out: the laptop's root keeps the
   # parameters it had.
   if [[ "${TRACES:-0}" != 0 ]]; then params=${params%]}',{"name":"components.traces","value":"true"}]'; fi
+  # Not forceString: --set, so the service chart gets an integer. A parameter beats the
+  # profile's value file, and Helm merges it into the profile's appValues (PT-316).
+  if [[ -n "${STAGING_REPLICAS:-}" ]]; then
+    params=${params%]}',{"name":"appValues.shortly-staging.replicaCount","value":"'"$STAGING_REPLICAS"'"}]'
+  fi
   echo "$params"
 }
 

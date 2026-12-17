@@ -7,13 +7,17 @@ StorageClass (cluster contract, default StorageClass): unnamed, or named where a
 remove kind's.
 """
 
+import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-from tests.test_platform import ALL_ON, _render, _sources
+from tests.test_platform import ALL_ON, FROM_PLATFORM_YAML, _render, _sources
 
 ROOT = Path(__file__).resolve().parent.parent
 PROFILES = sorted(p for p in (ROOT / "deploy/profiles").iterdir() if p.is_dir())
@@ -63,6 +67,57 @@ def test_every_file_is_one_a_chart_layers(profile: Path) -> None:
 def test_platform_yaml_sets_only_values_the_chart_has(profile: Path) -> None:
     own = _load(profile / "platform.yaml")
     assert _keys(own) <= _keys(CHART_VALUES), _keys(own) - _keys(CHART_VALUES)
+
+
+def _shortly_staging_values(*sets: str) -> dict[str, Any]:
+    """The platform chart rendered with the gke profile's platform.yaml (and `sets` over it),
+    as `cluster.sh` renders the root: the valuesObject line the apps ApplicationSet's template
+    patch has in its shortly-staging branch."""
+    if shutil.which("helm") is None:
+        if os.environ.get("CI"):
+            pytest.fail("helm is required in CI")
+        pytest.skip("helm not installed")
+    base = ("arch=amd64", "revision=0123abc", *FROM_PLATFORM_YAML, "components.apps=true")
+    args = [arg for s in (*base, *sets) for arg in ("--set", s)]
+    out = subprocess.run(
+        [
+            "helm",
+            "template",
+            "platform",
+            str(ROOT / "deploy/argocd/platform"),
+            "--values",
+            str(ROOT / "deploy/profiles/gke/platform.yaml"),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    (appset,) = [d for d in yaml.safe_load_all(out) if d and d["kind"] == "ApplicationSet"]
+    lines = appset["spec"]["templatePatch"].splitlines()
+    branch = next(i for i, ln in enumerate(lines) if '"shortly-staging"' in ln)
+    line = lines[branch + 1].strip()
+    assert line.startswith("valuesObject: "), line
+    values: dict[str, Any] = json.loads(line.removeprefix("valuesObject: "))
+    return values
+
+
+def test_the_gke_profile_runs_shortly_staging_with_two_replicas() -> None:
+    """The node drill's setup (PT-301): the profile's appValues. A guard: it holds today."""
+    values = _shortly_staging_values()
+    assert values["replicaCount"] == 2
+    assert values["database"]["cluster"]["instances"] == 2
+
+
+def test_a_set_replica_count_wins_over_the_profile_s_and_keeps_its_database() -> None:
+    """PT-316: `--set appValues.shortly-staging.replicaCount=1` (what cluster.sh's root_params
+    passes for STAGING_REPLICAS=1) merges over the profile's map: replicaCount is the integer
+    1, the database's two instances stay. Helm's own behaviour, so this may pass before the
+    change: it is the guard of the mechanism the change relies on."""
+    values = _shortly_staging_values("appValues.shortly-staging.replicaCount=1")
+    assert values["replicaCount"] == 1
+    assert isinstance(values["replicaCount"], int)
+    assert values["database"]["cluster"]["instances"] == 2
 
 
 def _storage_classes(values: Any) -> list[str]:

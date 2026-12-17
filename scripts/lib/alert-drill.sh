@@ -17,9 +17,19 @@ ALERT_DRILL_FIRE_WITHIN=300 # the drill's DRILL_FIRE_WITHIN: the shortened rule,
 ALERT_DRILL_WAIT=780        # seconds for the Job: 120 to reach, 300 + 60 + 300 by its deadlines
 # (a fresh cluster has no policy left to remove); with the waits around it, under the step's 20 minutes
 
+ALERT_DRILL_JOB="" # the chaos drill's Job, once created
+
+# A failed drill can leave its Job running with the scrape still cut (the wait gave up):
+# deleting the Job stops it (its SIGTERM restores the scrape) and the policy goes too, so a
+# later drill doesn't meet the fault (PT-316).
 alert_drill_cleanup() {
+  local rc=$?
   kubectl -n external-secrets delete prometheusrule alert-drill --ignore-not-found >/dev/null || true
   kubectl -n monitoring delete alertmanagerconfig alert-drill-probe --ignore-not-found >/dev/null || true
+  if ((rc != 0)) && [[ -n $ALERT_DRILL_JOB ]]; then
+    kubectl -n monitoring delete job "$ALERT_DRILL_JOB" --ignore-not-found --wait=false >/dev/null || true
+    kubectl -n external-secrets delete networkpolicy chaos-drill --ignore-not-found --wait=false >/dev/null || true
+  fi
 }
 
 alert_drill() {
@@ -58,6 +68,7 @@ alert_drill() {
   kube -n monitoring create job "$job" --from=cronjob/chaos-drill --dry-run=client -o json \
     | jq --arg s "$ALERT_DRILL_FIRE_WITHIN" '.spec.template.spec.containers[0].env += [{name: "DRILL_FIRE_WITHIN", value: $s}]' >"$manifest"
   kube create -f "$manifest" >/dev/null
+  ALERT_DRILL_JOB=$job
   rm -f "$manifest"
   end=$((SECONDS + ALERT_DRILL_WAIT))
   while :; do

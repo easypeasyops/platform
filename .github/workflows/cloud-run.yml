@@ -38,6 +38,10 @@ on:
         description: "Who CI acts as there (GKE: CI's service account)"
         type: string
         required: true
+      staging-replicas:
+        description: "shortly-staging's app replicas for this run only (empty: the profile's)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -71,6 +75,9 @@ jobs:
         run: |
           echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a "$GITHUB_OUTPUT"
           echo "OUTPUTS=$RUNNER_TEMP/outputs.json" >>"$GITHUB_ENV"
+          [[ $STAGING_REPLICAS =~ ^[0-9]*$ ]] || { echo "staging-replicas: not a number: $STAGING_REPLICAS"; exit 1; }
+        env:
+          STAGING_REPLICAS: ${{ inputs.staging-replicas }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,6 +115,7 @@ jobs:
           terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly "${backend[@]}"
 
       - name: Create the cluster
+        id: create
         timeout-minutes: 25
         run: |
           terraform -chdir="$TF_ROOT" apply -input=false -auto-approve -lock-timeout=60s \
@@ -147,6 +155,7 @@ jobs:
       # backups bring the restore drills, reading the same bucket the same way, and no
       # SeaweedFS: the bucket is the run's (PT-137). WAIT_SCALE is the provider's.
       - name: Install the platform (profile ${{ inputs.provider }})
+        id: install
         timeout-minutes: 60
         run: scripts/cluster.sh install
         env:
@@ -158,6 +167,9 @@ jobs:
           SLACK: "0"
           BACKUPS: "1"
           TRACES: "1" # the traces path; the checks send it a span (PT-174)
+          # A dispatch's override of the profile's appValues (PT-316: the node drill at one
+          # replica); empty, the profile's.
+          STAGING_REPLICAS: ${{ inputs.staging-replicas }}
 
       # Right after the install, not once the cloud has resized the control plane: its API
       # server refuses connections for moments while it does (run 46761863944), and the
@@ -165,15 +177,21 @@ jobs:
       # kube). Waiting the resize out cost up to 8 minutes (run 46972964586). The first
       # line says whether it is still going on.
       - name: The apps, as kind's e2e checks them
+        id: apps
         if: inputs.apps
         timeout-minutes: 15
         run: |
           scripts/cloud-run.sh "$PROVIDER" control-plane "$OUTPUTS" "$RUN_ID"
           scripts/cloud-run.sh "$PROVIDER" check
 
+      # The drills (PT-316): each runs once the cluster, the platform and (with apps) the
+      # apps' check are up, whatever the drills before it did, so one red drill doesn't hide
+      # the others: read every drill's own result, not only the first red step. Each cleans
+      # up after itself when it fails; the node drill, the most disruptive, goes last.
       # Alerting delivers (PT-287), as in kind's e2e: the Watchdog reaches a test receiver
       # within 5 minutes, or the step fails with Alertmanager's log. Apps or not.
       - name: Alertmanager delivers the Watchdog
+        if: '!cancelled() && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && (!inputs.apps || steps.apps.outcome == ''success'')'
         timeout-minutes: 10
         run: |
           . scripts/lib/e2e-checks.sh
@@ -183,6 +201,7 @@ jobs:
       # ExternalSecretsDown firing and then resolved there, the rule's 10 minutes cut to one
       # for the run (scripts/lib/alert-drill.sh). About 5 minutes. Apps or not.
       - name: A real fault's alert reaches the receiver
+        if: '!cancelled() && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && (!inputs.apps || steps.apps.outcome == ''success'')'
         timeout-minutes: 20
         run: scripts/cloud-run.sh "$PROVIDER" alert-drill
 
@@ -190,7 +209,7 @@ jobs:
       # shipped as a canary over v0.1.0, in a namespace of its own. Fails unless the analysis
       # aborts it and every probe of stable answers. About 6 minutes.
       - name: The canary drill
-        if: inputs.apps
+        if: '!cancelled() && inputs.apps && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && steps.apps.outcome == ''success'''
         timeout-minutes: 15
         run: scripts/canary-drill.sh
 
@@ -198,9 +217,9 @@ jobs:
       # on GitHub changes), Argo CD deploys it, and it must be Synced, Healthy and answer
       # through the front door. scripts/cloud-new-app.sh says what differs from a real app.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: inputs.apps
+        if: '!cancelled() && inputs.apps && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && steps.apps.outcome == ''success'''
       - name: A new app's first deploy (new-app.py)
-        if: inputs.apps
+        if: '!cancelled() && inputs.apps && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && steps.apps.outcome == ''success'''
         timeout-minutes: 12
         run: scripts/cloud-new-app.sh
         env:
@@ -213,7 +232,7 @@ jobs:
       # A backup proven by restoring it (PT-137): dbcanary's first base backup and WAL in the
       # run's bucket, then its restore drill, run once now. A failed drill fails the run.
       - name: The restore drill
-        if: inputs.apps
+        if: '!cancelled() && inputs.apps && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && steps.apps.outcome == ''success'''
         timeout-minutes: 30
         run: scripts/cloud-run.sh "$PROVIDER" drill "$(jq -r .bucket.value.url "$OUTPUTS")"
 
@@ -222,7 +241,7 @@ jobs:
       # the database fails over to the other node, and unless Argo CD syncs shortly-staging
       # while the node is still cordoned (PT-302). Then uncordoned. scripts/node-drill.sh.
       - name: The node drill
-        if: inputs.apps
+        if: '!cancelled() && inputs.apps && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && steps.apps.outcome == ''success'''
         timeout-minutes: 15
         run: scripts/node-drill.sh
 

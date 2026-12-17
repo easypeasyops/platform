@@ -478,7 +478,10 @@ loads, into the laptop's store (the gke and eks profiles: deploybot, links' rele
 It may give one environment values of the cluster's own (`appValues`, over the app's files
 and the cluster's values) and run more than one front door proxy (`frontDoorReplicas`, with
 a PodDisruptionBudget): the gke and eks profiles give shortly-staging two pods and two
-database instances, and the front door two proxies, for the node drill (PT-301). Their
+database instances, and the front door two proxies, for the node drill (PT-301). A
+dispatched cloud run's `staging_replicas` overrides shortly-staging's pods for that run
+only, as a root Helm parameter `cluster.sh` sets (`STAGING_REPLICAS`), which beats the
+profile's file: nothing is committed (PT-316). Their
 chart files make Argo CD's server, repo server and ApplicationSet controller and Envoy
 Gateway's controller two each, with a PodDisruptionBudget (PT-302; kind: one each, no
 memory to spare); Kyverno's admission controller is two everywhere. Argo CD's application
@@ -903,7 +906,9 @@ paths, the concurrency group and the issue. Its steps around Terraform are
 and for the workflow `env`, `backend`, `forget`, `private-control-plane`, `control-plane` and
 `no-secret-in-state`. The canary drill (PT-304) and a new app's first deploy (PT-305) are scripts
 of their own, `scripts/canary-drill.sh` and `scripts/cloud-new-app.sh`: nothing in them is a
-cloud's. A provider is two files, its hooks:
+cloud's. The drills don't wait on each other (PT-316): each runs once the cluster, the install
+and (with apps) the apps' check passed, cleans up after itself when it fails, and the node
+drill, the most disruptive, is last. A provider is two files, its hooks:
 
 | Hook | GKE's |
 | --- | --- |

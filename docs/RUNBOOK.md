@@ -3072,6 +3072,15 @@ It is dormant until the foundation is bootstrapped: it skips without
   newest.
 - **Run it on demand:** `gh workflow run gke-e2e.yml` (main only: the provider refuses any
   other ref). `-f apps=false` installs and checks the platform without the apps.
+- **The node drill at one replica** (PT-301, PT-316): `gh workflow run gke-e2e.yml -R
+  easypeasyops/platform --ref main -f staging_replicas=1` (`eks-e2e.yml` takes it too)
+  runs shortly-staging with one pod for that run only, nothing committed, to show the
+  drill can go red: one pod has no PodDisruptionBudget, so the drain takes it and the
+  probes fail until it is back. Expected red, so such a run neither opens nor closes the
+  issue. It goes red only if shortly's pod was on the drained node, the one holding the
+  database primary: the drill's `primary ... on <node>; shortly's pods on: ...` line says
+  where they were. Check `gh run list -w gke-e2e.yml` first: a dispatch queued behind a
+  running run cancels an older pending one (the `gke-e2e` concurrency group).
 - **A failure reaches you** as the issue "GKE e2e is red" (PT-140, the `report` job,
   `scripts/run-issue.sh`, the nightly's mechanism): a red run, scheduled or by hand, opens
   it, or comments on it while it's open, with the run's link, its ID and its first red step
@@ -3080,7 +3089,13 @@ It is dormant until the foundation is bootstrapped: it skips without
   run reports nothing). Both, open: `gh issue list --search "GKE in:title"`.
   CI has no Slack credential: the bot token lives in the laptop's Keychain and the cluster's
   store, and a run installs with `SLACK=0`.
-- **Read a failure:** the first red step says where.
+- **Read a failure:** the first red step says where. Then read every drill's result: the
+  drills (from *Alertmanager delivers the Watchdog* to *The node drill*) run whatever the
+  ones before them did (PT-316), each removing what it made when it fails, and the issue
+  names only the first red step. A skipped drill means its setup failed: *Create the
+  cluster*, *Install the platform* or (with apps) *The apps, as kind's e2e checks them*.
+  The Watchdog step and the alert drill share the `watchdog-probe` receiver, so a red
+  Watchdog usually turns the alert drill red too: one failure, not two.
   - *Create the cluster*: Terraform's error; quota or the free trial's CPU cap shows here.
     A run that loses a Spot node is run again.
   - *Install the platform*: install's start-up report and the *Argo CD state* step: which

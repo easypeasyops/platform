@@ -36,8 +36,16 @@ diagnostics() {
   echo "--- argocd/$NS ---"
   kubectl -n argocd get application "$NS" -o json | jq '.status | {sync: .sync.status,
     health: .health.status, conditions, operation: .operationState.message}' || true
-  e2e_diagnostics "$NS" "$APP"
+  e2e_diagnostics "$NS" "$APP" || true
+  # A failed app goes, its Application first (no finalizer: its objects stay, and Argo CD
+  # can't sync them back into a namespace being deleted), so it can't hold up a later drill
+  # (PT-316).
+  if [[ -n $APPLIED ]]; then
+    kubectl -n argocd delete application "$NS" --ignore-not-found --wait=false >/dev/null || true
+    kubectl delete namespace "$NS" --ignore-not-found --wait=false >/dev/null || true
+  fi
 }
+APPLIED="" # its Application, once applied
 trap diagnostics EXIT
 
 # until_ok <seconds> <what> <command...>: the command, every 10 s until it succeeds.
@@ -96,6 +104,7 @@ application=$(jq --arg app "$APP" --arg env "$ENV" --argjson values "$values" \
 
 kube apply -f "$ROOT/apps/$APP/project.yaml" >/dev/null
 kube apply -f - <<<"$application" >/dev/null
+APPLIED=1
 echo "Application $NS: service chart $(yq -r .chart.version "$ENV_FILE"), image $tag ($digest)"
 
 # ------------------------------------------------------------------ the checks

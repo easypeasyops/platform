@@ -32,6 +32,24 @@ def test_the_eks_run_calls_the_cloud_run_with_the_eks_hooks() -> None:
     assert workflow["concurrency"] == {"group": "eks-e2e", "cancel-in-progress": False}
 
 
+def test_a_dispatch_can_ask_for_staging_replicas_and_such_a_run_reports_nothing() -> None:
+    """PT-316, as gke-e2e.yml: the input reaches cloud-run.yml, and a run with an override
+    neither opens nor closes the "EKS e2e is red" issue."""
+    workflow = _load(WORKFLOWS / "eks-e2e.yml")
+    declared = workflow[True]["workflow_dispatch"]["inputs"]["staging_replicas"]  # type: ignore[index]
+    assert (declared["type"], declared["default"]) == ("string", "")
+    assert workflow["jobs"]["eks"]["with"]["staging-replicas"] == "${{ inputs.staging_replicas }}"
+    (report,) = [
+        s
+        for s in workflow["jobs"]["report"]["steps"]
+        if s.get("name") == "Open, update or close the run's issue"
+    ]
+    assert report["if"] == (
+        "inputs.staging_replicas == '' && (needs.eks.result == 'failure'"
+        " || github.event_name != 'workflow_dispatch' || inputs.apps)"
+    )
+
+
 def test_the_eks_run_starts_beside_the_gke_run_and_on_a_merge_that_changes_it() -> None:
     """Weekly on gke-e2e.yml's cron, so cloud-runs.yml pairs both clouds on one commit, and
     on main for what the EKS run tests, as gke-e2e.yml (PT-139)."""

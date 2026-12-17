@@ -279,6 +279,7 @@ print((d.datetime.now(d.timezone.utc) - d.timedelta(hours=float(os.environ["REAP
 
 DRILL_DB=dbcanary-ops/dbcanary-db # <namespace>/<Cluster>: apps/dbcanary
 DRILL_WAIT=600                    # seconds for the first base backup and WAL, and for the CronJob
+DRILL_JOB=""                      # the drill's Job, once created
 drill_diagnostics() {
   [[ $? -ne 0 ]] || return 0
   local ns=${DRILL_DB%/*}
@@ -288,6 +289,13 @@ drill_diagnostics() {
   echo "--- restore-drill ---"
   kubectl -n restore-drill get cronjobs,jobs,pods,clusters.postgresql.cnpg.io,objectstores.barmancloud.cnpg.io || true
   kubectl -n restore-drill get events --sort-by=.lastTimestamp | tail -20 || true
+  # A Job still running when the wait gave up keeps its scratch Cluster, whose primary's
+  # PodDisruptionBudget could hold up the node drill's drain (PT-316): both go.
+  if [[ -n $DRILL_JOB ]]; then
+    kubectl -n restore-drill delete job "$DRILL_JOB" --ignore-not-found --wait=false >/dev/null || true
+    kubectl -n restore-drill delete clusters.postgresql.cnpg.io "drill-$ns" --ignore-not-found --wait=false >/dev/null || true
+    kubectl -n restore-drill delete objectstores.barmancloud.cnpg.io "drill-$ns-source" --ignore-not-found --wait=false >/dev/null || true
+  fi
 }
 
 # until <seconds> <what> <command...>: the command, every 10 s until it succeeds; fails
@@ -323,6 +331,7 @@ drill() {
     kube -n restore-drill get cronjob "drill-$ns"
   job=drill-$ns-run
   kube -n restore-drill create job --from="cronjob/drill-$ns" "$job" >/dev/null
+  DRILL_JOB=$job
   # The Job's own deadline is 900 s (deploy/policies/restore-drill.yaml); a little over it.
   local end=$((SECONDS + 960))
   while :; do

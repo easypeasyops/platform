@@ -49,6 +49,8 @@ diagnostics() {
   kubectl -n "$NS" get analysisruns -o jsonpath='{range .items[*]}{.metadata.name}: {.status.phase} {.status.message}{range .status.metricResults[*]}{"\n  "}{.name}: {.phase} {.measurements[-1:].value}{end}{"\n"}{end}' || true
   kubectl -n "$NS" logs job/stable-probe --tail=20 || true
   kubectl -n "$NS" get events --sort-by=.lastTimestamp | tail -20 || true
+  # Gone on failure too, so its pods and probe can't hold up a later drill (PT-316).
+  kubectl delete namespace "$NS" --wait=false >/dev/null || true
 }
 trap diagnostics EXIT
 

@@ -124,6 +124,12 @@ def test_the_teardown_doesnt_wait_on_a_lock_its_cancelled_run_left() -> None:
 
 
 INSTALL = "Install the platform (profile ${{ inputs.provider }})"
+APPS_CHECK = "The apps, as kind's e2e checks them"
+# PT-316: each drill runs whatever the drills before it did (cancelled() only stops them all),
+# as long as there is a cluster with the platform on it (and, with apps, the apps' checks passed).
+_CLUSTER_UP = "steps.create.outcome == 'success' && steps.install.outcome == 'success'"
+ANY_RUN_IF = f"!cancelled() && {_CLUSTER_UP} && (!inputs.apps || steps.apps.outcome == 'success')"
+WITH_APPS_IF = f"!cancelled() && inputs.apps && {_CLUSTER_UP} && steps.apps.outcome == 'success'"
 
 
 def test_the_checks_start_right_after_the_install() -> None:
@@ -318,19 +324,21 @@ def test_the_canary_drill_runs_with_the_apps_after_their_checks_and_before_the_r
         < canary
         < names.index("The restore drill")
     )
-    assert steps[canary]["if"] == "inputs.apps"
+    assert steps[canary]["if"] == WITH_APPS_IF
     assert steps[canary]["run"].strip() == "scripts/canary-drill.sh"
 
 
 def test_a_real_faults_alert_is_drilled_right_after_the_watchdog_apps_or_not() -> None:
     """PT-303: the chaos drill's alert reaches the Watchdog's receiver, so the step follows
-    the Watchdog step (whose receiver it reads), has no `if` (apps or not), and 20 minutes."""
+    the Watchdog step (whose receiver it reads), runs apps or not (PT-316: whatever the
+    steps before it did, as long as the cluster, the install and the apps check are fine),
+    and 20 minutes."""
     steps = _run_steps()
     names = [s.get("name", "") for s in steps]
     step = steps[names.index("Alertmanager delivers the Watchdog") + 1]
     assert step["name"] == "A real fault's alert reaches the receiver"
     assert step["run"].strip() == 'scripts/cloud-run.sh "$PROVIDER" alert-drill'
-    assert "if" not in step
+    assert step["if"] == ANY_RUN_IF
     assert step["timeout-minutes"] == 20
 
 
@@ -338,11 +346,12 @@ RULES = ROOT / "deploy/argocd/platform/files/external-secrets-rules.yaml"
 
 
 def _alert_drill(
-    tmp_path: Path, rules: dict[str, Any]
+    tmp_path: Path, rules: dict[str, Any], extra: str = ""
 ) -> tuple[subprocess.CompletedProcess[str], list[str], Path]:
     """scripts/lib/alert-drill.sh's alert_drill against a fake kubectl, the only one on PATH
     (with a fake KUBECONFIG): the receiver pod is there, `external-secrets`'s PrometheusRule
-    holds `rules`, `apply -f` copies its file to tmp_path/applied.json, anything else fails.
+    holds `rules`, `apply -f` copies its file to tmp_path/applied.json, anything else fails
+    unless a `case` line in `extra` answers it.
     `sleep` is a function that moves SECONDS on, so the 180 s wait for the rule to load ends
     at once. Returns the run, the kubectl calls, and the applied file."""
     live = {
@@ -362,6 +371,7 @@ def _alert_drill(
         '  "-n external-secrets get prometheusrule external-secrets -o json")'
         f" cat {tmp_path}/live.json ;;\n"
         f'  "apply -f "*) cp "$3" {applied} ;;\n'
+        f"{extra}"
         "  *) exit 1 ;;\n"
         "esac\n"
     )
@@ -433,6 +443,39 @@ def test_the_alert_drill_fails_before_applying_when_the_live_rule_lacks_the_aler
     )
     assert not applied.exists()
     assert not [c for c in calls if c.startswith("apply")]
+    # PT-316: it made no Job and no NetworkPolicy, so its cleanup deletes neither
+    assert not [c for c in calls if " delete " in f" {c} " and ("job" in c or "networkpolicy" in c)]
+
+
+# What a kubectl answers once the rule and the route are loaded and the chaos Job has run and
+# failed: the rules and the Alertmanager's status, the CronJob's Job as JSON, the Job's
+# `.status` as 0 succeeded, 1 failed, and a log whose first FAIL: line is the reason.
+JOB_FAILED = (
+    '  *"get --raw "*"rules?type=alert"*)'
+    ' echo \'{"data":{"groups":[{"name":"alert-drill"}]}}\' ;;\n'
+    '  *"get --raw "*"alertmanager"*)'
+    ' echo \'{"config":{"original":"alert-drill-probe"}}\' ;;\n'
+    '  *"create job "*"--dry-run=client"*)'
+    ' echo \'{"spec":{"template":{"spec":{"containers":[{"env":[]}]}}}}\' ;;\n'
+    '  "create -f "*) ;;\n'
+    '  *"get job alert-drill-"*) echo "/1" ;;\n'
+    '  *"logs job/alert-drill-"*) echo "FAIL: the controller never came back" ;;\n'
+    '  *" delete "*) ;;\n'
+)
+
+
+def test_a_failed_alert_drill_deletes_its_job_and_the_policy_it_cut(tmp_path: Path) -> None:
+    """PT-316: the chaos Job cuts External Secrets' scrape with a NetworkPolicy and deletes its
+    pod; one that fails leaves both for the drills after it. The cleanup that already removes
+    the rule and the route removes the Job (by the name it was given) and the policy too."""
+    run, calls, _ = _alert_drill(tmp_path, yaml.safe_load(RULES.read_text()), extra=JOB_FAILED)
+    assert run.returncode == 1
+    assert "alert drill: the chaos drill failed: FAIL: the controller never came back" in run.stderr
+    (job,) = {m[1] for c in calls if (m := re.search(r"get job (alert-drill-\d+) ", c))}
+    assert _deleted(calls, "monitoring", job, "job")
+    assert _deleted(calls, "external-secrets", "chaos-drill", "networkpolicy")
+    assert _deleted(calls, "external-secrets", "alert-drill", "prometheusrule")
+    assert _deleted(calls, "monitoring", "alert-drill-probe", "alertmanagerconfig")
 
 
 def test_the_node_drill_runs_with_the_apps_after_the_restore_drill() -> None:
@@ -443,16 +486,89 @@ def test_the_node_drill_runs_with_the_apps_after_the_restore_drill() -> None:
     assert names.count("The node drill") == 1
     node = names.index("The node drill")
     assert names.index("The restore drill") < node
-    assert steps[node]["if"] == "inputs.apps"
+    assert steps[node]["if"] == WITH_APPS_IF
     assert steps[node]["run"].strip() == "scripts/node-drill.sh"
 
 
-def _fake_drill_kubectl(tmp_path: Path, job: str, log: str) -> None:
+def test_the_steps_the_drills_condition_on_have_ids() -> None:
+    """PT-316: the drills read these steps' outcomes, which need an id to be read by."""
+    steps = {s["name"]: s for s in _run_steps() if "name" in s}
+    assert steps["Create the cluster"]["id"] == "create"
+    assert steps[INSTALL]["id"] == "install"
+    assert steps[APPS_CHECK]["id"] == "apps"
+    assert steps[APPS_CHECK]["if"] == "inputs.apps"
+
+
+def _drill_steps() -> dict[str, dict[str, Any]]:
+    """The drills of the run job by name; setup-uv, which has none, as "setup-uv"."""
+    steps = _run_steps()
+    names = [s.get("name", s.get("uses", "")) for s in steps]
+    after = steps[names.index(APPS_CHECK) + 1 : names.index("Argo CD state (on failure)")]
+    return {
+        "setup-uv" if s.get("uses", "").startswith("astral-sh/setup-uv@") else s["name"]: s
+        for s in after
+    }
+
+
+def test_each_drill_runs_whatever_the_drills_before_it_did() -> None:
+    """PT-316: one drill's failure no longer hides the ones after it (a run showed only the
+    first red drill). In this order, the node drill last, each with `if` naming only the
+    cluster, the install and the apps check: never a drill, never success() or failure()."""
+    drills = _drill_steps()
+    assert list(drills) == [
+        "Alertmanager delivers the Watchdog",
+        "A real fault's alert reaches the receiver",
+        "The canary drill",
+        "setup-uv",
+        "A new app's first deploy (new-app.py)",
+        "The restore drill",
+        "The node drill",
+    ]
+    for name, step in drills.items():
+        want = ANY_RUN_IF if name.startswith(("Alertmanager", "A real fault")) else WITH_APPS_IF
+        assert step["if"] == want, name
+        assert set(re.findall(r"steps\.(\w+)", step["if"])) <= {"create", "install", "apps"}, name
+        assert not re.search(r"success\(\)|failure\(\)", step["if"]), name
+
+
+def test_a_run_can_override_the_staging_replicas() -> None:
+    """PT-316: a one-replica demo of the GKE run: the install step is handed the count."""
+    declared = _workflow("cloud-run.yml")[True]["workflow_call"]["inputs"]  # type: ignore[index]
+    assert declared["staging-replicas"]["type"] == "string"
+    assert declared["staging-replicas"]["default"] == ""
+    assert not declared["staging-replicas"].get("required")
+    (install,) = [s for s in _run_steps() if s.get("name") == INSTALL]
+    assert install["env"]["STAGING_REPLICAS"] == "${{ inputs.staging-replicas }}"
+
+
+def test_a_dispatch_can_ask_for_staging_replicas_and_such_a_run_reports_nothing() -> None:
+    """PT-316: only a dispatch has the input; the run passes it on, and a run with an override
+    neither opens nor closes the "GKE e2e is red" issue."""
+    workflow = _workflow("gke-e2e.yml")
+    on = workflow[True]  # type: ignore[index]
+    assert on["workflow_dispatch"]["inputs"]["staging_replicas"]["type"] == "string"
+    assert on["workflow_dispatch"]["inputs"]["staging_replicas"]["default"] == ""
+    assert workflow["jobs"]["gke"]["with"]["staging-replicas"] == "${{ inputs.staging_replicas }}"
+    (report,) = [
+        s
+        for s in workflow["jobs"]["report"]["steps"]
+        if s.get("name") == "Open, update or close the run's issue"
+    ]
+    assert report["if"] == (
+        "inputs.staging_replicas == '' && (needs.gke.result == 'failure'"
+        " || github.event_name != 'workflow_dispatch' || inputs.apps)"
+    )
+
+
+def _fake_drill_kubectl(tmp_path: Path, job: str, log: str) -> Path:
     """A kubectl for `drill`: dbcanary's base backup completed and WAL archiving, the drill's
-    CronJob there, and its Job ending as `job` ("<succeeded>/<failed>") with `log`."""
+    CronJob there, and its Job ending as `job` ("<succeeded>/<failed>") with `log`. Returns
+    the file each call is written to."""
     kubectl = tmp_path / "kubectl"
+    calls = tmp_path / "drill-calls"
     kubectl.write_text(
         "#!/usr/bin/env bash\n"
+        f'echo "$*" >>{calls}\n'
         'case "$*" in\n'
         '  *"get backups.postgresql.cnpg.io -o"*) echo completed ;;\n'
         '  *"get cluster dbcanary-db -o"*) echo True ;;\n'
@@ -463,6 +579,21 @@ def _fake_drill_kubectl(tmp_path: Path, job: str, log: str) -> None:
         "esac\n"
     )
     kubectl.chmod(0o755)
+    return calls
+
+
+def _deleted(calls: list[str], namespace: str, name: str, kind: str = "") -> bool:
+    """Whether a recorded kubectl call is `-n <namespace> delete [<kind>] <name> ...`: the
+    verb, the kind (when given) and the name as words, not the flags."""
+    for call in calls:
+        words = call.split()
+        if (
+            words[:3] == ["-n", namespace, "delete"]
+            and name in words[3:]
+            and (not kind or kind in words[3:])
+        ):
+            return True
+    return False
 
 
 DRILL = ("drill", "gs://p-backups-gh-1-1")
@@ -493,6 +624,33 @@ def test_no_backup_in_the_bucket_fails_before_the_drill(tmp_path: Path) -> None:
     run, _ = _gke_run(tmp_path, *DRILL)
     assert run.returncode == 1
     assert "no base backup under gs://p-backups-gh-1-1/dbcanary-ops/dbcanary-db/base/" in run.stderr
+
+
+RESTORE_DRILL_MADE = [
+    "drill-dbcanary-ops-run",  # the Job
+    "drill-dbcanary-ops",  # the Cluster the Job restored into
+    "drill-dbcanary-ops-source",  # the ObjectStore it read the backup through
+]
+
+
+def test_a_failed_drill_deletes_what_it_made_in_restore_drill(tmp_path: Path) -> None:
+    """PT-316: a drill that fails leaves its Job, its Cluster and its ObjectStore in
+    restore-drill, for the drills after it to trip over: the failure removes them."""
+    calls = _fake_drill_kubectl(tmp_path, "/1", "restore-db: the copy never became healthy")
+    run, _ = _gke_run(tmp_path, *DRILL, listed=IN_BUCKET)
+    assert run.returncode == 1
+    assert "restore drill of dbcanary-ops/dbcanary-db failed" in run.stderr
+    made = calls.read_text().splitlines()
+    assert [c for c in made if c.startswith("-n restore-drill create job")]
+    for name in RESTORE_DRILL_MADE:
+        assert _deleted(made, "restore-drill", name), name
+
+
+def test_a_drill_that_fails_before_its_job_has_nothing_to_delete(tmp_path: Path) -> None:
+    calls = _fake_drill_kubectl(tmp_path, "1/", "ok")
+    run, _ = _gke_run(tmp_path, *DRILL)  # no backup in the bucket
+    assert run.returncode == 1
+    assert not [c for c in calls.read_text().splitlines() if " delete " in f" {c} "]
 
 
 def _fake_drain_kubectl(tmp_path: Path, installed: bool) -> Path:
