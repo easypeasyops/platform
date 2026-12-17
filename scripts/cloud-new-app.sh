@@ -62,9 +62,18 @@ digest=$(gh release view "$tag" -R "$ORG/$APP" --json body --jq .body | grep -oE
 
 # ------------------------------------------------------------------ its Application
 appset=$(kube -n argocd get applicationset apps -o json)
-# The cluster's values, which the platform chart writes into the template patch as JSON.
-over=$(jq -r .spec.templatePatch <<<"$appset" | sed -n 's/^ *valuesObject: //p')
+# The cluster's values, which the platform chart writes into the template patch as JSON:
+# one line, or with appValues one per `if eq "<app>-<env>"` branch and, when the cluster
+# has values of its own, an `else` (apps.yaml).
+# The line Argo CD would take for $NS: its own branch, else the `else`, else the bare line.
+over=$(jq -r .spec.templatePatch <<<"$appset" | awk -v key="$NS" '
+  /\{\{-? *(if|else if) eq / { cond = 1; pick = !taken && index($0, "\"" key "\"") > 0; next }
+  /\{\{-? *else *-?\}\}/ { pick = !taken; next }
+  /\{\{-? *end *-?\}\}/ { cond = 0; next }
+  sub(/^ *valuesObject: /, "") && !taken && (!cond || pick) { print; taken = 1 }')
 over=${over:-'{}'} over=${over//'{{ .app }}'/$APP} over=${over//'{{ .env }}'/$ENV}
+jq -e 'type == "object"' <<<"$over" >/dev/null 2>&1 ||
+  die "the apps ApplicationSet's valuesObject for $NS isn't one JSON object: $over"
 files=()
 while read -r f; do files+=("$CHECKOUT/$f"); done < <(yq -r '.values.files[]' "$ENV_FILE")
 # shellcheck disable=SC2016 # yq's own $f
