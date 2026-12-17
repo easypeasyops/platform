@@ -89,11 +89,23 @@ def test_a_parameter_cluster_sh_no_longer_passes_is_a_difference() -> None:
     assert "components.gone" in problem
 
 
-@pytest.mark.parametrize("name", ["components.apps", "profile"])
+@pytest.mark.parametrize(
+    "name", ["components.apps", "profile", "appValues.shortly-staging.replicaCount"]
+)
 def test_an_optional_parameter_is_no_difference(name: str) -> None:
     app = live_application()
     parameters(app).append({"name": name, "value": "x"})
     assert check.differences(copy.deepcopy(app), EXPECTED) == []
+
+
+def test_the_staging_replicas_parameter_is_optional_not_required() -> None:
+    """PT-316: root_params passes appValues.shortly-staging.replicaCount only with
+    STAGING_REPLICAS: the generator must read a name with a `-` in it, on a line that isn't
+    an `if` line, as optional (a dispatched run's root has it; every other doesn't)."""
+    name = "appValues.shortly-staging.replicaCount"
+    found = gen.expected(ROOT)
+    assert name in found["optional"]
+    assert name not in found["required"]
 
 
 def test_expected_json_is_what_the_generator_writes() -> None:

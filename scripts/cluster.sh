@@ -279,10 +279,9 @@ root_params() {
   # parameters it had.
   if [[ "${TRACES:-0}" != 0 ]]; then params=${params%]}',{"name":"components.traces","value":"true"}]'; fi
   # Not forceString: --set, so the service chart gets an integer. A parameter beats the
-  # profile's value file, and Helm merges it into the profile's appValues (PT-316).
-  if [[ -n "${STAGING_REPLICAS:-}" ]]; then
-    params=${params%]}',{"name":"appValues.shortly-staging.replicaCount","value":"'"$STAGING_REPLICAS"'"}]'
-  fi
+  # profile's value file, and Helm merges it into the profile's appValues (PT-316). One
+  # `if` line: gen_bootstrap_expected.py reads it as optional.
+  if [[ -n "${STAGING_REPLICAS:-}" ]]; then params=${params%]}',{"name":"appValues.shortly-staging.replicaCount","value":"'"$STAGING_REPLICAS"'"}]'; fi
   echo "$params"
 }
 

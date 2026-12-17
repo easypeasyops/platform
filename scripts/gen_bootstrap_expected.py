@@ -44,7 +44,8 @@ def expected(root: Path = ROOT) -> dict[str, Any]:
     required: dict[str, str | None] = {}
     optional = ["profile"]  # platform() adds it with a PROFILE
     for line in body.splitlines():
-        names = re.findall(r'\{"name":"([\w.]+)","value":"([^"]*)"\}', line)
+        # A value may be a shell variable spliced in ('"$X"'), as on an optional line.
+        names = re.findall(r'\{"name":"([\w.-]+)","value":"([^"]*)"', line)
         if line.strip().startswith("if "):
             optional += [name for name, _ in names]
         else:

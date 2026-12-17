@@ -332,7 +332,8 @@ drill() {
   job=drill-$ns-run
   kube -n restore-drill create job --from="cronjob/drill-$ns" "$job" >/dev/null
   DRILL_JOB=$job
-  # The Job's own deadline is 900 s (deploy/policies/restore-drill.yaml); a little over it.
+  # The drill's own waits are bounded; its Job's deadline is 21600 s for a sleeping laptop
+  # (deploy/policies/restore-drill.yaml), so this gives up first and the cleanup stops it.
   local end=$((SECONDS + 960))
   while :; do
     phase=$(kube -n restore-drill get job "$job" \
