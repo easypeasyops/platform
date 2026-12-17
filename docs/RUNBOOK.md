@@ -3079,7 +3079,8 @@ It is dormant until the foundation is bootstrapped: it skips without
   easypeasyops/platform --ref main -f staging_replicas=1` (`eks-e2e.yml` takes it too)
   runs shortly-staging with one pod for that run only, nothing committed, to show the
   drill can go red: one pod has no PodDisruptionBudget, so the drain takes it and the
-  probes fail until it is back. Expected red, so such a run neither opens nor closes the
+  probes fail until it is back. Red only if that is more than `NODE_DRILL_MAX_OUTAGE` (30 s)
+  in one stretch (PT-316): not yet seen under that limit. Expected red, so such a run neither opens nor closes the
   issue. It goes red only if shortly's pod was on the drained node, the one holding the
   database primary: the drill's `primary ... on <node>; shortly's pods on: ...` line says
   where they were. Check `gh run list -w gke-e2e.yml` first: a dispatch queued behind a
@@ -3145,8 +3146,12 @@ It is dormant until the foundation is bootstrapped: it skips without
   - *The node drill*: the `FAIL:` line says which limit broke. Not 2 ready instances or
     one node: the profile's `appValues`/`frontDoorReplicas` didn't reach the cluster, or the
     node pool isn't two (PR #931). No new primary: CloudNativePG didn't switch over off the
-    cordoned node (the operator's log). Too many failed probes: the codes are counted on the
-    `probes:` line (000: no answer, 503: no database), the nodes, pods and PDBs follow.
+    cordoned node (the operator's log). `unanswered for <n>s in one stretch`: shortly's
+    `/readyz` failed for longer than `NODE_DRILL_MAX_OUTAGE` (30 s; the switchovers that
+    passed took 11 to 16 s, PT-316), almost always the switchover itself. The codes are
+    counted on the `probes:` line (000: no answer, 503: no database), the nodes, pods and
+    PDBs follow, then CloudNativePG's operator log for the cluster since the cordon and the
+    old primary's postgres log before its last restart (a crash at the switchover shows here).
     When they failed: `failed probes` gives each one in seconds from the cordon, and
     `moments` the new primary, the drain's end, and the sync asked and done on the same
     clock (PT-316), so failures at the failover, the drain or the sync tell themselves
