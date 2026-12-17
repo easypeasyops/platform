@@ -225,7 +225,7 @@ def _checks(found: list[str], fail_on: str) -> list[str]:
     verdict = (
         "Any of these fails this job"
         if fail_on == "findings"
-        else "A report only for now: this job's `fail-on` is `nothing`, so these fail nothing"
+        else "A report only: this job's `fail-on` is `nothing`, so these fail nothing"
     )
     return [
         "**Checks**: a critical CVE with a fix, or a licence outside the allowlist, in the "
