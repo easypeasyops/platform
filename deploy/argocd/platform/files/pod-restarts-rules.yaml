@@ -5,7 +5,10 @@
 # restarts in a day is expected; coredns, which needs nothing at start, counts the node's.
 # cert-manager's controller is left out: it also restarts at sleeps that don't restart the
 # node, by design (its `/livez` clockHealth check; docs/RUNBOOK.md, cert-manager alerts), and
-# CertManagerDown and the stack's KubePodCrashLooping cover it failing. Apps' namespaces
+# CertManagerDown and the stack's KubePodCrashLooping cover it failing. kube-controller-manager
+# is left out too: `scripts/cluster.sh wake` restarts it on purpose after every laptop wake
+# (PT-306; 12 on 2026-12-16), and a wake that leaves the node running isn't in the node's
+# count (PT-318). KubePodCrashLooping still covers it failing. Apps' namespaces
 # (<app>-prod, <app>-staging) are left out as in the routes: their own rules cover their pods.
 # Shipped as a PrometheusRule by the platform chart (templates/monitoring.yaml); tested by
 # deploy/prometheus/tests/pod_restarts_test.yaml (promtool).
@@ -30,8 +33,8 @@ groups:
       - alert: PodRestartsBeyondWakes
         expr: |
           (
-            max_over_time(platform:container_restarts:max{namespace!~".+-(prod|staging)", container!="cert-manager-controller"}[24h])
-            - min_over_time(platform:container_restarts:max{namespace!~".+-(prod|staging)", container!="cert-manager-controller"}[24h])
+            max_over_time(platform:container_restarts:max{namespace!~".+-(prod|staging)", container!~"cert-manager-controller|kube-controller-manager"}[24h])
+            - min_over_time(platform:container_restarts:max{namespace!~".+-(prod|staging)", container!~"cert-manager-controller|kube-controller-manager"}[24h])
           )
           > on () group_left ()
           (2 * platform:node_restarts_24h + 3)

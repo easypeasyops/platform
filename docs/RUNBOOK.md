@@ -1880,7 +1880,10 @@ What a wake explains: a node restart (Docker or the laptop restarting the kind n
 every container once, and one that needs the API server when it starts once more, since it
 comes up before kube-apiserver. coredns counts the node's restarts. cert-manager's
 controller is left out: it also restarts at sleeps that leave the node running (cert-manager
-alerts, above). An app's namespaces are left out: its own rules cover its pods.
+alerts, above). kube-controller-manager is left out too: `scripts/cluster.sh wake` restarts
+it on purpose after every laptop wake (PT-306), most of which leave the node running, so
+coredns doesn't count them (PT-318); KubePodCrashLooping still covers it failing. An app's
+namespaces are left out: its own rules cover its pods.
 
 To read one:
 
