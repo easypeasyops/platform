@@ -60,18 +60,19 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -m 3 -H "Host: $host" "$url" || tr
 echo "primary $primary on $NODE; shortly's pods on: $(kube -n "$NS" get pods \
   -l app.kubernetes.io/name=shortly -o jsonpath='{range .items[*]}{.spec.nodeName} {end}')"
 
-# The probe: one line per second, the answer's code (000: none within 2 s).
+# The probe: one line per second, its time and the answer's code (000: none within 2 s).
 (
   while :; do
+    t=$(date +%s)
     c=$(curl -s -o /dev/null -w '%{http_code}' -m 2 -H "Host: $host" "$url" || true)
-    echo "${c:-000}" >>"$LOG"
+    echo "$t ${c:-000}" >>"$LOG"
     sleep 1
   done
 ) &
 PROBER=$!
 sleep 5
 
-start=$SECONDS
+start=$SECONDS cordoned=$(date +%s)
 kube cordon "$NODE" >/dev/null
 # CloudNativePG moves the primary off a node that can't take pods (a switchover); the
 # drain's evictions wait on the primary's own PodDisruptionBudget until it has.
@@ -91,12 +92,13 @@ done
 rc=0
 wait "$drain" || rc=$?
 drained=$((SECONDS - start))
-tail -5 "$LOG.drain"
+sed 's/^/  drain: /' "$LOG.drain" # whole: which pods it evicted, and when it waited
 
 # A sync lands while the node is still cordoned (PT-302): nothing is committed; Argo CD is
 # asked to sync shortly-staging, as its UI's Sync does, and the run waits for it to succeed.
-synced="" phase=""
+synced="" phase="" asked="" sync_done=""
 if ((rc == 0)); then
+  asked=$((SECONDS - start))
   before=$(kube -n argocd get application "$NS" -o jsonpath='{.status.operationState.startedAt}')
   kube -n argocd patch application "$NS" --type merge \
     -p '{"operation":{"initiatedBy":{"username":"node-drill"},"sync":{}}}' >/dev/null
@@ -105,7 +107,7 @@ if ((rc == 0)); then
     state=$(kube -n argocd get application "$NS" -o jsonpath='{.status.operationState.startedAt} {.status.operationState.phase}')
     phase=${state#* }
     if [[ "${state%% *}" != "$before" && "$phase" == Succeeded ]]; then
-      synced=$((SECONDS - sync_start))
+      synced=$((SECONDS - sync_start)) sync_done=$((SECONDS - start))
       break
     fi
     sleep 3
@@ -114,8 +116,13 @@ fi
 sleep 5 # the probe after the drain and the sync, too
 
 total=$(wc -l <"$LOG" | tr -d ' ')
-failed=$(grep -vc '^200$' "$LOG" || true)
-echo "probes: $total, failed: $failed ($(grep -v '^200$' "$LOG" | sort | uniq -c | xargs || true))"
+failed=$(awk '$2 != "200"' "$LOG" | wc -l | tr -d ' ')
+echo "probes: $total, failed: $failed ($(awk '$2 != "200" { print $2 }' "$LOG" | sort | uniq -c | xargs || true))"
+# When, on failure too (PT-316): each failed probe in seconds from the cordon, and the
+# drill's own moments on the same clock, to tell the failover, the drain and the sync apart.
+echo "failed probes (s from the cordon: code): $(awk -v t0="$cordoned" '$2 != "200" { printf "%d:%s ", $1 - t0, $2 }' "$LOG")"
+[[ -n "$sync_done" ]] || sync_done="never (last phase ${phase:-none})"
+echo "moments (s from the cordon): new primary ${failover:-never}, drain done $drained (exit $rc), sync asked ${asked:-never}, sync done $sync_done"
 [[ -n "$failover" ]] || die "$NS/$db: no new ready primary ${FAILOVER}s after cordoning $NODE (still $primary)"
 ((rc == 0)) || die "kubectl drain $NODE failed after ${drained}s"
 ((failed <= MAX_FAILED)) || die "$failed of $total probes of $host/readyz failed (at most $MAX_FAILED)"

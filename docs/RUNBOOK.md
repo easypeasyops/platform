@@ -3143,7 +3143,11 @@ It is dormant until the foundation is bootstrapped: it skips without
     one node: the profile's `appValues`/`frontDoorReplicas` didn't reach the cluster, or the
     node pool isn't two (PR #931). No new primary: CloudNativePG didn't switch over off the
     cordoned node (the operator's log). Too many failed probes: the codes are counted on the
-    `probes:` line (000: no answer, 503: no database), the nodes, pods and PDBs follow. The
+    `probes:` line (000: no answer, 503: no database), the nodes, pods and PDBs follow.
+    When they failed: `failed probes` gives each one in seconds from the cordon, and
+    `moments` the new primary, the drain's end, and the sync asked and done on the same
+    clock (PT-316), so failures at the failover, the drain or the sync tell themselves
+    apart; the `drain:` lines are kubectl drain's whole log (which pods it evicted). The
     node is uncordoned either way; a drain left half done changes nothing for the teardown.
     `Argo CD didn't sync`: the application controller (one replica) hadn't restarted on
     the other node, or the repo server (two) couldn't render; the *Argo CD state* step and
