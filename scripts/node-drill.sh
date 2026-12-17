@@ -5,7 +5,8 @@
 #
 # Drains the node that holds shortly-staging's database primary while asking shortly's
 # /readyz (which pings the database) through the front door every second, then uncordons it.
-# It fails if more than NODE_DRILL_MAX_FAILED probes fail, if CloudNativePG hasn't promoted
+# It fails if the probes go unanswered for more than NODE_DRILL_MAX_OUTAGE seconds in one
+# stretch, if CloudNativePG hasn't promoted
 # the replica on the other node within NODE_DRILL_FAILOVER seconds, if the drain doesn't
 # finish within NODE_DRILL_DRAIN seconds, or if Argo CD doesn't sync shortly-staging within
 # NODE_DRILL_SYNC seconds while the node is still cordoned (PT-302). The cloud profiles give
@@ -19,7 +20,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/lib/e2e-checks.sh"
 
 NS=shortly-staging
-MAX_FAILED=${NODE_DRILL_MAX_FAILED:-20} # probes, one a second: the switchover's few seconds
+# Seconds unanswered in one stretch: the switchover's. They took 11 to 16 s on the runs that
+# passed (2026-12-17), so 30 is about twice the longest; GKE run 49980118013's 51 s, with its
+# old primary crashing, fails. Seconds, not probes: a probe that times out takes 3 s, one
+# that gets a 503 takes 1 s, so a count meant a different outage on each cloud (PT-316).
+MAX_OUTAGE=${NODE_DRILL_MAX_OUTAGE:-30}
 FAILOVER=${NODE_DRILL_FAILOVER:-120}    # seconds from the cordon to a new, ready primary
 DRAIN=${NODE_DRILL_DRAIN:-420}          # seconds for kubectl drain
 SYNC=${NODE_DRILL_SYNC:-300}            # seconds for the sync during the drain (PT-302)
@@ -34,6 +39,17 @@ finish() {
     kubectl -n "$NS" get pods,pdb -o wide || true
     kubectl -n "$NS" get clusters.postgresql.cnpg.io -o wide || true
     kubectl get pods -A --field-selector status.phase!=Running,status.phase!=Succeeded || true
+    # The switchover's own account (PT-316): the operator since just before the cordon, and
+    # the old primary's postgres before its last restart, if it restarted.
+    if [[ -n "${cordoned:-}" ]]; then
+      echo "--- cnpg-system/cloudnative-pg since the cordon ---"
+      kubectl -n cnpg-system logs deploy/cloudnative-pg --since="$(($(date +%s) - cordoned + 30))s" \
+        | grep -F "$NS" | tail -150 || true
+    fi
+    if [[ -n "${primary:-}" ]]; then
+      echo "--- $NS/$primary, postgres before its last restart ---"
+      kubectl -n "$NS" logs "$primary" -c postgres --previous --tail=100 || true
+    fi
   fi
 }
 trap finish EXIT
@@ -121,10 +137,15 @@ echo "probes: $total, failed: $failed ($(awk '$2 != "200" { print $2 }' "$LOG" |
 # When, on failure too (PT-316): each failed probe in seconds from the cordon, and the
 # drill's own moments on the same clock, to tell the failover, the drain and the sync apart.
 echo "failed probes (s from the cordon: code): $(awk -v t0="$cordoned" '$2 != "200" { printf "%d:%s ", $1 - t0, $2 }' "$LOG")"
+# The longest stretch unanswered: from its first failed probe to the next one answered.
+longest=$(awk '$2 != "200" { if (from == "") from = $1; last = $1; next }
+  from != "" { if ($1 - from > max) max = $1 - from; from = "" }
+  END { if (from != "" && last + 1 - from > max) max = last + 1 - from; print max + 0 }' "$LOG")
+echo "longest outage: ${longest}s (at most ${MAX_OUTAGE}s)"
 [[ -n "$sync_done" ]] || sync_done="never (last phase ${phase:-none})"
 echo "moments (s from the cordon): new primary ${failover:-never}, drain done $drained (exit $rc), sync asked ${asked:-never}, sync done $sync_done"
 [[ -n "$failover" ]] || die "$NS/$db: no new ready primary ${FAILOVER}s after cordoning $NODE (still $primary)"
 ((rc == 0)) || die "kubectl drain $NODE failed after ${drained}s"
-((failed <= MAX_FAILED)) || die "$failed of $total probes of $host/readyz failed (at most $MAX_FAILED)"
+((longest <= MAX_OUTAGE)) || die "$host/readyz unanswered for ${longest}s in one stretch (at most ${MAX_OUTAGE}s)"
 [[ -n "$synced" ]] || die "Argo CD didn't sync $NS within ${SYNC}s while $NODE was drained (last phase: ${phase:-none})"
-pass "node drill: drained $NODE in ${drained}s, $db failed over to $now in ${failover}s, $total probes of $host/readyz, $failed failed (at most $MAX_FAILED); a sync of $NS during the drain in ${synced}s"
+pass "node drill: drained $NODE in ${drained}s, $db failed over to $now in ${failover}s, $total probes of $host/readyz, $failed failed, longest outage ${longest}s (at most ${MAX_OUTAGE}s); a sync of $NS during the drain in ${synced}s"
