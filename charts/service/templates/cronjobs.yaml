@@ -35,6 +35,9 @@ spec:
           labels:
             {{- include "service.jobSelectorLabels" (dict "root" $ "name" $name) | nindent 12 }}
         spec:
+          {{- with include "service.imagePullSecrets" $ }}
+          {{- . | nindent 10 }}
+          {{- end }}
           restartPolicy: Never
           automountServiceAccountToken: false
           securityContext:
@@ -52,5 +55,7 @@ spec:
                 {{- include "service.containerSecurityContext" $ | nindent 16 }}
               resources:
                 {{- toYaml $job.resources | nindent 16 }}
+              {{- include "service.tmpMount" $ | nindent 14 }}
+          {{- include "service.podVolumesAndPlacement" $ | nindent 10 }}
 {{- end }}
 {{- end }}
