@@ -27,11 +27,9 @@ env:
   PLUTO: us-docker.pkg.dev/fairwinds-ops/oss/pluto:v5.24.6@sha256:4c23d1a638b8d2e8a107a89994e557798225a866c025fb1f1083648b2bd1b90d
   # scripts/validate-manifests.sh checks every manifest and rendered chart against the floor
   # DESIGN's cluster contract names and the next minor, and fails on an API the next minor
-  # removes (PT-194). Until 1.38.0's kubeconform schemas publish, `master` (Kubernetes'
-  # development head) stands in for them: then drop K8S_NEXT_SCHEMAS.
+  # removes (PT-194).
   K8S_VERSION: 1.37.0
   K8S_NEXT: 1.38.0
-  K8S_NEXT_SCHEMAS: master
 
 jobs:
   manifests:
