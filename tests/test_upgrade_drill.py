@@ -20,6 +20,27 @@ ROOT = Path(__file__).resolve().parent.parent
 SHA = "0123456789abcdef" * 2 + "01234567"
 FROM = "oldrev-from"
 CONTEXT = "fake-ctx"
+OLD_SHA = "f" * 40
+ARCH: dict[str, object] = {"name": "arch", "value": "arm64"}
+MONITORING: dict[str, object] = {"name": "components.monitoring", "value": "true"}
+ORG: dict[str, object] = {"name": "org", "value": "1234", "forceString": True}
+
+
+def _bootstrap(parameters: list[dict[str, object]]) -> str:
+    """The platform-bootstrap Application as cluster.sh's root_params leaves it."""
+    return json.dumps(
+        {
+            "spec": {
+                "source": {
+                    "targetRevision": OLD_SHA,
+                    "helm": {"valuesObject": {"revision": OLD_SHA, "parameters": parameters}},
+                }
+            }
+        }
+    )
+
+
+BOOTSTRAP = _bootstrap([ARCH, {"name": "revision", "value": OLD_SHA}, MONITORING, ORG])
 
 KUBECTL = rf"""#!/usr/bin/env bash
 d=$(dirname "$0")/..
@@ -28,6 +49,7 @@ case "$*" in
   "config current-context") echo {CONTEXT} ;;
   *"get gateway front-door"*) echo 192.0.2.1 ;;
   *"get httproute"*) echo staging.example ;;
+  *"get application platform-bootstrap -o json") cat "$d/bootstrap.json" ;;
   *"get application platform-bootstrap"*) echo {FROM} ;;
   *"patch application platform-bootstrap"*) ;;
   *"get pods"*) echo "a pod" ;;
@@ -93,6 +115,7 @@ def _drill(
     arg: str = SHA,
     status_failures: int = 0,
     ready: str = "200",
+    bootstrap: str = BOOTSTRAP,
     **env: str,
 ) -> tuple[subprocess.CompletedProcess[str], list[str], list[str]]:
     """The script against the fakes. Returns the run, the kubectl calls and the
@@ -118,6 +141,7 @@ def _drill(
     status.chmod(0o755)
     (tmp_path / "status-failures").write_text(str(status_failures))
     (tmp_path / "ready").write_text(ready)
+    (tmp_path / "bootstrap.json").write_text(bootstrap)
     (tmp_path / "codes").write_text(" ".join(codes))
     run = subprocess.run(
         [script, arg],
@@ -149,16 +173,38 @@ def test_a_short_outage_and_a_platform_that_settles_pass(tmp_path: Path) -> None
     assert status == [f"{SHA}|{CONTEXT}"] * 3
 
 
-def test_the_move_patches_the_bootstrap_applications_revision_twice(tmp_path: Path) -> None:
-    """The Application's own revision and the chart value the child Applications read."""
+def test_the_move_patches_the_bootstrap_applications_revision_everywhere_it_is_set(
+    tmp_path: Path,
+) -> None:
+    """The Application's own revision, the chart value, and the `revision` entry of the
+    parameters list (a merge patch replaces the list whole, so every other entry is kept)."""
     run, calls, _ = _drill(tmp_path, _answers(*_stretch(11)))
     assert run.returncode == 0, run.stderr + run.stdout
     (patch,) = [c for c in calls if "patch application platform-bootstrap" in c]
     assert patch.startswith("-n argocd patch application platform-bootstrap --type merge -p ")
     body = json.loads(patch.split(" -p ", 1)[1])
     assert body == {
-        "spec": {"source": {"targetRevision": SHA, "helm": {"valuesObject": {"revision": SHA}}}}
+        "spec": {
+            "source": {
+                "targetRevision": SHA,
+                "helm": {
+                    "valuesObject": {
+                        "revision": SHA,
+                        "parameters": [ARCH, {"name": "revision", "value": SHA}, MONITORING, ORG],
+                    }
+                },
+            }
+        }
     }
+
+
+def test_a_bootstrap_without_a_revision_parameter_fails_before_patching(tmp_path: Path) -> None:
+    run, calls, _ = _drill(
+        tmp_path, _answers(*_stretch(0)), bootstrap=_bootstrap([ARCH, MONITORING, ORG])
+    )
+    assert run.returncode == 1
+    assert "no revision parameter" in run.stderr
+    assert not [c for c in calls if " patch " in f" {c} "]
 
 
 def test_a_stretch_over_the_limit_fails_and_the_limit_is_configurable(tmp_path: Path) -> None:

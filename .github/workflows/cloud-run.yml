@@ -1,8 +1,8 @@
 name: Cloud run
 
 # The platform on a cloud (PT-120, PT-152), the same steps for every provider: a fresh
-# cluster from the provider's Terraform root, the platform from this commit installed with
-# the provider's profile, the checks kind's e2e runs on every app namespace
+# cluster from the provider's Terraform root, the platform installed with the provider's
+# profile at an older commit and upgraded in place to this one (PT-338), the checks kind's e2e runs on every app namespace
 # (scripts/lib/e2e-checks.sh), the canary drill and the restore drill, then everything deleted again, in
 # order: what Kubernetes made in the cloud first (drain), then `terraform destroy`, then a
 # check that nothing of the run is left. What only one cloud does is its hooks:
@@ -42,10 +42,15 @@ on:
         description: "shortly-staging's app replicas for this run only (empty: the profile's)"
         type: string
         default: ""
+      upgrade-from:
+        description: "The commit to install and upgrade from (empty: the last green scheduled run's)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
   id-token: write # the OIDC token the cloud's identity federation exchanges
+  actions: read # the last green scheduled run: the upgrade's base (PT-338)
 
 env:
   TERRAFORM_VERSION: 1.17.3 # ci.yml's; Renovate moves every copy (tests/test_terraform_version.py)
@@ -82,6 +87,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The platform is installed at an older commit and upgraded in place, as prod is by
+      # every merge (PT-338): the commit of this cloud's last green scheduled run, or a
+      # dispatch's upgrade_from, with its own installer from a worktree of it. No such run,
+      # or no apps (the upgrade drill probes shortly): this commit, installed fresh.
+      - name: The commit to upgrade from
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FROM: ${{ inputs.upgrade-from }}
+          APPS: ${{ inputs.apps }}
+        run: |
+          [[ -z $FROM || $FROM =~ ^[0-9a-f]{40}$ ]] || { echo "upgrade-from: not a full commit SHA: $FROM"; exit 1; }
+          sha=""
+          if [[ $APPS == true ]]; then
+            sha=${FROM:-$(gh run list --workflow "$PROVIDER-e2e.yml" --event schedule --status success \
+              --limit 1 --json headSha --jq '.[0].headSha // empty')}
+          fi
+          if [[ -z $sha || $sha == "$GITHUB_SHA" ]]; then
+            echo "no upgrade: the platform from $GITHUB_SHA, installed fresh"
+            echo "dir=$GITHUB_WORKSPACE" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --quiet --depth=1 origin "$sha"
+          git worktree add --quiet --detach "$RUNNER_TEMP/base" "$sha"
+          echo "the platform from $sha, then upgraded to $GITHUB_SHA"
+          { echo "sha=$sha"; echo "dir=$RUNNER_TEMP/base"; } >>"$GITHUB_OUTPUT"
 
       # One line per provider: `uses` can't be an expression.
       - name: Credentials and tools (gke)
@@ -157,12 +190,13 @@ jobs:
       - name: Install the platform (profile ${{ inputs.provider }})
         id: install
         timeout-minutes: 60
+        working-directory: ${{ steps.base.outputs.dir }} # the base's worktree, or this checkout
         run: scripts/cluster.sh install
         env:
           CONTEXT: ${{ steps.context.outputs.name }}
           PROFILE: ${{ inputs.provider }}
           CLUSTER_OUTPUTS: ${{ runner.temp }}/outputs.json # $OUTPUTS
-          PLATFORM_REVISION: ${{ github.sha }}
+          PLATFORM_REVISION: ${{ steps.base.outputs.sha || github.sha }}
           ARGOCD_APPS: ${{ inputs.apps && '1' || '0' }}
           SLACK: "0"
           BACKUPS: "1"
@@ -171,14 +205,27 @@ jobs:
           # replica); empty, the profile's.
           STAGING_REPLICAS: ${{ inputs.staging-replicas }}
 
-      # Right after the install, not once the cloud has resized the control plane: its API
+      # The upgrade drill (PT-338): Argo CD moved from the base to this commit as a merge
+      # moves prod's, while shortly's /readyz is asked every second through the front door.
+      # Fails unless every Application from this repo runs this commit, Synced and Healthy,
+      # within 20 minutes, and /readyz is never unanswered longer than the node drill
+      # allows. The checks and the drills below run whatever it did, on what it left.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: '!cancelled() && steps.base.outputs.sha != '''' && steps.install.outcome == ''success'''
+      - name: The upgrade from ${{ steps.base.outputs.sha }}
+        id: upgrade
+        if: '!cancelled() && steps.base.outputs.sha != '''' && steps.install.outcome == ''success'''
+        timeout-minutes: 30
+        run: scripts/upgrade-drill.sh "$GITHUB_SHA"
+
+      # Right after the install and its upgrade, not once the cloud has resized the control plane: its API
       # server refuses connections for moments while it does (run 46761863944), and the
       # checks' kubectl calls try again through those (PT-146, scripts/lib/e2e-checks.sh's
       # kube). Waiting the resize out cost up to 8 minutes (run 46972964586). The first
       # line says whether it is still going on.
       - name: The apps, as kind's e2e checks them
         id: apps
-        if: inputs.apps
+        if: '!cancelled() && inputs.apps && steps.install.outcome == ''success'''
         timeout-minutes: 15
         run: |
           scripts/cloud-run.sh "$PROVIDER" control-plane "$OUTPUTS" "$RUN_ID"
