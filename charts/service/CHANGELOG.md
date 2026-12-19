@@ -7,7 +7,7 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
-## Unreleased
+## 1.13.0
 
 The migration Job's and each CronJob's pod get what the app's pod has (PT-327): the
 `imagePullSecrets`, `nodeSelector` and `tolerations` values, and a writable `/tmp` (a 16Mi
