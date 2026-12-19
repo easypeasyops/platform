@@ -15,6 +15,16 @@ emptyDir, as the root filesystem is read-only). An app that sets none of those v
 only the `/tmp` volume and mount added to its Job and CronJob pods; its Deployment and workers
 render as before. Affinity stays the app pod's.
 
+Argo CD no longer prunes or deletes what keeps a database turned off backed up and reachable
+(PT-326): the ObjectStore, the backup keys' ExternalSecret, the database's NetworkPolicy and
+its PodMonitor now carry `Prune=false,Delete=false` like the Cluster. The ScheduledBackup
+carries `Delete=false` only: it stays when the Application is deleted, and goes, with new base
+backups, when the database is turned off or the environment suspended, as before; WAL keeps
+archiving. Turning one of the others off alone (`networkPolicy.enabled`, `monitoring.enabled`,
+`credentials`, `backup.enabled`) leaves it too, and the Application OutOfSync until it is
+deleted by hand (docs/RUNBOOK.md, A database turned off: what stays). Nothing for an app to
+change: what renders for one that keeps its values gains only annotations, a minor version.
+
 ## 1.12.2
 
 No change to what renders: the same chart as 1.12.1 under a new version, released to prove

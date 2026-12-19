@@ -14,6 +14,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: service-<version>
   annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
     argocd.argoproj.io/sync-wave: "-3"
 spec:
   podSelector:
@@ -303,7 +304,8 @@ spec:
 #
 # Never pruned or deleted by Argo CD: turning `cluster.enabled` off, or deleting the
 # Application, leaves the database (and its volumes) in place. Removing it is a deliberate
-# `kubectl delete cluster`.
+# `kubectl delete cluster`. What keeps it archiving and reachable stays with it (PT-326); the
+# ScheduledBackup only when the Application is deleted. docs/RUNBOOK.md removes them.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -355,6 +357,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: service-<version>
   annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
     argocd.argoproj.io/sync-wave: "-3"
 spec:
   retentionPolicy: "7d"
@@ -372,7 +375,11 @@ spec:
 ---
 # Source: service/templates/database.yaml
 # A base backup on a schedule, and one as soon as the Cluster exists: a restore starts from a
-# base backup and replays WAL, so without one the archive restores nothing.
+# base backup and replays WAL, so without one the archive restores nothing. Kept when the
+# Application is deleted, but pruned, as before, when the database is turned off or the
+# environment suspended (PT-326): a pruned-proof one would back up a hibernated Cluster, and
+# its existence is what DatabaseBackupNotWatched and the restore drills count as a database
+# with backups. WAL archiving goes on through the kept ObjectStore.
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
@@ -384,6 +391,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: service-<version>
   annotations:
+    argocd.argoproj.io/sync-options: Delete=false
     argocd.argoproj.io/sync-wave: "-2"
 spec:
   schedule: "0 23 * * * *"

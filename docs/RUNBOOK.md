@@ -2387,6 +2387,31 @@ docker exec shortly-backups sh -c 'echo "fs.rm -r /buckets/cnpg-backups/<app>-<e
 It can't be undone. Check with the `fs.ls` above that the folder is gone and the others are
 still there.
 
+## A database turned off: what stays
+
+Argo CD never prunes or deletes the database the service chart's `templates/database.yaml`
+renders, nor what keeps it archiving and reachable (PT-326). With `database.cluster.enabled:
+false`, or the Application deleted, these stay: the Cluster `<release>-db` and its PVCs, the
+ObjectStore (WAL keeps archiving to the bucket), the NetworkPolicy (the app's pods still reach
+it), the PodMonitor, and with bucket keys the ExternalSecret `<release>-db-backup` and its
+Secret. The ScheduledBackup differs: it stays when the Application is deleted (base backups go
+on), but turning the database off prunes it, so new base backups stop there. The same goes for
+one of the others alone when its switch goes off (`credentials` off `keys`,
+`networkPolicy.enabled`, `monitoring.enabled`; `backup.enabled` keeps the ObjectStore and
+prunes the ScheduledBackup). The Application shows OutOfSync (those objects "require pruning")
+and `ArgoCDAppOutOfSync` fires until they're gone.
+
+To remove them, propose it and wait for Emrah's yes. Deleting the Cluster deletes its PVCs, so
+its data: if it may be needed, restore a copy first (below). The ScheduledBackup, where it is
+left, goes first, so no backup starts against a Cluster being deleted; its Backup objects go
+with it, while the backups in the bucket stay (The backup bucket, above):
+
+```sh
+kubectl -n <app>-<env> delete scheduledbackup/<release>-db --ignore-not-found
+kubectl -n <app>-<env> delete cluster/<release>-db objectstore.barmancloud.cnpg.io/<release>-db \
+  externalsecret/<release>-db-backup networkpolicy/<release>-db podmonitor/<release>-db --ignore-not-found
+```
+
 ## Restore an app database
 
 `scripts/restore-db.sh <app> <env>` restores the service chart's database `<app>-db` in

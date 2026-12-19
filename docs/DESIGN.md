@@ -117,7 +117,7 @@ to it (its name, image, env list, hostnames); the chart's defaults are productio
 | `canary` | An Argo Rollout in place of the Deployment (below) |
 | `monitoring` | A ServiceMonitor; from the one `clusterWide` release per cluster (prod), the app's PrometheusRules and dashboards, the platform's SLO dashboard among them |
 | `migrations` | A Job running the app's migration command before new pods start; a failure stops the release. Its pod gets the app pod's `imagePullSecrets`, `nodeSelector`, `tolerations` and writable `/tmp` (PT-327) |
-| `database.cluster` | The app's own Postgres on CloudNativePG: a `Cluster` `<release>-db` (never pruned by Argo CD), WAL archived continuously and a base backup hourly to the platform's bucket, network rules both ways. The app reads its URL from the Secret `<release>-db-app` |
+| `database.cluster` | The app's own Postgres on CloudNativePG: a `Cluster` `<release>-db`, WAL archived continuously and a base backup hourly to the platform's bucket, network rules both ways. The app reads its URL from the Secret `<release>-db-app`. Argo CD never prunes or deletes the Cluster or what keeps it archiving and reachable (PT-326): turned off, it stays until removed by hand (RUNBOOK); only its base-backup schedule goes |
 | `cronJobs`, `workers` | A CronJob or a Deployment per entry from the release image, with the app's env, pull secrets, node selector, tolerations and writable `/tmp`; labelled apart, so the HPA and the PDB don't count them; a network policy of their own |
 | `redis` | A single Redis 8 with an append-only file, reachable only from the chart's own pods; no password: the network policy is the boundary |
 | `secretEnv` | An ExternalSecret copying the app's keys from its store into `<release>-env` |
