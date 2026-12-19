@@ -3108,7 +3108,11 @@ waits until GCP has, before `destroy`.
 
 `gke-e2e.yml` (PT-120) does the run above as CI, Mondays at 05:41 in Los Angeles (06:41 in
 summer: the cron is 13:41 UTC) and on a merge that changes it (below): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
-install the platform at the run's commit with `PROFILE=gke`, the checks kind's e2e runs on
+install the platform with `PROFILE=gke` at the commit of the last green scheduled run, by
+that commit's own `cluster.sh`, then the upgrade drill (`scripts/upgrade-drill.sh`, PT-338:
+Argo CD moved to the run's commit as a merge moves prod's, while shortly's `/readyz` is
+asked through the front door every second; with no green scheduled run, or apps off, the
+run's commit is installed fresh and there is no upgrade), the checks kind's e2e runs on
 every app namespace (`scripts/cloud-run.sh gke check`, the same `scripts/lib/e2e-checks.sh`;
 its step 6 dry-runs a foreign image and an unreleased one of the app, and fails unless
 `app-allowed-images` and `require-release-provenance` refuse them by name, PT-171, PT-257),
@@ -3140,7 +3144,7 @@ It is dormant until the foundation is bootstrapped: it skips without
   is GCP's (auth and `gcloud`) is in the GKE hooks, `scripts/cloud/gke.sh` and
   `.github/actions/setup-gke`. DESIGN.md, The GKE run, lists the hooks.
 - **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
-  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/cloud/gke.sh`,
+  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/upgrade-drill.sh`, `scripts/cloud/gke.sh`,
   `scripts/lib/e2e-checks.sh`, `scripts/lib/alert-drill.sh`, `.github/actions/setup-gke/**`,
   `.github/workflows/cloud-run.yml` or `.github/workflows/gke-e2e.yml`, apps on. Everything else
   on main waits for Monday. One run at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
@@ -3157,6 +3161,11 @@ It is dormant until the foundation is bootstrapped: it skips without
   database primary: the drill's `primary ... on <node>; shortly's pods on: ...` line says
   where they were. Check `gh run list -w gke-e2e.yml` first: a dispatch queued behind a
   running run cancels an older pending one (the `gke-e2e` concurrency group).
+- **An upgrade from a given commit** (PT-338): `-f upgrade_from=<full SHA>` (`eks-e2e.yml`
+  takes it too) installs that commit, which may be on any branch, and upgrades to main.
+  To see the upgrade drill go red, commit a change Argo CD can't apply in place (an
+  immutable field, such as a Deployment's `spec.selector`) on a branch, and upgrade from
+  that commit. Such a run neither opens nor closes the issue.
 - **A failure reaches you** as the issue "GKE e2e is red" (PT-140, the `report` job,
   `scripts/run-issue.sh`, the nightly's mechanism): a red run, scheduled or by hand, opens
   it, or comments on it while it's open, with the run's link, its ID and its first red step
@@ -3170,6 +3179,7 @@ It is dormant until the foundation is bootstrapped: it skips without
   ones before them did (PT-316), each removing what it made when it fails, and the issue
   names only the first red step. A skipped drill means its setup failed: *Create the
   cluster*, *Install the platform* or (with apps) *The apps, as kind's e2e checks them*.
+  A red upgrade drill doesn't skip them: they run on what it left.
   The Watchdog step and the alert drill share the `watchdog-probe` receiver, so a red
   Watchdog usually turns the alert drill red too: one failure, not two.
   - *Create the cluster*: Terraform's error; quota or the free trial's CPU cap shows here.
@@ -3215,6 +3225,13 @@ It is dormant until the foundation is bootstrapped: it skips without
     line; read it as Restore drills, below, says, with "credentials" meaning the copy's
     workload identity (`restore-drill` namespace, `backup_principals`), not `drill-backup`.
     The backups, Clusters and Jobs it lists follow.
+  - *The upgrade from <sha>*: the `FAIL:` line says which limit broke. `isn't on <sha>`:
+    an Application didn't sync the run's commit, Synced and Healthy, within
+    `UPGRADE_DRILL_WAIT` (20 minutes); `scripts/platform-status.py`'s lines above it name
+    each one and why, and *Argo CD state (on failure)* has the sync's error (an immutable
+    field shows there). `unanswered for <n>s in one stretch`: shortly's `/readyz` failed
+    longer than the node drill allows (30 s) while the platform moved. *The commit to
+    upgrade from* says which commit was installed first.
   - *The node drill*: the `FAIL:` line says which limit broke. Not 2 ready instances or
     one node: the profile's `appValues`/`frontDoorReplicas` didn't reach the cluster, or the
     node pool isn't two (PR #931). No new primary: CloudNativePG didn't switch over off the
@@ -3286,7 +3303,7 @@ skips without the repository variable `AWS_CI_ROLE_ARN` (The AWS foundation, abo
 CI role admits a token from main only. Target: under 45 minutes, teardown included. Not
 part of the `ci` gate. Mondays at the GKE run's time (13:41 UTC), so both run on the same
 commit, and on a merge that changes what it tests: `infra/aws/**`, `deploy/profiles/eks/**`,
-`scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
+`scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/upgrade-drill.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
 `scripts/lib/alert-drill.sh`, `.github/actions/setup-eks/**`, `.github/workflows/cloud-run.yml` or
 `.github/workflows/eks-e2e.yml`. One at a time (the `eks-e2e` concurrency group). A cluster
 made by hand in the account (a laptop run) collides with it on the secrets' names, and the

@@ -52,7 +52,11 @@ def _problems(steps: list[dict[str, Any]]) -> list[str]:
         names.index("Alertmanager delivers the Watchdog") < at < names.index("The restore drill")
     ):
         problems.append("not between the Watchdog and the restore drill")
-    if not any("astral-sh/setup-uv@" in s.get("uses", "") for s in steps[:at]):
+    # its own, gated as it is: the upgrade's (PT-338) runs before and says nothing of apps
+    if not any(
+        "astral-sh/setup-uv@" in s.get("uses", "") and s.get("if") == WITH_APPS_IF
+        for s in steps[:at]
+    ):
         problems.append("no setup-uv before it")
     return problems
 
@@ -63,7 +67,12 @@ def test_the_new_app_step_runs_between_the_watchdog_and_the_drill_with_uv() -> N
     script, and sits where the cluster is up and checked but before the drill ends the run."""
     assert _problems(_run_steps()) == []
     setup = [s for s in _run_steps() if "astral-sh/setup-uv@" in s.get("uses", "")]
-    assert [s.get("if") for s in setup] == [WITH_APPS_IF]
+    # the upgrade's (PT-338) first, gated on its base; then the app step's own, on the apps
+    assert [s.get("if") for s in setup][1:] == [WITH_APPS_IF]
+    assert len(setup) == 2
+    steps = _run_steps()
+    apps_check = [s.get("name") for s in steps].index("The apps, as kind's e2e checks them")
+    assert steps.index(setup[0]) < apps_check < steps.index(setup[1])
 
 
 def test_the_workflow_check_notices_a_missing_or_misplaced_step() -> None:

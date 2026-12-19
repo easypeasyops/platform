@@ -45,8 +45,8 @@ def test_a_dispatch_can_ask_for_staging_replicas_and_such_a_run_reports_nothing(
         if s.get("name") == "Open, update or close the run's issue"
     ]
     assert report["if"] == (
-        "inputs.staging_replicas == '' && (needs.eks.result == 'failure'"
-        " || github.event_name != 'workflow_dispatch' || inputs.apps)"
+        "inputs.staging_replicas == '' && inputs.upgrade_from == '' && (needs.eks.result"
+        " == 'failure' || github.event_name != 'workflow_dispatch' || inputs.apps)"
     )
 
 

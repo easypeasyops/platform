@@ -23,6 +23,7 @@ on:
       - scripts/canary-drill.sh
       - scripts/cloud-new-app.sh
       - scripts/node-drill.sh
+      - scripts/upgrade-drill.sh
       - scripts/cloud/eks.sh
       - scripts/lib/e2e-checks.sh
       - scripts/lib/alert-drill.sh
@@ -42,9 +43,17 @@ on:
         description: "shortly-staging's app replicas for this run (empty: the profile's)"
         type: string
         default: ""
+      # The commit installed first and upgraded from (PT-338): a red demo's breaking change
+      # is a commit on a branch. For that run only; a schedule or a push upgrades from the
+      # last green scheduled run.
+      upgrade_from:
+        description: "The commit to install, then upgrade from (empty: the last green scheduled run's)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
+  actions: read # cloud-run.yml's base: the last green scheduled run (PT-338)
   id-token: write # the OIDC token the CI role is assumed with (cloud-run.yml)
 
 # One run at a time: the reaper takes anything older than a run, and the leftovers check
@@ -64,6 +73,7 @@ jobs:
       state-bucket: ${{ vars.AWS_ACCOUNT_ID }}-tfstate
       auth-identity: ${{ vars.AWS_CI_ROLE_ARN }}
       staging-replicas: ${{ inputs.staging_replicas }}
+      upgrade-from: ${{ inputs.upgrade_from }}
 
   # As gke-e2e.yml's: a red run opens or comments on the issue "EKS e2e is red", a green run
   # that checked the apps closes it (scripts/run-issue.sh). Cancelled or skipped: nothing.
@@ -81,8 +91,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Open, update or close the run's issue
-        # A run with staging_replicas isn't the profile's: it neither opens nor closes it.
-        if: inputs.staging_replicas == '' && (needs.eks.result == 'failure' || github.event_name != 'workflow_dispatch' || inputs.apps)
+        # A run with staging_replicas or upgrade_from isn't the profile's: it neither opens nor closes it.
+        if: inputs.staging_replicas == '' && inputs.upgrade_from == '' && (needs.eks.result == 'failure' || github.event_name != 'workflow_dispatch' || inputs.apps)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

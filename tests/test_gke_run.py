@@ -134,10 +134,16 @@ WITH_APPS_IF = f"!cancelled() && inputs.apps && {_CLUSTER_UP} && steps.apps.outc
 
 def test_the_checks_start_right_after_the_install() -> None:
     """PT-146: no wait for GKE's control-plane resize in between (up to 8 minutes in run
-    46972964586); the checks' kubectl calls try again through its refusals."""
-    names = [s.get("name", "") for s in _run_steps()]
-    install = names.index(INSTALL)
-    assert names[install + 1] == "The apps, as kind's e2e checks them"
+    46972964586); the checks' kubectl calls try again through its refusals. PT-338: only the
+    upgrade (its setup-uv and its step) runs between them, and it takes no such wait."""
+    steps = _run_steps()
+    names = [s.get("name", "") for s in steps]
+    between = steps[names.index(INSTALL) + 1 : names.index(APPS_CHECK)]
+    assert [(s.get("uses", "").split("@")[0], s.get("id")) for s in between] == [
+        ("astral-sh/setup-uv", None),
+        ("", "upgrade"),
+    ]
+    assert not [s for s in between if "control-plane" in s.get("run", "")]
 
 
 def _kube(tmp_path: Path, errors: list[str]) -> subprocess.CompletedProcess[str]:
@@ -496,7 +502,11 @@ def test_the_steps_the_drills_condition_on_have_ids() -> None:
     assert steps["Create the cluster"]["id"] == "create"
     assert steps[INSTALL]["id"] == "install"
     assert steps[APPS_CHECK]["id"] == "apps"
-    assert steps[APPS_CHECK]["if"] == "inputs.apps"
+    assert steps["The commit to upgrade from"]["id"] == "base"
+    # PT-338: a red upgrade doesn't skip the apps' check; a failed install does
+    assert steps[APPS_CHECK]["if"] == (
+        "!cancelled() && inputs.apps && steps.install.outcome == 'success'"
+    )
 
 
 def _drill_steps() -> dict[str, dict[str, Any]]:
@@ -555,9 +565,154 @@ def test_a_dispatch_can_ask_for_staging_replicas_and_such_a_run_reports_nothing(
         if s.get("name") == "Open, update or close the run's issue"
     ]
     assert report["if"] == (
-        "inputs.staging_replicas == '' && (needs.gke.result == 'failure'"
-        " || github.event_name != 'workflow_dispatch' || inputs.apps)"
+        "inputs.staging_replicas == '' && inputs.upgrade_from == '' && (needs.gke.result"
+        " == 'failure' || github.event_name != 'workflow_dispatch' || inputs.apps)"
     )
+
+
+BASE = "The commit to upgrade from"
+# PT-338: the upgrade runs when there is a base, on an install that succeeded.
+UPGRADE_IF = "!cancelled() && steps.base.outputs.sha != '' && steps.install.outcome == 'success'"
+
+
+def test_the_platform_is_installed_from_the_base_commit_and_its_own_installer() -> None:
+    """PT-338: the base step comes before the install, which runs in the base's worktree (its
+    own cluster.sh) and pins Argo CD to the base's commit; with no base both fall back to
+    this checkout and this commit."""
+    steps = _run_steps()
+    names = [s.get("name", "") for s in steps]
+    assert names.count(BASE) == 1
+    assert names.index(BASE) < names.index(INSTALL)
+    assert steps[names.index(BASE)]["id"] == "base"
+    install = steps[names.index(INSTALL)]
+    assert install["working-directory"] == "${{ steps.base.outputs.dir }}"
+    assert install["env"]["PLATFORM_REVISION"] == "${{ steps.base.outputs.sha || github.sha }}"
+    assert install["run"].strip() == "scripts/cluster.sh install"
+
+
+def test_the_upgrade_runs_between_the_install_and_the_apps_check_on_this_commit() -> None:
+    """PT-338: scripts/upgrade-drill.sh is given this commit; with a base, and only after an
+    install that succeeded (so a failed install isn't an upgrade failure too), whatever the
+    steps before it did; its own setup-uv has the same condition."""
+    steps = _run_steps()
+    names = [s.get("name", "") for s in steps]
+    (upgrade,) = [s for s in steps if s.get("id") == "upgrade"]
+    at = steps.index(upgrade)
+    assert names.index(INSTALL) < at < names.index(APPS_CHECK)
+    assert upgrade["name"] == "The upgrade from ${{ steps.base.outputs.sha }}"
+    assert upgrade["if"] == UPGRADE_IF
+    assert upgrade["run"].strip() == 'scripts/upgrade-drill.sh "$GITHUB_SHA"'
+    assert upgrade["timeout-minutes"]
+    assert steps[at - 1]["uses"].startswith("astral-sh/setup-uv@")
+    assert steps[at - 1]["if"] == UPGRADE_IF
+
+
+@pytest.mark.parametrize(("caller", "job"), [("gke-e2e.yml", "gke"), ("eks-e2e.yml", "eks")])
+def test_both_callers_pass_the_upgrade_commit_and_a_run_with_one_reports_nothing(
+    caller: str, job: str
+) -> None:
+    """PT-338: a dispatch's upgrade_from reaches cloud-run.yml as upgrade-from; the caller and
+    the called workflow both grant `actions: read` (the called one can't have more than its
+    caller) for the last green scheduled run; a run with upgrade_from isn't the profile's, so
+    it neither opens nor closes the issue; a change to the drill's script runs the cloud run."""
+    workflow = _workflow(caller)
+    declared = workflow[True]["workflow_dispatch"]["inputs"]["upgrade_from"]  # type: ignore[index]
+    assert (declared["type"], declared["default"]) == ("string", "")
+    assert workflow["jobs"][job]["with"]["upgrade-from"] == "${{ inputs.upgrade_from }}"
+    assert workflow["permissions"]["actions"] == "read"
+    assert _workflow("cloud-run.yml")["permissions"]["actions"] == "read"
+    called = _workflow("cloud-run.yml")[True]["workflow_call"]["inputs"]["upgrade-from"]  # type: ignore[index]
+    assert (called["type"], called["default"]) == ("string", "")
+    assert "scripts/upgrade-drill.sh" in workflow[True]["push"]["paths"]  # type: ignore[index]
+    (report,) = [
+        s
+        for s in workflow["jobs"]["report"]["steps"]
+        if s.get("name") == "Open, update or close the run's issue"
+    ]
+    assert "inputs.upgrade_from == ''" in report["if"]
+    assert "inputs.staging_replicas == ''" in report["if"]
+
+
+def _base(
+    tmp_path: Path, *, upgrade_from: str = "", apps: str = "true", last_green: str = ""
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str], list[str]]:
+    """The run script of cloud-run.yml's base step, as the runner runs it (`bash -e -o
+    pipefail`), with a fake gh whose last green scheduled run is `last_green` ("" for none)
+    and a fake git. Returns the run, the $GITHUB_OUTPUT it wrote, and the gh and git calls."""
+    (run,) = [s for s in _run_steps() if s.get("id") == "base"]
+    script = tmp_path / "step.sh"
+    script.write_text(run["run"])
+    calls = tmp_path / "calls"
+    for tool, answer in (("gh", f'echo "{last_green}"'), ("git", "")):
+        (tmp_path / tool).write_text(f'#!/usr/bin/env bash\necho "{tool} $*" >>{calls}\n{answer}\n')
+        (tmp_path / tool).chmod(0o755)
+    output = tmp_path / "output"
+    output.touch()
+    done = subprocess.run(
+        ["bash", "-e", "-o", "pipefail", str(script)],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "PROVIDER": "gke",
+            "GITHUB_SHA": "c" * 40,
+            "GITHUB_WORKSPACE": "/work",
+            "RUNNER_TEMP": f"{tmp_path}/runner",
+            "GITHUB_OUTPUT": str(output),
+            "FROM": upgrade_from,
+            "APPS": apps,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    written = dict(ln.split("=", 1) for ln in output.read_text().splitlines())
+    return done, written, calls.read_text().splitlines() if calls.exists() else []
+
+
+def test_the_base_step_refuses_anything_but_a_full_commit_sha(tmp_path: Path) -> None:
+    """PT-338: a branch name or a short SHA could move or be ambiguous; the run fails at once,
+    before it asks GitHub for anything or makes a cluster."""
+    for bad in ("main", "abc1234", "A" * 40):
+        run, written, calls = _base(tmp_path, upgrade_from=bad)
+        assert run.returncode == 1, bad
+        assert "upgrade-from: not a full commit SHA" in run.stdout
+        assert written == {}, bad
+        assert calls == [], bad
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},  # no green scheduled run yet
+        {"apps": "false", "last_green": "b" * 40},  # no apps: the drill probes shortly
+        {"upgrade_from": "c" * 40},  # a base that is this commit upgrades nothing
+        {"last_green": "c" * 40},
+    ],
+)
+def test_without_a_different_base_the_platform_is_installed_fresh_from_this_checkout(
+    tmp_path: Path, kwargs: dict[str, str]
+) -> None:
+    run, written, calls = _base(tmp_path, **kwargs)
+    assert run.returncode == 0, run.stderr
+    assert written == {"dir": "/work"}  # no sha: the upgrade steps are skipped
+    assert not [c for c in calls if c.startswith("git")]
+    if kwargs.get("apps") == "false":
+        assert calls == []  # gh isn't even asked
+
+
+def test_the_base_is_a_dispatchs_commit_else_the_last_green_scheduled_runs(tmp_path: Path) -> None:
+    run, written, calls = _base(tmp_path, last_green="b" * 40)
+    assert run.returncode == 0, run.stderr
+    base = f"{tmp_path}/runner/base"
+    assert written == {"sha": "b" * 40, "dir": base}
+    (ask,) = [c for c in calls if c.startswith("gh")]
+    assert "--workflow gke-e2e.yml --event schedule --status success" in ask
+    assert f"git fetch --quiet --depth=1 origin {'b' * 40}" in calls
+    assert f"git worktree add --quiet --detach {base} {'b' * 40}" in calls
+    (tmp_path / "dispatch").mkdir()
+    run, written, calls = _base(tmp_path / "dispatch", upgrade_from="a" * 40, last_green="b" * 40)
+    assert written == {"sha": "a" * 40, "dir": f"{tmp_path}/dispatch/runner/base"}
+    assert not [c for c in calls if c.startswith("gh")]
 
 
 def _fake_drill_kubectl(tmp_path: Path, job: str, log: str) -> Path:
@@ -918,6 +1073,7 @@ def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
         "scripts/canary-drill.sh",
         "scripts/cloud-new-app.sh",
         "scripts/node-drill.sh",
+        "scripts/upgrade-drill.sh",
         "scripts/cloud/gke.sh",
         "scripts/lib/e2e-checks.sh",
         "scripts/lib/alert-drill.sh",
