@@ -119,7 +119,8 @@ and its CI takes about a minute.
 
 CI (`apps` job, `scripts/check-apps.py`) checks each env file the way Argo CD will use it: the
 project allows it, the digest is a release of that version whose provenance verifies, and the
-chart renders with the app's values fetched from its repo. Move a chart pin one environment at
+chart renders with the app's values fetched from its repo (a tool's, in this repo, from the
+PR's own checkout). Move a chart pin one environment at
 a time, staging first.
 
 ## Releasing the service chart

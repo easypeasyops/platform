@@ -171,7 +171,8 @@ since 1.0.0: a change an app must react to is a major version (`CHANGELOG.md`, w
 `chart changelog` job requires a line in for every template or values change). Apps are
 pinned by digest, one environment per PR, staging first; `scripts/check-apps.py` verifies in
 CI that each pinned digest is a release whose provenance verifies and that the chart
-renders with the app's values fetched from its repo. Staging first is checked, not only
+renders with the app's values fetched from its repo (a tool's values, in this repo, from the
+PR's own checkout, PT-325). Staging first is checked, not only
 followed: `scripts/check-prod-follows-staging.py` refuses a prod pin to a chart digest that
 staging has not had on main, so staging and prod can't move in one PR (PT-175). Being on main
 isn't having run: a chart new to prod also needs staging's Application to have been Synced

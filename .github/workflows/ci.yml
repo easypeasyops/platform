@@ -162,7 +162,8 @@ jobs:
 
   # apps/: what Argo CD will do with every env file (scripts/check-apps.py): its project
   # allows it, its chart digest is a released, verified service chart of the version it
-  # names, and the chart renders with the app's values from the app's repo. Then the
+  # names, and the chart renders with the app's values from the app's repo (a tool's from
+  # this checkout, PT-325). Then the
   # renders, the ApplicationSet and the AppProjects are schema-validated. And prod's chart
   # digest is one staging has had on main (PT-175) and ran Synced and Healthy (PT-189).
   apps:
@@ -324,7 +325,7 @@ jobs:
   # Each tool's deploy values (tools/<app>/deploy/), as an app's own CI checks them: the SLO
   # rules are what this commit's generator writes from their spec, and each environment
   # renders with the released service chart, as Argo CD will, and passes the schemas. The
-  # chart is the release apps/<app>/envs/ pin: move CHART with them.
+  # chart is the digest that environment's apps/<app>/envs/<env>.yaml pins (PT-325).
   tools-deploy:
     name: tools deploy values
     needs: tools-scope
@@ -332,7 +333,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      CHART: oci://ghcr.io/${{ github.repository_owner }}/charts/service@sha256:df51161143266cc5d10dc92148e1baae931d5c65adfa7a46ecba8e5ef866f8ff # 1.6.0
+      CHART: oci://ghcr.io/${{ github.repository_owner }}/charts/service
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -362,12 +363,15 @@ jobs:
           for env_file in */deploy/envs/*.yaml; do
             app=${env_file%%/*} env=$(basename "$env_file" .yaml)
             digest=$(yq -r '.image.digest // ""' "$env_file")
+            pin=../apps/$app/envs/$env.yaml
+            [[ -f "$pin" ]] || { echo "::error::$env_file: no $pin pins its chart"; exit 1; }
+            chart=$(yq -r '.chart.digest' "$pin")
             # The cluster-wide environment ships the SLO rules (prod, or a tool's ops).
             slo=()
             if [[ "$env" =~ ^(ops|prod)$ && -f "$app/deploy/service/slo-rules.values.yaml" ]]; then
               slo=(--values "$app/deploy/service/slo-rules.values.yaml")
             fi
-            helm template "$app" "$CHART" --namespace "$app-$env" \
+            helm template "$app" "$CHART@$chart" --namespace "$app-$env" \
               --values "$app/deploy/service/values.yaml" "${slo[@]}" --values "$env_file" \
               --set "image.digest=${digest:-$placeholder}" \
               --kube-version "$K8S_VERSION" \

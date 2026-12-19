@@ -17,7 +17,8 @@ For each apps/<app>/envs/<env>.yaml (the ApplicationSet's input):
   3. the chart digest is published, and is the version the file says; with VERIFY=1, the
      platform's release workflow signed it (gh attestation verify, as the file asks);
   4. the chart at that digest renders with the app's values files, fetched from its repo at
-     the named revision and layered in order, as Argo CD will render them. The renders are
+     the named revision and layered in order, as Argo CD will render them; a tool's values
+     in this repo are read from the checkout, so a PR's own change renders. The renders are
      written to --out for kubeconform;
   5. a render with the chart's rbac.clusterRead objects (a ClusterRole and its binding) is
      from an app in CLUSTER_READ_APPS whose project allows them by name. Argo CD refuses to
@@ -98,6 +99,17 @@ def raw_url(repo: str, revision: str, path: str) -> str:
     return f"https://raw.githubusercontent.com/{repo[len(prefix) : -len('.git')]}/{revision}/{path}"
 
 
+def values_file(repo: str, revision: str, path: str) -> bytes:
+    """A values file as Argo CD will read it. This repo's (a tool's) come from the checkout,
+    so a PR's own change is what renders with its pinned chart (PT-325); an app repo's are
+    fetched at the revision its env file names."""
+    if repo == PLATFORM:
+        return (ROOT / path).read_bytes()
+    with urllib.request.urlopen(raw_url(repo, revision, path), timeout=30) as r:  # noqa: S310
+        data: bytes = r.read()
+    return data
+
+
 def cluster_read_objects(namespace: str) -> list[dict[str, str]]:
     """What rbac.clusterRead renders cluster-scoped in a namespace, as a project's
     clusterResourceWhitelist names it (charts/service/templates/rbac.yaml)."""
@@ -176,8 +188,7 @@ def check(env_file: Path, out: Path) -> None:
         for i, path in enumerate(files):
             local = Path(tmp) / f"{i}-{Path(path).name}"
             try:
-                with urllib.request.urlopen(raw_url(repo, revision, path), timeout=30) as r:  # noqa: S310
-                    local.write_bytes(r.read())
+                local.write_bytes(values_file(repo, revision, path))
             except Exception as e:
                 return fail(where, f"values file {path} at {repo}@{revision}: {e}")
             args += ["--values", str(local)]
