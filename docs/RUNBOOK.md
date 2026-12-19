@@ -373,6 +373,12 @@ be read, no fix for this problem was reverted, and the allowlist says `alone` fo
 (PT-323, above). Otherwise the run only tickets, and
 `check.log` says why (`ticket only: ...`).
 
+An allowlist that doesn't parse (a bad edit, a half-written file) doesn't stop the check
+(PT-333): its runs only ticket, as usual, `check.log` and the run's Slack post say
+`The allowlist can't be read (<the parse error>)`, an open agent PR is held (and the check
+pauses) as if it changed a `never` path, and alerts wait the default 15-minute settle.
+Fix the file; the next check reads it again.
+
 Every check, for the agent's PRs:
 
 - **Open:** the check, not the agent, turns on squash auto-merge. It holds the PR instead
