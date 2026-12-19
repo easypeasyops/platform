@@ -481,7 +481,7 @@ a green drill closes it. The issue and `drill.log` say why. To read one:
   decoy's merge time; compare it with the agent's PR's merge.
 - *the drill itself failed* or *PUT BACK FAILED*: the drill's own PR or wait broke. Check
   oncall-drill's open PRs and `staging.yaml` on main, and put it back by hand with a PR if
-  needed (or let the next drill do it from `drill.lock`, above). After a `platform` drill also check this
+  needed, then remove `drill.lock` if it is left. After a `platform` drill also check this
   repo's open `drill/platform-*` PRs, `apps/oncall-drill/envs/staging.yaml` on main
   (`revision: main`), and oncall-drill's `drill/pinned-*` branches (delete them once
   staging is Synced and Healthy). After a `decoy`, also the check's revert PR here,
