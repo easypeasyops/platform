@@ -38,6 +38,10 @@ components:
   # get from Slack (RUNBOOK, Slack alerts). cluster.sh sets it: on unless SLACK=0, and only
   # where the store has the token (without it, `up` fails after the rest is up).
   slack: true
+  # Grafana's read-only login `viewer` (PT-345): needs its password in the store, which
+  # cluster.sh create writes from Keychain on kind. Off by default; cluster.sh sets it only
+  # where the store has it (without, the monitoring Application would wait on its Secret).
+  grafanaViewer: false
   policies: true
   backups: true
   # The resource metrics API (cluster contract, resource metrics): off where the cluster

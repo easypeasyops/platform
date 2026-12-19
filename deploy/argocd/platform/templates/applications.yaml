@@ -217,7 +217,14 @@ spec:
 # store (deploy/secrets/monitoring.yaml). With `components.slack`, also the ExternalSecret
 # for Slack's bot token (deploy/secrets/alertmanager-slack.yaml); without, neither it nor
 # Alertmanager's mount of its Secret: both would wait for good on a token nobody loaded.
-{{- $slackFiles := ternary "deploy/secrets/{monitoring.yaml,alertmanager-slack.yaml}" "deploy/secrets/monitoring.yaml" $v.components.slack }}
+{{- /* With `components.grafanaViewer`, also the ExternalSecret for the read-only login's
+password (deploy/secrets/grafana-viewer.yaml) and the container beside Grafana that makes
+the user `viewer` with it (files/grafana-viewer.py, PT-345); without, neither: the
+ExternalSecret would wait for good on a password the store doesn't have. */}}
+{{- $secretFiles := list "monitoring.yaml" }}
+{{- if $v.components.slack }}{{ $secretFiles = append $secretFiles "alertmanager-slack.yaml" }}{{ end }}
+{{- if $v.components.grafanaViewer }}{{ $secretFiles = append $secretFiles "grafana-viewer.yaml" }}{{ end }}
+{{- $extra := ternary "deploy/secrets/monitoring.yaml" (printf "deploy/secrets/{%s}" (join "," $secretFiles)) (eq (len $secretFiles) 1) }}
 {{- $noSlack := ternary (dict) (dict "alertmanager" (dict "alertmanagerSpec" (dict "secrets" (list)))) $v.components.slack }}
 {{- /* With components.traces, Grafana's Tempo data source, as a datasources file of its own
 beside monitoring-values.yaml's (a map key, so it adds to that file instead of replacing it).
@@ -229,10 +236,25 @@ Without, the values are what they were: the render is unchanged. */}}
 {{- $tempo := dict "name" "Tempo" "type" "tempo" "uid" "tempo" "access" "proxy" "url" "http://tempo.traces.svc:3200" "jsonData" (dict "tracesToLogsV2" $toLogs) }}
 {{- $_ := set $noSlack "grafana" (dict "datasources" (dict "tempo.yaml" (dict "apiVersion" 1 "datasources" (list $tempo)))) }}
 {{- end }}
+{{- /* The viewer's container: the dashboard sidecar's image (Grafana's chart fills it in:
+extraContainers as a string goes through its tpl), so no image of its own. The password
+Secret is optional, so a pod never waits on it; without it the container idles. */}}
+{{- if $v.components.grafanaViewer }}
+{{- $env := list
+  (dict "name" "PYTHONDONTWRITEBYTECODE" "value" "1")
+  (dict "name" "GF_ADMIN_USER" "valueFrom" (dict "secretKeyRef" (dict "name" "grafana-admin" "key" "admin-user")))
+  (dict "name" "GF_ADMIN_PASSWORD" "valueFrom" (dict "secretKeyRef" (dict "name" "grafana-admin" "key" "admin-password")))
+  (dict "name" "VIEWER_PASSWORD" "valueFrom" (dict "secretKeyRef" (dict "name" "grafana-viewer" "key" "password" "optional" true))) }}
+{{- $security := dict "allowPrivilegeEscalation" false "readOnlyRootFilesystem" true "runAsNonRoot" true "capabilities" (dict "drop" (list "ALL")) "seccompProfile" (dict "type" "RuntimeDefault") }}
+{{- $container := dict "name" "grafana-viewer" "image" "{{ .Values.sidecar.image.registry }}/{{ .Values.sidecar.image.repository }}:{{ .Values.sidecar.image.tag }}" "command" (list "python" "-c" ($.Files.Get "files/grafana-viewer.py")) "env" $env "securityContext" $security "resources" (dict "requests" (dict "cpu" "5m" "memory" "24Mi") "limits" (dict "memory" "48Mi")) }}
+{{- $grafana := get $noSlack "grafana" | default (dict) }}
+{{- $_ := set $grafana "extraContainers" (toYaml (list $container)) }}
+{{- $_ := set $noSlack "grafana" $grafana }}
+{{- end }}
 {{ include "platform.meta" (dict "name" "monitoring" "wave" 0) }}
 spec:
   project: platform
-  {{- include "platform.chartSources" (dict "root" $ "chart" $v.charts.kubePrometheusStack "release" "monitoring" "values" "deploy/kind/monitoring-values.yaml" "extra" $slackFiles "valuesObject" $noSlack) | nindent 2 }}
+  {{- include "platform.chartSources" (dict "root" $ "chart" $v.charts.kubePrometheusStack "release" "monitoring" "values" "deploy/kind/monitoring-values.yaml" "extra" $extra "valuesObject" $noSlack) | nindent 2 }}
   destination: { server: {{ $dest }}, namespace: monitoring }
   # Every pod of the stack and of VictoriaLogs meets "restricted" (tests/test_platform.py);
   # node-exporter, which never could, has a namespace of its own (below).

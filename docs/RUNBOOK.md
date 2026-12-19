@@ -28,6 +28,7 @@ newer; `scripts/install-prereqs.sh` installs them).
 | Every app's state | `kubectl -n argocd get applications` (`<app>-<env>`) |
 | Argo CD UI | http://argocd.localhost:8090, user `admin`; password: `security find-generic-password -s easypeasyops-argocd-admin -w`, the same after every rebuild (PT-204). Without Keychain (Linux): `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d` |
 | Grafana | http://grafana.localhost:8090, user `admin`; password: `security find-generic-password -s easypeasyops-grafana-admin -w`, the same after every rebuild (PT-204). Without Keychain (Linux): `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' \| base64 -d` |
+| Grafana, read only (mcp-grafana, other tools) | The same address, user `viewer` (Viewer role: reads dashboards, can't edit); password: `security find-generic-password -s easypeasyops-grafana-viewer -w`. The `grafana-viewer` container in Grafana's pod makes the user at every start (PT-345); `cluster.sh create` writes the password, and `up` or `install` turns the viewer on where the store has it. The laptop's `~/.local/bin/mcp-grafana-kind` logs in with it |
 | Prometheus UI (targets, rules, alerts) | http://prometheus.localhost:8090 |
 | Alertmanager UI (routing, silences) | http://alertmanager.localhost:8090 |
 | Alerts firing now (read only) | `scripts/alerts-firing.sh [<namespace>]` (Slack alerts) |
@@ -1658,6 +1659,7 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | Store Secret | Made by | Copied to |
 | --- | --- | --- |
 | `grafana-admin` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-admin`), or new and saved there; immutable (PT-204) | `monitoring` (Grafana's admin login) |
+| `grafana-viewer` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-viewer`), or new and saved there; immutable (PT-345) | `monitoring` (Grafana's read-only login `viewer`), only where `up` or `install` found it in the store (`components.grafanaViewer`) |
 | `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
 | `<app>` | `new-app.py staging <app> --env-file <dotenv file>`, once its platform PR (which adds the app's store) has merged; without `--env-file`, its last line gives the `scripts/load-app-env.sh <app> <dotenv file>` to run. Either saves the keys in Keychain too; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run `load-app-env.sh` again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
@@ -1673,6 +1675,14 @@ security delete-generic-password -s easypeasyops-grafana-admin
 kubectl -n secret-store delete secret grafana-admin
 scripts/cluster.sh create
 kubectl -n monitoring annotate externalsecret grafana-admin force-sync=$(date +%s) --overwrite
+kubectl -n monitoring rollout restart deploy/grafana
+
+# Grafana's viewer password: the same, with its names; the container beside Grafana reads
+# it at start and resets the user's password
+security delete-generic-password -s easypeasyops-grafana-viewer
+kubectl -n secret-store delete secret grafana-viewer
+scripts/cluster.sh create
+kubectl -n monitoring annotate externalsecret grafana-viewer force-sync=$(date +%s) --overwrite
 kubectl -n monitoring rollout restart deploy/grafana
 
 # Argo CD's admin password: delete Keychain's (and the initial one create would adopt), and

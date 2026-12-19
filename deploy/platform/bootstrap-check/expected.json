@@ -2,6 +2,7 @@
   "optional": [
     "appValues.shortly-staging.replicaCount",
     "components.apps",
+    "components.grafanaViewer",
     "components.traces",
     "profile"
   ],
