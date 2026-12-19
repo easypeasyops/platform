@@ -24,9 +24,9 @@ def _function(text: str, name: str) -> str:
     return "\n".join(lines[start : end + 1])
 
 
-def _root_params(tmp_path: Path, **env: str) -> list[dict[str, object]]:
-    """root_params false, on a cloud's install (CLUSTER_OUTPUTS and Argo CD's apps), with a
-    kubectl that says the node is amd64 and `env` over the environment."""
+def _root_params(tmp_path: Path, *args: str, **env: str) -> list[dict[str, object]]:
+    """root_params false `args`, on a cloud's install (CLUSTER_OUTPUTS and Argo CD's apps),
+    with a kubectl that says the node is amd64 and `env` over the environment."""
     text = CLUSTER_SH.read_text()
     names = ("on", "bool", "apps_in_chart", "root_params")
     functions = "\n".join(_function(text, n) for n in names)
@@ -40,7 +40,7 @@ def _root_params(tmp_path: Path, **env: str) -> list[dict[str, object]]:
             "-c",
             f"set -euo pipefail\n{functions}\n"
             "GITHUB_ORG=org PLATFORM_REPO_URL=https://github.com/org/platform.git\n"
-            "root_params false",
+            f"root_params false {' '.join(args)}",
         ],
         env={
             **base,
@@ -74,3 +74,18 @@ def test_no_staging_replicas_leaves_the_root_without_the_parameter(
 ) -> None:
     params = _root_params(tmp_path, **env)
     assert not [p for p in params if str(p["name"]).startswith("appValues")]
+
+
+@pytest.mark.parametrize(
+    ("args", "on"),
+    [(("true",), True), (("false",), False), ((), False)],
+    ids=["true", "false", "absent"],
+)
+def test_the_viewer_is_a_parameter_of_the_root_only_when_asked_for(
+    tmp_path: Path, args: tuple[str, ...], on: bool
+) -> None:
+    """PT-345: components.grafanaViewer=true only where the store has the viewer's password,
+    which cluster.sh's platform() passes as root_params' second argument."""
+    params = _root_params(tmp_path, *args)
+    viewer = [p for p in params if "grafanaViewer" in str(p["name"])]
+    assert viewer == ([{"name": "components.grafanaViewer", "value": "true"}] if on else [])

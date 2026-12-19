@@ -32,6 +32,7 @@ def call(method: str, path: str, auth: tuple[str, str], body: object = None) -> 
         with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
             return response.status, json.loads(response.read() or b"null")
     except urllib.error.HTTPError as e:
+        e.close()
         return e.code, None
 
 

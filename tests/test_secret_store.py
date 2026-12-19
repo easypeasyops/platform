@@ -22,7 +22,12 @@ STORE_NS = "secret-store"
 LOADED = {"alertmanager-slack": ["bot-token"]}
 # Store values cluster.sh create writes from Keychain (scripts/lib/admin-logins.sh, PT-204):
 # store secret -> its keys.
-CREATED = {"grafana-admin": ["admin-password"]}
+CREATED = {"grafana-admin": ["admin-password"], "grafana-viewer": ["password"]}
+# The variable admin-logins.sh names each created store secret with.
+CREATED_VARIABLE = {
+    "grafana-admin": "GRAFANA_STORE_SECRET",
+    "grafana-viewer": "VIEWER_STORE_SECRET",
+}
 
 
 def _docs() -> dict[str, dict[str, Any]]:
@@ -73,9 +78,10 @@ def test_admin_logins_are_written_once_from_keychain() -> None:
     instead: a new cluster would get a new password (PT-204)."""
     lib = (ROOT / "scripts/lib/admin-logins.sh").read_text()
     for name in CREATED:
-        assert f"GRAFANA_STORE_SECRET={name} " in lib, name
+        assert f"{CREATED_VARIABLE[name]}={name} " in lib, name
     assert ".immutable = true" in lib
     assert "--from-file=admin-password=/dev/stdin" in lib  # through a pipe, not an argument
+    assert "--from-file=password=/dev/stdin" in lib  # the viewer's, the same way
     script = (ROOT / "scripts/cluster.sh").read_text()
     assert 'admin_logins "kind-$CLUSTER"' in script.split("\ncreate() {", 1)[1].split("\n}", 1)[0]
     assert not (ROOT / "deploy/secrets/generated.yaml").exists()
@@ -86,7 +92,9 @@ def test_consumers_read_keys_the_store_has() -> None:
     store = _docs()["ClusterSecretStore"]
     allowed = set(store["spec"]["conditions"][0]["namespaces"])
     consumers = [
-        d for f in ("monitoring", "alertmanager-slack") for d in _all(f"deploy/secrets/{f}.yaml")
+        d
+        for f in ("monitoring", "alertmanager-slack", "grafana-viewer")
+        for d in _all(f"deploy/secrets/{f}.yaml")
     ]
     assert {c["metadata"]["namespace"] for c in consumers} == allowed
     for es in consumers:
