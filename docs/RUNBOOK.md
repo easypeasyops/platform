@@ -371,8 +371,9 @@ Every check, for the agent's PRs:
   the allowlist's `never` lists (`apps/*/envs/prod.yaml`, the policies, the chart, the
   reusable workflows; the check reads them from the file, PT-285), is a second one open,
   or is over the limit. A held PR has its auto-merge off (the check turns it off before it
-  pauses, and tries again each check while that fails, PT-324), so it is Emrah's: merge or
-  close it.
+  pauses, and tries again each check while that fails, PT-324), so it is Emrah's: merge it
+  by hand or close it. Auto-merge turned on for a held PR is turned off again at the next
+  check.
 - **Merged 15 minutes ago, its problem still listed:** it opens GitHub's revert of that PR
   with squash auto-merge, pauses, and posts both links to `#platform-alerts`; it lands
   once `ci` is green. That problem is never fixed alone again (`reverted` in `state.json`).

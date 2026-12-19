@@ -38,9 +38,9 @@ ticket.
 Brakes (PT-229): the agent's PRs are those on an `oncall/` branch, each tied to the problem
 whose run opened it. A run may open one (alone) only with the allowlist in place, no agent
 PR open, fewer than 3 agent PRs in 24 hours and no reverted fix for its problem; otherwise
-it only tickets. The check, not the agent, turns on a PR's auto-merge, and holds (pauses,
-posts to Slack) one that changes a path on the allowlist's `never` lists, is a second one
-open, or is over the limit. FIX_CHECK after
+it only tickets. The check, not the agent, turns on a PR's auto-merge, and holds (auto-merge
+off, PT-324; pauses, posts to Slack) one that changes a path on the allowlist's `never`
+lists, is a second one open, or is over the limit. FIX_CHECK after
 an agent PR merged, if its problem is still listed, the check reverts it, pauses and posts
 to Slack; that problem is never fixed alone again. If it isn't listed, the fix cleared it:
 the check closes the ticket in the PR's title (`oncall: PT-<n>: ...`) with the evidence,
