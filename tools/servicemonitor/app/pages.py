@@ -537,6 +537,7 @@ def _problems(
             # Argo CD's alerts have no namespace; their `name` label is the Application
             # (PT-242). Other alerts' `name` (a Certificate's, a Rollout's) is not.
             "application": a["labels"].get("name") if a["name"].startswith("ArgoCD") else None,
+            "labels": a["labels"],  # the on-call check's `alone_if` reads them (PT-323)
             "severity": a["severity"],
             "since": datetime.fromisoformat(a["active_at"]).isoformat(timespec="seconds"),
             "runbook": (a["runbook_url"] or "").partition(RUNBOOK)[2] or None,
@@ -569,6 +570,7 @@ def _problems(
                 "namespace": namespace,
                 "name": name,
                 "application": None,
+                "labels": None,
                 "severity": severity,
                 "since": _SEEN.setdefault(problem_id, now.isoformat(timespec="seconds")),
                 "runbook": None,
