@@ -894,6 +894,22 @@ def test_an_install_that_fails_any_other_way_is_not_tried_again(tmp_path: Path) 
     assert "again" not in run.stdout + run.stderr
 
 
+def test_an_install_that_already_recovered_its_own_retry_is_not_tried_again(tmp_path: Path) -> None:
+    """A base from PT-315 on retries the validation read itself and prints so; the line names
+    the error, but the install then failed for another reason: one call, no retry of ours."""
+    recovered = (
+        "argocd: install try 1: the API server didn't answer, again in 5 s: error: error"
+        ' validating "/tmp/x.json": error validating data: Get "https://h/openapi/v2?timeout=32s":'
+        " net/http: request canceled (Client.Timeout exceeded while awaiting headers)"
+    )
+    other = 'error: the server doesn\'t have a resource type "applications"'
+    run, calls = _install(tmp_path, f"{recovered}\n{other}")
+    assert run.returncode == 3
+    assert calls == 1
+    lines = run.stdout.splitlines() + run.stderr.splitlines()
+    assert not [ln for ln in lines if ln.startswith("install: ")]
+
+
 def test_an_install_that_times_out_validating_twice_fails_with_its_status(tmp_path: Path) -> None:
     run, calls = _install(tmp_path, VALIDATION_ERROR, VALIDATION_ERROR)
     assert run.returncode == 3

@@ -236,14 +236,17 @@ no_secret_in_state() {
 # The platform installed by the current directory's scripts/cluster.sh: the base commit's own
 # installer (PT-338), which may predate PT-315's retry of kubectl's validation read of
 # /openapi/v2. On a new EKS control plane that read timed out while the install's CRDs were
-# being created (runs 50463341092, 50465466105), before anything was applied: run once more,
-# when the CRDs are already there. Any other failure, or a second one, fails.
+# being created (runs 50463341092, 50465466105), and that apply applied nothing: the install,
+# which only applies, runs once more, when the CRDs are already there. Not on the line an
+# installer's own retry printed (`<what> try <n>: the API server didn't answer`): that read
+# was answered later. Any other failure, or a second one, fails.
 install_platform() {
   local log status=0
   log=$(mktemp)
   scripts/cluster.sh install 2>&1 | tee "$log" || status=$?
-  if ((status != 0)) && grep -q 'error validating .*openapi/v2' "$log"; then
-    echo "install: kubectl's validation read of /openapi/v2 timed out, so nothing was applied: again, once"
+  if ((status != 0)) && grep -v " try [0-9]*: the API server didn't answer" "$log" \
+    | grep -q 'error validating .*openapi/v2'; then
+    echo "install: kubectl's validation read of /openapi/v2 timed out, so that apply applied nothing: again, once"
     status=0
     scripts/cluster.sh install 2>&1 | tee "$log" || status=$?
   fi

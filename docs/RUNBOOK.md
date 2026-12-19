@@ -3236,7 +3236,7 @@ It is dormant until the foundation is bootstrapped: it skips without
     `apps: project`) (PT-315). A run red after the fourth try, or on any other apply
     error, shows kubectl's error above the step's end. The base commit's installer
     (PT-338) may predate those retries: when its validation read of `/openapi/v2` timed out,
-    nothing was applied and the whole install runs once more after
+    that apply applied nothing, and the whole install (which only applies) runs once more after
     `install: kubectl's validation read of /openapi/v2 timed out` (`cloud-run.sh install`).
   - *The apps, as kind's e2e checks them*: the `FAIL:` line names the namespace and check,
     followed by the namespace's state, as kind's e2e prints it.
