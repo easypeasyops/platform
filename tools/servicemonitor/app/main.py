@@ -45,6 +45,9 @@ REQUESTS = Counter("http_requests_total", "Requests served", ["method", "route",
 # The default buckets; an SLO's latency threshold must be one of their edges
 # (deploy/prometheus/slos.yaml).
 LATENCY = Histogram("http_request_duration_seconds", "Time to answer", ["method", "route"])
+# The method label's values (PT-332): any token is a valid HTTP method, so one labelled as sent
+# would let a client add series without limit. Anything else is `other`.
+METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
@@ -185,8 +188,9 @@ class Metrics:
         finally:
             # The matched route, which the router leaves in the scope.
             route = getattr(scope.get("route"), "path", "unmatched")
-            REQUESTS.labels(scope["method"], route, str(status)).inc()
-            LATENCY.labels(scope["method"], route).observe(time.perf_counter() - start)
+            method = scope["method"] if scope["method"] in METHODS else "other"
+            REQUESTS.labels(method, route, str(status)).inc()
+            LATENCY.labels(method, route).observe(time.perf_counter() - start)
 
 
 app = Metrics(api)
