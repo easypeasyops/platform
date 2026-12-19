@@ -1,0 +1,32 @@
+# promtool unit tests for an app's rules scoped to its own namespaces (PT-336): two apps share
+# http_requests_total, and only beta's series breaches. Run by tests/test_alerting.py with the
+# others. The rules are a fixture, not an app's: an app proves its own in its repo.
+rule_files:
+  - ../fixtures/two-apps-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: app B's errors fire app B's alert, never app A's
+    interval: 1m
+    input_series:
+      # 300 server errors a minute in beta-prod, none in alpha-prod.
+      - series: 'http_requests_total{namespace="beta-prod",job="beta",status="500"}'
+        values: '0+300x20'
+      - series: 'http_requests_total{namespace="alpha-prod",job="alpha",status="200"}'
+        values: '0+300x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AlphaErrors
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: BetaErrors
+        exp_alerts:
+          - exp_labels:
+              namespace: beta-prod
+      # Unscoped, alpha's rule reads beta's series and fires under alpha's name.
+      - eval_time: 15m
+        alertname: AlphaUnscopedErrors
+        exp_alerts:
+          - exp_labels:
+              namespace: beta-prod

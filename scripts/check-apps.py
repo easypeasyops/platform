@@ -33,6 +33,11 @@ nothing: its hostnames are probed by nobody, or the probe would alert. 8. Each a
 environment's namespace is in every one of Alertmanager's `apps` routes, which send its
 alerts to #<app>-alerts-<env> (deploy/kind/monitoring-values.yaml), unless its app is in
 unroutedApps (apps/unrouted-apps.yaml), which says why; an ops environment's needn't be.
+9. Every selector in an app's PrometheusRules has a `namespace` matcher that limits it to the
+app's own namespaces (PT-336): `=` one of them, or `=~` a regex starting `<app>-` that matches
+one of them and no other app's. Without it a rule reads every app's series of that name, and
+fires for their namespaces under this app's name. The platform's cluster-wide series
+(`platform:*`) need none. Only a warning for now: the apps are migrating.
 """
 
 import argparse
@@ -69,6 +74,21 @@ UNROUTED = "apps/unrouted-apps.yaml"
 # tools, whose alerts go to the platform's receivers by severity, not to an app channel.
 UNROUTED_ENVS = frozenset({"ops"})
 MATCHER = re.compile(r'(\w+)\s*(=~|=)\s*"(.*)"')
+# 9. PromQL, as far as finding its selectors needs: strings whole (a value can hold braces),
+# names (colons included), numbers and durations, the matchers' operators, anything else.
+PROMQL_TOKEN = re.compile(
+    r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|`[^`]*`|[a-zA-Z_:][\w:]*|\d[\w.]*|=~|!=|!~|\S'
+)
+# Words followed by a list of label names, not metrics: by (namespace), on (), group_left.
+LABEL_LISTS = frozenset({"by", "without", "on", "ignoring", "group_left", "group_right"})
+# Operators and aggregations that may stand without a "(" after them.
+PROMQL_WORDS = frozenset(
+    {"and", "or", "unless", "bool", "offset", "atan2", "inf", "nan", "sum", "min", "max",
+     "avg", "group", "stddev", "stdvar", "count", "count_values", "bottomk", "topk",
+     "quantile", "limitk", "limit_ratio"}
+)  # fmt: skip
+# The platform's cluster-wide recorded series, with no namespace (the sleep signal, PT-266).
+PLATFORM_SERIES = "platform:"
 # The first service chart with `suspended`, which an env file's `enabled: false` sets.
 SUSPENDED_SINCE = (1, 9, 0)
 errors: list[str] = []
@@ -128,6 +148,102 @@ def check_cluster_read(where: str, app: str, project: dict[str, Any], docs: list
             fail(where, f"renders {what} (rbac.clusterRead), but {app} isn't in CLUSTER_READ_APPS")
         elif {"group": RBAC, "kind": doc["kind"], "name": doc["metadata"]["name"]} not in allowed:
             fail(where, f"project {app} doesn't allow {what}: Argo CD would refuse the sync")
+
+
+def unscoped_selectors(expr: str, app: str, own: set[str], others: set[str]) -> list[str]:
+    """The selectors in a PromQL expression without a namespace matcher limiting them to
+    `own` (the app's namespaces): each by its metric name, or `{...}` without one, once."""
+    tokens = PROMQL_TOKEN.findall(expr)
+    found: list[str] = []
+    i = 0
+    while i < len(tokens):
+        part = tokens[i]
+        i += 1
+        following = tokens[i] if i < len(tokens) else ""
+        if part == "[":  # a range or a subquery: durations, not metrics
+            i = tokens.index("]", i) + 1
+            continue
+        if part in LABEL_LISTS:
+            if following == "(":
+                i = tokens.index(")", i) + 1
+            continue
+        name = ""
+        if re.fullmatch(r"[a-zA-Z_:][\w:]*", part):
+            if part in PROMQL_WORDS or following == "(":
+                continue  # an operator, a function or an aggregation
+            name = part
+            if following == "{":
+                i += 1
+        elif part != "{":
+            continue
+        matchers: list[tuple[str, str, str]] = []
+        if tokens[i - 1] == "{":
+            end = tokens.index("}", i)
+            body = tokens[i:end]
+            matchers = [
+                (body[j], body[j + 1], body[j + 2][1:-1])
+                for j in range(len(body) - 2)
+                if body[j + 1] in ("=", "!=", "=~", "!~") and body[j + 2][:1] in "\"'`"
+            ]
+            i = end + 1
+        what = name or "{" + ", ".join(f'{k}{op}"{v}"' for k, op, v in matchers) + "}"
+        if name.startswith(PLATFORM_SERIES) or what in found:
+            continue
+        if not any(_scoped(op, v, app, own, others) for k, op, v in matchers if k == "namespace"):
+            found.append(what)
+    return found
+
+
+def _scoped(op: str, value: str, app: str, own: set[str], others: set[str]) -> bool:
+    """A namespace matcher that selects only the app's own namespaces, and at least one."""
+    if op == "=":
+        return value in own
+    if op != "=~" or not value.startswith(f"{app}-") or _top_level_or(value):
+        return False
+    matches = [n for n in own | others if re.fullmatch(value, n)]
+    return bool(matches) and set(matches) <= own
+
+
+def _top_level_or(regex: str) -> bool:
+    """Whether a regex has an alternative outside any group: `<app>-x|.*` isn't the app's."""
+    depth, escaped = 0, False
+    for c in regex:
+        if escaped:
+            escaped = False
+        elif c == "\\":
+            escaped = True
+        elif c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif c == "|" and depth == 0:
+            return True
+    return False
+
+
+def warn_unscoped_rules(
+    where: str, app: str, docs: list[Any], own: set[str], others: set[str]
+) -> list[str]:
+    """9. One warning per rule of the app's PrometheusRules with an unscoped selector. Only a
+    warning while the apps migrate (PT-336): it never adds to `errors`."""
+    warnings = []
+    for doc in (d for d in docs if d["kind"] == "PrometheusRule"):
+        for group in doc["spec"]["groups"]:
+            for rule in group["rules"]:
+                try:
+                    selectors = unscoped_selectors(str(rule["expr"]), app, own, others)
+                except ValueError:  # an unclosed (, [ or {: Prometheus refuses it anyway
+                    selectors = ["an expression it can't parse"]
+                if not selectors:
+                    continue
+                name = rule.get("alert") or rule.get("record")
+                msg = (
+                    f"{where}: {doc['metadata']['name']} {name} reads {', '.join(selectors)} "
+                    f'without a namespace matcher for {app}\'s namespaces (namespace=~"{app}-.*")'
+                )
+                warnings.append(msg)
+                print(f"::warning::{msg}", file=sys.stderr)
+    return warnings
 
 
 def check(env_file: Path, out: Path) -> None:
@@ -207,6 +323,9 @@ def check(env_file: Path, out: Path) -> None:
     (out / f"{namespace}.yaml").write_text(rendered)
     docs = [d for d in yaml.safe_load_all(rendered) if d]
     check_cluster_read(where, app, project, docs)
+    every = {f"{f.parent.parent.name}-{f.stem}" for f in ROOT.glob("apps/*/envs/*.yaml")}
+    own = {f"{app}-{f.stem}" for f in env_file.parent.glob("*.yaml")}
+    warn_unscoped_rules(where, app, docs, own, every - own)
     for route in (d for d in docs if d["kind"] == "HTTPRoute"):
         # No sectionName: every listener that admits the namespace, for an app's the users'.
         listener = route["spec"]["parentRefs"][0].get("sectionName", "http")

@@ -1,0 +1,16 @@
+# Two apps' alert rules on the metric every app exports (PT-336), for
+# tests/app_rule_scope_test.yaml: alpha's and beta's are scoped to their own namespaces, as
+# scripts/check-apps.py step 9 asks; AlphaUnscopedErrors is alpha's rule without the matcher,
+# the shape that fired shortly's backup alert for dbcanary-ops (PT-335).
+groups:
+  - name: two-apps
+    rules:
+      - alert: AlphaErrors
+        expr: sum by (namespace) (rate(http_requests_total{namespace=~"alpha-.*", status=~"5.."}[5m])) > 1
+        for: 5m
+      - alert: BetaErrors
+        expr: sum by (namespace) (rate(http_requests_total{namespace=~"beta-.*", status=~"5.."}[5m])) > 1
+        for: 5m
+      - alert: AlphaUnscopedErrors
+        expr: sum by (namespace) (rate(http_requests_total{status=~"5.."}[5m])) > 1
+        for: 5m
