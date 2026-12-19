@@ -245,7 +245,8 @@ def test_the_wiki_drift_check_reports_what_it_found_and_keeps_its_credentials_se
 
 
 def test_the_terraform_plan_reports_red_and_green_with_what_each_plan_found() -> None:
-    """Either plan red is red; green needs a plan that ran and none cancelled."""
+    """Either plan red is reported, green needs a plan that ran and none cancelled; which issue
+    (PT-342) scripts/terraform-plan-report.sh decides from each plan's result and kind."""
     report = _report("terraform-plan.yml")
     assert report["needs"] == ["foundation", "aws-foundation"]
     assert (
@@ -253,7 +254,14 @@ def test_the_terraform_plan_reports_red_and_green_with_what_each_plan_found() ->
         in (report["if"])
     )
     step = report["steps"][-1]
-    assert step["env"]["COLOUR"] == "${{ contains(needs.*.result, 'failure') && 'red' || 'green' }}"
-    assert step["env"]["GCP_PLAN"] == "${{ needs.foundation.outputs.summary }}"
-    assert step["env"]["AWS_PLAN"] == "${{ needs.aws-foundation.outputs.summary }}"
-    assert 'scripts/run-issue.sh "$COLOUR" "Terraform plan is red" "$detail"' in step["run"]
+    assert step["env"] == {
+        "GH_TOKEN": "${{ github.token }}",
+        "GH_REPO": "${{ github.repository }}",
+        "GCP_RESULT": "${{ needs.foundation.result }}",
+        "GCP_KIND": "${{ needs.foundation.outputs.kind }}",
+        "GCP_PLAN": "${{ needs.foundation.outputs.summary }}",
+        "AWS_RESULT": "${{ needs.aws-foundation.result }}",
+        "AWS_KIND": "${{ needs.aws-foundation.outputs.kind }}",
+        "AWS_PLAN": "${{ needs.aws-foundation.outputs.summary }}",
+    }
+    assert step["run"].strip() == "scripts/terraform-plan-report.sh"

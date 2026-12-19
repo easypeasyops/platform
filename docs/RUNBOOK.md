@@ -3013,11 +3013,19 @@ Wednesdays at 14:17 UTC (PT-173), so a change made in a console, or by a provide
 own, shows within a week. Each foundation's job is dormant until it is bootstrapped.
 
 - **A failure reaches you** as the issue "Terraform plan is red" (the `report` job,
-  `scripts/run-issue.sh`, the nightly's mechanism): a red run, on push, scheduled or by
-  hand, opens it, or comments on it while it's open, with the run's first red step and what
-  each plan found (`scripts/terraform-drift.sh`). The next green run closes it.
+  `scripts/terraform-plan-report.sh` through `scripts/run-issue.sh`, the nightly's
+  mechanism): a red run, on push, scheduled or by hand, opens it, or comments on it while
+  it's open, with the run's first red step and what each plan found
+  (`scripts/terraform-drift.sh`). The next green run closes it.
   `gh issue list --search "Terraform plan in:title"`.
-- **"The ... foundation drifted from main"** lists what Terraform would change, by action
+- **"Terraform plan awaits apply of <sha>"** is a merge that changed a foundation: its own
+  run plans main against what the cloud has, which differs until you apply (PT-342). CI's
+  roles admit only main's tokens (`infra/aws/foundation/oidc.tf`, `infra/gcp/foundation/wif.tf`),
+  so the plan first shows after the merge, not on the PR. Apply main from the laptop, as in
+  the foundation's Bootstrap, then `gh workflow run terraform-plan.yml`: the clean plan
+  closes the issue. A later merge before the apply closes it for one naming the newer
+  commit; the weekly run comments on it rather than opening "Terraform plan is red".
+- **"The ... foundation differs from main"** lists what Terraform would change, by action
   and address, no values. Read the run's plan for the attributes, then either:
   - *the change in the cloud is wanted:* bring it into git (a PR to `infra/<cloud>/foundation`
     that makes the plan say "No changes"; the merge's run closes the issue), or
