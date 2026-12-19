@@ -76,10 +76,10 @@ spec:
   replicas: 1 # two would write every event twice
   strategy: { type: Recreate }
   selector:
-    matchLabels: { app.kubernetes.io/name: event-exporter }
+    matchLabels: { app.kubernetes.io/name: event-exporter, demo: pt-338-immutable }
   template:
     metadata:
-      labels: { app.kubernetes.io/name: event-exporter }
+      labels: { app.kubernetes.io/name: event-exporter, demo: pt-338-immutable }
     spec:
       serviceAccountName: event-exporter
       securityContext:
