@@ -6,9 +6,9 @@ against a stub Grafana on 127.0.0.1, and the platform chart's render with and wi
 """
 
 import base64
-import importlib.util
 import json
 import threading
+import types
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
@@ -125,11 +125,10 @@ def grafana() -> Iterator[StubGrafana]:
 
 @pytest.fixture
 def viewer(grafana: StubGrafana) -> Any:
-    spec = importlib.util.spec_from_file_location("grafana_viewer", SCRIPT)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # Run from its text, not imported: an import would leave a __pycache__ in files/, which
+    # the platform chart reads whole (tests/test_platform.py).
+    module = types.ModuleType("grafana_viewer")
+    exec(compile(SCRIPT.read_text(), str(SCRIPT), "exec"), module.__dict__)  # noqa: S102
     setattr(module, "GRAFANA", f"http://127.0.0.1:{grafana.server_port}")  # noqa: B010
     return module
 
