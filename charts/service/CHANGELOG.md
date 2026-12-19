@@ -22,7 +22,8 @@ carries `Delete=false` only: it stays when the Application is deleted, and goes,
 backups, when the database is turned off or the environment suspended, as before; WAL keeps
 archiving. Turning one of the others off alone (`networkPolicy.enabled`, `monitoring.enabled`,
 `credentials`, `backup.enabled`) leaves it too, and the Application OutOfSync until it is
-deleted by hand (docs/RUNBOOK.md, A database turned off: what stays).
+deleted by hand (docs/RUNBOOK.md, A database turned off: what stays). Nothing for an app to
+change: what renders for one that keeps its values gains only annotations, a minor version.
 
 ## 1.12.2
 
