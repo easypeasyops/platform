@@ -512,7 +512,7 @@ names the repo the check set for this run (`ONCALL_APP_REPO`, from the env file,
 model's text), and chains nothing (`;`, `&&`, `|`, redirects, a newline, `$(`, backticks,
 and no `$` or `{` outside quotes: bash's `$'...'` and brace expansion could hide a flag). It
 reads a backslash as bash does, escaping the next character, so `"x\\"; rm y` can't hide the
-`;` (PT-322). A
+`;`, and refuses a backslash before a newline (PT-322). A
 URL or `owner/repo#n` selector (it picks its own repo) and a `repo:`/`org:`/`user:` search
 qualifier on a list are refused too.
 A run with no app repo gets no `gh issue` or `gh pr` read at all; the one other `gh pr` it

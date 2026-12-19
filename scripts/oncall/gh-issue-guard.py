@@ -38,7 +38,8 @@ def shell_tricks(command: str) -> str | None:
     `$` or `{` outside any quotes: shlex doesn't see bash's `$'...'` or brace expansion, so
     `git log $'--output=x'` or `{--repo,other/x}` would pass as one harmless word. A
     backslash outside single quotes escapes the next character, as in bash: `"x\\\\"` ends
-    its string and `\\"` outside quotes opens none (PT-322)."""
+    its string and `\\"` outside quotes opens none; a backslash before a newline (a line
+    continuation) is refused (PT-322)."""
     quote = ""
     escaped = False
     for i, char in enumerate(command):
@@ -48,6 +49,8 @@ def shell_tricks(command: str) -> str | None:
             quote = "" if char == "'" else quote
         elif char in "`" or command.startswith(("$(", "${"), i):
             return command[i : i + 2] if char == "$" else char
+        elif command.startswith("\\\n", i):  # bash joins the lines, shlex keeps the newline
+            return "\\\n"
         elif char == "\\":
             escaped = True
         elif quote == '"':

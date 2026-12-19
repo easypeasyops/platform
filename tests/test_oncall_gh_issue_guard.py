@@ -218,11 +218,14 @@ HIDDEN = '"x\\\\"; touch /tmp/x; echo "y"'  # bash: "x\\" ends the quote, so `to
         f'gh issue comment --repo {REPO} 3 --body "a\\\\\\\\"; rm x; echo "b"',
         f'gh issue view --repo {REPO} 3 \\"; touch /tmp/x; echo \\"',
         'git log \\"; rm x; echo \\"',
+        "git log \\\n--output=x",
+        f"gh issue view 1 --repo {REPO} \\\n--repo easypeasyops/platform",
+        'git log "--out\\\nput=x"',
     ],
 )
 def test_a_backslash_before_a_quote_hides_no_second_command(command: str) -> None:
     """An even backslash run before `"` is a real closing quote, and `\\"` outside quotes
-    opens none (PT-322)."""
+    opens none, and a backslash before a newline (bash joins the lines) is refused (PT-322)."""
     assert guard.refusal(command, REPO), command
 
 
