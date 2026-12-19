@@ -13,12 +13,14 @@ name: Terraform plan
 #
 # Weekly too, so a change made in a console, or by a provider on its own, shows within a
 # week rather than at the next infra push (PT-173). A red run opens or updates the issue
-# "Terraform plan is red", saying what drifted or that the plan failed; a green one closes
-# it (the `report` job, scripts/run-issue.sh).
+# "Terraform plan is red", saying what differs from main or that the plan failed; a green
+# one closes it (the `report` job, scripts/terraform-plan-report.sh). A merge that changes
+# a foundation waits for its by-hand apply: its run opens "Terraform plan awaits apply of
+# <sha>" instead (PT-342). CI's roles admit only main's tokens, so a PR gets no plan.
 on:
   push:
     branches: [main]
-    paths: ["infra/**", ".github/workflows/terraform-plan.yml", "scripts/terraform-drift.sh"]
+    paths: ["infra/**", ".github/workflows/terraform-plan.yml", "scripts/terraform-drift.sh", "scripts/terraform-plan-report.sh"]
   schedule:
     # Wednesdays 14:17 UTC: 06:17 in Los Angeles in winter, 07:17 in summer. Off the hour,
     # and away from Monday's GKE run.
@@ -41,6 +43,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       summary: ${{ steps.plan.outputs.summary }}
+      kind: ${{ steps.plan.outputs.kind }}
     env:
       TERRAFORM_VERSION: 1.17.3 # ci.yml's; Renovate moves every copy (tests/test_terraform_version.py)
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
@@ -88,6 +91,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       summary: ${{ steps.plan.outputs.summary }}
+      kind: ${{ steps.plan.outputs.kind }}
     env:
       TERRAFORM_VERSION: 1.17.3 # ci.yml's; Renovate moves every copy (tests/test_terraform_version.py)
       TF_VAR_account_id: ${{ vars.AWS_ACCOUNT_ID }}
@@ -131,9 +135,10 @@ jobs:
           "$GITHUB_WORKSPACE/scripts/terraform-drift.sh" "AWS foundation"
 
   # Either plan red opens the issue "Terraform plan is red", or comments on it while it's
-  # open, with the run's first red step and what each plan found; no red, and a plan that
-  # ran green, closes it (PT-173, scripts/run-issue.sh). A cancelled run, or one with both
-  # jobs skipped (dormant), reports nothing.
+  # open, with the run's first red step and what each plan found; a merge's changes waiting
+  # for their apply go to "Terraform plan awaits apply of <sha>" instead. No red, and a plan
+  # that ran green, closes both (PT-173, PT-342, scripts/terraform-plan-report.sh). A
+  # cancelled run, or one with both jobs skipped (dormant), reports nothing.
   report:
     needs: [foundation, aws-foundation]
     if: >-
@@ -153,12 +158,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          COLOUR: ${{ contains(needs.*.result, 'failure') && 'red' || 'green' }}
+          GCP_RESULT: ${{ needs.foundation.result }}
+          GCP_KIND: ${{ needs.foundation.outputs.kind }}
           GCP_PLAN: ${{ needs.foundation.outputs.summary }}
+          AWS_RESULT: ${{ needs.aws-foundation.result }}
+          AWS_KIND: ${{ needs.aws-foundation.outputs.kind }}
           AWS_PLAN: ${{ needs.aws-foundation.outputs.summary }}
-        run: |
-          detail=""
-          for plan in "$GCP_PLAN" "$AWS_PLAN"; do
-            if [[ -n "$plan" ]]; then detail+="$plan"$'\n\n'; fi
-          done
-          scripts/run-issue.sh "$COLOUR" "Terraform plan is red" "$detail"
+        run: scripts/terraform-plan-report.sh
