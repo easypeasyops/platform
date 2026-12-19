@@ -420,39 +420,42 @@ print(" ".join(sorted(seen)))' "$tmp/crds.json")
 # first takeover: OutOfSync/Healthy). On timeout, say what is out of sync, and fail.
 # wait_synced <application> <timeout> [<another state that will do>]
 wait_synced() {
-  local app=$1 timeout=$(($2 * ${WAIT_SCALE:-1})) state="" t0=$SECONDS last=$SECONDS
+  local app=$1 timeout=$(($2 * ${WAIT_SCALE:-1})) state="" t0=$SECONDS last=$SECONDS refreshing=""
   # A fresh comparison first. Right after its spec changes (the root at a new revision, a
   # child the root just rewrote), an Application still shows its last comparison, often
   # Synced/Healthy, for a few seconds: this wait used to pass on that and report "platform
-  # ready" before Argo CD had looked at the new commit. So ask Argo CD to refresh, and
-  # wait until it has (it removes the annotation when done). An Application that doesn't
-  # exist yet has no stale state: skip. So does one the caller knows is fresh (NO_REFRESH).
+  # ready" before Argo CD had looked at the new commit. So ask Argo CD to refresh: until it
+  # has (it removes the annotation when done), the Application isn't ready, against the
+  # same timeout (PT-330: a refresh not consumed in 30 s used to fall through to the stale
+  # state). An Application that doesn't exist yet has no stale state: skip. So does one the
+  # caller knows is fresh (NO_REFRESH).
   if [[ -z "${NO_REFRESH:-}" ]] && kubectl -n argocd annotate application "$app" \
     argocd.argoproj.io/refresh=normal --overwrite >/dev/null 2>&1; then
-    for _ in $(seq 1 30); do
-      [[ -z "$(kubectl -n argocd get application "$app" \
-        -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/refresh}' 2>/dev/null)" ]] && break
-      sleep 1
-    done
+    refreshing=1
   fi
   while ((SECONDS - t0 < timeout)); do
+    if [[ -n "$refreshing" && -z "$(kubectl -n argocd get application "$app" \
+      -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/refresh}' 2>/dev/null)" ]]; then
+      refreshing=""
+    fi
     state=$(kubectl -n argocd get application "$app" \
       -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
-    [[ "$state" == Synced/Healthy || (-n "${3:-}" && "$state" == "$3") ]] && return 0
+    [[ -z "$refreshing" && ("$state" == Synced/Healthy || (-n "${3:-}" && "$state" == "$3")) ]] && return 0
     [[ "$app" != platform ]] || health_changes $((SECONDS - t0))
     if ((SECONDS - last >= 30)); then # progress, so a slow sync shows where it is
       last=$SECONDS
       # Each Application's state, its sync operation (phase, retries), and for one that
       # isn't synced or healthy, what holds it back. Then, for each sync still running, its
       # message: why a retry is retrying (PT-169: monitoring's took 3 retries on kind).
-      echo "  ... $app is ${state:-not there yet} after $((SECONDS - t0))s; $(kubectl -n argocd get applications \
+      echo "  ... $app is ${state:-not there yet}${refreshing:+ (refresh not consumed yet)} after $((SECONDS - t0))s; $(kubectl -n argocd get applications \
         -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status} (op {.status.operationState.phase} #{.status.operationState.retryCount}){range .status.resources[?(@.status=="OutOfSync")]} [OutOfSync {.kind}/{.name}]{end}{range .status.resources[?(@.health.status=="Degraded")]} [Degraded {.kind}/{.name}: {.health.message}]{end}{range .status.resources[?(@.health.status=="Progressing")]} [Progressing {.kind}/{.name}]{end} {end}{range .items[?(@.status.operationState.phase=="Running")]} [{.metadata.name} sync: {.status.operationState.message}]{end}' 2>/dev/null)"
       # The API server's own view, to compare with Argo CD's (whose health can lag).
       echo "      API server: $(kubectl get crd -o jsonpath='{range .items[*]}{.status.conditions[?(@.type=="Established")].status}{"\n"}{end}' 2>/dev/null | grep -vc True || true) CRDs not yet Established"
       argocd_load
     fi
-    sleep 3
+    if [[ -n "$refreshing" ]]; then sleep 1; else sleep 3; fi
   done
+  [[ -z "$refreshing" ]] || echo "FAIL: Argo CD didn't consume the refresh of $app in ${timeout}s: its state below may be from before the new commit" >&2
   echo "FAIL: Argo CD application $app is ${state:-missing} after ${timeout}s:" >&2
   kubectl -n argocd get application "$app" -o jsonpath='{range .status.resources[?(@.status!="Synced")]}  out of sync: {.kind}/{.name}{"\n"}{end}{range .status.resources[?(@.health.status!="Healthy")]}  {.health.status}: {.kind}/{.name} {.health.message}{"\n"}{end}{range .status.conditions[*]}  {.type}: {.message}{"\n"}{end}{.status.operationState.message}{"\n"}' >&2 || true
   # The API server's view of each resource Argo CD calls unhealthy: conditions there that
@@ -1019,19 +1022,25 @@ front_door() {
 # controller makes it read every CronJob (the app's cleanup) against the wall clock at
 # once. The databases' backups don't depend on it: CloudNativePG schedules its own.
 wake() {
-  local node="$CLUSTER-control-plane" before
+  local node="$CLUSTER-control-plane" before now=""
   kubectl config use-context "kind-$CLUSTER" >/dev/null
   before=$(kubectl -n kube-system get pod "kube-controller-manager-$node" \
     -o jsonpath='{.status.containerStatuses[0].restartCount}')
   # A static pod: stopping its container makes the kubelet start a fresh one.
   docker exec "$node" sh -c 'crictl stop $(crictl ps -q --name kube-controller-manager)' >/dev/null
+  # Restarted: the count rose and the pod is ready. Not seen in 2 minutes: fail, so
+  # wake-watch.py tries again (PT-330: this used to report a restart that didn't happen).
   for _ in $(seq 1 60); do
-    [[ "$(kubectl -n kube-system get pod "kube-controller-manager-$node" \
-      -o jsonpath='{.status.containerStatuses[0].restartCount}/{.status.containerStatuses[0].ready}' 2>/dev/null)" \
-      == "$((before + 1))/true" ]] && break
+    now=$(kubectl -n kube-system get pod "kube-controller-manager-$node" \
+      -o jsonpath='{.status.containerStatuses[0].restartCount}/{.status.containerStatuses[0].ready}' 2>/dev/null || true)
+    if [[ "${now#*/}" == true && "${now%/*}" =~ ^[0-9]+$ ]] && ((${now%/*} > before)); then
+      echo "kube-controller-manager restarted (restarts: ${now%/*}): CronJobs rescheduled from the wall clock"
+      return 0
+    fi
     sleep 2
   done
-  echo "kube-controller-manager restarted (restarts: $((before + 1))): CronJobs rescheduled from the wall clock"
+  echo "FAIL: kube-controller-manager's restart wasn't seen in 120 s (restarts/ready: ${now:-none}, before: $before): CronJobs still run on the sleeping clock" >&2
+  return 1
 }
 
 down() {
