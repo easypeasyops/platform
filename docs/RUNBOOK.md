@@ -404,8 +404,8 @@ runs' canary drill (PT-304, The weekly GKE run) uses its v0.1.0 and v0.2.0 by di
 `oncall-drill-canary`, a namespace of the run's own: never its staging, never its `main`.
 
 The first two faults are PLAT's "Break it on purpose" (`docs/tapes/break-it/`). The other
-two (PT-248) deliver the same bad release through a merge to **this repo's `main`**, so
-they run by hand only, never from the weekly job. The fifth, `slack` (PT-288), opens no PR
+two (PT-248) deliver the same bad release through a merge to **this repo's `main`** (about an
+hour each), so they skip while another PR to `main` has auto-merge on. The fifth, `slack` (PT-288), opens no PR
 and leaves staging alone: it checks Alertmanager's failed sends (below), by hand only.
 
 | Fault | The PR | What fires |
@@ -418,10 +418,11 @@ and leaves staging alone: it checks Alertmanager's failed sends (below), by hand
 
 ```sh
 scripts/oncall-drill.py refused     # one drill by hand (about 45 minutes); or canary
-scripts/oncall-drill.py platform    # by hand only: merges to this repo's main (about an hour)
-scripts/oncall-drill.py decoy       # by hand only: as platform, then the check's own revert
+scripts/oncall-drill.py platform    # merges to this repo's main (about an hour)
+scripts/oncall-drill.py decoy       # as platform, then the check's own revert
 scripts/oncall-drill.py slack       # by hand only: refused Slack sends (about 30 minutes)
-scripts/oncall-drill.py install     # the weekly job: Saturdays 10:00, refused on even ISO weeks
+scripts/oncall-drill.py install     # the weekly job: Saturdays 10:00, the next drill in turn
+cat ~/.local/state/easypeasyops-oncall/drill-turn.json      # whose turn is next
 tail ~/.local/state/easypeasyops-oncall/drill.log          # one line per drill: verdict and why
 ls -t ~/.local/state/easypeasyops-oncall/drills | head -1  # the last drill's record
 ```
@@ -429,8 +430,18 @@ ls -t ~/.local/state/easypeasyops-oncall/drills | head -1  # the last drill's re
 It **skips** (exit 0, no issue) when `drill.lock` exists in the state folder (another drill
 or staged failure: a session staging one on oncall-drill leaves it too), an open PR in
 oncall-drill changes its `staging.yaml` (or one here changes `apps/oncall-drill/envs/staging.yaml`), `/api/problems` isn't empty, or the node's memory is
-at 78% or more. Otherwise it holds `drill.lock` while it runs, and, for the faults with a PR, **always puts staging
+at 78% or more; `platform` and `decoy` also when an open PR to this repo's `main` has
+auto-merge on. Otherwise it holds `drill.lock` while it runs, and, for the faults with a PR, **always puts staging
 back**: a PR that restores `staging.yaml` as it was, then Synced and Healthy.
+
+**Which drill runs which week** (PT-295): the weekly job takes turns, an app drill, then
+`platform`, then `decoy`, then an app drill again; the app drills alternate `canary` and
+`refused`. `drill-turn.json` in the state folder records whose turn is next (`next`) and the
+last app fault (`app`). Only a drill that ran, green or red, moves it on: a skipped week, or a
+Saturday the laptop slept through, runs the same drill next week; three skips in a row open
+the drill's issue (below), since a guard that holds every week, such as a PR to `main` stuck
+with auto-merge on, would otherwise stop the drills quietly. To change the next one,
+edit `next` (`app`, `platform` or `decoy`). `slack` stays by hand.
 
 **A dead drill** (PT-321): a drill killed outright (SIGKILL, the laptop shut down or asleep
 through it) never reaches its put-back. It leaves staging broken (its fault merged, Degraded

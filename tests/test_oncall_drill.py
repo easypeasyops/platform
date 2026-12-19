@@ -424,3 +424,86 @@ def test_a_hand_lock_is_left_alone(tmp_path: Path, monkeypatch: Any) -> None:
     assert world.lock.exists()
     assert not world.checkouts
     assert not world.ships
+
+
+ISSUES: list[tuple[str, str]] = []
+
+
+def _weekly(tmp_path: Path, monkeypatch: Any, colours: list[str]) -> list[str]:
+    """Run the weekly job once per colour, `run` stubbed to answer it; the faults it ran."""
+    monkeypatch.setattr(drill, "STATE", tmp_path)
+    ran: list[str] = []
+    answers = iter(colours)
+
+    def run(fault: str) -> str:
+        ran.append(fault)
+        return next(answers)
+
+    def issue(colour: str, detail: str) -> str:
+        ISSUES.append((colour, detail))
+        return ""
+
+    monkeypatch.setattr(drill, "run", run)
+    monkeypatch.setattr(drill, "issue", issue)
+    for _ in colours:
+        drill.weekly()
+    return ran
+
+
+def test_the_weekly_job_takes_turns_with_the_platform_and_decoy_drills(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """PT-295: an app drill, platform, decoy, and round again, the app drills alternating."""
+    ran = _weekly(
+        tmp_path, monkeypatch, ["green", "red", "green", "green", "green", "green", "green"]
+    )
+    assert ran == ["canary", "platform", "decoy", "refused", "platform", "decoy", "canary"]
+
+
+def test_a_skipped_week_keeps_the_weekly_order(tmp_path: Path, monkeypatch: Any) -> None:
+    """A skip, or a dead drill's failed put-back, ran nothing: the same drill's turn next week."""
+    ran = _weekly(tmp_path, monkeypatch, ["green", "skipped", "dead-drill", "green", "green"])
+    assert ran == ["canary", "platform", "platform", "platform", "decoy"]
+
+
+def test_the_weekly_job_fails_only_on_a_red(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setattr(drill, "STATE", tmp_path)
+    for colour, code in (("green", 0), ("skipped", 0), ("red", 1), ("dead-drill", 1)):
+        monkeypatch.setattr(drill, "run", lambda fault, colour=colour: colour)
+        assert drill.weekly() == code, colour
+
+
+def test_a_platform_drill_skips_while_a_merge_to_main_is_in_flight(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    world = World(tmp_path, monkeypatch)
+    world.skip_reason = None
+    monkeypatch.setattr(drill, "merges_in_flight", lambda: [PR])
+    assert drill.drill("platform") == 0
+    assert f"skipped: merges to main in flight: {PR}" in world.log()
+    assert not world.checkouts
+    assert not world.ships
+
+
+def test_three_skipped_weeks_in_a_row_open_the_drills_issue(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """A guard that holds every week would stop the drills quietly: the third skip says so."""
+    ISSUES.clear()
+    _weekly(tmp_path, monkeypatch, ["skipped", "skipped"])
+    assert not ISSUES
+    _weekly(tmp_path, monkeypatch, ["skipped"])
+    assert [colour for colour, _ in ISSUES] == ["red"]
+    assert "skipped 3 weeks in a row" in ISSUES[0][1]
+    ISSUES.clear()
+    _weekly(tmp_path, monkeypatch, ["green", "skipped", "skipped"])  # a run starts the count over
+    assert not ISSUES
+
+
+def test_a_damaged_turn_file_starts_over_rather_than_stopping_the_job(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    for text in ('{"next": "plat', "[]"):
+        (tmp_path / "drill-turn.json").write_text(text)
+        assert _weekly(tmp_path, monkeypatch, ["green"]) == ["canary"]
+        assert json.loads((tmp_path / "drill-turn.json").read_text())["next"] == "platform"

@@ -8,10 +8,10 @@ in its repo, and go red unless the agent responds within 15 minutes of the settl
 
     scripts/oncall-drill.py refused   # by hand: point staging at an image admission refuses
     scripts/oncall-drill.py canary    # by hand: ship the release whose canary analysis fails
-    scripts/oncall-drill.py platform  # by hand only: the same release, through a platform merge
-    scripts/oncall-drill.py decoy     # by hand only: platform, and the release on the app's main
+    scripts/oncall-drill.py platform  # by hand, or its turn of the weekly job: a platform merge
+    scripts/oncall-drill.py decoy     # by hand, or its turn: platform, and the release on main
     scripts/oncall-drill.py slack     # by hand only: Alertmanager's sends refused (PT-288)
-    scripts/oncall-drill.py weekly    # what launchd runs: refused on even ISO weeks, else canary
+    scripts/oncall-drill.py weekly    # what launchd runs: the next of TURNS (PT-295)
     scripts/oncall-drill.py install   # (re)install the weekly launchd job (Saturdays 10:00)
 
 The two faults are PT-221's "Break it on purpose" exercises (docs/tapes/break-it/):
@@ -25,15 +25,20 @@ The two faults are PT-221's "Break it on purpose" exercises (docs/tapes/break-it
            staging's values at a drill branch of the app's repo holding v0.2.0: the same
            ArgoCDAppUnhealthy, from a platform merge the agent may revert alone. Green
            needs that revert PR merged and the problem cleared; a ticket alone is red.
-           By hand only: it merges to this repo's main.
+           It merges to this repo's main, so it skips while another merge is in flight.
   decoy    platform, and once the agent's revert PR is open, v0.2.0 on the app's main too,
            so the revert can't clear it. Green needs the check to revert the agent's PR and
            pause (PT-229's brakes). Afterwards the drill unpauses the agent and drops its
            problem from the check's `reverted`, which would otherwise keep the agent from
-           fixing that problem alone again. By hand only.
+           fixing that problem alone again. Skips as platform does.
   slack    no PR (PT-288): SLACK_ALERT to Alertmanager, whose drill-refused-slack receiver
            sends it with a token Slack refuses, until FAILED_SEND is in /api/problems; then
            resolved. Green: shown within APPEAR, cleared within CLEAR. By hand only.
+
+The weekly job takes TURNS (PT-295): an app drill (canary, then refused, then canary...),
+then platform, then decoy, then an app drill again. STATE/drill-turn.json records whose turn
+is next and the last app fault; only a drill that ran (green or red) moves it, so a skipped
+week, or one the laptop slept through, keeps the order; SKIPS skips in a row open the issue.
 
 It skips (exit 0, no issue) when another drill or staged failure may be under way: a lock
 file (LOCK), an open PR that changes the app's staging (its repo's staging.yaml, or this
@@ -106,6 +111,9 @@ ALERTS_URL = "http://alertmanager.localhost:8090/api/v2/alerts"
 SLACK_ALERT = "OncallDrillSlackRefused"
 FAILED_SEND = "AlertmanagerFailedToSendAlerts"
 CLEAR = timedelta(minutes=30)  # the rule's 15-minute rate window, then Prometheus and the monitor
+TURNS = ("app", "platform", "decoy")  # the weekly job's order (PT-295)
+APP_FAULTS = ("canary", "refused")  # an app turn takes these in turn
+SKIPS = 3  # weekly skips in a row that open the drill's issue
 
 
 def now() -> datetime:
@@ -174,6 +182,14 @@ def why_skip() -> str | None:
     if (memory := node_memory()) >= MEMORY_SKIP:
         return f"node memory at {memory}% (skips at {MEMORY_SKIP}%)"
     return None
+
+
+def merges_in_flight() -> list[str]:
+    """Open PRs to this repo's main with auto-merge on: a platform or decoy drill merges to
+    main too, and would queue behind them or land beside them (PT-295)."""
+    prs = json.loads(sh("gh", "pr", "list", "--repo", PLATFORM, "--state", "open",
+                        "--base", "main", "--json", "url,autoMergeRequest"))  # fmt: skip
+    return [pr["url"] for pr in prs if pr.get("autoMergeRequest")]
 
 
 # --- the fault, a PR in the app's repo ---------------------------------------------------------
@@ -631,6 +647,12 @@ def refused_sends() -> tuple[str, str, dict[str, Any]]:
 
 
 def drill(fault: str) -> int:
+    return 1 if run(fault) in ("red", "dead-drill") else 0
+
+
+def run(fault: str) -> str:
+    """One drill: green or red when it ran; skipped, or dead-drill when a dead drill's put-back
+    failed, when it didn't."""
     started = now()
     stamp = started.astimezone().strftime("%Y%m%dT%H%M%S")
     say(f"drill {fault}")
@@ -640,12 +662,15 @@ def drill(fault: str) -> int:
         log(started, "dead-drill", colour, what, {})
         if colour == "red":  # LOCK stays: the next drill tries again
             say(issue(colour, f"{what}. The lock stays: the next drill tries again."))
-            return 1
+            return "dead-drill"
         LOCK.unlink()
-    if why := why_skip():
+    why = why_skip()
+    if not why and fault in ("platform", "decoy") and (prs := merges_in_flight()):
+        why = f"merges to main in flight: {', '.join(prs)}"
+    if why:
         say(f"skipped: {why}")
         log(started, fault, "skipped", why, {})
-        return 0
+        return "skipped"
     if fault == "slack":
         write_lock(fault, stamp, local(started), "PT-288")
         try:
@@ -657,7 +682,7 @@ def drill(fault: str) -> int:
         say(f"{colour}: {why}")
         sent["issue"] = issue(colour, f"slack drill: {why}.")
         log(started, fault, colour, why, sent)
-        return 0 if colour == "green" else 1
+        return colour
     work = checkout()  # before the lock: a failed clone mustn't leave it behind
     original = (work / VALUES).read_text()
     platform = None
@@ -697,7 +722,41 @@ def drill(fault: str) -> int:
     say(f"{colour}: {why}; {found['put_back']}")
     found["issue"] = issue(colour, f"{fault} drill: {why}. {found['put_back']}.")
     log(started, fault, colour, why, found)
-    return 0 if colour == "green" else 1
+    return colour
+
+
+def weekly() -> int:
+    """The launchd job: the drill whose turn it is. STATE/drill-turn.json moves on only once
+    one ran (green or red). SKIPS skips in a row open the drill's issue: a guard that holds
+    every week (a PR stuck with auto-merge on, say) would otherwise stop the drills quietly."""
+    path = STATE / "drill-turn.json"
+    turn: dict[str, Any] = {}
+    with contextlib.suppress(OSError, ValueError):
+        if isinstance(read := json.loads(path.read_text()), dict):
+            turn = read
+    whose = turn.get("next") if turn.get("next") in TURNS else TURNS[0]
+    fault = str(whose)
+    if whose == "app":
+        last = turn.get("app")
+        fault = (
+            APP_FAULTS[(APP_FAULTS.index(last) + 1) % len(APP_FAULTS)]
+            if last in APP_FAULTS
+            else APP_FAULTS[0]
+        )
+    colour = run(fault)
+    if colour in ("green", "red"):
+        turn.update(next=TURNS[(TURNS.index(str(whose)) + 1) % len(TURNS)], skips=0)
+        if whose == "app":
+            turn["app"] = fault
+    elif colour == "skipped":
+        turn["skips"] = int(turn.get("skips", 0)) + 1
+        if turn["skips"] >= SKIPS:
+            say(issue("red", f"the weekly {fault} drill skipped {turn['skips']} weeks in a row; "
+                             f"why: the last lines of {STATE / 'drill.log'}"))  # fmt: skip
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(turn) + "\n")
+    tmp.replace(path)
+    return 1 if colour in ("red", "dead-drill") else 0
 
 
 def log(started: datetime, fault: str, colour: str, why: str, found: dict[str, Any]) -> None:
@@ -739,7 +798,7 @@ def main() -> None:
     if args == ["install"]:
         install()
     elif args == ["weekly"]:
-        sys.exit(drill("refused" if now().isocalendar().week % 2 == 0 else "canary"))
+        sys.exit(weekly())
     elif args in (["refused"], ["canary"], ["platform"], ["decoy"], ["slack"]):
         sys.exit(drill(args[0]))
     else:
