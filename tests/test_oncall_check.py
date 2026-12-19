@@ -119,6 +119,7 @@ class Laptop:
         self.modes: list[str | None] = []  # None: the run may fix alone; else why only a ticket
         self.github = FakeGitHub()
         self.fix: list[str] | None = None  # a run that may fix alone opens a PR changing these
+        self.rogue = False  # PT-323: a ticket-only run opens its PR anyway
         self.answer = ""  # what each run answers
         self.tickets: list[tuple[str, str]] = []  # PT-252: (key, comment) of each ticket closed
         self.jira_fails = False
@@ -138,7 +139,7 @@ class Laptop:
         ) -> tuple[str, str]:
             self.started.append(problem["id"])
             self.modes.append(only)
-            if only is None and self.fix is not None:
+            if (only is None or self.rogue) and self.fix is not None:
                 self.github.open_pr(at, self.fix)
             return "ok", self.answer
 
@@ -358,10 +359,10 @@ def test_the_watchdog_state_is_a_problem_once_its_file_exists(tmp_path: Path) ->
 
 
 def test_the_prompt_names_the_allowlist() -> None:
-    text = oncall.prompt(ALERT)
+    text = oncall.prompt(FIX_ALERT)
     assert "The allowlist exists: scripts/oncall/allowlist.yaml. Follow it." in text
     assert "no spare memory" in text
-    assert '"runbook": "slo-alerts"' in text
+    assert '"runbook": "argocd"' in text
 
 
 def test_the_prompt_falls_back_to_diagnose_and_ticket_without_the_allowlist(
@@ -745,7 +746,7 @@ def held_with_auto_merge_on(laptop: Laptop, reason: str) -> int:
         pr["files"] = ["apps/shortly/envs/prod.yaml"]
     elif reason == "second":
         own_pr(laptop, laptop.at - timedelta(hours=1))["auto_merge"] = True
-        pr = laptop.github.open_pr(laptop.at)
+        pr = own_pr(laptop, laptop.at)
         pr["auto_merge"] = True
     else:
         old_fixes(laptop, 6, 4, 2)
@@ -763,6 +764,9 @@ def test_a_held_pr_has_its_auto_merge_turned_off_before_the_pause(
     assert f"turned off auto-merge #{n}" in laptop.check()
     assert laptop.github.disabled == [n]
     assert (laptop.state / "paused").exists()
+    held_for = {"never": "apps/shortly/envs/prod.yaml", "second": "a second agent PR open",
+                "limit": "more than 3 agent PRs"}  # fmt: skip
+    assert held_for[reason] in laptop.posts[-1]
     laptop.every_5_minutes(10)
     assert laptop.github.disabled == [n]  # off now: not tried again
 
@@ -1276,5 +1280,16 @@ def test_a_pr_that_changes_a_path_outside_its_actions_writes_is_held(laptop: Lap
 def test_a_pr_no_run_tied_to_a_problem_is_held(laptop: Laptop) -> None:
     laptop.github.open_pr(laptop.at)
     laptop.check()
+    assert laptop.github.auto_merged == []
+    assert "outside what its problem's actions may write" in laptop.posts[0]
+
+
+def test_a_pr_from_a_run_that_may_only_ticket_is_held_whatever_its_class(laptop: Laptop) -> None:
+    """A run that only tickets for another reason than its class (its fix was reverted) gets
+    no writes for a PR it opens anyway."""
+    (laptop.state / "state.json").write_text(json.dumps({"reverted": [FIX_ALERT["id"]]}))
+    laptop.fix, laptop.rogue = ["deploy/kind/x.yaml"], True
+    settle(laptop, FIX_ALERT)
+    assert "was reverted" in (laptop.modes[0] or "")
     assert laptop.github.auto_merged == []
     assert "outside what its problem's actions may write" in laptop.posts[0]

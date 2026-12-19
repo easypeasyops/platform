@@ -315,7 +315,7 @@ file's top says its schema.
 The check enforces the class (PT-323), not the agent: it reads the problem's alert, its
 `class` and its `alone_if` against the alert's `labels` in `/api/problems`, and gives a run
 the alone tools only for an `alone` alert that matches. Whatever it can't decide (an alert
-not in the file, a problem that isn't an alert, no labels, an unreadable file) only tickets.
+not in the file, a problem that isn't an alert, no labels) only tickets.
 
 **To change a class**: a PR that edits the alert's `class` (and `actions`, for `alone`)
 and its one-line `reason`. One that makes an alert `alone` or widens an action's `writes`

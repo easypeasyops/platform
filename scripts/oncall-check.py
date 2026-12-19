@@ -314,8 +314,7 @@ def claude_command(alone: bool = False, repo: str | None = None) -> list[str]:
 
 def prompt(problem: Problem, only_ticket: str | None = None) -> str:
     allowlist = ONCALL / "allowlist.yaml"
-    if not allowlist.exists():
-        only_ticket = "There is no allowlist yet"
+    only_ticket = only_ticket or alone(problem)[0]  # the class decides, never the agent (PT-323)
     mode = (
         f"{only_ticket}: diagnose read only and file or update a PT ticket, nothing else."
         if only_ticket
@@ -857,13 +856,14 @@ def check(
         line += f" | app issue {issue}"
         save(new_state)
     if prs is not None:  # what the run opened is its problem's: tie it, then brake it now
-        line += tie_new_prs(new_state, {pr["number"] for pr in prs}, chosen, current, at, hub)
+        line += tie_new_prs(new_state, {pr["number"] for pr in prs}, chosen, why, current, at, hub)
         save(new_state)
     return line
 
 
 def tie_new_prs(
-    state: dict[str, Any], before: set[int], problem: Problem, current: list[Problem],
+    state: dict[str, Any], before: set[int], problem: Problem, only: str | None,
+    current: list[Problem],
     at: datetime, hub: GitHub,
 ) -> str:  # fmt: skip
     """The agent PRs that appeared during a run belong to its problem (one run at a time)."""
@@ -874,7 +874,7 @@ def tie_new_prs(
     new = [str(pr["number"]) for pr in prs if pr["number"] not in before]
     state["pr_problems"] = state.get("pr_problems", {}) | dict.fromkeys(new, problem["id"])
     why, actions = alone(problem)
-    writes = [] if why else action_writes(actions)  # a run that may only ticket writes nothing
+    writes = [] if only or why else action_writes(actions)  # a ticket-only run writes nothing
     state["pr_writes"] = state.get("pr_writes", {}) | dict.fromkeys(new, writes)
     did = brakes(state, prs, current, at, hub, dry_run=False)
     return f" | {'; '.join(did)}" if did else ""
