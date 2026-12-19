@@ -96,3 +96,90 @@ alert_drill() {
     || die "alert drill: $ns's receiver got ExternalSecretsDown firing at $firing, not resolved after it"
   pass "alert drill: $ns's receiver got ExternalSecretsDown firing at $firing, resolved at $resolved"
 }
+
+# slack_drill (PT-340; RUNBOOK, The drill's `slack` fault): a send Slack refuses is caught.
+# The on-call drill's OncallDrillSlackRefused posted to Alertmanager, whose
+# drill-refused-slack receiver (deploy/kind/monitoring-values.yaml, every profile's) sends it
+# with a token Slack answers invalid_auth, until the stack's AlertmanagerFailedToSendAlerts
+# for those sends reaches the Watchdog's receiver. A copy of the live rule
+# (monitoring/kps-alertmanager.rules) with `for` shortened to SLACK_DRILL_FOR, as
+# alert_drill's, and a route of its own for integration="slack", reason="clientError" only
+# (a refusal's reason): a cloud run's other sends fail too, the laptop's Watchdog webhook and
+# the Slack receivers whose token file a run without Slack doesn't mount (fileReadError), and
+# must not stand in for the refusal. Firing only: the rule's 15-minute rate keeps it up long
+# after the sends stop, so the run doesn't wait for it to resolve.
+SLACK_DRILL_FOR=1m
+SLACK_DRILL_FIRE_WITHIN=420 # seconds: a scrape or two, an evaluation, the `for`, the send
+SLACK_DRILL_ALERT=OncallDrillSlackRefused # scripts/oncall-drill.py's SLACK_ALERT
+SLACK_DRILL_FAILED=AlertmanagerFailedToSendAlerts
+SLACK_DRILL_AM=/api/v1/namespaces/monitoring/services/http:kps-alertmanager:9093/proxy
+SLACK_DRILL_POSTED="" # set once the drill's alert is posted: the cleanup resolves it
+
+# slack_drill_post <seconds from now>: the drill's alert to Alertmanager until then; 0 resolves it.
+slack_drill_post() {
+  local file
+  file=$(mktemp)
+  jq -nc --arg name "$SLACK_DRILL_ALERT" --argjson in "$1" '[{labels: {alertname: $name, severity: "none"},
+    annotations: {summary: "Cloud run (PT-340): sends Slack refuses"}, endsAt: (now + $in | todate)}]' >"$file"
+  kube create --raw "$SLACK_DRILL_AM/api/v2/alerts" -f "$file" >/dev/null
+  rm -f "$file"
+}
+
+slack_drill_cleanup() {
+  [[ -z $SLACK_DRILL_POSTED ]] || slack_drill_post 0 || true
+  kubectl -n monitoring delete prometheusrule slack-drill --ignore-not-found >/dev/null || true
+  kubectl -n monitoring delete alertmanagerconfig slack-drill-probe --ignore-not-found >/dev/null || true
+}
+
+slack_drill() {
+  local ns=$WATCHDOG_PROBE_NS manifest query before line="" end
+  kube -n "$ns" get pod/watchdog-probe >/dev/null \
+    || die "slack drill: no receiver $ns/watchdog-probe (the Watchdog step makes it)"
+  trap slack_drill_cleanup EXIT
+  manifest=$(mktemp)
+  kube -n monitoring get prometheusrule kps-alertmanager.rules -o json | jq --arg for "$SLACK_DRILL_FOR" --arg ns "$ns" --arg alert "$SLACK_DRILL_FAILED" '
+    {apiVersion: "v1", kind: "List", items: [
+      {apiVersion: .apiVersion, kind: .kind, metadata: {name: "slack-drill", namespace: "monitoring"},
+        spec: {groups: [{name: "slack-drill", rules: [.spec.groups[].rules[]
+          | select(.alert == $alert) | .for = $for]}]}},
+      {apiVersion: "monitoring.coreos.com/v1alpha1", kind: "AlertmanagerConfig",
+        metadata: {name: "slack-drill-probe", namespace: "monitoring"},
+        spec: {route: {receiver: "probe", matchers: [{name: "alertname", value: $alert, matchType: "="},
+              {name: "integration", value: "slack", matchType: "="}, {name: "reason", value: "clientError", matchType: "="}],
+            groupWait: "0s", groupInterval: "30s", repeatInterval: "1h"},
+          receivers: [{name: "probe", webhookConfigs: [{url: "http://watchdog-probe.\($ns).svc:8080/", sendResolved: false}]}]}}]}' >"$manifest"
+  [[ $(jq '.items[0].spec.groups[0].rules | length' "$manifest") == 1 ]] \
+    || die "slack drill: no rule $SLACK_DRILL_FAILED in monitoring/kps-alertmanager.rules"
+  # No refused Slack send before the drill's own, or its alert could be another's.
+  query=$(jq -rn '"increase(alertmanager_notifications_failed_total{integration=\"slack\",reason=\"clientError\"}[15m]) > 0" | @uri')
+  before=$(kube get --raw "$PROM/api/v1/query?query=$query" | jq -r '.data.result | if type == "array" then length else "no answer" end')
+  [[ $before == 0 ]] \
+    || die "slack drill: Slack sends refused before the drill (Prometheus: ${before:-no answer}), so its alert couldn't be told apart"
+  kube apply -f "$manifest" >/dev/null
+  rm -f "$manifest"
+  until_loaded() {
+    kube get --raw "$PROM/api/v1/rules?type=alert" | jq -e '.data.groups[] | select(.name == "slack-drill")' >/dev/null \
+      && kube get --raw "$SLACK_DRILL_AM/api/v2/status" | jq -e '.config.original | contains("slack-drill-probe")' >/dev/null
+  }
+  end=$((SECONDS + 180))
+  until until_loaded 2>/dev/null; do
+    ((SECONDS < end)) || die "slack drill: the rule or the route not loaded after 180s"
+    sleep 5
+  done
+  pass "slack drill: $SLACK_DRILL_FAILED with for: $SLACK_DRILL_FOR loaded, refused Slack sends routed to $ns's receiver"
+
+  slack_drill_post $((SLACK_DRILL_FIRE_WITHIN + 120)) # ends by itself if the run dies first
+  SLACK_DRILL_POSTED=1
+  end=$((SECONDS + SLACK_DRILL_FIRE_WITHIN))
+  while :; do
+    line=$(kube -n "$ns" logs --timestamps pod/watchdog-probe | grep -m1 -E " delivered .*\b$SLACK_DRILL_FAILED\b.* firing$" || true)
+    [[ -n $line ]] && break
+    ((SECONDS < end)) || break
+    sleep 10
+  done
+  if [[ -z $line ]]; then
+    kubectl -n monitoring logs statefulset/alertmanager-kps-alertmanager -c alertmanager --tail=40 | grep -i slack || true
+    die "slack drill: no $SLACK_DRILL_FAILED for refused Slack sends at $ns's receiver in ${SLACK_DRILL_FIRE_WITHIN}s (Alertmanager's Slack log above)"
+  fi
+  pass "slack drill: Slack refused $SLACK_DRILL_ALERT's sends, and $SLACK_DRILL_FAILED reached $ns's receiver at ${line%% *}"
+}

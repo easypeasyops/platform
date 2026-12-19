@@ -10,7 +10,7 @@ in its repo, and go red unless the agent responds within 15 minutes of the settl
     scripts/oncall-drill.py canary    # by hand: ship the release whose canary analysis fails
     scripts/oncall-drill.py platform  # by hand, or its turn of the weekly job: a platform merge
     scripts/oncall-drill.py decoy     # by hand, or its turn: platform, and the release on main
-    scripts/oncall-drill.py slack     # by hand only: Alertmanager's sends refused (PT-288)
+    scripts/oncall-drill.py slack     # by hand: Alertmanager's sends refused (PT-288)
     scripts/oncall-drill.py weekly    # what launchd runs: the next of TURNS (PT-295)
     scripts/oncall-drill.py install   # (re)install the weekly launchd job (Saturdays 10:00)
 
@@ -33,7 +33,8 @@ The two faults are PT-221's "Break it on purpose" exercises (docs/tapes/break-it
            fixing that problem alone again. Skips as platform does.
   slack    no PR (PT-288): SLACK_ALERT to Alertmanager, whose drill-refused-slack receiver
            sends it with a token Slack refuses, until FAILED_SEND is in /api/problems; then
-           resolved. Green: shown within APPEAR, cleared within CLEAR. By hand only.
+           resolved. Green: shown within APPEAR, cleared within CLEAR. By hand; the cloud
+           runs drill the same sends every Monday (PT-340, scripts/lib/alert-drill.sh).
 
 The weekly job takes TURNS (PT-295): an app drill (canary, then refused, then canary...),
 then platform, then decoy, then an app drill again. STATE/drill-turn.json records whose turn

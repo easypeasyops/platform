@@ -11,6 +11,7 @@ import json
 import os
 import re
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -484,6 +485,247 @@ def test_a_failed_alert_drill_deletes_its_job_and_the_policy_it_cut(tmp_path: Pa
     assert _deleted(calls, "monitoring", "alert-drill-probe", "alertmanagerconfig")
 
 
+def test_a_refused_slack_sends_alert_is_drilled_right_after_the_real_faults() -> None:
+    """PT-340: the Slack-refusal drill follows the alert drill (it reads the same receiver),
+    runs apps or not under the same `if`, and 12 minutes."""
+    steps = _run_steps()
+    names = [s.get("name", "") for s in steps]
+    step = steps[names.index("A real fault's alert reaches the receiver") + 1]
+    assert step["name"] == "A refused Slack send's alert reaches the receiver"
+    assert step["run"].strip() == 'scripts/cloud-run.sh "$PROVIDER" slack-drill'
+    assert step["if"] == ANY_RUN_IF
+    assert step["timeout-minutes"] == 12
+
+
+FAILED_SENDS = "AlertmanagerFailedToSendAlerts"
+SLACK_ALERT_RULES: dict[str, Any] = {
+    "groups": [
+        {
+            "name": "alertmanager.rules",
+            "rules": [
+                {
+                    "alert": FAILED_SENDS,
+                    "annotations": {
+                        "summary": "An Alertmanager instance failed to send notifications."
+                    },
+                    "expr": (
+                        "(rate(alertmanager_notifications_failed_total"
+                        '{job="kps-alertmanager",namespace="monitoring"}[15m])'
+                        " / ignoring (reason) group_left"
+                        " rate(alertmanager_notifications_total"
+                        '{job="kps-alertmanager",namespace="monitoring"}[15m])) > 0.01'
+                    ),
+                    "for": "5m",
+                    "labels": {"severity": "warning"},
+                },
+                {
+                    "alert": "AlertmanagerClusterFailedToSendAlerts",
+                    "expr": (
+                        "min by (integration)"
+                        " (rate(alertmanager_notifications_failed_total[15m])) > 0.01"
+                    ),
+                    "for": "5m",
+                    "labels": {"severity": "critical"},
+                },
+            ],
+        }
+    ]
+}
+SLACK_LOGS = "  *\"logs --timestamps pod/watchdog-probe\"*) echo '{probe}' ;;\n"
+SLACK_LOADED = (
+    '  *"get --raw "*"api/v1/query?query="*) echo \'{"data":{"result":[]}}\' ;;\n'
+    '  *"get --raw "*"rules?type=alert"*)'
+    ' echo \'{"data":{"groups":[{"name":"slack-drill"}]}}\' ;;\n'
+    '  *"get --raw "*"api/v2/status"*)'
+    ' echo \'{"config":{"original":"slack-drill-probe"}}\' ;;\n'
+    '  *"create --raw "*"/api/v2/alerts -f "*) cat "$5" >>{posted} ;;\n'
+    '  *"logs statefulset/"*) echo "level=error slack: invalid_auth" ;;\n'
+    '  *" delete "*) ;;\n'
+)
+
+
+def _slack_drill(
+    tmp_path: Path, rules: dict[str, Any], extra: str = ""
+) -> tuple[subprocess.CompletedProcess[str], list[str], Path, list[list[dict[str, Any]]]]:
+    """scripts/lib/alert-drill.sh's slack_drill against a fake kubectl, as _alert_drill's:
+    `monitoring/kps-alertmanager.rules` holds `rules`, `apply -f` copies its file to
+    tmp_path/applied.json, `extra` (`case` lines; {posted} is the file the alerts posted
+    to Alertmanager are appended to, one JSON array a line) answers the rest. Returns the
+    run, the kubectl calls, the applied file and the alert lists posted, in order."""
+    live = {
+        "apiVersion": "monitoring.coreos.com/v1",
+        "kind": "PrometheusRule",
+        "metadata": {"name": "kps-alertmanager.rules", "namespace": "monitoring"},
+        "spec": rules,
+    }
+    (tmp_path / "live.json").write_text(json.dumps(live))
+    calls, applied, posted = tmp_path / "calls", tmp_path / "applied.json", tmp_path / "posted"
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text(
+        "#!/usr/bin/env bash\n"
+        f'echo "$*" >>{calls}\n'
+        'case "$*" in\n'
+        '  "-n watchdog-probe get pod/watchdog-probe") ;;\n'
+        '  "-n monitoring get prometheusrule kps-alertmanager.rules -o json")'
+        f" cat {tmp_path}/live.json ;;\n"
+        f'  "apply -f "*) cp "$3" {applied} ;;\n'
+        f"{extra.replace('{posted}', str(posted))}"
+        "  *) exit 1 ;;\n"
+        "esac\n"
+    )
+    kubectl.chmod(0o755)
+    run = subprocess.run(
+        [
+            "bash",
+            "-c",
+            "set -euo pipefail; sleep() { SECONDS=$((SECONDS + 100)); };"
+            f" source {ROOT}/scripts/lib/e2e-checks.sh; source {ROOT}/scripts/lib/alert-drill.sh;"
+            " slack_drill",
+        ],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "KUBECONFIG": str(tmp_path / "no-kubeconfig"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    lists = [json.loads(ln) for ln in posted.read_text().splitlines()] if posted.exists() else []
+    return (
+        run,
+        calls.read_text().splitlines() if calls.exists() else [],
+        applied,
+        lists,
+    )
+
+
+def _ends_at(alerts: list[dict[str, Any]]) -> datetime:
+    (alert,) = alerts
+    return datetime.fromisoformat(alert["endsAt"])
+
+
+def test_the_slack_drill_copies_the_failed_send_rule_and_routes_refusals_to_the_receiver(
+    tmp_path: Path,
+) -> None:
+    """PT-340: the drilled rule is the live AlertmanagerFailedToSendAlerts (expression, labels,
+    annotations), only `for` 1m; the route takes it for Slack sends refused (clientError)
+    only, to the Watchdog's receiver. The fake Prometheus has no rule loaded: it dies there."""
+    run, _, applied, _ = _slack_drill(
+        tmp_path,
+        SLACK_ALERT_RULES,
+        SLACK_LOADED.replace(
+            '  *"get --raw "*"rules?type=alert"*)'
+            ' echo \'{"data":{"groups":[{"name":"slack-drill"}]}}\' ;;\n',
+            "",
+        ),
+    )
+    assert run.returncode == 1
+    assert "the rule or the route not loaded after 180s" in run.stderr
+    rule, route = json.loads(applied.read_text())["items"]
+    source = SLACK_ALERT_RULES["groups"][0]["rules"][0]
+    assert source["for"] == "5m"
+    assert (rule["kind"], rule["metadata"]) == (
+        "PrometheusRule",
+        {"name": "slack-drill", "namespace": "monitoring"},
+    )
+    (group,) = rule["spec"]["groups"]
+    assert group["rules"] == [{**source, "for": "1m"}]
+    assert (route["kind"], route["metadata"]) == (
+        "AlertmanagerConfig",
+        {"name": "slack-drill-probe", "namespace": "monitoring"},
+    )
+    assert route["spec"]["route"]["matchers"] == [
+        {"name": "alertname", "value": FAILED_SENDS, "matchType": "="},
+        {"name": "integration", "value": "slack", "matchType": "="},
+        {"name": "reason", "value": "clientError", "matchType": "="},
+    ]
+    receiver = next(
+        r for r in route["spec"]["receivers"] if r["name"] == route["spec"]["route"]["receiver"]
+    )
+    assert [w["url"] for w in receiver["webhookConfigs"]] == [
+        "http://watchdog-probe.watchdog-probe.svc:8080/"
+    ]
+
+
+def test_the_slack_drill_fails_before_applying_when_the_live_rules_lack_the_alert(
+    tmp_path: Path,
+) -> None:
+    rules = {
+        "groups": [
+            {
+                "name": "alertmanager.rules",
+                "rules": [
+                    r for r in SLACK_ALERT_RULES["groups"][0]["rules"] if r["alert"] != FAILED_SENDS
+                ],
+            }
+        ]
+    }
+    run, calls, applied, posted = _slack_drill(tmp_path, rules, SLACK_LOADED)
+    assert run.returncode == 1
+    assert (
+        "slack drill: no rule AlertmanagerFailedToSendAlerts in monitoring/kps-alertmanager.rules"
+        in run.stderr
+    )
+    assert not applied.exists()
+    assert not [c for c in calls if c.startswith("apply")]
+    assert posted == []
+
+
+def test_the_slack_drill_fails_when_slack_sends_were_refused_before_it(tmp_path: Path) -> None:
+    """PT-340: a refusal that is not the drill's own would make its alert indistinguishable."""
+    refused = SLACK_LOADED.replace(
+        '{"data":{"result":[]}}', '{"data":{"result":[{"value":[0,"1"]}]}}'
+    )
+    run, _, applied, posted = _slack_drill(tmp_path, SLACK_ALERT_RULES, refused)
+    assert run.returncode == 1
+    assert "Slack sends refused before the drill" in run.stderr
+    assert not applied.exists()
+    assert posted == []
+
+
+def test_the_slack_drill_posts_its_alert_waits_for_the_receiver_and_cleans_up(
+    tmp_path: Path,
+) -> None:
+    """PT-340: the green path. The alert goes to Alertmanager ending in the future, the
+    receiver's log shows the failed-send alert firing, and the cleanup resolves the alert
+    (ends now) and deletes the rule and the route."""
+    line = (
+        f"2026-12-21T14:30:00Z delivered monitoring/slack-drill-probe/probe {FAILED_SENDS} firing"
+    )
+    run, calls, applied, posted = _slack_drill(
+        tmp_path, SLACK_ALERT_RULES, SLACK_LOGS.format(probe=line) + SLACK_LOADED
+    )
+    assert run.returncode == 0, run.stderr
+    assert applied.exists()
+    assert (
+        "ok   slack drill: Slack refused OncallDrillSlackRefused's sends, and"
+        " AlertmanagerFailedToSendAlerts reached watchdog-probe's receiver at 2026-12-21T14:30:00Z"
+    ) in run.stdout
+    first, resolved = posted
+    assert first[0]["labels"]["alertname"] == "OncallDrillSlackRefused"
+    assert _ends_at(first) > datetime.now(UTC)
+    assert resolved[0]["labels"]["alertname"] == "OncallDrillSlackRefused"
+    assert _ends_at(resolved) <= datetime.now(UTC)
+    assert _deleted(calls, "monitoring", "slack-drill", "prometheusrule")
+    assert _deleted(calls, "monitoring", "slack-drill-probe", "alertmanagerconfig")
+
+
+def test_a_slack_drill_whose_alert_never_arrives_fails_and_still_cleans_up(
+    tmp_path: Path,
+) -> None:
+    run, calls, _, posted = _slack_drill(
+        tmp_path, SLACK_ALERT_RULES, SLACK_LOGS.format(probe="") + SLACK_LOADED
+    )
+    assert run.returncode == 1
+    assert "no AlertmanagerFailedToSendAlerts for refused Slack sends" in run.stderr
+    assert len(posted) == 2
+    assert _ends_at(posted[0]) > datetime.now(UTC)
+    assert _ends_at(posted[1]) <= datetime.now(UTC)
+    assert _deleted(calls, "monitoring", "slack-drill", "prometheusrule")
+    assert _deleted(calls, "monitoring", "slack-drill-probe", "alertmanagerconfig")
+
+
 def test_the_node_drill_runs_with_the_apps_after_the_restore_drill() -> None:
     """PT-301: a node drained mid-run, shortly-staging keeps answering and its database
     fails over: the run job's step that runs scripts/node-drill.sh, only when the run has apps."""
@@ -528,6 +770,7 @@ def test_each_drill_runs_whatever_the_drills_before_it_did() -> None:
     assert list(drills) == [
         "Alertmanager delivers the Watchdog",
         "A real fault's alert reaches the receiver",
+        "A refused Slack send's alert reaches the receiver",
         "The canary drill",
         "setup-uv",
         "A new app's first deploy (new-app.py)",
@@ -535,7 +778,11 @@ def test_each_drill_runs_whatever_the_drills_before_it_did() -> None:
         "The node drill",
     ]
     for name, step in drills.items():
-        want = ANY_RUN_IF if name.startswith(("Alertmanager", "A real fault")) else WITH_APPS_IF
+        want = (
+            ANY_RUN_IF
+            if name.startswith(("Alertmanager", "A real fault", "A refused"))
+            else WITH_APPS_IF
+        )
         assert step["if"] == want, name
         assert set(re.findall(r"steps\.(\w+)", step["if"])) <= {"create", "install", "apps"}, name
         assert not re.search(r"success\(\)|failure\(\)", step["if"]), name
