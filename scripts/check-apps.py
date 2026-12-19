@@ -230,7 +230,10 @@ def warn_unscoped_rules(
     for doc in (d for d in docs if d["kind"] == "PrometheusRule"):
         for group in doc["spec"]["groups"]:
             for rule in group["rules"]:
-                selectors = unscoped_selectors(str(rule["expr"]), app, own, others)
+                try:
+                    selectors = unscoped_selectors(str(rule["expr"]), app, own, others)
+                except ValueError:  # an unclosed (, [ or {: Prometheus refuses it anyway
+                    selectors = ["an expression it can't parse"]
                 if not selectors:
                     continue
                 name = rule.get("alert") or rule.get("record")
