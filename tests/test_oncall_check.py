@@ -34,8 +34,15 @@ ALERT = {
     "name": "SLOErrorBudgetBurn",
     "severity": "critical", "since": "2026-12-11T17:58:00+00:00", "runbook": "slo-alerts",
 }  # fmt: skip
+FIX_ALERT = {  # PT-323: an alert the allowlist lets a run fix alone (alone, alone_if matches)
+    "id": "3f0c9a1e5b7d2c48", "kind": "alert", "namespace": None, "name": "ArgoCDSyncFailed",
+    "application": "shortly-staging",
+    "labels": {"alertname": "ArgoCDSyncFailed", "name": "shortly-staging", "project": "apps"},
+    "severity": "critical", "since": "2026-12-11T17:58:00+00:00", "runbook": "argocd",
+}  # fmt: skip
 ARGO_ALERT = {
     "id": "a7d4e1c20b958f36", "kind": "alert", "namespace": None, "name": "ArgoCDSyncFailed",
+    "labels": {"alertname": "ArgoCDSyncFailed", "name": "platform-staging"},
     "severity": "critical", "since": "2026-12-11T17:58:00+00:00", "runbook": "argocd",
 }  # fmt: skip
 CRONJOB_ALERT = {
@@ -631,8 +638,19 @@ def test_pause_and_unpause_are_one_command_each(
 
 
 def test_a_run_may_fix_alone_under_the_limit(laptop: Laptop) -> None:
-    settle(laptop, ALERT)
+    settle(laptop, FIX_ALERT)
     assert laptop.modes == [None]
+
+
+def own_pr(laptop: Laptop, at: datetime) -> dict[str, Any]:
+    """An open agent PR a run for FIX_ALERT opened earlier: tied to it, its writes recorded."""
+    pr = laptop.github.open_pr(at)
+    path = laptop.state / "state.json"
+    state = json.loads(path.read_text()) if path.exists() else {}
+    state.setdefault("pr_problems", {})[str(pr["number"])] = FIX_ALERT["id"]
+    state.setdefault("pr_writes", {})[str(pr["number"])] = ["*"]
+    path.write_text(json.dumps(state))
+    return pr
 
 
 def old_fixes(laptop: Laptop, *hours_ago: int) -> None:
@@ -643,9 +661,9 @@ def old_fixes(laptop: Laptop, *hours_ago: int) -> None:
 
 
 def a_fix_merged(laptop: Laptop) -> datetime:
-    """A run for ALERT opens its fix; it merges 5 minutes later. Returns the merge time."""
+    """A run for FIX_ALERT opens its fix; it merges 5 minutes later. Returns the merge time."""
     laptop.fix = ["deploy/kind/x.yaml"]
-    settle(laptop, ALERT)
+    settle(laptop, FIX_ALERT)
     (pr,) = laptop.github.prs
     laptop.at += 5 * MIN
     laptop.github.merge(pr, laptop.at)
@@ -654,7 +672,7 @@ def a_fix_merged(laptop: Laptop) -> datetime:
 
 def test_a_fourth_pr_in_a_day_is_a_ticket(laptop: Laptop) -> None:
     old_fixes(laptop, 20, 12, 2)  # three fixes in the last 24 hours
-    settle(laptop, ALERT)
+    settle(laptop, FIX_ALERT)
     assert laptop.started == ["3f0c9a1e5b7d2c48"]
     assert "3 PRs in 24 hours" in (laptop.modes[0] or "")
     laptop.problems = []
@@ -665,14 +683,14 @@ def test_a_fourth_pr_in_a_day_is_a_ticket(laptop: Laptop) -> None:
 
 
 def test_one_agent_pr_open_at_a_time(laptop: Laptop) -> None:
-    laptop.github.open_pr(laptop.at - timedelta(hours=1))
-    settle(laptop, ALERT)
+    own_pr(laptop, laptop.at - timedelta(hours=1))
+    settle(laptop, FIX_ALERT)
     assert "#900 is still open" in (laptop.modes[0] or "")
 
 
 def test_the_check_turns_on_auto_merge_for_the_runs_clean_pr(laptop: Laptop) -> None:
     laptop.fix = ["deploy/kind/x.yaml"]
-    settle(laptop, ALERT)
+    settle(laptop, FIX_ALERT)
     assert laptop.github.auto_merged == [900]  # right after the run
     laptop.every_5_minutes(10)
     assert laptop.github.auto_merged == [900]
@@ -691,7 +709,7 @@ def test_the_check_turns_on_auto_merge_for_the_runs_clean_pr(laptop: Laptop) -> 
 )
 def test_a_pr_that_changes_a_never_path_is_held_and_pauses(laptop: Laptop, path: str) -> None:
     laptop.fix = [path]
-    settle(laptop, ALERT)
+    settle(laptop, FIX_ALERT)
     laptop.every_5_minutes(10)
     assert laptop.github.auto_merged == []
     assert (laptop.state / "paused").exists()
@@ -701,7 +719,7 @@ def test_a_pr_that_changes_a_never_path_is_held_and_pauses(laptop: Laptop, path:
 
 def test_a_pr_that_changes_only_a_staging_yaml_still_auto_merges(laptop: Laptop) -> None:
     laptop.fix = ["apps/shortly/envs/staging.yaml"]
-    settle(laptop, ALERT)
+    settle(laptop, FIX_ALERT)
     laptop.every_5_minutes(10)
     assert laptop.github.auto_merged == [900]
     assert not (laptop.state / "paused").exists()
@@ -721,12 +739,12 @@ def held_with_auto_merge_on(laptop: Laptop, reason: str) -> int:
     number (PT-324)."""
     if reason == "never":  # a commit after auto-merge went on changes a never path
         laptop.fix = ["deploy/kind/x.yaml"]
-        settle(laptop, ALERT)
+        settle(laptop, FIX_ALERT)
         (pr,) = laptop.github.prs
         assert pr["auto_merge"]
         pr["files"] = ["apps/shortly/envs/prod.yaml"]
     elif reason == "second":
-        laptop.github.open_pr(laptop.at - timedelta(hours=1))["auto_merge"] = True
+        own_pr(laptop, laptop.at - timedelta(hours=1))["auto_merge"] = True
         pr = laptop.github.open_pr(laptop.at)
         pr["auto_merge"] = True
     else:
@@ -860,7 +878,7 @@ def test_a_jira_failure_leaves_the_fix_verified_and_says_the_ticket_is_open(
 
 def test_a_cleared_pr_whose_title_names_no_ticket_closes_nothing(laptop: Laptop) -> None:
     laptop.fix = ["deploy/kind/x.yaml"]
-    settle(laptop, ALERT)
+    settle(laptop, FIX_ALERT)
     (pr,) = laptop.github.prs
     pr["title"] = "oncall: the gateway's x"
     laptop.github.merge(pr, laptop.at)
@@ -899,7 +917,7 @@ def test_a_reverted_fix_is_never_retried_for_that_problem(laptop: Laptop) -> Non
     laptop.every_5_minutes(5)  # resolved: forgotten, but its revert is not
     (laptop.state / "paused").unlink()
     laptop.at += timedelta(days=2)
-    settle(laptop, ALERT)
+    settle(laptop, FIX_ALERT)
     assert laptop.started == ["3f0c9a1e5b7d2c48", "3f0c9a1e5b7d2c48"]
     assert "was reverted" in (laptop.modes[1] or "")
 
@@ -924,7 +942,7 @@ def test_github_unreadable_means_ticket_only(laptop: Laptop) -> None:
         raise OSError("offline")
 
     laptop.github.agent_prs = fails  # type: ignore[method-assign]
-    settle(laptop, ALERT)
+    settle(laptop, FIX_ALERT)
     assert "GitHub couldn't be read" in (laptop.modes[0] or "")
 
 
@@ -1188,3 +1206,75 @@ def test_the_brief_sends_an_apps_cause_to_its_repo_and_keeps_a_refused_pod_here(
     assert "admission policy refused" in brief
     assert "issue: <the app issue's URL>|none" in brief
     assert "Never a PR or a file change in an app's repo" in brief
+
+
+# --- the allowlist's class, alone_if and writes, enforced (PT-323) ----------------------------
+
+
+def alert(name: str, labels: dict[str, str] | None) -> dict[str, Any]:
+    return {**FIX_ALERT, "name": name, "labels": labels}
+
+
+STAGING = {"alertname": "ArgoCDSyncFailed", "name": "shortly-staging"}
+
+
+@pytest.mark.parametrize(
+    ("problem", "why"),
+    [
+        (alert("ArgoCDAppOutOfSync", STAGING), "says ArgoCDAppOutOfSync is propose"),
+        (
+            alert("SLOErrorBudgetBurn", STAGING),
+            "SLOErrorBudgetBurn isn't an alert in the allowlist",
+        ),
+        (alert("ArgoCDSyncFailed", {**STAGING, "name": "shortly-prod"}), "not 'shortly-prod'"),
+        (alert("ArgoCDSyncFailed", {"alertname": "ArgoCDSyncFailed"}), "matches *-staging, not ''"),
+        (alert("ArgoCDSyncFailed", None), "the problem carries no labels"),
+        ({**CRONJOB, "labels": None}, "purge isn't an alert in the allowlist"),
+    ],
+)
+def test_a_run_the_allowlist_doesnt_let_fix_alone_only_tickets(
+    problem: dict[str, Any], why: str
+) -> None:
+    assert why in (oncall.only_ticket({}, [], problem, T0) or "")
+
+
+def test_an_ignore_alert_only_tickets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    listed = (oncall.ONCALL / "allowlist.yaml").read_text()
+    (tmp_path / "allowlist.yaml").write_text(
+        listed.replace(
+            "  ArgoCDAppOutOfSync:\n    class: propose", "  ArgoCDAppOutOfSync:\n    class: ignore"
+        )
+    )
+    monkeypatch.setattr(oncall, "ONCALL", tmp_path)
+    why = oncall.only_ticket({}, [], alert("ArgoCDAppOutOfSync", STAGING), T0)
+    assert "says ArgoCDAppOutOfSync is ignore" in (why or "")
+
+
+def test_an_alone_alert_whose_label_matches_may_fix_alone_with_its_actions() -> None:
+    assert oncall.only_ticket({}, [], FIX_ALERT, T0) is None
+    assert "with revert-merge or rollback-staging" in oncall.prompt(FIX_ALERT)
+
+
+def test_a_propose_alert_gets_the_ticket_only_prompt_and_tools(laptop: Laptop) -> None:
+    settle(laptop, alert("ArgoCDAppOutOfSync", STAGING))
+    assert "is propose" in (laptop.modes[0] or "")
+
+
+def test_a_pr_that_changes_a_path_outside_its_actions_writes_is_held(laptop: Laptop) -> None:
+    pr = own_pr(laptop, laptop.at)
+    state = json.loads((laptop.state / "state.json").read_text())
+    state["pr_writes"][str(pr["number"])] = ["apps/*/deploy/envs/staging.yaml"]
+    (laptop.state / "state.json").write_text(json.dumps(state))
+    laptop.check()
+    laptop.every_5_minutes(10)
+    assert laptop.github.auto_merged == []
+    assert (laptop.state / "paused").exists()
+    (post,) = laptop.posts
+    assert "deploy/kind/gateway/x.yaml, outside what its problem's actions may write" in post
+
+
+def test_a_pr_no_run_tied_to_a_problem_is_held(laptop: Laptop) -> None:
+    laptop.github.open_pr(laptop.at)
+    laptop.check()
+    assert laptop.github.auto_merged == []
+    assert "outside what its problem's actions may write" in laptop.posts[0]
