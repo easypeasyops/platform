@@ -112,6 +112,22 @@ def run_wake(cluster_sh: Path) -> bool:
     return done.returncode == 0
 
 
+def load(state_file: Path) -> dict[str, float]:
+    """The last run's state, or none: a file that doesn't parse or lacks its keys (PT-331) is
+    logged and dropped, so one bad write can't stop every later run."""
+    if not state_file.exists():
+        return {}
+    try:
+        state = json.loads(state_file.read_text())
+        if not isinstance(state, dict) or not {"offset", "awake", "due"} <= state.keys():
+            raise ValueError("not the run's three keys")
+        return {"offset": float(state["offset"]), "awake": float(state["awake"]),
+                "due": int(state["due"])}  # fmt: skip
+    except (OSError, ValueError, TypeError) as error:
+        log(f"{state_file} is damaged ({error}): starting fresh")
+        return {}
+
+
 def tick(
     state_file: Path,
     wall: float,
@@ -124,7 +140,7 @@ def tick(
     """One run: note a sleep longer than threshold, then run a due wake if it can. The wall
     clock minus the awake clock is constant while the Mac is awake and grows by the time
     slept; a restart (the awake clock going back) starts a fresh cluster, and is no sleep."""
-    state = json.loads(state_file.read_text()) if state_file.exists() else {}
+    state = load(state_file)
     due = state.get("due", 0)
     offset = wall - awake
     if awake < state.get("awake", awake):
@@ -146,7 +162,9 @@ def tick(
                 if not due:
                     log(f"gave up after {ATTEMPTS} tries: run scripts/cluster.sh wake by hand")
     state_file.parent.mkdir(parents=True, exist_ok=True)
-    state_file.write_text(json.dumps({"offset": offset, "awake": awake, "due": due}) + "\n")
+    tmp = state_file.with_name(state_file.name + ".tmp")
+    tmp.write_text(json.dumps({"offset": offset, "awake": awake, "due": due}) + "\n")
+    tmp.replace(state_file)  # a run cut off mid-write leaves the old state, never a partial one
 
 
 def main() -> None:
