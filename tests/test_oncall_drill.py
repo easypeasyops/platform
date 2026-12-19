@@ -424,3 +424,54 @@ def test_a_hand_lock_is_left_alone(tmp_path: Path, monkeypatch: Any) -> None:
     assert world.lock.exists()
     assert not world.checkouts
     assert not world.ships
+
+
+def _weekly(tmp_path: Path, monkeypatch: Any, colours: list[str]) -> list[str]:
+    """Run the weekly job once per colour, `run` stubbed to answer it; the faults it ran."""
+    monkeypatch.setattr(drill, "STATE", tmp_path)
+    ran: list[str] = []
+    answers = iter(colours)
+
+    def run(fault: str) -> str:
+        ran.append(fault)
+        return next(answers)
+
+    monkeypatch.setattr(drill, "run", run)
+    for _ in colours:
+        drill.weekly()
+    return ran
+
+
+def test_the_weekly_job_takes_turns_with_the_platform_and_decoy_drills(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """PT-295: an app drill, platform, decoy, and round again, the app drills alternating."""
+    ran = _weekly(
+        tmp_path, monkeypatch, ["green", "red", "green", "green", "green", "green", "green"]
+    )
+    assert ran == ["canary", "platform", "decoy", "refused", "platform", "decoy", "canary"]
+
+
+def test_a_skipped_week_keeps_the_weekly_order(tmp_path: Path, monkeypatch: Any) -> None:
+    """A skip, or a dead drill's failed put-back, ran nothing: the same drill's turn next week."""
+    ran = _weekly(tmp_path, monkeypatch, ["green", "skipped", "dead-drill", "green", "green"])
+    assert ran == ["canary", "platform", "platform", "platform", "decoy"]
+
+
+def test_the_weekly_job_fails_only_on_a_red(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setattr(drill, "STATE", tmp_path)
+    for colour, code in (("green", 0), ("skipped", 0), ("red", 1), ("dead-drill", 1)):
+        monkeypatch.setattr(drill, "run", lambda fault, colour=colour: colour)
+        assert drill.weekly() == code, colour
+
+
+def test_a_platform_drill_skips_while_a_merge_to_main_is_in_flight(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    world = World(tmp_path, monkeypatch)
+    world.skip_reason = None
+    monkeypatch.setattr(drill, "merges_in_flight", lambda: [PR])
+    assert drill.drill("platform") == 0
+    assert f"skipped: merges to main in flight: {PR}" in world.log()
+    assert not world.checkouts
+    assert not world.ships
