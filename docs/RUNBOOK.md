@@ -177,7 +177,9 @@ scripts/install-wake-watch.sh
 ```
 
 **Check** it: its log, `~/Library/Logs/easypeasyops/wake.log`, has a line per wake ("the
-laptop slept N minutes", `cluster.sh wake`'s own lines, "done") and nothing else;
+laptop slept N minutes", `cluster.sh wake`'s own lines, "done") and nothing else, but for
+"... is damaged (...): starting fresh" when its state file was (a write cut off before PT-331
+made it atomic, or a hand edit): the next sleep wakes as usual, nothing to remove by hand;
 `launchctl print gui/$(id -u)/com.easypeasyops.wake | grep -E 'state|runs|last exit'`.
 **Stop** it: `launchctl bootout gui/$(id -u)/com.easypeasyops.wake`; for good, also
 `rm ~/Library/LaunchAgents/com.easypeasyops.wake.plist`.

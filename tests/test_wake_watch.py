@@ -4,6 +4,7 @@ A jump of the wall clock past the awake clock runs it once; no jump runs nothing
 The clocks, the cluster, the busy check and the wake are fakes: no Docker or launchd."""
 
 import importlib.util
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -158,3 +159,32 @@ def test_the_installers_dry_run_names_everything_from_the_prefix(tmp_path: Path)
     assert "/Library/Logs/acme/wake.log" in out
     assert f"<string>{root}/scripts/cluster.sh</string>" in out
     assert "easypeasyops" not in out
+
+
+@pytest.mark.parametrize("damaged", ["", '{"offset": 1', "[]", '{"due": 1}', '{"offset": "x"}'])
+def test_a_damaged_state_file_starts_fresh_and_the_next_sleep_still_wakes(
+    laptop: Laptop, damaged: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """PT-331: a run cut off mid-write left a file that every later run raised on, so no wake
+    ran again until someone removed it. Now it is logged and treated as no state."""
+    laptop.state.write_text(damaged)
+    laptop.tick()
+    assert "damaged" in capsys.readouterr().out
+    assert set(json.loads(laptop.state.read_text())) == {"offset", "awake", "due"}
+    laptop.tick(minutes_slept=30)
+    assert laptop.wakes == 1
+
+
+def test_the_state_file_is_replaced_never_written_in_place(
+    laptop: Laptop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A write cut off before the rename leaves the old state whole, not a partial file."""
+    before = laptop.state.read_text()
+
+    def cut_off(self: Path, target: Path) -> Path:
+        raise OSError("the laptop went to sleep")
+
+    monkeypatch.setattr(Path, "replace", cut_off)
+    with pytest.raises(OSError, match="went to sleep"):
+        laptop.tick()
+    assert laptop.state.read_text() == before
