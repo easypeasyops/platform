@@ -111,6 +111,37 @@ def test_a_platform_the_document_lacks_is_an_error() -> None:
         sd.packages(OLD, "linux/s390x")
 
 
+def test_a_single_platform_image_is_read_without_a_platform_key() -> None:
+    # A single-platform image's .SBOM is the one SPDX document, not keyed by platform (PT-317).
+    single = {"SPDX": OLD["linux/arm64"]["SPDX"]}
+    assert sd.packages(single) == sd.packages(OLD)
+    assert sd.licences(single) == sd.licences(OLD)
+    assert sd.trivy_input(single) == sd.trivy_input(OLD)
+
+
+@pytest.mark.parametrize("document", [None, {}])
+def test_an_image_without_a_bill_of_materials_is_an_error(document: Any) -> None:
+    with pytest.raises(SystemExit, match="no bill of materials"):
+        sd.packages(document)
+    with pytest.raises(SystemExit, match="no bill of materials"):
+        sd.trivy_input(document)
+
+
+def test_the_command_line_fails_on_an_image_without_a_bill_of_materials(tmp_path: Path) -> None:
+    # `{{ json .SBOM }}` prints null for an image built without `sbom: true`: the script
+    # exits non-zero, which the reusable workflow reports as "could not read or scan".
+    old, new = tmp_path / "old.json", tmp_path / "new.json"
+    old.write_text(json.dumps(OLD))
+    new.write_text("null")
+    run = subprocess.run(
+        [sys.executable, ROOT / "scripts/sbom-diff.py", old, new,
+         "--old-digest", "sha256:aaa", "--new-digest", "sha256:bbb"],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert run.returncode != 0
+    assert "no bill of materials" in run.stderr
+
+
 def test_the_command_line_writes_the_comment(tmp_path: Path) -> None:
     old, new, out = tmp_path / "old.json", tmp_path / "new.json", tmp_path / "comment.md"
     old.write_text(json.dumps(OLD))
