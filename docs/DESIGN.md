@@ -116,9 +116,9 @@ to it (its name, image, env list, hostnames); the chart's defaults are productio
 | `gateway` | An HTTPRoute attaching the release to the platform's Gateway by hostname |
 | `canary` | An Argo Rollout in place of the Deployment (below) |
 | `monitoring` | A ServiceMonitor; from the one `clusterWide` release per cluster (prod), the app's PrometheusRules and dashboards, the platform's SLO dashboard among them |
-| `migrations` | A Job running the app's migration command before new pods start; a failure stops the release |
+| `migrations` | A Job running the app's migration command before new pods start; a failure stops the release. Its pod gets the app pod's `imagePullSecrets`, `nodeSelector`, `tolerations` and writable `/tmp` (PT-327) |
 | `database.cluster` | The app's own Postgres on CloudNativePG: a `Cluster` `<release>-db` (never pruned by Argo CD), WAL archived continuously and a base backup hourly to the platform's bucket, network rules both ways. The app reads its URL from the Secret `<release>-db-app` |
-| `cronJobs`, `workers` | A CronJob or a Deployment per entry from the release image, with the app's env; labelled apart, so the HPA and the PDB don't count them; a network policy of their own |
+| `cronJobs`, `workers` | A CronJob or a Deployment per entry from the release image, with the app's env, pull secrets, node selector, tolerations and writable `/tmp`; labelled apart, so the HPA and the PDB don't count them; a network policy of their own |
 | `redis` | A single Redis 8 with an append-only file, reachable only from the chart's own pods; no password: the network policy is the boundary |
 | `secretEnv` | An ExternalSecret copying the app's keys from its store into `<release>-env` |
 | `rbac.clusterRead` | A ServiceAccount the app's pods run as, with its token, and a ClusterRole and ClusterRoleBinding `<namespace>-cluster-read`: `get`, `list`, `watch` on ServiceMonitors, PodMonitors, Probes, PrometheusRules, namespaces and NetworkPolicies, nothing else. With it, the app's NetworkPolicy allows egress to the API server: `networkPolicy.apiServerTo` (default: the private ranges) on TCP `networkPolicy.apiServerPort` (6443). Only for an app on the platform's list (below) |

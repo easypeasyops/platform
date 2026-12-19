@@ -7,6 +7,14 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## Unreleased
+
+The migration Job's and each CronJob's pod get what the app's pod has (PT-327): the
+`imagePullSecrets`, `nodeSelector` and `tolerations` values, and a writable `/tmp` (a 16Mi
+emptyDir, as the root filesystem is read-only). An app that sets none of those values sees
+only the `/tmp` volume and mount added to its Job and CronJob pods; its Deployment and workers
+render as before. Affinity stays the app pod's.
+
 ## 1.12.2
 
 No change to what renders: the same chart as 1.12.1 under a new version, released to prove

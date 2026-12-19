@@ -636,6 +636,13 @@ spec:
                 requests:
                   cpu: 10m
                   memory: 64Mi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp # read-only root FS; give Python a writable /tmp
+              emptyDir:
+                sizeLimit: 16Mi
 
 ---
 # Source: service/templates/database.yaml

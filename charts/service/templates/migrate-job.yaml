@@ -43,6 +43,9 @@ spec:
         app.kubernetes.io/component: migrate
         app.kubernetes.io/part-of: {{ include "service.partOf" . }}
     spec:
+      {{- with include "service.imagePullSecrets" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
       restartPolicy: Never
       automountServiceAccountToken: false
       securityContext:
@@ -60,4 +63,6 @@ spec:
             {{- include "service.containerSecurityContext" . | nindent 12 }}
           resources:
             {{- toYaml .Values.migrations.resources | nindent 12 }}
+          {{- include "service.tmpMount" . | nindent 10 }}
+      {{- include "service.podVolumesAndPlacement" . | nindent 6 }}
 {{- end }}

@@ -79,8 +79,8 @@ spec:
 {{- end -}}
 
 
-{{/* The app pod's pod-level settings, in helpers so other pods of the release image can
-     share them (PT-327). Three pieces, as each sits at its own place
+{{/* The pod-level settings of the app's pods, the migration Job's and the CronJobs'
+     (PT-327): the same image, the same read-only root filesystem. Three pieces, as each sits at its own place
      in a pod spec. The pull secrets are empty unless imagePullSecrets is set: include them
      with `with`, so an empty one leaves no blank line. */}}
 {{- define "service.imagePullSecrets" -}}
