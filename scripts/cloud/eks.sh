@@ -268,6 +268,7 @@ reap_list() {
     route-table) listed "route tables of $vpc" aws ec2 describe-route-tables --filters "Name=vpc-id,Values=$vpc" \
       --query 'RouteTables[?!(Associations[?Main])].RouteTableId' --output text ;;
     state) listed state aws s3api list-objects-v2 --bucket "$STATE_BUCKET" --prefix "eks/$run/" --query 'Contents[].Key' --output text ;;
+    *) echo "eks.sh: reap_list: no kind $kind" >&2; return 1 ;;
   esac
 }
 
