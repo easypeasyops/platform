@@ -3234,7 +3234,10 @@ It is dormant until the foundation is bootstrapped: it skips without
     bootstrap (`argocd: install`, `argocd: namespace`), the platform's root and project
     (`platform: bootstrap`, `platform: project`) and the apps' (`apps: root`,
     `apps: project`) (PT-315). A run red after the fourth try, or on any other apply
-    error, shows kubectl's error above the step's end.
+    error, shows kubectl's error above the step's end. The base commit's installer
+    (PT-338) may predate those retries: when its validation read of `/openapi/v2` timed out,
+    nothing was applied and the whole install runs once more after
+    `install: kubectl's validation read of /openapi/v2 timed out` (`cloud-run.sh install`).
   - *The apps, as kind's e2e checks them*: the `FAIL:` line names the namespace and check,
     followed by the namespace's state, as kind's e2e prints it.
     `FAIL: admission: <ns> admitted <image>` means that policy isn't in Deny there, or
@@ -3278,7 +3281,9 @@ It is dormant until the foundation is bootstrapped: it skips without
     node pool isn't two (PR #931). No new primary: CloudNativePG didn't switch over off the
     cordoned node (the operator's log). `unanswered for <n>s in one stretch`: shortly's
     `/readyz` failed for longer than `NODE_DRILL_MAX_OUTAGE` (30 s; the switchovers that
-    passed took 11 to 16 s, PT-316), almost always the switchover itself. The codes are
+    passed took 11 to 16 s, PT-316), almost always the switchover itself. The operator's
+    `Error loading plugins` lines: it couldn't reach the Barman Cloud plugin, and stops
+    reconciling until it can (the profiles run two of it, one a node). The codes are
     counted on the `probes:` line (000: no answer, 503: no database), the nodes, pods and
     PDBs follow, then CloudNativePG's operator log for the cluster since the cordon and the
     old primary's postgres log before its last restart (a crash at the switchover shows here).

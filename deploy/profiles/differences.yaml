@@ -8,7 +8,8 @@
 # drill's (PT-301, PT-302): two nodes; shortly-staging's two pods and database instances and
 # the front door's two proxies (platform.yaml); two of Argo CD's server, repo server and
 # ApplicationSet controller (argocd-values.yaml) and of Envoy Gateway's controller
-# (envoy-gateway-values.yaml), each with a PodDisruptionBudget. Kyverno's admission
+# (envoy-gateway-values.yaml), each with a PodDisruptionBudget; two of the Barman Cloud
+# plugin, one a node (barman-cloud-values.yaml). Kyverno's admission
 # controller is two everywhere. DESIGN, Profiles.
 markers:
   gke: [cloud.google.com, googleapis.com]

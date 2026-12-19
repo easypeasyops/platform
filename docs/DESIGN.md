@@ -497,7 +497,9 @@ only, as a root Helm parameter `cluster.sh` sets (`STAGING_REPLICAS`), which bea
 profile's file: nothing is committed (PT-316). Their
 chart files make Argo CD's server, repo server and ApplicationSet controller and Envoy
 Gateway's controller two each, with a PodDisruptionBudget (PT-302; kind: one each, no
-memory to spare); Kyverno's admission controller is two everywhere. Argo CD's application
+memory to spare), and the Barman Cloud plugin two, one a node: CloudNativePG's operator
+stops reconciling while it can't reach the plugin, which held a switchover 30 s (GKE run
+50463341047); Kyverno's admission controller is two everywhere. Argo CD's application
 controller stays one: more replicas shard clusters, and one cluster goes to one shard;
 failing it over across replicas (`dynamicClusterDistribution`) makes it a Deployment, where
 the teardown and `cluster.sh` address its StatefulSet. A drained node's controller starts

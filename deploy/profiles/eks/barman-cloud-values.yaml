@@ -1,0 +1,15 @@
+# The Barman Cloud plugin on a cloud run's two nodes, over deploy/kind/barman-cloud-values.yaml:
+# two, one a node. CloudNativePG's operator stops reconciling a database while it can't reach
+# the plugin, so a drained node's only replica held the node drill's switchover for 30 s
+# (GKE run 50463341047). From v0.16.0 every replica serves the plugin's gRPC. Not a soft
+# spread: two on the drained node is the same outage; the drained one waits for the uncordon.
+# kind keeps one: no memory to spare.
+replicaCount: 2
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: plugin-barman-cloud
+        app.kubernetes.io/instance: plugin-barman-cloud
