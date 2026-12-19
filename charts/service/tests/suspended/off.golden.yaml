@@ -14,6 +14,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: service-<version>
   annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
     argocd.argoproj.io/sync-wave: "-3"
 spec:
   podSelector:
@@ -652,7 +653,8 @@ spec:
 #
 # Never pruned or deleted by Argo CD: turning `cluster.enabled` off, or deleting the
 # Application, leaves the database (and its volumes) in place. Removing it is a deliberate
-# `kubectl delete cluster`.
+# `kubectl delete cluster`. What keeps it archiving and reachable stays with it (PT-326); the
+# ScheduledBackup only when the Application is deleted. docs/RUNBOOK.md removes them.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -707,6 +709,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: service-<version>
   annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
     argocd.argoproj.io/sync-wave: "-3"
 spec:
   refreshInterval: 1h
@@ -742,6 +745,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: service-<version>
   annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
     argocd.argoproj.io/sync-wave: "-3"
 spec:
   retentionPolicy: "7d"
@@ -773,6 +777,8 @@ metadata:
     app.kubernetes.io/version: "000000000000"
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: service-<version>
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   selector:
     matchLabels: { cnpg.io/cluster: suspended-db, cnpg.io/podRole: instance }

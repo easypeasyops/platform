@@ -5,10 +5,14 @@ in other files; a change on either side alone would render fine and fail in the 
   - its bucket keys come from a ClusterSecretStore that exists and may hand out that Secret.
 """
 
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -128,3 +132,79 @@ def test_with_an_iam_role_the_backups_carry_no_keys() -> None:
     assert "googleCredentials" not in config
     assert "endpointURL" not in config
     assert not [d for d in docs if d["kind"] == "ExternalSecret"]
+
+
+DATABASE_FIXTURES = [  # (app, env): every chart fixture with database.cluster on
+    ("notes", "staging"),  # backup keys (an ExternalSecret), monitoring
+    ("backup-iam-role", "staging"),
+    ("backup-workload-identity", "staging"),
+    ("no-pods", "ops"),
+    ("suspended", "on"),
+    ("suspended", "off"),  # suspended
+]
+
+
+def _render_database(app: str, env: str) -> list[dict[str, Any]]:
+    """What templates/database.yaml renders for a fixture, layered as chart-golden.sh does."""
+    if shutil.which("helm") is None:
+        if os.environ.get("CI"):
+            pytest.fail("helm is required in CI")
+        pytest.skip("helm not installed")
+    values = subprocess.run(
+        [str(ROOT / "scripts/chart-golden.sh"), "--values-args", app, env],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    result = subprocess.run(
+        [
+            "helm",
+            "template",
+            app,
+            str(ROOT / "charts/service"),
+            "--namespace",
+            f"{app}-{env}",
+            *values,
+            "--set",
+            "image.digest=sha256:" + "0" * 64,
+            "--api-versions",
+            "monitoring.coreos.com/v1/PodMonitor",
+            "--show-only",
+            "templates/database.yaml",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    return [d for d in yaml.safe_load_all(result.stdout) if d]
+
+
+@pytest.mark.parametrize(("app", "env"), DATABASE_FIXTURES)
+def test_everything_the_database_template_renders_outlives_the_database_s_values(
+    app: str, env: str
+) -> None:
+    """PT-326: turning database.cluster off, or deleting the Application, keeps the Cluster
+    (its data). What keeps it archiving and reachable must stay with it: without the
+    ObjectStore and the keys' ExternalSecret the kept database is no longer backed up, and
+    without its NetworkPolicy the namespace's default-deny leaves it unreachable. The
+    ScheduledBackup alone is pruned with the database's values (option 1): it carries
+    Delete=false only, so it survives a deleted Application."""
+    docs = _render_database(app, env)
+    assert docs
+    for doc in docs:
+        annotations = doc["metadata"].get("annotations") or {}
+        options = set(annotations.get("argocd.argoproj.io/sync-options", "").split(","))
+        what = f"{doc['kind']} {doc['metadata']['name']}"
+        if doc["kind"] == "ScheduledBackup":
+            assert options == {"Delete=false"}, what
+        else:
+            assert {"Prune=false", "Delete=false"} <= options, what
+
+
+def test_a_suspended_database_has_no_scheduled_backup() -> None:
+    """The suspend path is unchanged: a hibernated Cluster gets no ScheduledBackup, and Argo CD
+    prunes the one it had, since it carries no Prune=false."""
+    kinds = [d["kind"] for d in _render_database("suspended", "off")]
+    assert "Cluster" in kinds
+    assert "ScheduledBackup" not in kinds
+    assert "ScheduledBackup" in [d["kind"] for d in _render_database("suspended", "on")]
