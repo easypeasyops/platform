@@ -55,7 +55,9 @@ read -ra codes <"$d/codes"
 n=$(cat "$d/count" 2>/dev/null || echo 0)
 i=$n
 ((i < ${#codes[@]})) || i=$((${#codes[@]} - 1))
-echo $((n + 1)) >"$d/count"
+# Renamed into place: `>` empties the file first, and a fake date reading it then fails the
+# drill's `cordoned=$(date +%s)` under set -e (PT-339, run 50456786977).
+echo $((n + 1)) >"$d/count.$$" && mv "$d/count.$$" "$d/count"
 printf %s "${codes[$i]}"
 """
 
