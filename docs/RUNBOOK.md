@@ -222,7 +222,7 @@ add the server to the Claude desktop app (Settings, Developer, Edit Config,
   "mcpServers": {
     "kubernetes": {
       "command": "npx",
-      "args": ["-y", "kubernetes-mcp-server@0.1.3", "--config", "/Users/<you>/.kube/agent-mcp.toml"],
+      "args": ["-y", "kubernetes-mcp-server@0.2.0", "--config", "/Users/<you>/.kube/agent-mcp.toml"],
       "env": {
         "KUBECONFIG": "/Users/<you>/.kube/agent.yaml",
         "PATH": "/opt/homebrew/bin:/usr/bin:/bin"
@@ -236,6 +236,16 @@ add the server to the Claude desktop app (Settings, Developer, Edit Config,
 because the app starts servers without your shell's, and the token step needs `kubectl`.
 Not the app's Extensions directory's Kubernetes server: it reads `~/.kube/config`, the
 admin one, and has tools that write.
+
+For Claude Code in this checkout, the same server, kept out of git:
+
+```bash
+claude mcp add --scope local kubernetes -e KUBECONFIG=$HOME/.kube/agent.yaml \
+  -e PATH=/opt/homebrew/bin:/usr/bin:/bin \
+  -- npx -y kubernetes-mcp-server@0.2.0 --config $HOME/.kube/agent-mcp.toml
+```
+
+0.2.0 with this config lists 14 tools, every one marked read-only (checked 2026-12-19).
 
 **It answers 403**: the role doesn't grant that. Check with
 `KUBECONFIG=~/.kube/agent.yaml kubectl auth can-i <verb> <resource> -A`; if the agent should
