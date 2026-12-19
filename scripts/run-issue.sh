@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A scheduled workflow's red run as a GitHub issue, one per workflow (PT-96, PT-140):
 # GitHub's failure email goes to whoever last changed the cron, and links' nightly stayed
-# red for nine nights behind it.
+# red for nine nights behind it. CI's push runs on main report the same way (PT-339).
 #
 #   scripts/run-issue.sh red "<title>" ["<detail>"]  # opens the issue <title>, or comments on it while open
 #   scripts/run-issue.sh green "<title>"             # closes the open issue <title> with a comment

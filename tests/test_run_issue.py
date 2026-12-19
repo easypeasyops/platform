@@ -265,3 +265,26 @@ def test_the_terraform_plan_reports_red_and_green_with_what_each_plan_found() ->
         "AWS_PLAN": "${{ needs.aws-foundation.outputs.summary }}",
     }
     assert step["run"].strip() == "scripts/terraform-plan-report.sh"
+
+
+def test_a_push_run_to_main_is_never_cancelled_and_a_red_one_is_reported() -> None:
+    """PT-339: 13 of 39 push runs on main were cancelled by the next push, so a red main went
+    unreported. A push run has its own group; only pull_request runs cancel in progress; a
+    finished gate, red or green, reports (a cancelled one reports nothing)."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    group = "${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}"
+    assert workflow["concurrency"] == {
+        "group": group,
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    }
+    report = _report("ci.yml")
+    assert report["needs"] == "gate"
+    for part in (
+        "!cancelled()",
+        "github.event_name == 'push'",
+        "needs.gate.result == 'failure' || needs.gate.result == 'success'",
+    ):
+        assert part in report["if"]
+    step = report["steps"][-1]
+    assert step["env"]["COLOUR"] == "${{ needs.gate.result == 'success' && 'green' || 'red' }}"
+    assert step["run"] == 'scripts/run-issue.sh "$COLOUR" "CI is red on main"'

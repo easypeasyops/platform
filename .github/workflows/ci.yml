@@ -10,10 +10,12 @@ on:
 permissions:
   contents: read
 
-# A new push to the same PR/branch cancels the now-stale run.
+# A new push to the same PR cancels the now-stale run. Each push to main gets its own group
+# and is never cancelled, so every commit on main has a finished run (PT-339): one shared
+# group would still drop a pending run when a newer one queues.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Checks on what the platform repo holds. Each app's kind end-to-end test runs in its own
 # repo, against the platform commit it pins (platform.lock): a platform change reaches it when
@@ -710,3 +712,28 @@ jobs:
           jq -e 'all(to_entries[]; .value.result == "success"
             or ((.key == "tools-deploy" or .key == "dbcanary-e2e" or .key == "touched-apps-e2e"
               or .key == "servicemonitor-browser") and .value.result == "skipped"))' <<<"$NEEDS" >/dev/null
+
+  # A red push to main opens the issue "CI is red on main", or comments on it while it's open
+  # (scripts/run-issue.sh); a green one closes it (PT-339). A cancelled run reports nothing.
+  # It follows `ci`, so it can't be in its needs, and isn't a check.
+  report:
+    needs: gate
+    if: >-
+      !cancelled() && github.event_name == 'push'
+      && (needs.gate.result == 'failure' || needs.gate.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read # scripts/run-issue.sh
+      actions: read # the run's jobs, for its first red step
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close main's CI issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COLOUR: ${{ needs.gate.result == 'success' && 'green' || 'red' }}
+        run: scripts/run-issue.sh "$COLOUR" "CI is red on main"
