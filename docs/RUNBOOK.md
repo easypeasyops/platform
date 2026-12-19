@@ -421,7 +421,8 @@ runs' canary drill (PT-304, The weekly GKE run) uses its v0.1.0 and v0.2.0 by di
 The first two faults are PLAT's "Break it on purpose" (`docs/tapes/break-it/`). The other
 two (PT-248) deliver the same bad release through a merge to **this repo's `main`** (about an
 hour each), so they skip while another PR to `main` has auto-merge on. The fifth, `slack` (PT-288), opens no PR
-and leaves staging alone: it checks Alertmanager's failed sends (below), by hand only.
+and leaves staging alone: it checks Alertmanager's failed sends (below), by hand on the laptop;
+every cloud run drills the same refused sends (PT-340, The chaos drill).
 
 | Fault | The PR | What fires |
 | --- | --- | --- |
@@ -435,7 +436,7 @@ and leaves staging alone: it checks Alertmanager's failed sends (below), by hand
 scripts/oncall-drill.py refused     # one drill by hand (about 45 minutes); or canary
 scripts/oncall-drill.py platform    # merges to this repo's main (about an hour)
 scripts/oncall-drill.py decoy       # as platform, then the check's own revert
-scripts/oncall-drill.py slack       # by hand only: refused Slack sends (about 30 minutes)
+scripts/oncall-drill.py slack       # by hand: refused Slack sends (about 30 minutes)
 scripts/oncall-drill.py install     # the weekly job: Saturdays 10:00, the next drill in turn
 cat ~/.local/state/easypeasyops-oncall/drill-turn.json      # whose turn is next
 tail ~/.local/state/easypeasyops-oncall/drill.log          # one line per drill: verdict and why
@@ -456,7 +457,8 @@ last app fault (`app`). Only a drill that ran, green or red, moves it on: a skip
 Saturday the laptop slept through, runs the same drill next week; three skips in a row open
 the drill's issue (below), since a guard that holds every week, such as a PR to `main` stuck
 with auto-merge on, would otherwise stop the drills quietly. To change the next one,
-edit `next` (`app`, `platform` or `decoy`). `slack` stays by hand.
+edit `next` (`app`, `platform` or `decoy`). `slack` isn't a turn: the cloud runs drill it
+every Monday (PT-340).
 
 **A dead drill** (PT-321): a drill killed outright (SIGKILL, the laptop shut down or asleep
 through it) never reaches its put-back. It leaves staging broken (its fault merged, Degraded
@@ -493,7 +495,8 @@ minutes); `drills/<time>-slack.json` keeps both `/api/problems` answers (`shown`
 `cleared`). The real token and staging are untouched. What it breaks: #platform-alerts gets
 both failed-send alerts and their resolved messages, a real failed send during it looks the
 same, and if the check's settle time ends first the agent proposes a ticket for it: close
-that ticket as the drill's. By hand only, never from the weekly job.
+that ticket as the drill's. By hand, never from the weekly job; the cloud runs check the
+same refused sends on their own clusters every Monday (PT-340, The chaos drill).
 
 **Red** opens, or comments on, the platform issue "On-call drill is red" (`scripts/run-issue.sh`);
 a green drill closes it. The issue and `drill.log` say why. To read one:
@@ -1860,6 +1863,23 @@ About 5 minutes. Its last line quotes both times:
 Red: the drill's own `FAIL:` line (the table above), or the receiver got nothing (the route:
 Alertmanager's log, as for the Watchdog step) or never the resolved message.
 
+Next, the step *A refused Slack send's alert reaches the receiver* (PT-340;
+`scripts/cloud-run.sh <provider> slack-drill`, `slack_drill` in the same file) runs the
+on-call drill's `slack` fault: it posts `OncallDrillSlackRefused` to Alertmanager, whose
+`drill-refused-slack` receiver sends it with a token Slack refuses, and fails unless
+`AlertmanagerFailedToSendAlerts` for those sends reaches `watchdog-probe`. As above, a copy
+of the live rule (`monitoring/kps-alertmanager.rules`) with `for: 1m` (`monitoring/slack-drill`),
+and a route (`slack-drill-probe`) for `integration="slack"`, `reason="clientError"` only: a
+cloud run's other failed sends (the laptop's Watchdog webhook, the Slack receivers whose
+token file a run without Slack doesn't mount, `fileReadError`) don't count. Firing only (the
+rule's 15-minute rate keeps it up long after). About 4 minutes. Its last line:
+`ok   slack drill: Slack refused OncallDrillSlackRefused's sends, and AlertmanagerFailedToSendAlerts reached watchdog-probe's receiver at <time>`.
+Red: no rule `AlertmanagerFailedToSendAlerts` in `monitoring/kps-alertmanager.rules` (the
+stack's rule was turned off: `defaultRules` in `deploy/kind/monitoring-values.yaml`); Slack
+sends already refused before the drill (another refusal on the cluster: Alertmanager's log);
+or nothing at the receiver within 7 minutes (the step prints Alertmanager's Slack lines: no
+`invalid_auth` means the send never reached Slack, the node's egress).
+
 ## Platform bootstrap drift
 
 `scripts/cluster.sh up` applies the Application `argocd/platform-bootstrap`, and nothing
@@ -3136,7 +3156,7 @@ run's commit is installed fresh and there is no upgrade), the checks kind's e2e 
 every app namespace (`scripts/cloud-run.sh gke check`, the same `scripts/lib/e2e-checks.sh`;
 its step 6 dry-runs a foreign image and an unreleased one of the app, and fails unless
 `app-allowed-images` and `require-release-provenance` refuse them by name, PT-171, PT-257),
-Alertmanager delivering the Watchdog (as kind's e2e, PT-287), the chaos drill's fault with its alert at that receiver (`scripts/cloud-run.sh gke alert-drill`, PT-303; The chaos drill), the canary drill
+Alertmanager delivering the Watchdog (as kind's e2e, PT-287), the chaos drill's fault with its alert at that receiver (`scripts/cloud-run.sh gke alert-drill`, PT-303; The chaos drill), refused Slack sends' alert at that receiver (`scripts/cloud-run.sh gke slack-drill`, PT-340; The chaos drill), the canary drill
 (`scripts/canary-drill.sh`, PT-304: oncall-drill v0.1.0 with canary on, in
 `oncall-drill-canary`, then v0.2.0, whose `/` answers 500; red unless its AnalysisRun is
 `Failed`, the Rollout aborted, the front door answers 20 of 20 after it and a k6 Job's probes

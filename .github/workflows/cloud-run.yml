@@ -252,6 +252,15 @@ jobs:
         timeout-minutes: 20
         run: scripts/cloud-run.sh "$PROVIDER" alert-drill
 
+      # A refused Slack send is caught (PT-340): the on-call drill's `slack` fault, its alert
+      # sent with a token Slack refuses, until AlertmanagerFailedToSendAlerts for those sends
+      # reaches that receiver, the rule's 5 minutes cut to one for the run
+      # (scripts/lib/alert-drill.sh's slack_drill). About 4 minutes. Apps or not.
+      - name: A refused Slack send's alert reaches the receiver
+        if: '!cancelled() && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && (!inputs.apps || steps.apps.outcome == ''success'')'
+        timeout-minutes: 12
+        run: scripts/cloud-run.sh "$PROVIDER" slack-drill
+
       # A bad release stopped by its canary (PT-304): oncall-drill v0.2.0 (`/` answers 500)
       # shipped as a canary over v0.1.0, in a namespace of its own. Fails unless the analysis
       # aborts it and every probe of stable answers. About 6 minutes.
