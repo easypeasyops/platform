@@ -728,6 +728,18 @@ download, say); the run's log has the error. A red job with a finding: upgrade t
 in the app and release again, or add an exception (above) in a platform PR, then move the
 app's lock to it.
 
+## CI on main
+
+Every push to main runs `ci.yml` to the end: each push run has its own concurrency group
+and is never cancelled; only a PR's newer push cancels its older run (PT-339).
+
+- **A failure reaches you** as the issue "CI is red on main" (the `report` job,
+  `scripts/run-issue.sh`): a red push run opens it, or comments on it while it's open, with
+  the run's first red step. The next green push run closes it. A cancelled run reports
+  nothing. `gh issue list --search "CI is red on main in:title"`.
+- Push runs can finish out of order: a newer commit's green run can close the issue before
+  an older commit's red run opens it again. Read the commit the issue's last entry names.
+
 ## A platform PR's app e2e
 
 `ci.yml`'s `app-e2e` runs app-template's python-template in staging through
