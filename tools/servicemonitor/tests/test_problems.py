@@ -18,7 +18,17 @@ from tests.test_status import FIXTURES, Cluster
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
 client = TestClient(app)
-FIELDS = {"id", "kind", "namespace", "name", "application", "severity", "since", "runbook"}
+FIELDS = {
+    "id",
+    "kind",
+    "namespace",
+    "name",
+    "application",
+    "labels",
+    "severity",
+    "since",
+    "runbook",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -90,6 +100,30 @@ def test_an_argo_cd_alert_names_its_application(cluster: Cluster) -> None:
         None,
         "oncall-drill-staging",
     )
+
+
+def test_an_alert_carries_its_labels_and_the_other_kinds_none(cluster: Cluster) -> None:
+    """The on-call check matches an alert's `alone_if` against its labels (PT-323)."""
+    cluster.alerts.append(
+        {
+            "labels": {
+                "alertname": "ArgoCDSyncFailed",
+                "name": "oncall-drill-staging",
+                "project": "apps",
+                "severity": "critical",
+            },
+            "annotations": {},
+            "state": "firing",
+            "activeAt": "2026-12-12T20:00:00Z",
+        }
+    )
+    next(t for t in cluster.targets if t["labels"]["job"] == "kyverno-svc-metrics")["health"] = (
+        "down"
+    )
+    (argo,) = [p for p in problems() if p["name"] == "ArgoCDSyncFailed"]
+    assert argo["labels"]["name"] == "oncall-drill-staging"
+    assert argo["labels"]["project"] == "apps"
+    assert {p["labels"] is None for p in problems() if p["kind"] != "alert"} == {True}
 
 
 def test_only_an_argo_cd_alert_has_an_application(cluster: Cluster) -> None:
