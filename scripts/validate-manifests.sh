@@ -9,8 +9,8 @@
 #
 # Arguments are files, directories or - (stdin). kustomization.yaml files are skipped (they
 # are kustomize's, not the API server's). From ci.yml's env: KUBECONFORM and PLUTO (images),
-# CRDS (CRD schemas), K8S_VERSION (the floor), K8S_NEXT (the next minor) and
-# K8S_NEXT_SCHEMAS (the kubeconform schemas standing in for it while it has none).
+# CRDS (CRD schemas), K8S_VERSION (the floor) and K8S_NEXT (the next minor). Optional:
+# K8S_NEXT_SCHEMAS, schemas to use for the next minor while kubeconform has none for it.
 set -euo pipefail
 
 : "${KUBECONFORM:?}" "${PLUTO:?}" "${CRDS:?}" "${K8S_VERSION:?}" "${K8S_NEXT:?}"
