@@ -16,7 +16,7 @@ variable "region" {
 variable "budget_usd" {
   description = "The account's monthly budget in US dollars: alerts at 50%, 90% and 100%, and on a forecast above it."
   type        = number
-  default     = 10
+  default     = 15
 }
 
 variable "budget_email" {
