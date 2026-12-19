@@ -986,6 +986,7 @@ def test_the_slack_post_names_an_unparsable_allowlist(
     broken_allowlist(tmp_path, monkeypatch)
     text = oncall.slack_text(FIX_ALERT, "ticket: PT-1 filed")
     assert "allowlist can't be read" in text
+    assert "allowlist can't be read" in oncall.slack_text(FIX_ALERT, "")  # no ticket either
 
 
 # --- the tool list can't reach a prod.yaml ---------------------------------------------------

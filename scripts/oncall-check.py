@@ -433,18 +433,20 @@ def slack_text(problem: Problem, answer: str) -> str:
     # An Argo CD alert has no namespace but its Application (PT-242, PT-244); neither: no "in"
     place = problem.get("namespace") or problem.get("application")
     where = f"{problem.get('name', problem['id'])}" + (f" in {place}" if place else "")
+    _, why = load_allowlist()  # PT-333: a broken allowlist is named; a missing one isn't
+    broken = f" {why}." if why and "can't be read" in why else ""
     ticket = re.search(r"^ticket: (PT-\d+) (filed|commented)\s*$", answer, re.M)
     if not ticket:
-        return f"On-call agent: {where} ({problem['id']}): no ticket; its run log is on the laptop."
+        return (f"On-call agent: {where} ({problem['id']}): no ticket; its run log is on the"
+                f" laptop.{broken}")  # fmt: skip
     pr = re.search(rf"^pr: (https://github\.com/{ORG}/[\w.-]+/pull/\d+)\s*$", answer, re.M)
     cls = re.search(r"^class: (alone|propose|ignore)\s*$", answer, re.M)
     issue = app_issue(problem, answer)
-    _, broken = load_allowlist()  # PT-333: a broken allowlist is named; a missing one isn't
     return (
         f"On-call agent: {where}: {ticket[2]} {JIRA_BROWSE}{ticket[1]}"
         f", PR {pr[1] if pr else 'none'}, class {cls[1] if cls else 'unknown'}"
         + (f", app issue {issue}" if issue else "")
-        + (f". {broken}" if broken and "can't be read" in broken else "")
+        + (f".{broken}" if broken else "")
     )
 
 
