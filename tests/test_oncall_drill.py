@@ -426,6 +426,9 @@ def test_a_hand_lock_is_left_alone(tmp_path: Path, monkeypatch: Any) -> None:
     assert not world.ships
 
 
+ISSUES: list[tuple[str, str]] = []
+
+
 def _weekly(tmp_path: Path, monkeypatch: Any, colours: list[str]) -> list[str]:
     """Run the weekly job once per colour, `run` stubbed to answer it; the faults it ran."""
     monkeypatch.setattr(drill, "STATE", tmp_path)
@@ -436,7 +439,12 @@ def _weekly(tmp_path: Path, monkeypatch: Any, colours: list[str]) -> list[str]:
         ran.append(fault)
         return next(answers)
 
+    def issue(colour: str, detail: str) -> str:
+        ISSUES.append((colour, detail))
+        return ""
+
     monkeypatch.setattr(drill, "run", run)
+    monkeypatch.setattr(drill, "issue", issue)
     for _ in colours:
         drill.weekly()
     return ran
@@ -475,3 +483,27 @@ def test_a_platform_drill_skips_while_a_merge_to_main_is_in_flight(
     assert f"skipped: merges to main in flight: {PR}" in world.log()
     assert not world.checkouts
     assert not world.ships
+
+
+def test_three_skipped_weeks_in_a_row_open_the_drills_issue(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """A guard that holds every week would stop the drills quietly: the third skip says so."""
+    ISSUES.clear()
+    _weekly(tmp_path, monkeypatch, ["skipped", "skipped"])
+    assert not ISSUES
+    _weekly(tmp_path, monkeypatch, ["skipped"])
+    assert [colour for colour, _ in ISSUES] == ["red"]
+    assert "skipped 3 weeks in a row" in ISSUES[0][1]
+    ISSUES.clear()
+    _weekly(tmp_path, monkeypatch, ["green", "skipped", "skipped"])  # a run starts the count over
+    assert not ISSUES
+
+
+def test_a_damaged_turn_file_starts_over_rather_than_stopping_the_job(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    for text in ('{"next": "plat', "[]"):
+        (tmp_path / "drill-turn.json").write_text(text)
+        assert _weekly(tmp_path, monkeypatch, ["green"]) == ["canary"]
+        assert json.loads((tmp_path / "drill-turn.json").read_text())["next"] == "platform"

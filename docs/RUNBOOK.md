@@ -438,7 +438,9 @@ back**: a PR that restores `staging.yaml` as it was, then Synced and Healthy.
 `platform`, then `decoy`, then an app drill again; the app drills alternate `canary` and
 `refused`. `drill-turn.json` in the state folder records whose turn is next (`next`) and the
 last app fault (`app`). Only a drill that ran, green or red, moves it on: a skipped week, or a
-Saturday the laptop slept through, runs the same drill next week. To change the next one,
+Saturday the laptop slept through, runs the same drill next week; three skips in a row open
+the drill's issue (below), since a guard that holds every week, such as a PR to `main` stuck
+with auto-merge on, would otherwise stop the drills quietly. To change the next one,
 edit `next` (`app`, `platform` or `decoy`). `slack` stays by hand.
 
 **A dead drill** (PT-321): a drill killed outright (SIGKILL, the laptop shut down or asleep

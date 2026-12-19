@@ -38,7 +38,7 @@ The two faults are PT-221's "Break it on purpose" exercises (docs/tapes/break-it
 The weekly job takes TURNS (PT-295): an app drill (canary, then refused, then canary...),
 then platform, then decoy, then an app drill again. STATE/drill-turn.json records whose turn
 is next and the last app fault; only a drill that ran (green or red) moves it, so a skipped
-week, or one the laptop slept through, keeps the order.
+week, or one the laptop slept through, keeps the order; SKIPS skips in a row open the issue.
 
 It skips (exit 0, no issue) when another drill or staged failure may be under way: a lock
 file (LOCK), an open PR that changes the app's staging (its repo's staging.yaml, or this
@@ -113,6 +113,7 @@ FAILED_SEND = "AlertmanagerFailedToSendAlerts"
 CLEAR = timedelta(minutes=30)  # the rule's 15-minute rate window, then Prometheus and the monitor
 TURNS = ("app", "platform", "decoy")  # the weekly job's order (PT-295)
 APP_FAULTS = ("canary", "refused")  # an app turn takes these in turn
+SKIPS = 3  # weekly skips in a row that open the drill's issue
 
 
 def now() -> datetime:
@@ -726,21 +727,35 @@ def run(fault: str) -> str:
 
 def weekly() -> int:
     """The launchd job: the drill whose turn it is. STATE/drill-turn.json moves on only once
-    one ran (green or red)."""
+    one ran (green or red). SKIPS skips in a row open the drill's issue: a guard that holds
+    every week (a PR stuck with auto-merge on, say) would otherwise stop the drills quietly."""
     path = STATE / "drill-turn.json"
-    turn: dict[str, str] = json.loads(path.read_text()) if path.exists() else {}
-    whose = turn.get("next", "")
-    whose = whose if whose in TURNS else TURNS[0]
-    fault = whose
+    turn: dict[str, Any] = {}
+    with contextlib.suppress(OSError, ValueError):
+        if isinstance(read := json.loads(path.read_text()), dict):
+            turn = read
+    whose = turn.get("next") if turn.get("next") in TURNS else TURNS[0]
+    fault = str(whose)
     if whose == "app":
-        last = turn.get("app", "")
-        fault = APP_FAULTS[(APP_FAULTS.index(last) + 1) % 2] if last in APP_FAULTS else "canary"
+        last = turn.get("app")
+        fault = (
+            APP_FAULTS[(APP_FAULTS.index(last) + 1) % len(APP_FAULTS)]
+            if last in APP_FAULTS
+            else APP_FAULTS[0]
+        )
     colour = run(fault)
     if colour in ("green", "red"):
-        turn["next"] = TURNS[(TURNS.index(whose) + 1) % len(TURNS)]
+        turn.update(next=TURNS[(TURNS.index(str(whose)) + 1) % len(TURNS)], skips=0)
         if whose == "app":
             turn["app"] = fault
-        path.write_text(json.dumps(turn) + "\n")
+    elif colour == "skipped":
+        turn["skips"] = int(turn.get("skips", 0)) + 1
+        if turn["skips"] >= SKIPS:
+            say(issue("red", f"the weekly {fault} drill skipped {turn['skips']} weeks in a row; "
+                             f"why: the last lines of {STATE / 'drill.log'}"))  # fmt: skip
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(turn) + "\n")
+    tmp.replace(path)
     return 1 if colour in ("red", "dead-drill") else 0
 
 
