@@ -48,7 +48,7 @@ permissions:
   id-token: write # the OIDC token the cloud's identity federation exchanges
 
 env:
-  TERRAFORM_VERSION: 1.17.2 # ci.yml's; Renovate moves both
+  TERRAFORM_VERSION: 1.17.3 # ci.yml's; Renovate moves every copy (tests/test_terraform_version.py)
   PROVIDER: ${{ inputs.provider }}
   # A rerun gets a run of its own: its own names, labels and state.
   RUN_ID: gh-${{ github.run_id }}-${{ github.run_attempt }}
