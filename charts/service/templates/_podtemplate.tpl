@@ -11,9 +11,8 @@ metadata:
     prometheus.io/port: {{ .Values.config.metricsPort | quote }}
     prometheus.io/path: /metrics
 spec:
-  {{- with .Values.imagePullSecrets }}
-  imagePullSecrets:
-    {{- toYaml . | nindent 4 }}
+  {{- with include "service.imagePullSecrets" . }}
+  {{- . | nindent 2 }}
   {{- end }}
   {{- if .Values.rbac.clusterRead }}
   serviceAccountName: {{ include "service.fullname" . }} # templates/rbac.yaml
@@ -71,23 +70,45 @@ spec:
             seconds: {{ .Values.preStopSleepSeconds }}
       resources:
         {{- toYaml .Values.resources | nindent 8 }}
-      volumeMounts:
-        - name: tmp
-          mountPath: /tmp
-  volumes:
-    - name: tmp # read-only root FS; give Python a writable /tmp
-      emptyDir:
-        sizeLimit: 16Mi
-  {{- with .Values.nodeSelector }}
-  nodeSelector:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
-  {{- with .Values.tolerations }}
-  tolerations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+      {{- include "service.tmpMount" . | nindent 6 }}
+  {{- include "service.podVolumesAndPlacement" . | nindent 2 }}
   {{- with .Values.affinity }}
   affinity:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+{{- end -}}
+
+
+{{/* The app pod's pod-level settings, in helpers so other pods of the release image can
+     share them (PT-327). Three pieces, as each sits at its own place
+     in a pod spec. The pull secrets are empty unless imagePullSecrets is set: include them
+     with `with`, so an empty one leaves no blank line. */}}
+{{- define "service.imagePullSecrets" -}}
+{{- with .Values.imagePullSecrets -}}
+imagePullSecrets:
+  {{- toYaml . | nindent 2 }}
+{{- end -}}
+{{- end -}}
+
+{{/* The container's writable /tmp, from service.podVolumesAndPlacement's volume. */}}
+{{- define "service.tmpMount" -}}
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+{{- end -}}
+
+{{/* The pod's /tmp volume, node selector and tolerations. */}}
+{{- define "service.podVolumesAndPlacement" -}}
+volumes:
+  - name: tmp # read-only root FS; give Python a writable /tmp
+    emptyDir:
+      sizeLimit: 16Mi
+{{- with .Values.nodeSelector }}
+nodeSelector:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.tolerations }}
+tolerations:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
 {{- end -}}
