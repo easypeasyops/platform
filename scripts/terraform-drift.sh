@@ -20,14 +20,14 @@ terraform plan -input=false -lock-timeout=60s -detailed-exitcode -out=tfplan || 
 case $code in
   0) exit 0 ;;
   2)
-    # The push's files, from its event; GITHUB_WORKSPACE-relative, like this root's path.
+    # Did the pushed commit change this root? Merges are squashed, one commit per push, and
+    # the checkout fetches its parent (fetch-depth: 2). Actions' push event lists no files.
+    # 1 is "it did"; an error (no parent) is no evidence, so it stays `changes`.
     kind=changes
-    root="${PWD#"${GITHUB_WORKSPACE:-}"/}/"
-    if [[ "${GITHUB_EVENT_NAME:-}" == push ]] \
-      && jq -e --arg root "$root" \
-        'any(.commits[]? | .added[]?, .modified[]?, .removed[]?; startswith($root))' \
-        "$GITHUB_EVENT_PATH" >/dev/null; then
-      kind=pending
+    if [[ "${GITHUB_EVENT_NAME:-}" == push ]]; then
+      touched=0
+      git diff --quiet HEAD^ HEAD -- . 2>/dev/null || touched=$?
+      if ((touched == 1)); then kind=pending; fi
     fi
     changes=$(terraform show -json tfplan | jq -r '
       [.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])

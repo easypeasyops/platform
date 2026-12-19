@@ -1,12 +1,12 @@
 """scripts/terraform-drift.sh (PT-173): terraform-plan.yml's check of one foundation. It exits
-as `plan -detailed-exitcode` does, and its `summary` output says what drifted, by action and
-address and never a value, or that the plan failed. PT-342: its `kind` output says whether a
-merge awaits its apply (a push that touched the foundation), the cloud differs from main, or
-the plan failed.
+as `plan -detailed-exitcode` does, and its `summary` output says what would change, by action
+and address and never a value, or that the plan failed. PT-342: its `kind` output says whether
+a merge awaits its apply (a push whose commit changed the foundation), the cloud differs from
+main, or the plan failed.
 
 `terraform` is a fake on PATH: `plan` exits with the given code, `show -json` prints a plan.
-The script runs in a fake foundation directory under a fake $GITHUB_WORKSPACE, with the
-event's JSON in $GITHUB_EVENT_PATH.
+The script runs in the foundation directory of a tiny git repo, whose last commit touches the
+given paths.
 """
 
 import json
@@ -36,17 +36,31 @@ CHANGES = (
     "- delete/create `aws_s3_bucket.state`\n"
     "EOF_SUMMARY\n"
 )
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+}
 
 
-def _push(added: str = "", modified: str = "", removed: str = "") -> dict[str, object]:
-    """A push event with one commit per list, each holding the path if given."""
-    return {
-        "commits": [
-            {"added": [added] if added else [], "modified": [], "removed": []},
-            {"added": [], "modified": [modified] if modified else [], "removed": []},
-            {"added": [], "modified": [], "removed": [removed] if removed else []},
-        ]
-    }
+def _repo(root: Path, touched: tuple[str, ...] | None) -> None:
+    """A first commit with the foundation's main.tf; then, unless `touched` is None (a single
+    commit, no parent), a second one adding each of the paths."""
+
+    def commit(paths: tuple[str, ...], message: str) -> None:
+        for path in paths:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(message)
+        git = ["git", "-c", "commit.gpgsign=false", "-C", str(root)]
+        env = {**os.environ, **GIT_ENV}
+        subprocess.run([*git, "add", "-A"], env=env, check=True, capture_output=True)
+        subprocess.run([*git, "commit", "-m", message], env=env, check=True, capture_output=True)
+
+    subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True)
+    commit((f"{FOUNDATION}/main.tf",), "first")
+    if touched is not None:
+        commit(touched, "second")
 
 
 def _drift(
@@ -54,11 +68,11 @@ def _drift(
     plan_exit: int,
     plan: object = PLAN,
     event_name: str = "schedule",
-    event: object = None,
+    touched: tuple[str, ...] | None = (f"{FOUNDATION}/budget.tf",),
 ) -> tuple[int, str]:
-    """Runs in $GITHUB_WORKSPACE/infra/aws/foundation."""
-    workspace = tmp_path.resolve() / "workspace"
-    (workspace / FOUNDATION).mkdir(parents=True)
+    """Runs in the repo's infra/aws/foundation. The default last commit touches it."""
+    repo = tmp_path / "repo"
+    _repo(repo, touched)
     (tmp_path / "plan.json").write_text(json.dumps(plan))
     terraform = tmp_path / "terraform"
     terraform.write_text(
@@ -68,18 +82,14 @@ def _drift(
     )
     terraform.chmod(0o755)
     output = tmp_path / "output"
-    event_path = tmp_path / "event.json"
-    event_path.write_text(json.dumps(event or {}))
     run = subprocess.run(
         [ROOT / "scripts/terraform-drift.sh", "AWS foundation"],
-        cwd=workspace / FOUNDATION,
+        cwd=repo / FOUNDATION,
         env={
             **os.environ,
             "PATH": f"{tmp_path}:{os.environ['PATH']}",
             "GITHUB_OUTPUT": str(output),
-            "GITHUB_WORKSPACE": str(workspace),
             "GITHUB_EVENT_NAME": event_name,
-            "GITHUB_EVENT_PATH": str(event_path),
             "GITHUB_SHA": SHA,
         },
         capture_output=True,
@@ -108,8 +118,7 @@ def test_a_change_made_in_the_cloud_is_changes_and_names_what_would_change_witho
 
 
 def test_a_push_that_touched_the_foundation_awaits_its_apply(tmp_path: Path) -> None:
-    event = _push(added=f"{FOUNDATION}/budget.tf")
-    code, output = _drift(tmp_path, 2, event_name="push", event=event)
+    code, output = _drift(tmp_path, 2, event_name="push")
     assert code == 2
     assert output == (
         "kind=pending\n"
@@ -119,36 +128,28 @@ def test_a_push_that_touched_the_foundation_awaits_its_apply(tmp_path: Path) -> 
     assert "secret-ish" not in output
 
 
-@pytest.mark.parametrize("field", ["added", "modified", "removed"])
-def test_a_push_that_added_modified_or_removed_a_foundation_file_awaits_its_apply(
-    tmp_path: Path, field: str
+@pytest.mark.parametrize(
+    "touched",
+    [
+        (".github/workflows/terraform-plan.yml", "infra/gcp/foundation/x.tf"),
+        (f"{FOUNDATION}-other/x.tf",),
+        None,
+    ],
+    ids=["other paths", "a sibling directory", "a single commit, no parent"],
+)
+def test_a_push_that_did_not_touch_the_foundation_is_changes(
+    tmp_path: Path, touched: tuple[str, ...] | None
 ) -> None:
-    event = _push(**{field: f"{FOUNDATION}/sub/x.tf"})
-    code, output = _drift(tmp_path, 2, event_name="push", event=event)
-    assert code == 2
-    assert output.startswith("kind=pending\n")
-
-
-def test_a_push_that_touched_only_other_paths_is_changes(tmp_path: Path) -> None:
-    event = _push(
-        added=".github/workflows/terraform-plan.yml", modified="infra/gcp/foundation/x.tf"
-    )
-    code, output = _drift(tmp_path, 2, event_name="push", event=event)
+    code, output = _drift(tmp_path, 2, event_name="push", touched=touched)
     assert code == 2
     assert output.startswith("kind=changes\nsummary<<EOF_SUMMARY\nThe AWS foundation differs")
 
 
-def test_a_path_that_only_starts_like_the_foundation_is_not_the_foundation(
-    tmp_path: Path,
+@pytest.mark.parametrize("event_name", ["schedule", "workflow_dispatch"])
+def test_a_scheduled_or_manual_run_is_changes_even_after_a_commit_that_touched_it(
+    tmp_path: Path, event_name: str
 ) -> None:
-    event = _push(added=f"{FOUNDATION}-other/x.tf")
-    _, output = _drift(tmp_path, 2, event_name="push", event=event)
-    assert output.startswith("kind=changes\n")
-
-
-def test_a_manual_run_is_changes_whatever_the_event_lists(tmp_path: Path) -> None:
-    event = _push(added=f"{FOUNDATION}/budget.tf")
-    _, output = _drift(tmp_path, 2, event_name="workflow_dispatch", event=event)
+    _, output = _drift(tmp_path, 2, event_name=event_name)
     assert output.startswith("kind=changes\n")
 
 

@@ -52,6 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # the pushed commit's parent, for terraform-drift.sh's `pending`
 
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
@@ -81,7 +82,7 @@ jobs:
         run: |
           terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=${TF_VAR_project_id}-tfstate"
-          # Any change fails the job, and its summary says what drifted.
+          # Any change fails the job, and its summary says what would change.
           "$GITHUB_WORKSPACE/scripts/terraform-drift.sh" "GCP foundation"
 
   aws-foundation:
@@ -100,6 +101,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # the pushed commit's parent, for terraform-drift.sh's `pending`
 
       # The region from platform.yaml; the repository CI trusts is this run's own, and its
       # OIDC subject GitHub's immutable one, from the owner's and repository's IDs (PT-276).
@@ -131,7 +133,7 @@ jobs:
         run: |
           terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=${TF_VAR_account_id}-tfstate" -backend-config="region=${TF_VAR_region}"
-          # Any change fails the job, and its summary says what drifted.
+          # Any change fails the job, and its summary says what would change.
           "$GITHUB_WORKSPACE/scripts/terraform-drift.sh" "AWS foundation"
 
   # Either plan red opens the issue "Terraform plan is red", or comments on it while it's
