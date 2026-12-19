@@ -617,7 +617,7 @@ When the status is missing:
 ## Bills of materials
 
 Each app release carries a bill of materials: BuildKit's SPDX 2.3 document, one per
-platform, attached to the image in the registry by the app's release workflow (`sbom: true`
+platform (a single-platform image has just the one, unkeyed), attached to the image in the registry by the app's release workflow (`sbom: true`
 in links' `release.yml`). `scripts/sbom-diff.py` compares two releases' documents and writes
 Markdown for a PR comment listing what changed (PT-261): packages added, removed and
 major-bumped, and a count of the other version changes. It reads `linux/arm64` (the laptop's
@@ -651,7 +651,7 @@ copyright file, so there the base image is the choice, and a generic one (the in
 none; a package declaring `NOASSERTION` or `NONE` isn't checked. By hand, after the loop above:
 
 ```sh
-jq '.["linux/arm64"].SPDX' <new>.json >new.spdx.json
+jq '.SPDX // .["linux/arm64"].SPDX' <new>.json >new.spdx.json
 trivy sbom --format json --scanners vuln --severity CRITICAL --ignore-unfixed \
   --distro debian/<version> new.spdx.json >vulns.json  # the distro= in the deb purls
 yq -o=json scripts/sbom-policy.yaml >policy.json

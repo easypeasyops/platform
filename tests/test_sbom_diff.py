@@ -1,6 +1,7 @@
 """scripts/sbom-diff.py (PT-261): what changed between two releases' bills of materials, as
 Markdown for a PR comment. Fixtures are the shape `docker buildx
-imagetools inspect --format '{{ json .SBOM }}'` prints: SPDX 2.3, one document per platform.
+imagetools inspect --format '{{ json .SBOM }}'` prints: SPDX 2.3, one document per platform
+(or, for a single-platform image, the one document unkeyed).
 """
 
 import importlib.util
