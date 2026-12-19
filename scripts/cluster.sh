@@ -264,7 +264,7 @@ apps_in_chart() { [[ -n "${CLUSTER_OUTPUTS:-}" ]] && on ARGOCD_APPS; }
 # The platform root's Helm parameters (a JSON list, as the Application takes them): what git
 # can't know, the node's architecture, which commit to deploy, and which components this
 # cluster wants; and platform.yaml's org and this repo's URL, which the chart pulls from and
-# admits (PT-275). components.slack is the argument (platform() decides it). components.argocd:
+# admits (PT-275). components.slack is the first argument (platform() decides it). components.argocd:
 # Argo CD manages its own install from here on (PT-109).
 root_params() {
   local arch params
@@ -278,6 +278,8 @@ root_params() {
   # Off unless asked for, unlike the others, and then left out: the laptop's root keeps the
   # parameters it had.
   if [[ "${TRACES:-0}" != 0 ]]; then params=${params%]}',{"name":"components.traces","value":"true"}]'; fi
+  # The second argument (platform() decides it from the store, PT-345); left out when false.
+  if [[ "${2:-false}" == true ]]; then params=${params%]}',{"name":"components.grafanaViewer","value":"true"}]'; fi
   # Not forceString: --set, so the service chart gets an integer. A parameter beats the
   # profile's value file, and Helm merges it into the profile's appValues (PT-316). One
   # `if` line: gen_bootstrap_expected.py reads it as optional.
@@ -627,7 +629,7 @@ EOF
 # Its Helm parameters are root_params: the node's architecture, which commit to
 # deploy, which components this cluster wants, and platform.yaml's org and repo URL.
 platform() {
-  local revision found slack=false params children
+  local revision found slack=false viewer=false params children
   revision=${PLATFORM_REVISION:-main}
   # Slack (on unless SLACK=0; part of monitoring) only where the store has the bot token
   # (RUNBOOK, Slack alerts): without it the monitoring Application would wait for good on an
@@ -643,7 +645,10 @@ platform() {
   # The apps' keys loaded with scripts/load-app-env.sh, back from Keychain before Argo CD
   # deploys the apps, so a rebuilt cluster's apps start with no step by hand.
   app_envs_to_store "$CONTEXT"
-  params=$(root_params "$slack")
+  # Grafana's read-only login (PT-345) only where the store has its password: kind's, from
+  # create (admin_logins). Elsewhere it stays off, for the same reason as Slack.
+  if on MONITORING && [[ -n "$(grafana_viewer_in_store "$CONTEXT")" ]]; then viewer=true; fi
+  params=$(root_params "$slack" "$viewer")
   # A profile: the root's parameter `profile` (each child adds its overlay) and the
   # profile's own values for the root, which must exist.
   if [[ -n "${PROFILE:-}" && ! -f "$ROOT/deploy/profiles/$PROFILE/platform.yaml" ]]; then
