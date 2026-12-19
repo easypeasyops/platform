@@ -36,15 +36,22 @@ PR_READS = ("list", "view")
 def shell_tricks(command: str) -> str | None:
     """The first character that chains, redirects or substitutes, outside its quotes, or a
     `$` or `{` outside any quotes: shlex doesn't see bash's `$'...'` or brace expansion, so
-    `git log $'--output=x'` or `{--repo,other/x}` would pass as one harmless word."""
+    `git log $'--output=x'` or `{--repo,other/x}` would pass as one harmless word. A
+    backslash outside single quotes escapes the next character, as in bash: `"x\\\\"` ends
+    its string and `\\"` outside quotes opens none (PT-322)."""
     quote = ""
+    escaped = False
     for i, char in enumerate(command):
-        if quote == "'":
+        if escaped:
+            escaped = False
+        elif quote == "'":
             quote = "" if char == "'" else quote
         elif char in "`" or command.startswith(("$(", "${"), i):
             return command[i : i + 2] if char == "$" else char
+        elif char == "\\":
+            escaped = True
         elif quote == '"':
-            quote = "" if char == '"' and command[i - 1] != "\\" else quote
+            quote = "" if char == '"' else quote
         elif char in "'\"":
             quote = char
         elif char in ";&|<>\n${":

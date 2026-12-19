@@ -203,3 +203,37 @@ def test_the_hook_exits_2_with_the_reason_and_0_otherwise() -> None:
     assert refused.returncode == 2
     assert "exactly one --repo/-R" in refused.stderr
     assert run(f"gh issue comment --repo {REPO} 3 --body b").returncode == 0
+
+
+HIDDEN = '"x\\\\"; touch /tmp/x; echo "y"'  # bash: "x\\" ends the quote, so `touch` runs
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"gh issue view 1 --repo {REPO} {HIDDEN}",
+        f"gh pr view 1 --repo {REPO} {HIDDEN}",
+        f"git log {HIDDEN}",
+        f"curl -s {HIDDEN}",
+        f'gh issue comment --repo {REPO} 3 --body "a\\\\\\\\"; rm x; echo "b"',
+        f'gh issue view --repo {REPO} 3 \\"; touch /tmp/x; echo \\"',
+        'git log \\"; rm x; echo \\"',
+    ],
+)
+def test_a_backslash_before_a_quote_hides_no_second_command(command: str) -> None:
+    """An even backslash run before `"` is a real closing quote, and `\\"` outside quotes
+    opens none (PT-322)."""
+    assert guard.refusal(command, REPO), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f'gh issue comment --repo {REPO} 3 --body "say \\"hi\\" then a; b"',
+        f'gh issue comment --repo {REPO} 3 --body "a\\\\\\"; b"',
+        f'gh issue comment --repo {REPO} 3 --body "C:\\\\dir | x"',
+    ],
+)
+def test_an_escaped_quote_inside_quotes_keeps_the_string_open(command: str) -> None:
+    """An odd backslash run before `"` escapes it, so what follows is still quoted (PT-322)."""
+    assert guard.refusal(command, REPO) is None
