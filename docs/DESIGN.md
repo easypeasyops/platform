@@ -220,11 +220,23 @@ right, and servicemonitor reads it), but the rules also record the window's vali
 bad ones (`slo:sli_error:ratio_rate30d` times that). So a budget far below 0 reads as how
 many requests it really is (PT-70).
 
-The rules are one set per app, for all its environments: every rule selects by the app's
-`job` and aggregates `by (namespace)`, and only the one `clusterWide` release (prod, or a
-tool's single environment) ships them, so staging and prod get separate budgets and burn
-alerts from one copy of the rules (PT-61, Emrah, 2026-11-16). Two copies would record every
-series twice. Alertmanager routes each environment's alerts by `namespace`: staging's go to
+The rules are one set per app, for all its environments: they aggregate `by (namespace)`,
+and only the one `clusterWide` release (prod, or a tool's single environment) ships them, so
+staging and prod get separate budgets and burn alerts from one copy of the rules (PT-61,
+Emrah, 2026-11-16). Two copies would record every series twice.
+
+Every Prometheus reads every app's series, so each selector in an app's rules, its alerts'
+and its SLO spec's alike, limits itself to the app's own namespaces with a `namespace`
+matcher: `namespace=~"<app>-.*"`, which keeps staging's and prod's alerts from the one copy.
+A `job` or object-name matcher isn't enough: another namespace can have the same. Without
+it, every app exports `http_requests_total` and every database the CloudNativePG metrics, and
+one app's rule fires for the others' namespaces under its own name and route: shortly's
+backup alert fired for dbcanary-ops (PT-335). The platform's cluster-wide series
+(`platform:*`, the sleep signal) are the exception. `scripts/check-apps.py` (step 9) warns on
+a selector without such a matcher; it fails once the apps have theirs (PT-336). The SLO
+alerts' reads of their recorded series (`slo:*{slo="..."}`) come from
+`scripts/gen_slo_rules.py`, which doesn't add the matcher yet: until it does, step 9 warns on
+them in every app with SLOs. Alertmanager routes each environment's alerts by `namespace`: staging's go to
 its own channel and never notify anyone (deploy/kind/monitoring-values.yaml). So an
 environment without an SLO series has had no requests in the window; it doesn't mean it has
 no rules.
