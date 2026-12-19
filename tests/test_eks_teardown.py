@@ -120,7 +120,6 @@ OLD_RUN = {
     "'eks describe-cluster --name platform-gh-1-1 --query'*": OLD,
     "'eks describe-cluster --name platform-gh-2-1 --query'*": "2999-01-01T00:00:00+00:00",
     "'eks list-nodegroups --cluster-name platform-gh-1-1'*": "main",
-    "'eks describe-cluster --name platform-gh-1-1'": "{}",
     "'ec2 describe-vpcs --filters Name=tag:run-id,Values=gh-1-1'*": "vpc-1",
     "'ec2 describe-subnets --filters Name=vpc-id,Values=vpc-1'*": "subnet-a\\tsubnet-b",
     "*'--prefix eks/gh-1-1/'*": "eks/gh-1-1/terraform.tfstate",
@@ -150,12 +149,13 @@ def test_the_reaper_query_picks_every_route_table_but_the_main_one(tmp_path: Pat
     is `(!Associations)[?Main]`, null for every table, so no route table was ever deleted
     and DeleteVpc failed with DependencyViolation."""
     _, calls = _eks(tmp_path, "reap", answers=OLD_RUN)
-    (call,) = [
-        c
+    # Listed twice: before the run's first deletion (PT-328), and where it deletes them.
+    queries = {
+        c.split(" --query ")[1].split(" --output ")[0]
         for c in calls
         if c.startswith("ec2 describe-route-tables --filters Name=vpc-id,Values=vpc-1 ")
-    ]
-    query = call.split(" --query ")[1].split(" --output ")[0]
+    }
+    (query,) = queries
     response = {
         "RouteTables": [
             {"RouteTableId": "rtb-main", "Associations": [{"Main": True, "SubnetId": None}]},
@@ -167,6 +167,57 @@ def test_the_reaper_query_picks_every_route_table_but_the_main_one(tmp_path: Pat
         ]
     }
     assert jmespath.search(query, response) == ["rtb-orphan", "rtb-subnet"]
+
+
+# A listing the fake aws fails, as AWS does on throttling or an expired token: the answer
+# closes _eks's quoted printf, so it prints to stderr and exits 254.
+FAILS = "throttled' >&2; exit 254; '"
+
+
+def test_a_failed_listing_stops_the_reap_before_it_deletes_anything(tmp_path: Path) -> None:
+    """PT-328: a listing in a `for` list read a failure as no resources, so the reap went
+    on and dropped the run's state with its volumes still up."""
+    answers = {"'ec2 describe-volumes --filters Name=tag:run-id,Values=gh-1-1'*": FAILS, **OLD_RUN}
+    run, calls = _eks(tmp_path, "reap", answers=answers)
+    assert run.returncode != 0
+    assert "listing volumes failed" in run.stderr
+    assert not [c for c in calls if " delete-" in c or c.startswith("s3 rm")]
+
+
+def test_a_failed_listing_in_old_runs_fails_rather_than_finding_no_runs(tmp_path: Path) -> None:
+    run, calls = _eks(tmp_path, "reap", answers={"'eks list-clusters --query clusters'*": FAILS})
+    assert run.returncode != 0
+    assert "nothing older than" not in run.stdout
+    assert "listing clusters failed" in run.stderr
+    # One of a run's ages, with the cluster that ages it listed: still nothing deleted.
+    run, calls = _eks(
+        tmp_path,
+        "reap",
+        answers={
+            "'secretsmanager list-secrets --filters Key=tag-key,Values=run-id --query'*": FAILS,
+            **OLD_RUN,
+        },
+    )
+    assert run.returncode != 0
+    assert "listing secrets failed" in run.stderr
+    assert not [c for c in calls if " delete-" in c or c.startswith("s3 rm")]
+
+
+def test_what_the_cluster_takes_with_it_is_listed_again_after_it_goes(tmp_path: Path) -> None:
+    """A node's disk goes with its node, EKS's security group with the cluster: deleting
+    from the list taken before them would fail on NotFound (PT-328's review)."""
+    _, calls = _eks(tmp_path, "reap", answers=OLD_RUN)
+    gone = calls.index("eks wait cluster-deleted --name platform-gh-1-1")
+    for listing in (
+        "ec2 describe-volumes --filters Name=tag:run-id,Values=gh-1-1 ",
+        "ec2 describe-instances --filters Name=tag:run-id,Values=gh-1-1 ",
+        "ec2 describe-security-groups --filters Name=vpc-id,Values=vpc-1 ",
+    ):
+        at = [i for i, c in enumerate(calls) if c.startswith(listing)]
+        assert at[0] < calls.index(
+            "eks delete-nodegroup --cluster-name platform-gh-1-1 --nodegroup-name main"
+        ), listing
+        assert at[-1] > gone, listing
 
 
 def test_a_dry_run_deletes_nothing(tmp_path: Path) -> None:
