@@ -34,3 +34,14 @@ def test_renovates_terraform_manager_matches_every_workflow_that_names_it() -> N
     pattern = re.compile(json.loads(manager[1]).strip("/"))
     missed = [n for n in _versions() if not pattern.search(f".github/workflows/{n}")]
     assert missed == [], f"Renovate's Terraform manager doesn't move {missed}"
+
+
+def test_renovate_groups_and_holds_every_workflow_that_names_it() -> None:
+    """The group rule and the 7-day wait list the same workflows, or a Terraform release opens
+    one PR per copy, days apart, each red on the test above."""
+    renovate = (ROOT / ".github/renovate.json5").read_text()
+    rules = [r for r in re.findall(r"matchFileNames: \[([^\]]+)\]", renovate) if "ci.yml" in r]
+    assert len(rules) == 2, "renovate.json5's group and wait rules no longer both name ci.yml"
+    for rule in rules:
+        missed = [n for n in _versions() if f'".github/workflows/{n}"' not in rule]
+        assert missed == [], f"a packageRule leaves out {missed}: {rule}"

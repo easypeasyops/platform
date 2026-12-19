@@ -125,7 +125,7 @@
     {
       // The upstream charts, the tool images, and Terraform's providers and tools: minor and
       // patch updates in one PR.
-      matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", "infra/**"],
+      matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", ".github/workflows/cloud-run.yml", "infra/**"],
       matchUpdateTypes: ["minor", "patch"],
       groupName: "upstream minor and patch",
     },
@@ -137,7 +137,7 @@
       // Upstream only (every file but the apps' pins). A release with no timestamp (some
       // OCI charts give none) isn't held: the wait can't be measured, and holding it would
       // hold that chart for good. "strict": no PR until the release is old enough.
-      matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", "infra/**"],
+      matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", ".github/workflows/cloud-run.yml", "infra/**"],
       minimumReleaseAge: "7 days",
       minimumReleaseAgeBehaviour: "timestamp-optional",
       internalChecksFilter: "strict",
