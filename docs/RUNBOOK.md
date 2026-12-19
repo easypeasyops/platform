@@ -428,6 +428,21 @@ oncall-drill changes its `staging.yaml` (or one here changes `apps/oncall-drill/
 at 78% or more. Otherwise it holds `drill.lock` while it runs, and, for the faults with a PR, **always puts staging
 back**: a PR that restores `staging.yaml` as it was, then Synced and Healthy.
 
+**A dead drill** (PT-321): a drill killed outright (SIGKILL, the laptop shut down or asleep
+through it) never reaches its put-back. It leaves staging broken (its fault merged, Degraded
+or a failed sync), `drill.lock` on disk, and for `platform`/`decoy` this repo's
+`staging.yaml` on a `drill/pinned-*` branch (seen 2026-12-16, PT-320: about 40 hours). The
+lock is JSON that records the pid, the fault, the stamp and the original `staging.yaml`
+(and this repo's, for `platform`/`decoy`), so the **next drill puts it back**: a lock whose
+pid isn't running gets the same put-back PRs from the recorded originals, a `dead-drill`
+line in `drill.log` (*put back after a dead drill (pid N ...)*), the lock removed, then the
+drill's own checks. A failed put-back, or an open PR still changing oncall-drill's staging,
+goes red: the issue below, and the lock stays, so the next drill tries again. A lock from
+before PT-321 (one line, `pid N, <fault> drill (PT-232), since ...`) recorded nothing: with
+its pid dead it is only removed and logged, so check staging by hand. A decoy's pause and
+`reverted` entry aren't put back (below). A hand lock (any other text) still skips until you
+remove it; removing a drill's own lock by hand means you put staging back yourself.
+
 **Green:** the check's run for one of the drill's problems (new after the fault merged: an
 Argo CD alert, which `/api/problems` shows with no namespace, or one in `oncall-drill-staging`) answered with a ticket within 15 minutes of
 the settle time; a run that opened a PR also saw it merge and the problem clear, not

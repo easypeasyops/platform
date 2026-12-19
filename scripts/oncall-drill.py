@@ -43,6 +43,12 @@ MEMORY_SKIP% or more. Otherwise it leaves LOCK while it runs, and always puts st
 afterwards (the faults with a PR; slack has none): a PR that restores staging.yaml as it
 was, then waits for Synced and Healthy.
 
+A drill killed outright never gets there (PT-321), so LOCK records what the put-back needs
+(the fault, the stamp, the original staging.yaml files). A LOCK whose pid isn't running is a
+dead drill: the next drill puts staging back from it first, logs that as a `dead-drill` line,
+removes LOCK and carries on; a failed put-back is red and keeps LOCK, to try again. A LOCK
+from before PT-321 (one line, no original) with a dead pid is only removed and logged.
+
 The drill's problems are the ones /api/problems lists after its fault merged: Argo CD's
 alerts (they carry no namespace label, so /api/problems has none) or any in the app's
 namespace. The agent's response is the on-call check's run for one of them (PT-227's
@@ -55,6 +61,7 @@ it. Each run's verdict is
 STATE/drills/<time>-<fault>.json and a line in STATE/drill.log.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -155,7 +162,10 @@ def staged_prs(repo: str = REPO, path: str = VALUES) -> list[str]:
 
 def why_skip() -> str | None:
     if LOCK.exists():
-        return f"{LOCK} exists ({LOCK.read_text().strip()}): another drill or staged failure"
+        text = LOCK.read_text().strip()
+        with contextlib.suppress(ValueError, KeyError, TypeError):  # else old, or by hand
+            text = str(json.loads(text)["note"])
+        return f"{LOCK} exists ({text}): another drill or staged failure"
     if prs := staged_prs() + staged_prs(PLATFORM, PLATFORM_VALUES):
         return f"open PRs change {APP}'s staging: {', '.join(prs)}"
     if listed := problems():
@@ -325,6 +335,69 @@ def put_back(work: Path, original: str, stamp: str,
     if healthy:
         return "put back: Synced Healthy"
     return f"put back, but the Application is {application()!r} after 15 minutes: look at it"
+
+
+# --- a dead drill's lock (PT-321) ------------------------------------------------------------
+
+OLD_LOCK = re.compile(r"pid (\d+), \w+ drill \(PT-\d+\), since \S+\n?")
+
+
+def write_lock(fault: str, stamp: str, since: str, ticket: str, **recorded: str) -> None:
+    """LOCK as JSON with what a put-back needs (`recorded`), through a tmp file: a kill
+    mid-write leaves no half a record."""
+    note = f"pid {os.getpid()}, {fault} drill ({ticket}), since {since}"
+    record = {"pid": os.getpid(), "fault": fault, "stamp": stamp, "since": since, "note": note}
+    tmp = STATE / "drill.lock.tmp"
+    tmp.write_text(json.dumps(record | recorded, indent=2) + "\n")
+    tmp.replace(LOCK)
+
+
+def running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def dead_drill() -> dict[str, Any] | None:
+    """LOCK's record when its drill died (only the pid for a lock from before PT-321); None
+    with no lock, a running pid, or a lock that isn't a drill's (a session's, by hand)."""
+    if not LOCK.exists():
+        return None
+    text = LOCK.read_text()
+    try:
+        record = json.loads(text)
+    except ValueError:
+        old = OLD_LOCK.fullmatch(text)
+        record = {"pid": int(old[1])} if old else None
+    if not isinstance(record, dict) or not isinstance(record.get("pid"), int):
+        return None
+    return None if running(record["pid"]) else record
+
+
+def recover(record: dict[str, Any]) -> tuple[str, str]:
+    """Put staging back as the dead drill recorded it: ('green'|'red', what happened)."""
+    dead = f"a dead drill (pid {record['pid']}"
+    if "original" not in record:  # before PT-321, or slack: its alert ends by itself
+        return "green", f"removed the lock of {dead}), which recorded nothing to put back: " \
+                        "staging not checked"  # fmt: skip
+    dead += f", {record['fault']} since {record['since']})"
+    try:
+        if prs := staged_prs():  # its fault PR may still merge behind the put-back
+            raise RuntimeError(f"open PRs still change {APP}'s staging: {', '.join(prs)}")
+        work = checkout()
+        platform = None
+        if "platform_original" in record:
+            pwork = checkout(PLATFORM, "drill-platform-checkout")
+            platform = (pwork, record["platform_original"])
+        done = put_back(work, record["original"], record["stamp"], platform)
+    except (RuntimeError, ValueError, subprocess.CalledProcessError, OSError) as error:
+        done = f"PUT BACK FAILED, staging is still broken: {error}"
+    colour = "green" if done == "put back: Synced Healthy" else "red"
+    return colour, f"put back after {dead}: {done}"
 
 
 # --- after: the agent's response ---------------------------------------------------------------
@@ -561,12 +634,20 @@ def drill(fault: str) -> int:
     started = now()
     stamp = started.astimezone().strftime("%Y%m%dT%H%M%S")
     say(f"drill {fault}")
+    if record := dead_drill():
+        colour, what = recover(record)
+        say(f"dead-drill {colour}: {what}")
+        log(started, "dead-drill", colour, what, {})
+        if colour == "red":  # LOCK stays: the next drill tries again
+            say(issue(colour, f"{what}. The lock stays: the next drill tries again."))
+            return 1
+        LOCK.unlink()
     if why := why_skip():
         say(f"skipped: {why}")
         log(started, fault, "skipped", why, {})
         return 0
     if fault == "slack":
-        LOCK.write_text(f"pid {os.getpid()}, slack drill (PT-288), since {local(started)}\n")
+        write_lock(fault, stamp, local(started), "PT-288")
         try:
             colour, why, sent = refused_sends()
         except (subprocess.CalledProcessError, OSError) as error:
@@ -584,7 +665,8 @@ def drill(fault: str) -> int:
         pwork = checkout(PLATFORM, "drill-platform-checkout")
         platform = (pwork, (pwork / PLATFORM_VALUES).read_text())
     reverted_before = reverted_now()
-    LOCK.write_text(f"pid {os.getpid()}, {fault} drill (PT-232), since {local(started)}\n")
+    recorded = {"platform_original": platform[1]} if platform else {}
+    write_lock(fault, stamp, local(started), "PT-232", original=original, **recorded)
     found: dict[str, Any] = {}
     colour, why = "red", "the drill stopped before the agent was watched"
     try:

@@ -5,7 +5,9 @@ cluster, GitHub or the agent.
 
 import importlib.util
 import json
+import os
 import re
+import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -267,3 +269,158 @@ def test_after_a_decoy_a_pause_for_something_else_stays(tmp_path: Path, monkeypa
     )
     assert json.loads((tmp_path / "state.json").read_text())["reverted"] == ["keep"]
     assert calls == []
+
+
+# --- a dead drill's lock (PT-321) ----------------------------------------------------------
+
+RECORDED = VALUES  # what staging.yaml was before the fault
+PLATFORM_RECORDED = "values:\n  revision: main\n"
+PLATFORM_PINNED = "values:\n  revision: pinned\n"
+BROKEN = VALUES.replace("aaaa", "bbbb") + "canary:\n  enabled: true\n"
+STAMP = "20261216T100000"
+SINCE = "2026-12-16T10:00:00+01:00"
+
+
+class World:
+    """The drill's world, stubbed: STATE in tmp_path, nothing real run, every call recorded."""
+
+    def __init__(self, tmp_path: Path, monkeypatch: Any) -> None:
+        self.tmp = tmp_path
+        self.state = tmp_path / "state"
+        self.state.mkdir()
+        self.lock = self.state / "drill.lock"
+        self.ships: list[dict[str, Any]] = []
+        self.checkouts: list[tuple[str, str]] = []
+        self.issues: list[tuple[str, str]] = []
+        self.skip_calls = 0
+        self.ship_error: Exception | None = None
+        self.skip_reason: str | None = "test stop"
+        monkeypatch.setattr(drill, "STATE", self.state)
+        monkeypatch.setattr(drill, "LOCK", self.lock)
+        monkeypatch.setattr(drill, "checkout", self.checkout)
+        monkeypatch.setattr(drill, "sh", self.sh)
+        monkeypatch.setattr(drill, "ship", self.ship)
+        monkeypatch.setattr(drill, "staged_prs", lambda *a, **k: [])
+        monkeypatch.setattr(drill, "application", lambda: "Synced Healthy")
+        monkeypatch.setattr(drill, "wait_for", lambda what, test, timeout, every=15: test())
+        monkeypatch.setattr(drill, "issue", self.issue)
+        monkeypatch.setattr(drill, "why_skip", self.why_skip)
+        monkeypatch.setattr(drill.subprocess, "run", lambda *a, **k: None)
+
+    def checkout(self, repo: str = drill.REPO, name: str = "drill-checkout") -> Path:
+        self.checkouts.append((repo, name))
+        work = self.tmp / name
+        for path, text in ((drill.VALUES, BROKEN), (drill.PLATFORM_VALUES, PLATFORM_PINNED)):
+            (work / path).parent.mkdir(parents=True, exist_ok=True)
+            (work / path).write_text(text)
+        return work
+
+    def sh(self, *args: str, cwd: Path | None = None) -> str:
+        if args[:2] == ("git", "show"):
+            return PLATFORM_PINNED if drill.PLATFORM_VALUES in args[2] else BROKEN
+        return ""
+
+    def ship(self, work: Path, branch: str, values: str, title: str, repo: str = drill.REPO,
+             path: str = drill.VALUES, body: str = "") -> datetime:  # fmt: skip
+        if self.ship_error:
+            raise self.ship_error
+        self.ships.append({"work": work, "branch": branch, "values": values, "title": title,
+                           "repo": repo, "path": path})  # fmt: skip
+        return MERGED
+
+    def issue(self, colour: str, detail: str) -> str:
+        self.issues.append((colour, detail))
+        return ""
+
+    def why_skip(self) -> str | None:
+        self.skip_calls += 1
+        return self.skip_reason
+
+    def write_lock(self, pid: int, fault: str = "canary", **more: Any) -> None:
+        note = f"pid {pid}, {fault} drill (PT-232), since {SINCE}"
+        record = {"pid": pid, "fault": fault, "stamp": STAMP, "since": SINCE, "note": note,
+                  "original": RECORDED, **more}  # fmt: skip
+        self.lock.write_text(json.dumps(record) + "\n")
+
+    def log(self) -> str:
+        path = self.state / "drill.log"
+        return path.read_text() if path.exists() else ""
+
+
+def _dead_pid() -> int:
+    process = subprocess.Popen(["true"])
+    process.wait()
+    return process.pid
+
+
+def test_a_dead_drills_staging_is_put_back_as_recorded(tmp_path: Path, monkeypatch: Any) -> None:
+    world = World(tmp_path, monkeypatch)
+    pid = _dead_pid()
+    world.write_lock(pid)
+    assert drill.drill("canary") == 0  # the stubbed why_skip stops it after the recovery
+    assert [(s["branch"], s["values"], s["repo"]) for s in world.ships] == [
+        (f"drill/put-back-{STAMP}", RECORDED, drill.REPO)
+    ]  # the recorded original, not the broken text on main
+    assert not world.lock.exists()
+    assert f"put back after a dead drill (pid {pid}" in world.log()
+    assert world.skip_calls == 1
+
+
+def test_a_dead_platform_drill_puts_back_both_files(tmp_path: Path, monkeypatch: Any) -> None:
+    world = World(tmp_path, monkeypatch)
+    world.write_lock(_dead_pid(), "platform", platform_original=PLATFORM_RECORDED)
+    assert drill.drill("canary") == 0
+    assert (drill.PLATFORM, "drill-platform-checkout") in world.checkouts
+    by_repo = {s["repo"]: s for s in world.ships}
+    assert len(world.ships) == 2
+    assert by_repo[drill.PLATFORM]["path"] == drill.PLATFORM_VALUES
+    assert by_repo[drill.PLATFORM]["values"] == PLATFORM_RECORDED
+    assert by_repo[drill.REPO]["values"] == RECORDED
+    assert not world.lock.exists()
+
+
+def test_a_running_drills_lock_skips(tmp_path: Path, monkeypatch: Any) -> None:
+    world = World(tmp_path, monkeypatch)
+    world.write_lock(os.getpid())
+    world.skip_reason = "the lock exists"
+    assert drill.drill("canary") == 0
+    assert "skipped" in world.log()
+    assert not world.ships
+    assert not world.checkouts
+    assert world.lock.exists()
+
+
+def test_an_old_format_lock_of_a_dead_drill_is_dropped(tmp_path: Path, monkeypatch: Any) -> None:
+    world = World(tmp_path, monkeypatch)
+    pid = _dead_pid()
+    world.lock.write_text(f"pid {pid}, canary drill (PT-232), since {SINCE}\n")
+    assert drill.drill("canary") == 0
+    assert not world.lock.exists()
+    assert not world.ships
+    assert not world.checkouts
+    assert f"{pid}" in world.log()
+    assert "dead-drill" in world.log()
+    assert "recorded nothing to put back" in world.log()
+    assert world.skip_calls == 1
+
+
+def test_a_failed_put_back_goes_red_and_keeps_the_lock(tmp_path: Path, monkeypatch: Any) -> None:
+    world = World(tmp_path, monkeypatch)
+    world.write_lock(_dead_pid())
+    world.ship_error = RuntimeError("boom")
+    assert drill.drill("canary") == 1
+    assert [colour for colour, _ in world.issues] == ["red"]
+    assert "dead-drill red" in world.log()
+    assert world.lock.exists()
+    assert world.skip_calls == 0
+
+
+def test_a_hand_lock_is_left_alone(tmp_path: Path, monkeypatch: Any) -> None:
+    world = World(tmp_path, monkeypatch)
+    world.lock.write_text("staging a failure by hand (PT-999)\n")
+    world.skip_reason = "the lock exists"
+    assert drill.drill("canary") == 0
+    assert "skipped" in world.log()
+    assert world.lock.exists()
+    assert not world.checkouts
+    assert not world.ships
