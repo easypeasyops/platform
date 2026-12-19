@@ -19,6 +19,7 @@
 #   scripts/cloud-run.sh <provider> private-control-plane <outputs.json> <run_id>   # fails if its public IP answers
 #   scripts/cloud-run.sh <provider> control-plane <outputs.json> <run_id>   # its status, and what runs on it
 #   terraform state pull | scripts/cloud-run.sh <provider> no-secret-in-state   # fails if it holds a generated value
+#   scripts/cloud-run.sh <provider> install              # ./scripts/cluster.sh install, once more on an /openapi/v2 timeout
 #
 # The hooks a provider file defines (scripts/cloud/gke.sh is GKE's):
 #
@@ -232,6 +233,27 @@ no_secret_in_state() {
   pass "no generated secret value in the state"
 }
 
+# The platform installed by the current directory's scripts/cluster.sh: the base commit's own
+# installer (PT-338), which may predate PT-315's retry of kubectl's validation read of
+# /openapi/v2. On a new EKS control plane that read timed out while the install's CRDs were
+# being created (runs 50463341092, 50465466105), and that apply applied nothing: the install,
+# which only applies, runs once more, when the CRDs are already there. Not on the line an
+# installer's own retry printed (`<what> try <n>: the API server didn't answer`): that read
+# was answered later. Any other failure, or a second one, fails.
+install_platform() {
+  local log status=0
+  log=$(mktemp)
+  scripts/cluster.sh install 2>&1 | tee "$log" || status=$?
+  if ((status != 0)) && grep -v " try [0-9]*: the API server didn't answer" "$log" \
+    | grep -q 'error validating .*openapi/v2'; then
+    echo "install: kubectl's validation read of /openapi/v2 timed out, so that apply applied nothing: again, once"
+    status=0
+    scripts/cluster.sh install 2>&1 | tee "$log" || status=$?
+  fi
+  rm -f "$log"
+  return "$status"
+}
+
 REAPED=()
 DRY=0
 # reap_each <kind> <delete command...>: delete each ID (a name or a URI) read on stdin. Fed
@@ -363,5 +385,6 @@ case "${1:-}" in
   private-control-plane) shift; private_control_plane "$@" ;;
   control-plane) shift; echo "control plane: $(cloud_control_plane_status "$@")" ;;
   no-secret-in-state) no_secret_in_state ;;
-  *) die "usage: $0 $PROVIDER check | drill <bucket_url> | alert-drill | slack-drill | drain <run_id> | leftovers <run_id> <since> | reap [--dry-run] | env | backend | forget | private-control-plane | control-plane | no-secret-in-state" ;;
+  install) install_platform ;;
+  *) die "usage: $0 $PROVIDER check | drill <bucket_url> | alert-drill | slack-drill | drain <run_id> | leftovers <run_id> <since> | reap [--dry-run] | env | backend | forget | private-control-plane | control-plane | no-secret-in-state | install" ;;
 esac

@@ -191,7 +191,9 @@ jobs:
         id: install
         timeout-minutes: 60
         working-directory: ${{ steps.base.outputs.dir }} # the base's worktree, or this checkout
-        run: scripts/cluster.sh install
+        # Its scripts/cluster.sh, run once more if kubectl's validation read of /openapi/v2
+        # timed out: a base older than PT-315 doesn't retry it (cloud-run.sh's install).
+        run: '"$GITHUB_WORKSPACE/scripts/cloud-run.sh" "$PROVIDER" install'
         env:
           CONTEXT: ${{ steps.context.outputs.name }}
           PROFILE: ${{ inputs.provider }}

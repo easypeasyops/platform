@@ -834,7 +834,86 @@ def test_the_platform_is_installed_from_the_base_commit_and_its_own_installer() 
     install = steps[names.index(INSTALL)]
     assert install["working-directory"] == "${{ steps.base.outputs.dir }}"
     assert install["env"]["PLATFORM_REVISION"] == "${{ steps.base.outputs.sha || github.sha }}"
-    assert install["run"].strip() == "scripts/cluster.sh install"
+    assert install["run"].strip() == '"$GITHUB_WORKSPACE/scripts/cloud-run.sh" "$PROVIDER" install'
+
+
+VALIDATION_ERROR = (
+    'error: error validating "/tmp/tmp.dtAqLhdNSX.json": error validating data: Get'
+    ' "https://X.gr7.us-east-2.eks.amazonaws.com/openapi/v2?timeout=32s": net/http: request'
+    " canceled (Client.Timeout exceeded while awaiting headers); if you choose to ignore"
+    " these errors, turn validation off with --validate=false"
+)
+
+
+def _install(
+    tmp_path: Path, *errors: str, provider: str = "gke"
+) -> tuple[subprocess.CompletedProcess[str], int]:
+    """`scripts/cloud-run.sh <provider> install` in tmp_path, whose scripts/cluster.sh fails
+    with each of `errors` on stderr in turn (exit 3), then succeeds. Returns the run and
+    how many times cluster.sh was called (always `install`, from tmp_path)."""
+    (tmp_path / "scripts").mkdir()
+    for i, e in enumerate(errors):
+        (tmp_path / f"error{i}").write_text(e + "\n")
+    cluster = tmp_path / "scripts/cluster.sh"
+    cluster.write_text(
+        "#!/usr/bin/env bash\n"
+        f"n=$(cat {tmp_path}/calls 2>/dev/null || echo 0); echo $((n + 1)) >{tmp_path}/calls\n"
+        f'[[ "$*" == install && "$PWD" == {tmp_path} ]] || exit 99\n'
+        "echo installing\n"
+        f"if [[ -f {tmp_path}/error$n ]]; then cat {tmp_path}/error$n >&2; exit 3; fi\n"
+    )
+    cluster.chmod(0o755)
+    run = subprocess.run(
+        [ROOT / "scripts/cloud-run.sh", provider, "install"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    calls = tmp_path / "calls"
+    return run, int(calls.read_text()) if calls.exists() else 0
+
+
+def test_an_install_tries_again_once_after_kubectls_validation_timeout(tmp_path: Path) -> None:
+    """PT-338: a base older than PT-315 doesn't retry kubectl's read of /openapi/v2, which
+    times out on a new EKS control plane while the install's CRDs are made."""
+    run, calls = _install(tmp_path, VALIDATION_ERROR)
+    assert run.returncode == 0, run.stderr
+    assert calls == 2
+    assert run.stdout.count("installing") == 2
+    (said,) = [ln for ln in run.stdout.splitlines() + run.stderr.splitlines() if "again" in ln]
+    assert said.startswith("install: ")
+
+
+def test_an_install_that_fails_any_other_way_is_not_tried_again(tmp_path: Path) -> None:
+    run, calls = _install(
+        tmp_path, 'error: the server doesn\'t have a resource type "applications"'
+    )
+    assert run.returncode == 3
+    assert calls == 1
+    assert "again" not in run.stdout + run.stderr
+
+
+def test_an_install_that_already_recovered_its_own_retry_is_not_tried_again(tmp_path: Path) -> None:
+    """A base from PT-315 on retries the validation read itself and prints so; the line names
+    the error, but the install then failed for another reason: one call, no retry of ours."""
+    recovered = (
+        "argocd: install try 1: the API server didn't answer, again in 5 s: error: error"
+        ' validating "/tmp/x.json": error validating data: Get "https://h/openapi/v2?timeout=32s":'
+        " net/http: request canceled (Client.Timeout exceeded while awaiting headers)"
+    )
+    other = 'error: the server doesn\'t have a resource type "applications"'
+    run, calls = _install(tmp_path, f"{recovered}\n{other}")
+    assert run.returncode == 3
+    assert calls == 1
+    lines = run.stdout.splitlines() + run.stderr.splitlines()
+    assert not [ln for ln in lines if ln.startswith("install: ")]
+
+
+def test_an_install_that_times_out_validating_twice_fails_with_its_status(tmp_path: Path) -> None:
+    run, calls = _install(tmp_path, VALIDATION_ERROR, VALIDATION_ERROR)
+    assert run.returncode == 3
+    assert calls == 2
 
 
 def test_the_upgrade_runs_between_the_install_and_the_apps_check_on_this_commit() -> None:

@@ -1380,7 +1380,9 @@ def test_the_kind_e2e_and_the_cloud_run_check_the_traces_path() -> None:
     assert e2e.count(".platform/scripts/cluster.sh up") == e2e.count('TRACES: "1"') == 2
     run = yaml.safe_load((ROOT / ".github/workflows/cloud-run.yml").read_text())
     (install,) = [
-        s for s in run["jobs"]["run"]["steps"] if s.get("run") == "scripts/cluster.sh install"
+        s
+        for s in run["jobs"]["run"]["steps"]
+        if s.get("name") == "Install the platform (profile ${{ inputs.provider }})"
     ]
     assert install["env"]["TRACES"] == "1"
     kind_e2e = (ROOT / "scripts/kind-e2e.sh").read_text()
@@ -1454,6 +1456,40 @@ def _root(*args: str) -> dict[str, Any]:
     root: dict[str, Any]
     (root,) = [d for d in yaml.safe_load_all(out) if d]
     return root
+
+
+BARMAN_SELECTOR = {
+    "app.kubernetes.io/name": "plugin-barman-cloud",
+    "app.kubernetes.io/instance": "plugin-barman-cloud",
+}
+
+
+def test_a_cloud_run_keeps_two_barman_cloud_plugin_replicas_apart_and_kind_one() -> None:
+    """PT-338: the node drill evicted the plugin's only replica and CloudNativePG's operator
+    (whose pre-reconcile hook needs the plugin) couldn't reconcile for 30 s. Both clouds run
+    two, on different nodes; kind keeps one."""
+    gke = yaml.safe_load((ROOT / "deploy/profiles/gke/barman-cloud-values.yaml").read_text())
+    eks = yaml.safe_load((ROOT / "deploy/profiles/eks/barman-cloud-values.yaml").read_text())
+    assert gke == eks
+    assert gke["replicaCount"] == 2
+    assert gke["topologySpreadConstraints"] == [
+        {
+            "maxSkew": 1,
+            "topologyKey": "kubernetes.io/hostname",
+            "whenUnsatisfiable": "DoNotSchedule",
+            "labelSelector": {"matchLabels": BARMAN_SELECTOR},
+        }
+    ]
+    kind = yaml.safe_load((ROOT / "deploy/kind/barman-cloud-values.yaml").read_text())
+    assert kind.get("replicaCount", 1) == 1
+
+
+def test_the_barman_cloud_application_layers_the_profiles_values_over_kinds() -> None:
+    (app,) = [a for a in _render("profile=gke") if a["metadata"]["name"] == "barman-cloud"]
+    assert app["spec"]["sources"][0]["helm"]["valueFiles"] == [
+        "$values/deploy/kind/barman-cloud-values.yaml",
+        "$values/deploy/profiles/gke/barman-cloud-values.yaml",
+    ]
 
 
 def test_the_bootstrap_syncs_the_root_from_git_and_never_prunes_it() -> None:
