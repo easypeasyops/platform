@@ -486,6 +486,9 @@ class GitHub:
     def auto_merge(self, pr: dict[str, Any]) -> None:
         gh("pr", "merge", str(pr["number"]), "--repo", REPO, "--squash", "--auto")
 
+    def disable_auto_merge(self, pr: dict[str, Any]) -> None:
+        gh("pr", "merge", str(pr["number"]), "--repo", REPO, "--disable-auto")
+
     def revert(self, pr: dict[str, Any], why: str) -> str:
         """GitHub's own revert PR (no local checkout), squash auto-merged; its URL."""
         query = ("mutation($id: ID!, $body: String!) { revertPullRequest(input: "
@@ -543,8 +546,8 @@ def brakes(
     hub: GitHub, dry_run: bool,
 ) -> list[str]:  # fmt: skip
     """Hold an open agent PR that is over the limit or changes a path the allowlist says is
-    never alone, auto-merge the rest, and revert a merged one whose problem is still listed
-    FIX_CHECK after. Updates state; returns what it did."""
+    never alone (its auto-merge off, PT-324), auto-merge the rest, and revert a merged one
+    whose problem is still listed FIX_CHECK after. Updates state; returns what it did."""
     did: list[str] = []
     held, verified = set(state.get("held_prs", [])), set(state.get("verified_prs", []))
     reverted = set(state.get("reverted", []))
@@ -564,6 +567,19 @@ def brakes(
             return
         pause(f"{why}: {pr['url']}", at)
         did.append(f"paused, {why} #{pr['number']}; {post_to_slack(text)}")
+
+    def turn_off(pr: dict[str, Any]) -> str:
+        """PT-324: a held PR's auto-merge off, before the pause; "" if it is already off."""
+        if not pr["auto_merge"]:
+            return ""
+        if dry_run:
+            return f"would turn off auto-merge #{pr['number']}"
+        try:
+            hub.disable_auto_merge(pr)
+            return f"turned off auto-merge #{pr['number']}"
+        except subprocess.CalledProcessError as error:  # tried again next check
+            return (f"turning off auto-merge #{pr['number']} FAILED "
+                    f"({error.stderr.strip()[:100]}): turn it off by hand")  # fmt: skip
 
     never = never_alone()
     by_age = sorted(prs, key=lambda pr: pr["created"])
@@ -585,7 +601,10 @@ def brakes(
             )  # fmt: skip
             if why:
                 held.add(n)
-                stop(pr, why)
+                off = turn_off(pr)
+                if off and "FAILED" not in off:
+                    did.append(off)
+                stop(pr, f"{why}; {off}" if "FAILED" in off else why)
             elif not pr["auto_merge"] and dry_run:
                 did.append(f"would turn on auto-merge #{n}")
             elif not pr["auto_merge"]:
@@ -594,6 +613,8 @@ def brakes(
                     did.append(f"turned on auto-merge #{n}")
                 except subprocess.CalledProcessError as error:  # tried again next check
                     did.append(f"auto-merge #{n} failed: {error.stderr.strip()[:100]}")
+        elif pr["state"] == "OPEN" and pr["auto_merge"]:  # held, its auto-merge still on
+            did.append(turn_off(pr))
         since = at - parse_time(pr["merged"]) if pr["merged"] else None
         if (
             since and FIX_CHECK <= since < PR_WINDOW and str(n) in problem_of

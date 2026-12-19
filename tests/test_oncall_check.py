@@ -56,6 +56,8 @@ class FakeGitHub:
     def __init__(self) -> None:
         self.prs: list[dict[str, Any]] = []
         self.auto_merged: list[int] = []
+        self.disabled: list[int] = []  # PT-324: each try to turn a PR's auto-merge off
+        self.disable_error = ""  # gh's stderr when turning it off fails
         self.reverted: list[int] = []
         self.closed: list[str] = []
 
@@ -78,6 +80,12 @@ class FakeGitHub:
     def auto_merge(self, pr: dict[str, Any]) -> None:
         self.auto_merged.append(pr["number"])
         next(p for p in self.prs if p["number"] == pr["number"])["auto_merge"] = True
+
+    def disable_auto_merge(self, pr: dict[str, Any]) -> None:
+        self.disabled.append(pr["number"])
+        if self.disable_error:
+            raise subprocess.CalledProcessError(1, "gh", stderr=self.disable_error)
+        next(p for p in self.prs if p["number"] == pr["number"])["auto_merge"] = False
 
     def revert(self, pr: dict[str, Any], why: str) -> str:
         self.reverted.append(pr["number"])
@@ -706,6 +714,67 @@ def test_a_pr_over_the_limit_is_held_and_pauses(laptop: Laptop) -> None:
     assert laptop.github.auto_merged == []
     assert (laptop.state / "paused").exists()
     assert "more than 3 agent PRs" in laptop.posts[0]
+
+
+def held_with_auto_merge_on(laptop: Laptop, reason: str) -> int:
+    """An open agent PR with auto-merge on that the next check holds, for each reason; its
+    number (PT-324)."""
+    if reason == "never":  # a commit after auto-merge went on changes a never path
+        laptop.fix = ["deploy/kind/x.yaml"]
+        settle(laptop, ALERT)
+        (pr,) = laptop.github.prs
+        assert pr["auto_merge"]
+        pr["files"] = ["apps/shortly/envs/prod.yaml"]
+    elif reason == "second":
+        laptop.github.open_pr(laptop.at - timedelta(hours=1))["auto_merge"] = True
+        pr = laptop.github.open_pr(laptop.at)
+        pr["auto_merge"] = True
+    else:
+        old_fixes(laptop, 6, 4, 2)
+        pr = laptop.github.open_pr(laptop.at)
+        pr["auto_merge"] = True
+    laptop.at += 5 * MIN
+    return int(pr["number"])
+
+
+@pytest.mark.parametrize("reason", ["never", "second", "limit"])
+def test_a_held_pr_has_its_auto_merge_turned_off_before_the_pause(
+    laptop: Laptop, reason: str
+) -> None:
+    n = held_with_auto_merge_on(laptop, reason)
+    assert f"turned off auto-merge #{n}" in laptop.check()
+    assert laptop.github.disabled == [n]
+    assert (laptop.state / "paused").exists()
+    laptop.every_5_minutes(10)
+    assert laptop.github.disabled == [n]  # off now: not tried again
+
+
+@pytest.mark.parametrize("reason", ["never", "second", "limit"])
+def test_a_dry_run_only_says_it_would_turn_a_held_prs_auto_merge_off(
+    laptop: Laptop, reason: str
+) -> None:
+    n = held_with_auto_merge_on(laptop, reason)
+    assert f"would turn off auto-merge #{n}" in laptop.check(dry_run=True)
+    assert laptop.github.disabled == []
+
+
+def test_a_held_pr_whose_auto_merge_wont_turn_off_says_so_and_is_tried_again(
+    laptop: Laptop,
+) -> None:
+    n = held_with_auto_merge_on(laptop, "limit")
+    laptop.github.disable_error = "HTTP 502"
+    line = laptop.check()
+    assert f"turning off auto-merge #{n} FAILED (HTTP 502)" in line
+    (post,) = laptop.posts
+    assert "auto-merge" in post
+    assert "FAILED (HTTP 502)" in post
+    laptop.every_5_minutes(5)
+    assert laptop.github.disabled == [n, n]
+    laptop.github.disable_error = ""
+    laptop.every_5_minutes(5)
+    assert laptop.github.disabled == [n, n, n]
+    laptop.every_5_minutes(10)
+    assert laptop.github.disabled == [n, n, n]  # off now
 
 
 def test_a_fix_that_doesnt_clear_its_problem_is_reverted_and_pauses(laptop: Laptop) -> None:
