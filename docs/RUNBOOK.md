@@ -3293,4 +3293,7 @@ reaper deletes it after 3 hours: destroy it within that.
   PT-202); red means it deleted something else (the issue "EKS reaper is red", and Slack):
   find the run (`gh run list --workflow eks-e2e.yml`) and why its teardown didn't happen.
   A dispatch is a dry run unless `-f dry-run=false`. If it fails on a delete, AWS's error
-  names what still refers to it; clean up by hand as above, then run it again.
+  names what still refers to it; clean up by hand as above, then run it again. If an AWS
+  listing fails (throttling, an expired token), it stops there and keeps the run's state, red
+  with `eks.sh: listing <what> failed` (PT-328): every listing is taken once before a run's
+  first deletion, so that is nearly always with nothing deleted. Run it again.

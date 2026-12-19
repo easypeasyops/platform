@@ -174,28 +174,47 @@ LIST
   fi
 }
 
+# listed <what> <command...>: what <command...> printed, or, when it fails, a line naming
+# <what> and a non-zero status (PT-328). The reap's listings go through it into variables,
+# never straight into a `for` list, where a refused or throttled listing read as nothing there.
+listed() {
+  local what=$1 out
+  shift
+  out=$("$@") || {
+    echo "eks.sh: listing $what failed (exit $?): the reap stops before deleting anything more, and the run's state stays" >&2
+    return 1
+  }
+  printf '%s\n' "$out"
+}
+
 # old_runs <cutoff>: the runs that began before <cutoff>, one a line. Each run's age is its
 # oldest resource that has a creation time: its cluster, NAT gateway, volumes, secrets,
 # backup bucket or Terraform state. A VPC, subnets or a target group have none, so a run
-# left with only those is found by its state, written as the run began.
+# left with only those is found by its state, written as the run began. A failed listing
+# fails it, rather than hiding a run.
 old_runs() {
-  local cutoff=$1 account name
-  account=$(aws sts get-caller-identity --query Account --output text) || return
+  local cutoff=$1 account names name at clusters="" nats volumes secrets buckets states
+  account=$(listed account aws sts get-caller-identity --query Account --output text) || return
+  names=$(listed clusters aws eks list-clusters --query 'clusters' --output text) || return
+  for name in $names; do
+    [[ $name == platform-* ]] || continue
+    at=$(listed "cluster $name" aws eks describe-cluster --name "$name" --query cluster.createdAt --output text) || return
+    clusters+="${name#platform-} $at"$'\n'
+  done
+  nats=$(listed "NAT gateways" aws ec2 describe-nat-gateways --filter Name=tag-key,Values=run-id \
+    --query "NatGateways[?State!='deleted'].[Tags[?Key=='run-id']|[0].Value,CreateTime]" --output text) || return
+  volumes=$(listed volumes aws ec2 describe-volumes --filters Name=tag-key,Values=run-id \
+    --query "Volumes[].[Tags[?Key=='run-id']|[0].Value,CreateTime]" --output text) || return
+  secrets=$(listed secrets aws secretsmanager list-secrets --filters Key=tag-key,Values=run-id \
+    --query "SecretList[].[Tags[?Key=='run-id']|[0].Value,CreatedDate]" --output text) || return
+  buckets=$(listed buckets aws s3api list-buckets \
+    --query "Buckets[?starts_with(Name,'$account-platform-')].[Name,CreationDate]" --output text) || return
+  states=$(listed states aws s3api list-objects-v2 --bucket "$STATE_BUCKET" --prefix eks/ \
+    --query 'Contents[].[Key,LastModified]' --output text) || return
   {
-    for name in $(aws eks list-clusters --query 'clusters' --output text); do
-      [[ $name == platform-* ]] || continue
-      echo "${name#platform-} $(aws eks describe-cluster --name "$name" --query cluster.createdAt --output text)"
-    done
-    aws ec2 describe-nat-gateways --filter Name=tag-key,Values=run-id \
-      --query "NatGateways[?State!='deleted'].[Tags[?Key=='run-id']|[0].Value,CreateTime]" --output text
-    aws ec2 describe-volumes --filters Name=tag-key,Values=run-id \
-      --query "Volumes[].[Tags[?Key=='run-id']|[0].Value,CreateTime]" --output text
-    aws secretsmanager list-secrets --filters Key=tag-key,Values=run-id \
-      --query "SecretList[].[Tags[?Key=='run-id']|[0].Value,CreatedDate]" --output text
-    aws s3api list-buckets --query "Buckets[?starts_with(Name,'$account-platform-')].[Name,CreationDate]" --output text \
-      | sed -E "s/^$account-platform-(.*)-backups/\1/"
-    aws s3api list-objects-v2 --bucket "$STATE_BUCKET" --prefix eks/ \
-      --query 'Contents[].[Key,LastModified]' --output text | sed -E 's|^eks/([^/]+)/[^[:space:]]*|\1|'
+    printf '%s\n' "$clusters" "$nats" "$volumes" "$secrets"
+    sed -E "s/^$account-platform-(.*)-backups/\1/" <<<"$buckets"
+    sed -E 's|^eks/([^/]+)/[^[:space:]]*|\1|' <<<"$states"
   } | CUTOFF=$cutoff python3 -c 'import datetime as d, os, sys
 cutoff = d.datetime.fromisoformat(os.environ["CUTOFF"].replace("Z", "+00:00"))
 oldest = {}
@@ -222,82 +241,139 @@ reap_one() {
 # waits <command...>: an aws waiter, skipped in a dry run.
 waits() { if ((DRY == 0)); then "$@"; fi; }
 
+# reap_list <kind> <run> [<vpc>]: the IDs of one kind cloud_reap deletes for <run>, through
+# listed; <vpc> for what is in a VPC. Reads cloud_reap's account.
+reap_list() {
+  local kind=$1 run=$2 vpc=${3:-} tag="Name=tag:run-id,Values=$2"
+  case $kind in
+    lbc) listed "load balancers and target groups" cloud_lbc "$run" ;;
+    node-group) listed "node groups" aws eks list-nodegroups --cluster-name "platform-$run" --query nodegroups --output text ;;
+    instance) listed instances aws ec2 describe-instances --filters "$tag" Name=instance-state-name,Values=pending,running,stopping,stopped \
+      --query 'Reservations[].Instances[].InstanceId' --output text ;;
+    nat-gateway) listed "NAT gateways" aws ec2 describe-nat-gateways --filter "$tag" --query "NatGateways[?State!='deleted'].NatGatewayId" --output text ;;
+    address) listed addresses aws ec2 describe-addresses --filters "$tag" --query 'Addresses[].AllocationId' --output text ;;
+    volume) listed volumes aws ec2 describe-volumes --filters "$tag" --query 'Volumes[].VolumeId' --output text ;;
+    launch-template) listed "launch templates" aws ec2 describe-launch-templates --filters "$tag" --query 'LaunchTemplates[].LaunchTemplateId' --output text ;;
+    secret) listed secrets aws secretsmanager list-secrets --filters Key=tag-key,Values=run-id "Key=tag-value,Values=$run" \
+      --query 'SecretList[].ARN' --output text ;;
+    bucket) listed buckets aws s3api list-buckets --query "Buckets[?Name=='$account-platform-$run-backups'].Name" --output text ;;
+    vpc) listed VPCs aws ec2 describe-vpcs --filters "$tag" --query 'Vpcs[].VpcId' --output text ;;
+    network-interface) listed "network interfaces of $vpc" aws ec2 describe-network-interfaces --filters "Name=vpc-id,Values=$vpc" \
+      Name=status,Values=available --query 'NetworkInterfaces[].NetworkInterfaceId' --output text ;;
+    security-group) listed "security groups of $vpc" aws ec2 describe-security-groups --filters "Name=vpc-id,Values=$vpc" \
+      --query "SecurityGroups[?GroupName!='default'].GroupId" --output text ;;
+    internet-gateway) listed "internet gateways of $vpc" aws ec2 describe-internet-gateways --filters "Name=attachment.vpc-id,Values=$vpc" \
+      --query 'InternetGateways[].InternetGatewayId' --output text ;;
+    subnet) listed "subnets of $vpc" aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" --query 'Subnets[].SubnetId' --output text ;;
+    route-table) listed "route tables of $vpc" aws ec2 describe-route-tables --filters "Name=vpc-id,Values=$vpc" \
+      --query 'RouteTables[?!(Associations[?Main])].RouteTableId' --output text ;;
+    state) listed state aws s3api list-objects-v2 --bucket "$STATE_BUCKET" --prefix "eks/$run/" --query 'Contents[].Key' --output text ;;
+  esac
+}
+
 # cloud_reap <cutoff>: every run that began before <cutoff>, by the aws CLI alone (no
 # Terraform: its state may be half-written), each in dependency order: the Load Balancer
 # Controller's NLBs, the node groups and the cluster (its add-ons, access entries and Pod
 # Identity associations go with it), target groups, instances, NAT gateways and their
 # addresses, volumes, launch templates, secrets, the backup bucket, then the VPC (network
 # interfaces, security groups, internet gateway, subnets, route tables), and last the
-# run's Terraform state in STATE_BUCKET.
+# run's Terraform state in STATE_BUCKET. Every listing is taken once before the run's first
+# deletion, so a failed one stops the reap with nothing of that run deleted and its state
+# kept (PT-328); then each kind is listed again where it is deleted, as the deletions before
+# it remove some (a node's disk goes with its node, EKS's security group with the cluster).
 cloud_reap() {
-  local cutoff=$1 run cluster tag vpc kind id ng account
-  account=$(aws sts get-caller-identity --query Account --output text)
-  for run in $(old_runs "$cutoff"); do
-    cluster=platform-$run tag="Name=tag:run-id,Values=$run"
+  local cutoff=$1 runs run cluster vpc vpcs kind id ng account clusters live list
+  account=$(listed account aws sts get-caller-identity --query Account --output text) || return
+  runs=$(old_runs "$cutoff") || return
+  clusters=$(listed clusters aws eks list-clusters --query clusters --output text | ids cluster) || return
+  for run in $runs; do
+    cluster=platform-$run live=0
     echo "== run $run"
+    if grep -xF "cluster $cluster" <<<"$clusters" >/dev/null; then live=1; fi
+    for kind in lbc instance nat-gateway address volume launch-template secret bucket state; do
+      reap_list "$kind" "$run" >/dev/null || return
+    done
+    if ((live)); then reap_list node-group "$run" >/dev/null || return; fi
+    vpcs=$(reap_list vpc "$run") || return
+    for vpc in $vpcs; do
+      for kind in network-interface security-group internet-gateway subnet route-table; do
+        reap_list "$kind" "$run" "$vpc" >/dev/null || return
+      done
+    done
+
+    list=$(reap_list lbc "$run") || return
     while read -r kind id; do
       if [[ $kind == load-balancer ]]; then reap_one "$kind" "$id" aws elbv2 delete-load-balancer --load-balancer-arn; fi
-    done <<<"$(cloud_lbc "$run")"
-    if aws eks describe-cluster --name "$cluster" >/dev/null 2>&1; then
-      for ng in $(aws eks list-nodegroups --cluster-name "$cluster" --query nodegroups --output text); do
+    done <<<"$list"
+    if ((live)); then
+      list=$(reap_list node-group "$run") || return
+      for ng in $list; do
         reap_one node-group "$ng" aws eks delete-nodegroup --cluster-name "$cluster" --nodegroup-name
         waits aws eks wait nodegroup-deleted --cluster-name "$cluster" --nodegroup-name "$ng"
       done
       reap_one cluster "$cluster" aws eks delete-cluster --name
       waits aws eks wait cluster-deleted --name "$cluster"
     fi
+    list=$(reap_list lbc "$run") || return
     while read -r kind id; do
       if [[ $kind == target-group ]]; then reap_one "$kind" "$id" aws elbv2 delete-target-group --target-group-arn; fi
-    done <<<"$(cloud_lbc "$run")"
-    for id in $(aws ec2 describe-instances --filters "$tag" Name=instance-state-name,Values=pending,running,stopping,stopped \
-      --query 'Reservations[].Instances[].InstanceId' --output text); do
+    done <<<"$list"
+    list=$(reap_list instance "$run") || return
+    for id in $list; do
       reap_one instance "$id" aws ec2 terminate-instances --instance-ids
       waits aws ec2 wait instance-terminated --instance-ids "$id"
     done
-    for id in $(aws ec2 describe-nat-gateways --filter "$tag" --query "NatGateways[?State!='deleted'].NatGatewayId" --output text); do
+    list=$(reap_list nat-gateway "$run") || return
+    for id in $list; do
       reap_one nat-gateway "$id" aws ec2 delete-nat-gateway --nat-gateway-id
       waits aws ec2 wait nat-gateway-deleted --nat-gateway-ids "$id"
     done
-    for id in $(aws ec2 describe-addresses --filters "$tag" --query 'Addresses[].AllocationId' --output text); do
+    list=$(reap_list address "$run") || return
+    for id in $list; do
       reap_one address "$id" aws ec2 release-address --allocation-id
     done
-    for id in $(aws ec2 describe-volumes --filters "$tag" --query 'Volumes[].VolumeId' --output text); do
+    list=$(reap_list volume "$run") || return
+    for id in $list; do
       reap_one volume "$id" aws ec2 delete-volume --volume-id
     done
-    for id in $(aws ec2 describe-launch-templates --filters "$tag" --query 'LaunchTemplates[].LaunchTemplateId' --output text); do
+    list=$(reap_list launch-template "$run") || return
+    for id in $list; do
       reap_one launch-template "$id" aws ec2 delete-launch-template --launch-template-id
     done
-    for id in $(aws secretsmanager list-secrets --filters Key=tag-key,Values=run-id "Key=tag-value,Values=$run" \
-      --query 'SecretList[].ARN' --output text); do
+    list=$(reap_list secret "$run") || return
+    for id in $list; do
       reap_one secret "$id" aws secretsmanager delete-secret --force-delete-without-recovery --secret-id
     done
-    if aws s3api head-bucket --bucket "$account-$cluster-backups" 2>/dev/null; then
-      reap_one bucket "s3://$account-$cluster-backups" aws s3 rb --force
-    fi
-    for vpc in $(aws ec2 describe-vpcs --filters "$tag" --query 'Vpcs[].VpcId' --output text); do
-      for id in $(aws ec2 describe-network-interfaces --filters "Name=vpc-id,Values=$vpc" Name=status,Values=available \
-        --query 'NetworkInterfaces[].NetworkInterfaceId' --output text); do
+    list=$(reap_list bucket "$run") || return
+    for id in $list; do
+      reap_one bucket "s3://$id" aws s3 rb --force
+    done
+    for vpc in $vpcs; do
+      list=$(reap_list network-interface "$run" "$vpc") || return
+      for id in $list; do
         reap_one network-interface "$id" aws ec2 delete-network-interface --network-interface-id
       done
-      for id in $(aws ec2 describe-security-groups --filters "Name=vpc-id,Values=$vpc" \
-        --query "SecurityGroups[?GroupName!='default'].GroupId" --output text); do
+      list=$(reap_list security-group "$run" "$vpc") || return
+      for id in $list; do
         reap_one security-group "$id" aws ec2 delete-security-group --group-id
       done
-      for id in $(aws ec2 describe-internet-gateways --filters "Name=attachment.vpc-id,Values=$vpc" \
-        --query 'InternetGateways[].InternetGatewayId' --output text); do
+      list=$(reap_list internet-gateway "$run" "$vpc") || return
+      for id in $list; do
         waits aws ec2 detach-internet-gateway --vpc-id "$vpc" --internet-gateway-id "$id"
         reap_one internet-gateway "$id" aws ec2 delete-internet-gateway --internet-gateway-id
       done
-      for id in $(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" --query 'Subnets[].SubnetId' --output text); do
+      list=$(reap_list subnet "$run" "$vpc") || return
+      for id in $list; do
         reap_one subnet "$id" aws ec2 delete-subnet --subnet-id
       done
-      for id in $(aws ec2 describe-route-tables --filters "Name=vpc-id,Values=$vpc" \
-        --query 'RouteTables[?!(Associations[?Main])].RouteTableId' --output text); do
+      list=$(reap_list route-table "$run" "$vpc") || return
+      for id in $list; do
         reap_one route-table "$id" aws ec2 delete-route-table --route-table-id
       done
       reap_one vpc "$vpc" aws ec2 delete-vpc --vpc-id
     done
-    for id in $(aws s3api list-objects-v2 --bucket "$STATE_BUCKET" --prefix "eks/$run/" --query 'Contents[].Key' --output text); do
+    list=$(reap_list state "$run") || return
+    for id in $list; do
       if [[ $id != None ]]; then drop_state aws s3 rm <<<"s3://$STATE_BUCKET/$id"; fi
     done
   done
