@@ -283,7 +283,7 @@ Everything is in `~/.local/state/easypeasyops-oncall/`:
 | --- | --- |
 | `check.log` | One line per check: the problem count, the last wake, what waits and until when, and a run started |
 | `runs/<time>-<id>.json` | One Claude run's JSON result (`session_id`, `result`, `is_error`, cost) |
-| `state.json` | Problems seen, when first, and which were handled; the agent PRs it held or checked, and the problems whose fix it reverted; the app issues it will close (`app_issues`, PT-231); when a fix's problem was last listed (`last_listed`) and the tickets of cleared fixes it will close (`to_close`, PT-252) |
+| `state.json` | Problems seen, when first, and which were handled; the agent PRs it held or checked and what each may write (`pr_writes`, PT-323), and the problems whose fix it reverted; the app issues it will close (`app_issues`, PT-231); when a fix's problem was last listed (`last_listed`) and the tickets of cleared fixes it will close (`to_close`, PT-252) |
 | `paused` | While it exists, no run starts: the check logs `paused: would start for <id>`. It says when and why it was paused |
 
 ```sh
@@ -314,6 +314,10 @@ only, and nothing alone reaches prod (the front door's shared Gateway is `propos
 lists may change an `apps/*/envs/prod.yaml`, here or in an app's repo; a canary promote
 or abort, a hand-run command, a breaking change for apps and a tag are never alone. The
 file's top says its schema.
+The check enforces the class (PT-323), not the agent: it reads the problem's alert, its
+`class` and its `alone_if` against the alert's `labels` in `/api/problems`, and gives a run
+the alone tools only for an `alone` alert that matches. Whatever it can't decide (an alert
+not in the file, a problem that isn't an alert, no labels) only tickets.
 
 **To change a class**: a PR that edits the alert's `class` (and `actions`, for `alone`)
 and its one-line `reason`. One that makes an alert `alone` or widens an action's `writes`
@@ -365,7 +369,8 @@ that run's problem's (`pr_problems` in `state.json`). A run may fix alone
 (the allowlist's actions; its tools are the `alone:` lines in `allowed-tools.txt`: revert a
 merge in its own worktree and open one PR, no file edits) only when the allowlist is in
 place, no agent PR is open, it opened fewer than **3 PRs in the last 24 hours**, GitHub can
-be read, and no fix for this problem was reverted. Otherwise the run only tickets, and
+be read, no fix for this problem was reverted, and the allowlist says `alone` for its alert
+(PT-323, above). Otherwise the run only tickets, and
 `check.log` says why (`ticket only: ...`).
 
 Every check, for the agent's PRs:
@@ -374,7 +379,9 @@ Every check, for the agent's PRs:
   (no auto-merge), pauses and posts to `#platform-alerts` when the PR changes a path on
   the allowlist's `never` lists (`apps/*/envs/prod.yaml`, the policies, the chart, the
   reusable workflows; the check reads them from the file, PT-285), is a second one open,
-  or is over the limit. A held PR has its auto-merge off (the check turns it off before it
+  is over the limit, or changes a path outside the `writes` of its problem's actions (kept
+  per PR as `pr_writes` in `state.json` when the run ends; a PR no run opened has none, PT-323).
+  A held PR has its auto-merge off (the check turns it off before it
   pauses, and tries again each check while that fails, PT-324), so it is Emrah's: merge it
   by hand or close it. Auto-merge turned on for a held PR is turned off again at the next
   check.

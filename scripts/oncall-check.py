@@ -37,10 +37,12 @@ ticket.
 
 Brakes (PT-229): the agent's PRs are those on an `oncall/` branch, each tied to the problem
 whose run opened it. A run may open one (alone) only with the allowlist in place, no agent
-PR open, fewer than 3 agent PRs in 24 hours and no reverted fix for its problem; otherwise
-it only tickets. The check, not the agent, turns on a PR's auto-merge, and holds (auto-merge
-off, PT-324; pauses, posts to Slack) one that changes a path on the allowlist's `never`
-lists, is a second one open, or is over the limit. FIX_CHECK after
+PR open, fewer than 3 agent PRs in 24 hours, no reverted fix for its problem, and an alert
+the allowlist says is `alone` (its `alone_if` matching the alert's labels, PT-323);
+otherwise it only tickets. The check, not the agent, turns on a PR's auto-merge, and holds
+(auto-merge off, PT-324; pauses, posts to Slack) one that changes a path on the allowlist's
+`never` lists, is a second one open, is over the limit, or changes a path outside its
+problem's actions' `writes` (PT-323). FIX_CHECK after
 an agent PR merged, if its problem is still listed, the check reverts it, pauses and posts
 to Slack; that problem is never fixed alone again. If it isn't listed, the fix cleared it:
 the check closes the ticket in the PR's title (`oncall: PT-<n>: ...`) with the evidence,
@@ -312,13 +314,12 @@ def claude_command(alone: bool = False, repo: str | None = None) -> list[str]:
 
 def prompt(problem: Problem, only_ticket: str | None = None) -> str:
     allowlist = ONCALL / "allowlist.yaml"
-    if not allowlist.exists():
-        only_ticket = "There is no allowlist yet"
+    only_ticket = only_ticket or alone(problem)[0]  # the class decides, never the agent (PT-323)
     mode = (
         f"{only_ticket}: diagnose read only and file or update a PT ticket, nothing else."
         if only_ticket
         else f"The allowlist exists: {allowlist.relative_to(ROOT)}. Follow it. You may fix"
-        ' alone: one PR, as "A fix alone" says.'
+        f' alone, with {" or ".join(alone(problem)[1])}: one PR, as "A fix alone" says.'
     )
     slack = (
         "Slack is on: after you answer, the check posts your ticket and PR links to"
@@ -513,12 +514,49 @@ def pause(why: str, at: datetime) -> None:
     (STATE / "paused").write_text(f"{local(at)} {why}\n")
 
 
+def alone(problem: Problem) -> tuple[str | None, list[str]]:
+    """PT-323: why the allowlist doesn't let a run for this problem fix alone (None: it does),
+    and the actions it may take alone. Whatever it can't decide is ticket-only."""
+    allowlist = ONCALL / "allowlist.yaml"
+    if not allowlist.exists():
+        return "There is no allowlist yet", []
+    try:
+        listed = yaml.safe_load(allowlist.read_text())
+        entry = (
+            listed["alerts"].get(problem.get("name")) if problem.get("kind") == "alert" else None
+        )
+    except (yaml.YAMLError, KeyError, TypeError, AttributeError) as error:
+        return f"The allowlist can't be read ({str(error)[:100]})", []
+    if entry is None:
+        return f"{problem.get('name')} isn't an alert in the allowlist: propose", []
+    if entry.get("class") != "alone":
+        return f"The allowlist says {problem['name']} is {entry.get('class')}", []
+    rule = entry.get("alone_if")
+    if rule:
+        labels = problem.get("labels")
+        if not isinstance(labels, dict):
+            return f"{problem['name']} is alone only if its {rule['label']} label matches " \
+                f"{rule['matches']}, and the problem carries no labels", []  # fmt: skip
+        value = str(labels.get(rule["label"], ""))
+        if not fnmatch(value, rule["matches"]):
+            return f"{problem['name']} is alone only if its {rule['label']} label matches " \
+                f"{rule['matches']}, not {value!r}", []  # fmt: skip
+    return None, list(entry.get("actions", []))
+
+
+def action_writes(actions: list[str]) -> list[str]:
+    """The `writes` globs of these allowlist actions (PT-323)."""
+    defined = yaml.safe_load((ONCALL / "allowlist.yaml").read_text())["actions"]
+    return [glob for name in actions for glob in defined.get(name, {}).get("writes", [])]
+
+
 def only_ticket(
     state: dict[str, Any], prs: list[dict[str, Any]] | None, problem: Problem, at: datetime
 ) -> str | None:
     """Why this run may only ticket, or None: it may fix alone."""
-    if not (ONCALL / "allowlist.yaml").exists():
-        return "There is no allowlist yet"
+    why, _ = alone(problem)
+    if why:
+        return why
     if prs is None:
         return "GitHub couldn't be read, so the PR limit can't be checked"
     if problem["id"] in state.get("reverted", []):
@@ -581,6 +619,7 @@ def brakes(
             return (f"turning off auto-merge #{pr['number']} FAILED "
                     f"({error.stderr.strip()[:100]}): turn it off by hand")  # fmt: skip
 
+    writes = state.get("pr_writes", {})  # PR number -> its problem's actions' writes (PT-323)
     never = never_alone()
     by_age = sorted(prs, key=lambda pr: pr["created"])
     recent = [pr for pr in by_age if at - parse_time(pr["created"]) < PR_WINDOW]
@@ -593,11 +632,14 @@ def brakes(
                 p for p in by_age if p["state"] == "OPEN" and p["created"] < pr["created"]
             ]
             hit = [f for f in pr["files"] if any(fnmatch(f, g) for g in never)]
+            allowed = writes.get(str(n), [])
+            outside = [f for f in pr["files"] if not any(fnmatch(f, g) for g in allowed)]
             why = (
                 f"its PR changes {', '.join(hit)}, {OWNER['name']}'s to merge" if hit
                 else "a second agent PR open" if others_open
-                else f"more than {PR_LIMIT} agent PRs in 24 hours"
-                if n in over else None
+                else f"more than {PR_LIMIT} agent PRs in 24 hours" if n in over
+                else f"its PR changes {', '.join(outside)}, outside what its problem's actions"
+                " may write" if outside else None
             )  # fmt: skip
             if why:
                 held.add(n)
@@ -776,6 +818,7 @@ def check(
     for key in ("held_prs", "verified_prs", "reverted"):
         new_state[key] = state.get(key, [])
     new_state["pr_problems"] = state.get("pr_problems", {})
+    new_state["pr_writes"] = state.get("pr_writes", {})
     new_state["app_issues"] = state.get("app_issues", {})
     new_state["last_listed"] = state.get("last_listed", {})
     new_state["to_close"] = state.get("to_close", [])
@@ -813,13 +856,14 @@ def check(
         line += f" | app issue {issue}"
         save(new_state)
     if prs is not None:  # what the run opened is its problem's: tie it, then brake it now
-        line += tie_new_prs(new_state, {pr["number"] for pr in prs}, chosen, current, at, hub)
+        line += tie_new_prs(new_state, {pr["number"] for pr in prs}, chosen, why, current, at, hub)
         save(new_state)
     return line
 
 
 def tie_new_prs(
-    state: dict[str, Any], before: set[int], problem: Problem, current: list[Problem],
+    state: dict[str, Any], before: set[int], problem: Problem, only: str | None,
+    current: list[Problem],
     at: datetime, hub: GitHub,
 ) -> str:  # fmt: skip
     """The agent PRs that appeared during a run belong to its problem (one run at a time)."""
@@ -827,9 +871,11 @@ def tie_new_prs(
         prs = hub.agent_prs()
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
         return f" | agent PRs unread after the run ({str(error)[:100]})"
-    state["pr_problems"] = state.get("pr_problems", {}) | {
-        str(pr["number"]): problem["id"] for pr in prs if pr["number"] not in before
-    }
+    new = [str(pr["number"]) for pr in prs if pr["number"] not in before]
+    state["pr_problems"] = state.get("pr_problems", {}) | dict.fromkeys(new, problem["id"])
+    why, actions = alone(problem)
+    writes = [] if only or why else action_writes(actions)  # a ticket-only run writes nothing
+    state["pr_writes"] = state.get("pr_writes", {}) | dict.fromkeys(new, writes)
     did = brakes(state, prs, current, at, hub, dry_run=False)
     return f" | {'; '.join(did)}" if did else ""
 
