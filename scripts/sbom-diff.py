@@ -7,7 +7,8 @@
 
 Each file is what `docker buildx imagetools inspect <image>@<digest> --format '{{ json .SBOM
 }}'` prints for an app release built with BuildKit's `sbom: true` (links' release.yml): an
-SPDX 2.3 document per platform. It reads linux/arm64, the laptop's kind node, by default.
+SPDX 2.3 document per platform, or the one document of a single-platform image. It reads
+linux/arm64, the laptop's kind node, by default.
 A package is its purl without version or qualifiers (`pypi/protobuf`, `deb/debian/login`),
 so the same name in two ecosystems stays two packages and a qualifier alone changing
 (Debian's point release) is no change. A name listed more than once (pip in the base image
@@ -49,13 +50,23 @@ def _purl(package: dict[str, Any]) -> str:
     return next((r["referenceLocator"] for r in refs if r.get("referenceType") == "purl"), "")
 
 
+def _spdx(document: dict[str, Any] | None, platform: str) -> dict[str, Any]:
+    """One platform's SPDX document. A multi-platform image's bill of materials is keyed by
+    platform; a single-platform image's is the one document itself (PT-317)."""
+    if not document:
+        raise SystemExit("sbom-diff: no bill of materials (was the image built with sbom: true?)")
+    if "SPDX" in document:
+        return dict(document["SPDX"])
+    if platform not in document:
+        raise SystemExit(f"sbom-diff: no {platform} in the bill of materials: {sorted(document)}")
+    return dict(document[platform]["SPDX"])
+
+
 def _purled(document: dict[str, Any], platform: str) -> list[tuple[str, dict[str, Any]]]:
     """(key, package) for one platform's SPDX document. Entries without a purl (the
     document's own) are left out."""
-    if platform not in document:
-        raise SystemExit(f"sbom-diff: no {platform} in the bill of materials: {sorted(document)}")
     found = []
-    for package in document[platform]["SPDX"]["packages"]:
+    for package in _spdx(document, platform)["packages"]:
         if purl := _purl(package):
             found.append((_key(purl), package))
     return found
@@ -71,7 +82,7 @@ def trivy_input(
     BuildKit's document names no operating system, so Trivy needs the distro, which the OS
     packages' purls carry (`distro=debian-13.8`); and Trivy refuses a document with two kinds
     of OS package, so a stray one (an rpm a wheel vendors) is left out."""
-    spdx = document[platform]["SPDX"]
+    spdx = _spdx(document, platform)
     kind, distro = "", ""
     for package in spdx["packages"]:
         found = re.match(r"pkg:([a-z]+)/.*[?&]distro=([^&]+)-([^-&]+)", _purl(package))
