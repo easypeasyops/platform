@@ -3162,7 +3162,8 @@ It is dormant until the foundation is bootstrapped: it skips without
   where they were. Check `gh run list -w gke-e2e.yml` first: a dispatch queued behind a
   running run cancels an older pending one (the `gke-e2e` concurrency group).
 - **An upgrade from a given commit** (PT-338): `-f upgrade_from=<full SHA>` (`eks-e2e.yml`
-  takes it too) installs that commit, which may be on any branch, and upgrades to main.
+  takes it too) installs that commit, which may be on any branch, and upgrades to main
+  (apps on: the drill probes shortly).
   To see the upgrade drill go red, commit a change Argo CD can't apply in place (an
   immutable field, such as a Deployment's `spec.selector`) on a branch, and upgrade from
   that commit. Such a run neither opens nor closes the issue.

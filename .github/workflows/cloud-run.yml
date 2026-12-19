@@ -1,8 +1,8 @@
 name: Cloud run
 
 # The platform on a cloud (PT-120, PT-152), the same steps for every provider: a fresh
-# cluster from the provider's Terraform root, the platform from this commit installed with
-# the provider's profile, the checks kind's e2e runs on every app namespace
+# cluster from the provider's Terraform root, the platform installed with the provider's
+# profile at an older commit and upgraded in place to this one (PT-338), the checks kind's e2e runs on every app namespace
 # (scripts/lib/e2e-checks.sh), the canary drill and the restore drill, then everything deleted again, in
 # order: what Kubernetes made in the cloud first (drain), then `terraform destroy`, then a
 # check that nothing of the run is left. What only one cloud does is its hooks:
@@ -101,10 +101,10 @@ jobs:
           APPS: ${{ inputs.apps }}
         run: |
           [[ -z $FROM || $FROM =~ ^[0-9a-f]{40}$ ]] || { echo "upgrade-from: not a full commit SHA: $FROM"; exit 1; }
-          sha=$FROM
-          if [[ -z $sha && $APPS == true ]]; then
-            sha=$(gh run list --workflow "$PROVIDER-e2e.yml" --event schedule --status success \
-              --limit 1 --json headSha --jq '.[0].headSha // empty')
+          sha=""
+          if [[ $APPS == true ]]; then
+            sha=${FROM:-$(gh run list --workflow "$PROVIDER-e2e.yml" --event schedule --status success \
+              --limit 1 --json headSha --jq '.[0].headSha // empty')}
           fi
           if [[ -z $sha || $sha == "$GITHUB_SHA" ]]; then
             echo "no upgrade: the platform from $GITHUB_SHA, installed fresh"
@@ -218,7 +218,7 @@ jobs:
         timeout-minutes: 30
         run: scripts/upgrade-drill.sh "$GITHUB_SHA"
 
-      # Right after the install, not once the cloud has resized the control plane: its API
+      # Right after the install and its upgrade, not once the cloud has resized the control plane: its API
       # server refuses connections for moments while it does (run 46761863944), and the
       # checks' kubectl calls try again through those (PT-146, scripts/lib/e2e-checks.sh's
       # kube). Waiting the resize out cost up to 8 minutes (run 46972964586). The first

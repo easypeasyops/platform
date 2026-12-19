@@ -5,8 +5,8 @@
 #   scripts/upgrade-drill.sh <commit>
 #
 # Moves Argo CD to <commit> as a merge moves prod's: the platform-bootstrap Application's
-# revision, nothing re-installed. Asks shortly's /readyz (which pings the database) through
-# the front door every second meanwhile. It fails unless every Application from this repo
+# revision (its source, values and parameter), nothing re-installed. Asks shortly's /readyz
+# (which pings the database) through the front door every second meanwhile. It fails unless every Application from this repo
 # runs <commit>, Synced and Healthy (scripts/platform-status.py), within
 # UPGRADE_DRILL_WAIT seconds, and unless the probes go unanswered for at most
 # UPGRADE_DRILL_MAX_OUTAGE seconds in one stretch: the node drill's limit.
@@ -60,9 +60,17 @@ echo "upgrading the platform from $from to $TO"
 PROBER=$!
 sleep 5
 
+# The revision is in three places (scripts/cluster.sh's platform and root_params): the root's
+# source, its values, and the parameter the platform chart's children take it from. A merge
+# patch replaces a list whole: the parameters go back as they were, the revision's swapped.
+params=$(kube -n argocd get application platform-bootstrap -o json |
+  jq -c --arg r "$TO" '.spec.source.helm.valuesObject.parameters // []
+    | if any(.name == "revision") then map(if .name == "revision" then .value = $r else . end)
+      else error("no revision parameter") end') ||
+  die "platform-bootstrap has no revision parameter to move (scripts/cluster.sh's root_params)"
 start=$SECONDS moved=$(date +%s)
-kube -n argocd patch application platform-bootstrap --type merge -p "$(jq -nc --arg r "$TO" \
-  '{spec: {source: {targetRevision: $r, helm: {valuesObject: {revision: $r}}}}}')" >/dev/null
+kube -n argocd patch application platform-bootstrap --type merge -p "$(jq -nc --arg r "$TO" --argjson p "$params" \
+  '{spec: {source: {targetRevision: $r, helm: {valuesObject: {revision: $r, parameters: $p}}}}}')" >/dev/null
 done_at="" status=""
 while ((SECONDS - start < WAIT)); do
   if status=$(KUBE_CONTEXT=$(kubectl config current-context) "$ROOT/scripts/platform-status.py" "$TO" 2>&1); then
