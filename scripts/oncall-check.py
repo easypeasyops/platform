@@ -199,15 +199,31 @@ def monitor_problem(problem_id: str, detail: str) -> Problem:
 # --- the decision: pure, so the tests drive it with a fake clock ---------------------------
 
 
+def load_allowlist() -> tuple[dict[str, Any] | None, str | None]:
+    """The parsed allowlist, or why it can't be read (PT-333): every read goes through here,
+    so a broken file makes a run ticket-only instead of crashing the check."""
+    allowlist = ONCALL / "allowlist.yaml"
+    if not allowlist.exists():
+        return None, "There is no allowlist yet"
+    try:
+        listed = yaml.safe_load(allowlist.read_text())
+    except yaml.YAMLError as error:
+        return None, f"The allowlist can't be read ({' '.join(str(error).split())[:100]})"
+    if not (isinstance(listed, dict) and isinstance(listed.get("alerts"), dict)
+            and isinstance(listed.get("actions"), dict)):  # fmt: skip
+        return None, "The allowlist can't be read (no alerts and actions maps)"
+    return listed, None
+
+
 def settle(problem: Problem) -> timedelta:
     """How long a problem waits for a run: its alert's `settle` minutes in the allowlist,
     CRONJOB_SETTLE for a CronJob, else SETTLE. ArgoCDSyncFailed clears about 15 minutes after a
     failed sync (PT-243); a CronJob's missed run, at its next run (PT-264)."""
     if problem.get("kind") == "CronJob":
         return CRONJOB_SETTLE
-    allowlist = ONCALL / "allowlist.yaml"
-    if problem.get("kind") == "alert" and allowlist.exists():
-        entry = yaml.safe_load(allowlist.read_text())["alerts"].get(problem.get("name"), {})
+    listed, _ = load_allowlist()
+    if problem.get("kind") == "alert" and listed:
+        entry = listed["alerts"].get(problem.get("name")) or {}
         if "settle" in entry:
             return timedelta(minutes=entry["settle"])
     return SETTLE
@@ -423,10 +439,12 @@ def slack_text(problem: Problem, answer: str) -> str:
     pr = re.search(rf"^pr: (https://github\.com/{ORG}/[\w.-]+/pull/\d+)\s*$", answer, re.M)
     cls = re.search(r"^class: (alone|propose|ignore)\s*$", answer, re.M)
     issue = app_issue(problem, answer)
+    _, broken = load_allowlist()  # PT-333: a broken allowlist is named; a missing one isn't
     return (
         f"On-call agent: {where}: {ticket[2]} {JIRA_BROWSE}{ticket[1]}"
         f", PR {pr[1] if pr else 'none'}, class {cls[1] if cls else 'unknown'}"
         + (f", app issue {issue}" if issue else "")
+        + (f". {broken}" if broken and "can't be read" in broken else "")
     )
 
 
@@ -517,16 +535,10 @@ def pause(why: str, at: datetime) -> None:
 def alone(problem: Problem) -> tuple[str | None, list[str]]:
     """PT-323: why the allowlist doesn't let a run for this problem fix alone (None: it does),
     and the actions it may take alone. Whatever it can't decide is ticket-only."""
-    allowlist = ONCALL / "allowlist.yaml"
-    if not allowlist.exists():
-        return "There is no allowlist yet", []
-    try:
-        listed = yaml.safe_load(allowlist.read_text())
-        entry = (
-            listed["alerts"].get(problem.get("name")) if problem.get("kind") == "alert" else None
-        )
-    except (yaml.YAMLError, KeyError, TypeError, AttributeError) as error:
-        return f"The allowlist can't be read ({str(error)[:100]})", []
+    listed, why = load_allowlist()
+    if listed is None:
+        return why, []
+    entry = listed["alerts"].get(problem.get("name")) if problem.get("kind") == "alert" else None
     if entry is None:
         return f"{problem.get('name')} isn't an alert in the allowlist: propose", []
     if entry.get("class") != "alone":
@@ -546,7 +558,8 @@ def alone(problem: Problem) -> tuple[str | None, list[str]]:
 
 def action_writes(actions: list[str]) -> list[str]:
     """The `writes` globs of these allowlist actions (PT-323)."""
-    defined = yaml.safe_load((ONCALL / "allowlist.yaml").read_text())["actions"]
+    listed, _ = load_allowlist()  # unreadable: no writes, so a PR is held (PT-333)
+    defined = listed["actions"] if listed else {}
     return [glob for name in actions for glob in defined.get(name, {}).get("writes", [])]
 
 
@@ -571,12 +584,12 @@ def only_ticket(
 
 
 def never_alone() -> list[str]:
-    """Every action's `never` globs in the allowlist (PT-285); without it, everything."""
-    allowlist = ONCALL / "allowlist.yaml"
-    if not allowlist.exists():
+    """Every action's `never` globs in the allowlist (PT-285); without it, or unreadable
+    (PT-333), everything."""
+    listed, _ = load_allowlist()
+    if listed is None:
         return ["*"]
-    actions = yaml.safe_load(allowlist.read_text())["actions"].values()
-    return [glob for action in actions for glob in action.get("never", [])]
+    return [glob for action in listed["actions"].values() for glob in action.get("never", [])]
 
 
 def brakes(

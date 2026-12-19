@@ -950,6 +950,44 @@ def test_github_unreadable_means_ticket_only(laptop: Laptop) -> None:
     assert "GitHub couldn't be read" in (laptop.modes[0] or "")
 
 
+def broken_allowlist(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """PT-333: scripts/oncall/ with an allowlist.yaml that isn't YAML."""
+    broken = tmp_path / "oncall-broken"
+    broken.mkdir()
+    (broken / "allowlist.yaml").write_text("alerts: [unclosed\n")
+    monkeypatch.setattr(oncall, "ONCALL", broken)
+
+
+def test_an_unparsable_allowlist_files_the_ticket_only_and_names_the_parse_error(
+    laptop: Laptop, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PT-333: the check used to raise yaml.YAMLError from settle() before deciding anything:
+    no run, no ticket. Now the run is ticket-only and its log line says why."""
+    broken_allowlist(tmp_path, monkeypatch)
+    laptop.fix = ["deploy/kind/x.yaml"]  # a run allowed to fix alone would open this PR
+    laptop.problems = [FIX_ALERT]
+    lines = [laptop.check()]
+    for _ in range(3):
+        laptop.at += 5 * MIN
+        lines.append(laptop.check())
+    assert laptop.started == ["3f0c9a1e5b7d2c48"]
+    assert "allowlist can't be read" in (laptop.modes[0] or "")
+    (line,) = [line for line in lines if "started for" in line]
+    assert "ticket only: The allowlist can't be read" in line
+    assert "while parsing a flow sequence" in line  # the YAML parser's own words
+    assert laptop.github.prs == []
+    assert laptop.github.auto_merged == []
+
+
+def test_the_slack_post_names_an_unparsable_allowlist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PT-333: a ticket-only run for this reason says so in its Slack post too."""
+    broken_allowlist(tmp_path, monkeypatch)
+    text = oncall.slack_text(FIX_ALERT, "ticket: PT-1 filed")
+    assert "allowlist can't be read" in text
+
+
 # --- the tool list can't reach a prod.yaml ---------------------------------------------------
 
 
