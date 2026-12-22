@@ -220,7 +220,7 @@ def test_a_stretch_over_the_limit_fails_and_the_limit_is_configurable(tmp_path: 
 
 def test_a_platform_that_never_settles_fails_with_its_last_status(tmp_path: Path) -> None:
     run, _, status = _drill(
-        tmp_path, _answers(*_stretch(0)), status_failures=10**6, UPGRADE_DRILL_WAIT="1"
+        tmp_path, _answers(*_stretch(0)), status_failures=10**6, UPGRADE_DRILL_WAIT="3"
     )
     assert run.returncode == 1
     assert f"isn't on {SHA[:7]}, Synced and Healthy" in run.stderr
