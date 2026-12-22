@@ -1,4 +1,5 @@
 """Stale while revalidate (PT-133): a page never waits on a source it has read before.
+`/api/problems` isn't a page: it reads past this cache (PT-358).
 
 Each source keeps its last answer as `(when it was read, the answer)`. Once that is older
 than the source's lifetime, `cached` still hands it back at once and starts one read in the

@@ -170,8 +170,9 @@ def last_good(source: str) -> Any:
     return _last_good[source][1] if source in _last_good else None
 
 
-async def read() -> dict[str, Any]:
-    return await refresh.cached("monitors", _cache, TTL, _read)
+async def read(fresh: bool = False) -> dict[str, Any]:
+    """The read model; `fresh` waits for a new read, whatever is cached."""
+    return await (_read() if fresh else refresh.cached("monitors", _cache, TTL, _read))
 
 
 async def _read() -> dict[str, Any]:

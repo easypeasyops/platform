@@ -202,7 +202,10 @@ def _slo(
     return {"budgets": mine, "lowest": _lowest(mine), "reason": reason}
 
 
-async def read() -> dict[str, Any]:
+async def read(fresh: bool = False) -> dict[str, Any]:
+    """The read model; `fresh` first waits for a new read of every source, the monitors' too."""
+    if fresh:
+        await asyncio.gather(monitors.read(fresh=True), _read())
     model = await monitors.read()
     sources = await _sources()
     alerts = _last_good["alerts"][1] if "alerts" in _last_good else None

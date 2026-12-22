@@ -2,15 +2,18 @@
 two alerts firing (Watchdog left out), every target up, every pod ready, no CronJob. The
 other cases are that recording with one thing changed, here."""
 
+import itertools
 import json
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import pages
+from app import monitors, pages, refresh, status
 from app.main import app
 from tests import test_cronjobs, test_replicas, test_status
 from tests.test_overview import page
@@ -229,3 +232,103 @@ def test_a_source_that_starts_failing_is_an_error_too(cluster: Cluster, uncached
     response = client.get("/api/problems")
     assert response.status_code == 503
     assert set(response.json()["sources"]) == {"alerts"}
+
+
+# PT-358: the on-call check asks every 300 s, so a cached answer is the one of its last
+# poll. These run the real app/refresh.py, never `uncached`. A copy that looks young counts
+# too: time.monotonic stops while the laptop sleeps.
+AGES = pytest.mark.parametrize("age", [monitors.TTL, 0.0], ids=["expired", "looks young"])
+
+
+@pytest.fixture
+def server() -> Iterator[TestClient]:
+    """One event loop for every request, like the server's: background reads can land."""
+    with TestClient(app) as tab:
+        yield tab
+
+
+def make_cache(tab: TestClient, age: float) -> None:
+    """Both cached copies are `age` seconds old, once no background read is in flight."""
+    assert tab.portal is not None
+    tab.portal.call(refresh.settle)
+    assert monitors._cache is not None and status._cache is not None
+    monitors._cache = (time.monotonic() - age, monitors._cache[1])
+    status._cache = (time.monotonic() - age, status._cache[1])
+
+
+def ask(tab: TestClient, age: float) -> list[tuple[str, str]]:
+    make_cache(tab, age)
+    response = tab.get("/api/problems")
+    assert response.status_code == 200
+    return [(p["kind"], p["name"]) for p in response.json()]
+
+
+@AGES
+def test_the_next_answer_has_an_alert_that_fired_and_not_one_that_cleared(
+    cluster: Cluster, server: TestClient, age: float
+) -> None:
+    alert = next(a for a in cluster.alerts if a["labels"]["alertname"] == "KubeJobFailed")
+    cluster.alerts.clear()
+    assert server.get("/api/status").status_code == 200  # there is a cached copy
+    assert ask(server, age) == []
+    cluster.alerts.append(alert)
+    assert ask(server, age) == [("alert", "KubeJobFailed")]
+    cluster.alerts.clear()
+    assert ask(server, age) == []
+
+
+@AGES
+def test_the_next_answer_has_a_target_that_went_down_and_not_one_back_up(
+    cluster: Cluster, server: TestClient, age: float
+) -> None:
+    """Targets are app/monitors.py's cache, not app/status.py's."""
+    target = next(t for t in cluster.targets if t["labels"]["job"] == "kyverno-svc-metrics")
+    cluster.alerts.clear()
+    assert server.get("/api/status").status_code == 200
+    assert ask(server, age) == []
+    target["health"] = "down"
+    assert ask(server, age) == [("target down", "kyverno")]
+    target["health"] = "up"
+    assert ask(server, age) == []
+
+
+@AGES
+def test_a_source_that_fails_is_an_error_at_once_over_a_cached_answer(
+    cluster: Cluster, server: TestClient, age: float
+) -> None:
+    assert server.get("/api/status").status_code == 200
+    cluster.down = {"alerts"}
+    make_cache(server, age)
+    response = server.get("/api/problems")
+    assert response.status_code == 503
+    assert set(response.json()["sources"]) == {"alerts"}
+
+
+def test_the_answer_says_from_when_its_oldest_source_is(
+    cluster: Cluster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ticks = itertools.count()
+    start = datetime(2026, 11, 16, 22, tzinfo=UTC)
+    # A second later at each source's read, so no two are from the same time.
+    clock = SimpleNamespace(now=lambda tz: start + timedelta(seconds=next(ticks)))
+    monkeypatch.setattr(monitors, "datetime", clock)
+    # A source the list doesn't use, down since long before: it doesn't count.
+    status._last_good["slo"] = ("2000-01-01T00:00:00+00:00", [])
+    cluster.down = {"slo_budget"}
+    response = client.get("/api/problems")
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)  # the body is still the plain list
+    read = {**monitors._last_good, **status._last_good}
+    oldest = min(read[source][0] for source in pages.PROBLEM_SOURCES)
+    assert response.headers.get("X-Data-As-Of") == oldest
+
+
+def test_the_overview_still_does_not_wait(cluster: Cluster, server: TestClient) -> None:
+    """Only `/api/problems` waits: a page gets the cached copy, read again behind it."""
+    assert "2 problems as JSON" in server.get("/").text
+    cluster.alerts.clear()
+    make_cache(server, monitors.TTL)
+    assert "2 problems as JSON" in server.get("/").text
+    assert server.portal is not None
+    server.portal.call(refresh.settle)
+    assert "0 problems as JSON" in server.get("/").text
