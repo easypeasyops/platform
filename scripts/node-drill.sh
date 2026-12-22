@@ -29,14 +29,14 @@ FAILOVER=${NODE_DRILL_FAILOVER:-120}    # seconds from the cordon to a new, read
 DRAIN=${NODE_DRILL_DRAIN:-420}          # seconds for kubectl drain
 SYNC=${NODE_DRILL_SYNC:-300}            # seconds for the sync during the drain (PT-302)
 
-NODE="" PROBER="" FOLLOWER="" LOG=$(mktemp)
+NODE="" PROBER="" FOLLOWERS=() LOG=$(mktemp)
 finish() {
   local rc=$?
   [[ -z "$PROBER" ]] || kill "$PROBER" 2>/dev/null || true
-  if [[ -n "$FOLLOWER" ]]; then
-    pkill -P "$FOLLOWER" 2>/dev/null || true # its kubectl first: orphaned, it would follow on
-    kill "$FOLLOWER" 2>/dev/null || true
-  fi
+  for f in ${FOLLOWERS[@]+"${FOLLOWERS[@]}"}; do
+    pkill -P "$f" 2>/dev/null || true # its kubectl first: orphaned, it would follow on
+    kill "$f" 2>/dev/null || true
+  done
   [[ -z "$NODE" ]] || kube uncordon "$NODE" >/dev/null || true
   if ((rc != 0)); then
     kubectl get nodes -o wide || true
@@ -51,13 +51,14 @@ finish() {
     fi
   fi
   # What the two instances did (PT-348): when the old primary stopped and released its lease,
-  # when the new one took it and promoted. On a pass too: a slow cloud is read against a fast
-  # one. Not record.query: a statement can hold a secret.
+  # when the new one took it and promoted, and each WAL or timeline file it asked the backup
+  # store for on the way. On a pass too: a slow cloud is read against a fast one. Not
+  # record.query: a statement can hold a secret.
   if [[ -n "${cordoned:-}" ]]; then
     echo "--- $NS/$db: both instances since the cordon ---"
-    sort -u "$LOG.db" | sort -s -k2,2 | jq -Rr 'capture("^\\[pod/(?<pod>[^/]+)/[^ ]* (?<at>[^ ]+) (?<line>.*)$")
+    sort -u "$LOG".db.* | sort -s -k2,2 | jq -Rr 'capture("^\\[pod/(?<pod>[^/]+)/(?<container>[^]]+)\\] (?<at>[^ ]+) (?<line>.*)$")
       | . as $l | (.line | fromjson? | objects)
-      | [$l.at, $l.pod, .logger, .msg, .record.message?, .error, .err]
+      | [$l.at, $l.pod, (.logger // $l.container), .msg, .walName, .record.message?, .error, .err]
       | map(select(. != null) | tostring | .[:300]) | join(" ")' | head -200 || true
   fi
 }
@@ -101,16 +102,20 @@ sleep 5
 # (PT-348). Again whenever it ends (the API server's path to a kubelet goes, say), from the
 # same moment: the repeats are dropped when it is printed. It ends only when both streams do,
 # so an instance restarted or recreated beside a running one may not be followed again.
+# The Barman Cloud plugin's container too: PostgreSQL's restore_command asks it for files while
+# it promotes, and only the plugin logs that.
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-: >"$LOG.db"
-(
-  while :; do
-    kubectl -n "$NS" logs -f -l "cnpg.io/cluster=$db" -c postgres --prefix --timestamps \
-      --ignore-errors --tail=-1 --since-time="$since" >>"$LOG.db" 2>/dev/null || true
-    sleep 1
-  done
-) &
-FOLLOWER=$!
+for container in postgres plugin-barman-cloud; do
+  : >"$LOG.db.$container"
+  (
+    while :; do
+      kubectl -n "$NS" logs -f -l "cnpg.io/cluster=$db" -c "$container" --prefix --timestamps \
+        --ignore-errors --tail=-1 --since-time="$since" >>"$LOG.db.$container" 2>/dev/null || true
+      sleep 1
+    done
+  ) &
+  FOLLOWERS+=($!)
+done
 
 start=$SECONDS cordoned=$(date +%s)
 kube cordon "$NODE" >/dev/null

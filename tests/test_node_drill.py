@@ -42,13 +42,31 @@ INSTANCE_LOGS = "".join(
     ]
 )
 
+# The same for the Barman Cloud plugin's sidecar, where restore_command's lookups are logged:
+# no `logger`, and the file asked for is in `walName`.
+PLUGIN_LOGS = "".join(
+    f"[pod/shortly-db-2/plugin-barman-cloud] 2026-12-21T22:28:{second}Z {line}\n"
+    for second, line in [
+        (
+            "41.000000000",
+            '{"level":"info","msg":"Restoring WAL file","walName":"00000002.history"}',
+        ),
+        (
+            "36.000000000",
+            '{"level":"error","msg":"Error while restoring a file",'
+            '"walName":"000000020000000000000005","error":"no such file"}',
+        ),
+    ]
+)
+
 KUBECTL = r"""#!/usr/bin/env bash
 d=$(dirname "$0")/..
 echo "$*" >>"$d/kubectl-calls"
 n() { local v; v=$(cat "$d/$1" 2>/dev/null || echo 0); echo $((v + 1)) >"$d/$1"; echo "$v"; }
 ready='{"status":{"conditions":[{"type":"Ready","status":"True"}]}}'
 app="get application shortly-staging -o jsonpath={.status.operationState"
-follow="-n shortly-staging logs -f -l cnpg.io/cluster=shortly-db -c postgres"
+follow="-n shortly-staging logs -f -l cnpg.io/cluster=shortly-db -c"
+options="--prefix --timestamps --ignore-errors --tail=-1 --since-time="
 case "$*" in
   "get nodes -o json") echo "{\"items\":[$ready,$ready]}" ;;
   *"get clusters.postgresql.cnpg.io -o jsonpath"*) echo shortly-db ;;
@@ -64,11 +82,13 @@ case "$*" in
   *"get pods -l app.kubernetes.io/name=shortly"*) echo "node-a node-b " ;;
   *"cordon node-a"*) ;;
   "drain node-a"*)
-    # Not before the instances' logs were read twice (or are being followed for good), so
-    # that the repeats are there however slowly the follower starts.
+    # Not before each container's logs were read twice (or are being followed for good), so
+    # that the repeats are there however slowly the followers start.
+    read_twice() {
+      [[ -e "$d/follower-pid-$1" ]] || (($(cat "$d/follows-$1" 2>/dev/null || echo 0) >= 2))
+    }
     for _ in $(seq 500); do
-      [[ -e "$d/follower-pid" ]] && break
-      (($(cat "$d/follows" 2>/dev/null || echo 0) >= 2)) && break
+      read_twice postgres && read_twice plugin-barman-cloud && break
       /bin/sleep 0.02
     done
     echo "node/node-a drained" ;;
@@ -76,17 +96,28 @@ case "$*" in
   *"$app.startedAt} {.status.operationState.phase}")
     if (($(n sync) < 1)); then echo "t0 Succeeded"; else echo "t1 Succeeded"; fi ;;
   *"application shortly-staging --type merge"*) ;;
-  # Both instances' logs (INSTANCE_LOGS). With FAKE_FOLLOW=stays it then follows on, as -f
-  # does.
-  "$follow --prefix --timestamps --ignore-errors --tail=-1 --since-time="*)
-    cat "$d/instance-logs"
+  # Both instances' logs of one container (INSTANCE_LOGS, PLUGIN_LOGS). With
+  # FAKE_FOLLOW=stays it then follows on, as -f does. With FAKE_PLUGIN=absent the pods have no
+  # sidecar: the plugin's call fails.
+  "$follow postgres $options"* | "$follow plugin-barman-cloud $options"*)
+    c=$8
+    count() {
+      local k
+      k=$(cat "$d/follows-$c" 2>/dev/null || echo 0)
+      echo $((k + 1)) >"$d/follows-$c.$$" && mv "$d/follows-$c.$$" "$d/follows-$c"
+    }
+    if [[ $c == plugin-barman-cloud && "${FAKE_PLUGIN:-}" == absent ]]; then
+      count
+      echo "error: container $c is not valid" >&2
+      exit 1
+    fi
+    cat "$d/logs-$c"
     if [[ "${FAKE_FOLLOW:-}" == stays ]]; then
-      echo $$ >"$d/follower-pid"
+      echo $$ >"$d/follower-pid-$c"
       exec /bin/sleep 60
     fi
     echo "lost the stream" >&2
-    k=$(cat "$d/follows" 2>/dev/null || echo 0)
-    echo $((k + 1)) >"$d/follows.$$" && mv "$d/follows.$$" "$d/follows" ;;
+    count ;;
   *" logs "*) echo "a log line" ;;
   *) echo "fake kubectl: unhandled: $*" >&2; exit 1 ;;
 esac
@@ -150,7 +181,8 @@ def _drill(
         (bin_ / name).write_text(text)
         (bin_ / name).chmod(0o755)
     (tmp_path / "codes").write_text(" ".join(codes))
-    (tmp_path / "instance-logs").write_text(INSTANCE_LOGS)
+    (tmp_path / "logs-postgres").write_text(INSTANCE_LOGS)
+    (tmp_path / "logs-plugin-barman-cloud").write_text(PLUGIN_LOGS)
     run = subprocess.run(
         [ROOT / "scripts/node-drill.sh"],
         env={
@@ -210,45 +242,89 @@ def test_the_limit_is_node_drill_max_outage(tmp_path: Path) -> None:
 
 
 ACCOUNT_HEADER = "--- shortly-staging/shortly-db: both instances since the cordon ---"
-# The fake's lines in time order.
-ACCOUNT = [
+# The fake's postgres lines in time order, and then both containers'.
+POSTGRES_ACCOUNT = [
     "2026-12-21T22:28:31.100000000Z shortly-db-1 instance-manager Stopping the instance",
     "2026-12-21T22:28:35.000000000Z shortly-db-2 postgres record statement failed",
     "2026-12-21T22:28:38.100000000Z shortly-db-1 instance-manager PostgreSQL instance shut down",
     "2026-12-21T22:28:40.000000000Z shortly-db-2 instance-manager Promotion failed"
     " the lease is still held",
 ]
+# The times are all different and lead each line, so sorting the strings merges them.
+ACCOUNT = sorted(
+    [
+        *POSTGRES_ACCOUNT,
+        "2026-12-21T22:28:36.000000000Z shortly-db-2 plugin-barman-cloud"
+        " Error while restoring a file 000000020000000000000005 no such file",
+        "2026-12-21T22:28:41.000000000Z shortly-db-2 plugin-barman-cloud"
+        " Restoring WAL file 00000002.history",
+    ]
+)
+
+
+def _account(stdout: str) -> list[str]:
+    lines = stdout.splitlines()
+    assert ACCOUNT_HEADER in lines, stdout
+    return lines[lines.index(ACCOUNT_HEADER) + 1 :]
+
+
+def _follows(calls: list[str], container: str) -> list[str]:
+    return [c for c in calls if " logs -f " in c and f" -c {container} " in c]
 
 
 @pytest.mark.parametrize(("failed", "rc"), [(11, 0), (51, 1)], ids=["passing", "failing"])
 def test_a_drill_prints_what_both_instances_logged(tmp_path: Path, failed: int, rc: int) -> None:
     """PT-348: the drain deletes the old primary's pod and its log, so both instances' logs
     are followed and printed, pass or fail: each line once however often it was read, in time
-    order across the pods, and never a statement's text (it can hold a secret)."""
+    order across the pods and containers (postgres and the Barman Cloud plugin's sidecar), and
+    never a statement's text (it can hold a secret)."""
     run, calls = _drill(tmp_path, _answers(*_stretch(failed)))
     assert run.returncode == rc, run.stderr + run.stdout
-    lines = run.stdout.splitlines()
-    assert ACCOUNT_HEADER in lines, run.stdout
-    assert lines[lines.index(ACCOUNT_HEADER) + 1 :] == ACCOUNT
-    assert len([c for c in calls if " logs -f " in c]) >= 2, calls  # there were repeats
+    assert _account(run.stdout) == ACCOUNT
+    postgres = _follows(calls, "postgres")
+    plugin = _follows(calls, "plugin-barman-cloud")
+    assert len(postgres) >= 2, calls  # there were repeats
+    assert len(plugin) >= 2, calls
+    # The same call but for the container, from the same moment.
+    assert {c.replace(" -c plugin-barman-cloud ", " -c postgres ") for c in plugin} == set(postgres)
     assert "not-for-the-log" not in run.stdout + run.stderr
     assert "lost the stream" not in run.stderr
 
 
-def test_the_follower_doesnt_outlive_the_drill(tmp_path: Path) -> None:
-    """PT-348: `kubectl logs -f` doesn't end by itself; the drill's exit stops it."""
+def test_the_followers_dont_outlive_the_drill(tmp_path: Path) -> None:
+    """PT-348: `kubectl logs -f` doesn't end by itself; the drill's exit stops it, for each
+    container."""
     _drill(tmp_path, _answers(*_stretch(11)), FAKE_FOLLOW="stays")
-    pid_file = tmp_path / "follower-pid"
-    assert pid_file.exists(), "nothing followed the instances' logs"
-    pid = int(pid_file.read_text())
+    pids = {
+        container: int(pid_file.read_text())
+        for container in ("postgres", "plugin-barman-cloud")
+        if (pid_file := tmp_path / f"follower-pid-{container}").exists()
+    }
+    running = dict(pids)
     for _ in range(100):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return
+        for container, pid in list(running.items()):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                del running[container]
+        if not running:
+            break
         time.sleep(0.02)
-    os.kill(pid, signal.SIGKILL)
-    pytest.fail("the follower's kubectl was still running after the drill")
+    for pid in running.values():
+        os.kill(pid, signal.SIGKILL)
+    assert not running, f"still running after the drill: the kubectl following {[*running]}"
+    assert set(pids) == {"postgres", "plugin-barman-cloud"}, f"only followed: {[*pids]}"
+
+
+def test_a_drill_without_the_plugin_still_accounts_for_postgres(tmp_path: Path) -> None:
+    """PT-348: a cluster without the Barman Cloud plugin has no such container; asking for its
+    log fails, and the drill's verdict and the postgres lines are what they were."""
+    run, calls = _drill(tmp_path, _answers(*_stretch(11)), FAKE_PLUGIN="absent")
+    assert run.returncode == 0, run.stderr + run.stdout
+    assert "ok   node drill:" in run.stdout
+    assert _account(run.stdout) == POSTGRES_ACCOUNT
+    assert len(_follows(calls, "plugin-barman-cloud")) >= 2, "the plugin's log wasn't asked for"
+    assert "is not valid" not in run.stderr
 
 
 def _operator_logs(calls: list[str]) -> list[str]:
