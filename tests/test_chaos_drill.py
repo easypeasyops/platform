@@ -200,7 +200,8 @@ def test_age_reads_the_timestamp_as_utc() -> None:
 class _Start(_Cluster):
     """main()'s checks before the drill, with a policy of `left` seconds old (None: none).
 
-    The cluster's DNS answers from `dns_back` on (the clock starts at 100)."""
+    The cluster's DNS answers from `dns_back` on, and the API server's HTTPS from `api_back`
+    (the clock starts at 100): before it a TCP connect passes, the request is refused."""
 
     def __init__(
         self,
@@ -208,18 +209,26 @@ class _Start(_Cluster):
         left: float | None,
         resolves: bool = True,
         dns_back: float = 0.0,
+        api_back: float = 0.0,
     ):
         super().__init__(monkeypatch, fires=True)
         self.now = 100.0  # the controller Ready
         self.dns_back = dns_back
+        self.api_back = api_back
+        self.left = left
         self.reached: list[tuple[str, int]] = []
         monkeypatch.setattr(drill.socket, "create_connection", self.connect)
         self.cut = left is not None  # a left policy keeps the alert firing
         self.cut_at = -1e9
         self.resolves = resolves
-        monkeypatch.setattr(drill, "policy_age", lambda: left)
+        monkeypatch.setattr(drill, "policy_age", self.policy_age)
         monkeypatch.setattr(drill, "drill", self.drill)
         monkeypatch.setattr(drill.signal, "signal", lambda *_: None)
+
+    def policy_age(self) -> float | None:
+        if self.now < self.api_back:  # the 2026-12-21 run's error
+            raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+        return self.left
 
     def connect(self, address: tuple[str, int], timeout: float) -> socket.socket:
         if self.now < self.dns_back:  # the 2026-12-14 run's error
@@ -283,6 +292,27 @@ def test_a_run_whose_dns_stays_down_touches_nothing(
 ) -> None:
     start = _Start(monkeypatch, left=None, dns_back=float("inf"))
     assert drill.main() == 1
+    assert start.calls == []
+    assert 100 + drill.REACH_WITHIN <= start.now <= 100 + drill.REACH_WITHIN + 2
+    assert "not starting: kubernetes.default.svc:443 still unreachable after" in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_run_on_wake_whose_first_request_is_refused_waits_then_drills(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    start = _Start(monkeypatch, left=None, api_back=130)
+    assert drill.main() == 0
+    assert start.calls == ["drill"]
+    assert 130 <= start.now < 133  # it waited, and no longer than the API server took
+
+
+def test_a_run_whose_api_server_keeps_refusing_touches_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    start = _Start(monkeypatch, left=None, api_back=float("inf"))
+    assert drill.main() == 1  # no URLError escapes
     assert start.calls == []
     assert 100 + drill.REACH_WITHIN <= start.now <= 100 + drill.REACH_WITHIN + 2
     assert "not starting: kubernetes.default.svc:443 still unreachable after" in (
