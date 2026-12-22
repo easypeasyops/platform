@@ -20,11 +20,12 @@ like one over none: the window is 30 days, but a rebuilt cluster's Prometheus st
 and at a 99% objective four slow requests out of 200 read as -100%.
 
 The replicas are each namespace's Deployments and StatefulSets, as kube-state-metrics sees
-them (Jobs and CronJobs left out; no Argo Rollout exports its numbers): ready against
-desired, the workloads short for the whole last minute, and those with none ready of one or
-more. The minute is Prometheus's, not the app's: `min_over_time` of a workload's shortfall
-over a 1m subquery, at the evaluation interval (15 s), is above 0 only if every point in it
-was, so a rollout's brief dip shows in the count but isn't "short".
+them, its Argo Rollouts, as their controller does, and its CloudNativePG databases (PT-359;
+Jobs and CronJobs left out): ready against desired, the workloads short for the whole last
+minute, and those with none ready of one or more. The minute is Prometheus's, not the app's:
+`min_over_time` of a workload's shortfall over a 1m subquery, at the evaluation interval (15
+s), is above 0 only if every point in it was, so a rollout's brief dip shows in the count
+but isn't "short".
 
 The containers are each namespace's restarts, OOM kills and memory headroom
 (app/containers.py); the CronJobs, on time or not (app/cronjobs.py).
@@ -56,9 +57,43 @@ ENV_LABEL = "easypeasyops.github.io/env"
 # Fires all the time by design, so Alertmanager's receiver can tell alerting is alive: never
 # a problem, so never counted or shown (history's alerts row leaves it out too).
 ALWAYS_FIRING = "Watchdog"
-_WORKLOAD = "namespace, deployment, statefulset"
-_DESIRED = "(kube_deployment_spec_replicas or kube_statefulset_replicas)"
-_READY = "(kube_deployment_status_replicas_ready or kube_statefulset_status_replicas_ready)"
+_WORKLOAD = "namespace, deployment, statefulset, rollout, cluster"
+
+
+def _rename(series: str, label: str, to: str) -> str:
+    return f'label_replace({series}, "{to}", "$1", "{label}", "(.+)")'
+
+
+def _rollouts(metric: str) -> str:
+    """Per Rollout. The series' own `namespace` is the controller's; `max` because two
+    controller pods, while it restarts, are still one Rollout."""
+    each = f"max by (exported_namespace, name) ({metric})"
+    return _rename(_rename(each, "exported_namespace", "namespace"), "name", "rollout")
+
+
+# Per database, the instances it should have (deploy/kind/monitoring-values.yaml has
+# kube-state-metrics say so). A suspended app's is hibernated: stopped on purpose, not short.
+_INSTANCES = 'cnpg_cluster_spec_instances{hibernation!="on"}'
+_DATABASES = (
+    f"max by (namespace, cluster) ({_rename(_INSTANCES, 'exported_namespace', 'namespace')})"
+)
+# Its ready instances: the pods it owns that are Ready. 0, not nothing, when it has no pod.
+_OWNED = 'max by (namespace, pod, owner_name) (kube_pod_owner{owner_kind="Cluster"})'
+_POD_READY = 'max by (namespace, pod) (kube_pod_status_ready{condition="true"})'
+_INSTANCE_READY = _rename(
+    f"{_OWNED} * on (namespace, pod) group_left () {_POD_READY}", "owner_name", "cluster"
+)
+_DATABASES_READY = (
+    f"(sum by (namespace, cluster) ({_INSTANCE_READY}) and {_DATABASES} or {_DATABASES} * 0)"
+)
+_DESIRED = (
+    "(kube_deployment_spec_replicas or kube_statefulset_replicas"
+    f" or {_rollouts('rollout_info_replicas_desired')} or {_DATABASES})"
+)
+_READY = (
+    "(kube_deployment_status_replicas_ready or kube_statefulset_status_replicas_ready"
+    f" or {_rollouts('rollout_info_replicas_available')} or {_DATABASES_READY})"
+)
 _SHORTFALL = f"({_DESIRED} - on ({_WORKLOAD}) {_READY})"
 REPLICAS = {  # each answers per namespace; a namespace it doesn't name has 0
     "ready": f"sum by (namespace) ({_READY})",
@@ -113,7 +148,7 @@ async def _budgets() -> list[dict[str, Any]]:
 
 
 async def _replicas() -> dict[str, dict[str, int]]:
-    """Per namespace with a Deployment or a StatefulSet: `ready`, `desired`, `short` and
+    """Per namespace with a workload (REPLICAS): `ready`, `desired`, `short` and
     `none` (workloads)."""
     found: dict[str, dict[str, int]] = {}
     answers = await asyncio.gather(*(_get("/api/v1/query", query=q) for q in REPLICAS.values()))

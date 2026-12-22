@@ -71,10 +71,11 @@ search API; egress to api.github.com in `deploy/envs/ops.yaml`), and an hour the
 agent merged in is ringed: its PR titles start `oncall: ` (PT-230), a person's don't. What the page doesn't
 know is Unknown, never Healthy.
 
-Each row, and each namespace's group on the Monitors tab, also says its pods ready: its
-Deployments' and StatefulSets' ready replicas against desired, from kube-state-metrics in
-Prometheus (four queries, `REPLICAS` in `app/status.py`; Jobs, CronJobs and Argo Rollouts
-are left out). A workload with none ready makes it Down at once; one short for the whole
+Each row, and each namespace's group on the Monitors tab, also says its pods ready against
+desired: its Deployments', StatefulSets' and Argo Rollouts' replicas and its CloudNativePG
+databases' instances, from kube-state-metrics and the Rollouts controller in Prometheus
+(four queries, `REPLICAS` in `app/status.py`; Jobs and CronJobs are left out, and so is a
+suspended app's database). A workload with none ready makes it Down at once; one short for the whole
 last minute makes it Alert (`min_over_time` over a 1m subquery, in PromQL), so a rollout's
 brief dip shows in the count only.
 
