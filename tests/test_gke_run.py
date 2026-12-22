@@ -1463,7 +1463,9 @@ def test_a_merge_that_changes_what_the_run_tests_starts_one_at_a_time() -> None:
         assert list(ROOT.glob(path.replace("**", "*"))), f"{path} matches nothing"
     assert workflow["concurrency"] == {"group": "gke-e2e", "cancel-in-progress": False}
     wif = (ROOT / "infra/gcp/foundation/wif.tf").read_text()
-    assert "\"assertion.ref == 'refs/heads/main'\"" in wif
+    # main's workflows, or a PR's terraform-plan.yml only (PT-342).
+    assert "assertion.ref == 'refs/heads/main' && assertion.workflow_ref in" in wif
+    assert "/.github/workflows/terraform-plan.yml@refs/pull/'" in wif
 
 
 def test_the_gke_reaper_runs_after_each_gke_run_and_every_3_hours() -> None:
