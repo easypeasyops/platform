@@ -70,7 +70,7 @@ def test_full_strength_counts_every_namespace_s_pods() -> None:
     assert pill(text, "argocd") == "ok"
 
 
-def test_a_namespace_without_deployments_or_statefulsets_says_nothing_about_pods(
+def test_a_namespace_without_workloads_says_nothing_about_pods(
     cluster: Cluster,
 ) -> None:
     cluster.bodies["replicas"]["ready"]["data"]["result"] = []

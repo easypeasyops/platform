@@ -40,7 +40,7 @@ SOURCES = {
     "containers": ("Prometheus's query API", "the restarts and memory"),
     "cronjobs": ("Prometheus's query API", "the CronJobs"),
 }
-NO_PODS = {"ready": 0, "desired": 0, "short": 0, "none": 0}  # no Deployment or StatefulSet
+NO_PODS = {"ready": 0, "desired": 0, "short": 0, "none": 0}  # no workload
 # `/api/problems`: what it reads, a page tone's severity, and the platform's runbook, whose
 # anchor (`#log-alerts`) an alert's runbook_url names.
 PROBLEM_SOURCES = ("kubernetes", "prometheus", "alerts", "replicas", "cronjobs")
@@ -329,7 +329,7 @@ def _mark(
 
 def _pods(replicas: dict[str, dict[str, int]] | None, namespace: str) -> dict[str, Any]:
     """A namespace's pods: their counts (None: unknown), what its tile and its group say
-    (None: it has no Deployment or StatefulSet) and their tone, by _mark."""
+    (None: it has no workload) and their tone, by _mark."""
     counts = None if replicas is None else replicas.get(namespace, NO_PODS)
     text = "pods unknown" if counts is None else f"pods {counts['ready']}/{counts['desired']} ready"
     word, tone = _mark(False, False, True, counts)
