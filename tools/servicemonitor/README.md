@@ -207,8 +207,9 @@ the OFL), are served by the app at `/static`, so a page asks nothing of a font C
 ## `/api/problems`
 
 What is wrong now, for a script or an agent (PT-226): a JSON list, empty when nothing is.
-It is built from the same rows, pods, CronJobs and alerts the Overview marks, and the
-Overview counts the same list under its verdict, so the page and the list can't disagree.
+It is built from the same rows, pods, CronJobs and alerts the Overview marks, by the same
+rules. The Overview counts the list under its verdict from its cached read, so its count can
+be one refresh behind.
 
 ```bash
 curl -s http://servicemonitor.localhost:8090/api/problems
