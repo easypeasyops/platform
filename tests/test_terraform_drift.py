@@ -11,6 +11,7 @@ given paths.
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -236,6 +237,83 @@ def test_a_pull_requests_plans_are_commented_on_it() -> None:
     assert comment["needs"] == ["foundation", "aws-foundation"]
     assert comment["permissions"]["pull-requests"] == "write"
     assert "github.event_name == 'pull_request'" in comment["if"]
+
+
+def _code(path: str) -> str:
+    """A Terraform file without its comments, which may name what the code must not."""
+    return re.sub(r"(?m)(^|\s)#.*$", "", (ROOT / path).read_text())
+
+
+def test_the_aws_write_role_admits_no_pull_request() -> None:
+    code = _code(f"{FOUNDATION}/oidc.tf")
+    assert re.findall(r"values\s*=\s*(\[.*\])", code) == [
+        '["sts.amazonaws.com"]',
+        '["${var.github_subject_prefix}:ref:refs/heads/main"]',
+    ]
+    assert "pull_request" not in code
+
+
+def test_the_gcp_write_pool_admits_no_pull_request() -> None:
+    code = _code("infra/gcp/foundation/wif.tf")
+    assert "\"assertion.ref == 'refs/heads/main'\"," in code
+    assert "pull_request" not in code
+    assert "refs/pull" not in code
+
+
+def test_the_aws_plan_role_is_a_pull_requests_and_only_reads() -> None:
+    code = _code(f"{FOUNDATION}/ci-plan.tf")
+    assert '["${var.github_subject_prefix}:pull_request"]' in code
+    attached = re.findall(r"policy_arn\s*=\s*(.+)", code)
+    assert attached == ['"arn:aws:iam::aws:policy/ReadOnlyAccess"']
+    assert re.findall(r"actions\s*=\s*(.+)", code) == ['["sts:AssumeRoleWithWebIdentity"]']
+    for grant in ('resource "aws_iam_role_policy"', "inline_policy", "managed_policy_arns"):
+        assert grant not in code
+
+
+def test_the_gcp_plan_account_only_reads() -> None:
+    code = _code("infra/gcp/foundation/ci-plan.tf")
+    roles = set(re.findall(r"roles/[\w.]+", code))
+    assert "roles/viewer" in roles
+    writers = ("admin", "Admin", "editor", "objectUser", "objectAdmin", "owner")
+    assert sorted(role for role in roles if role.endswith(writers)) == []
+
+
+@pytest.mark.parametrize(
+    ("job", "action", "key", "plan_var", "write_var"),
+    [
+        (
+            "foundation",
+            "google-github-actions/auth@",
+            "workload_identity_provider",
+            "GCP_PR_WORKLOAD_IDENTITY_PROVIDER",
+            "GCP_WORKLOAD_IDENTITY_PROVIDER",
+        ),
+        (
+            "foundation",
+            "google-github-actions/auth@",
+            "service_account",
+            "GCP_CI_PLAN_SERVICE_ACCOUNT",
+            "GCP_CI_SERVICE_ACCOUNT",
+        ),
+        (
+            "aws-foundation",
+            "aws-actions/configure-aws-credentials@",
+            "role-to-assume",
+            "AWS_CI_PLAN_ROLE_ARN",
+            "AWS_CI_ROLE_ARN",
+        ),
+    ],
+)
+def test_a_pull_requests_plan_acts_as_the_plan_identity_and_waits_for_it(
+    job: str, action: str, key: str, plan_var: str, write_var: str
+) -> None:
+    spec = _workflow()["jobs"][job]
+    (auth,) = [s for s in spec["steps"] if s.get("uses", "").startswith(action)]
+    assert auth["with"][key] == (
+        f"${{{{ github.event_name == 'pull_request' && vars.{plan_var} || vars.{write_var} }}}}"
+    )
+    _, pull_request_needs = spec["if"].split("github.event_name != 'pull_request' ||")
+    assert f"vars.{plan_var} != ''" in pull_request_needs
 
 
 def test_the_plan_runs_weekly_and_both_foundations_go_through_it() -> None:

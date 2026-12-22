@@ -1,10 +1,7 @@
 # GitHub Actions authenticates as the CI service account (ci.tf) with its OIDC token, so no
 # key is ever stored. The provider admits a token only from this repository (by ID, which a
-# deleted and re-created repository of the same name doesn't keep): from main and one of the
-# listed workflows, or from a pull request into main and terraform-plan.yml only (PT-342: it
-# plans a foundation PR). Another branch is refused, and a fork's PR gets no OIDC token. The
-# PR's workflow file is the PR's own copy, so whoever can push a branch here can act as the
-# CI service account (ci.tf: it can write) from a PR that edits it.
+# deleted and re-created repository of the same name doesn't keep), from main, and from
+# one of the listed workflows: a pull request, another branch or a fork is refused here.
 locals {
   ci_workflow_refs = [
     for workflow in var.ci_workflows :
@@ -32,7 +29,8 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   }
   attribute_condition = join(" && ", [
     "assertion.repository_id == '${var.github_repository_id}'",
-    "(assertion.ref == 'refs/heads/main' && assertion.workflow_ref in ${jsonencode(local.ci_workflow_refs)} || assertion.event_name == 'pull_request' && assertion.base_ref == 'main' && assertion.workflow_ref.startsWith('${var.github_repository}/.github/workflows/terraform-plan.yml@refs/pull/'))",
+    "assertion.ref == 'refs/heads/main'",
+    "assertion.workflow_ref in ${jsonencode(local.ci_workflow_refs)}",
   ])
 
   oidc {

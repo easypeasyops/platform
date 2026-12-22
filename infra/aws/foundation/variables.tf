@@ -25,7 +25,7 @@ variable "budget_email" {
 }
 
 variable "github_repository" {
-  description = "The repository whose workflows, from main or a pull request into main, may assume the CI role (owner/name): CI's github.repository (TF_VAR_github_repository)."
+  description = "The repository whose workflows, from main, may assume the CI role (owner/name): CI's github.repository (TF_VAR_github_repository)."
   type        = string
 }
 

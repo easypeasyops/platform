@@ -32,3 +32,8 @@ output "eks_pod_role_arns" {
   description = "The roles the EKS module associates with its pods' ServiceAccounts (pod-identity.tf), by use: ebs-csi, secret-store, backups, lbc."
   value       = { for k, r in aws_iam_role.pods : k => r.arn }
 }
+
+output "ci_plan_role_arn" {
+  description = "The read-only role a pull request's plan assumes (repository variable AWS_CI_PLAN_ROLE_ARN)."
+  value       = aws_iam_role.ci_plan.arn
+}
