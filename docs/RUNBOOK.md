@@ -2886,7 +2886,10 @@ Terraform `TF_VAR_region`, `platform.yaml`'s `gcp.region`, and the repository's
 Only the workflows in `ci_workflows`, from main, may act as CI (`wif.tf`): today
 `terraform-plan.yml`, and the weekly GKE run's `gke-e2e.yml`, `gke-reaper.yml` and `gke-run-cost.yml`. A new workflow that needs GCP
 is added there, and the change applied from the laptop before the workflow first runs
-(`tests/test_gke_run.py` fails on a workflow that authenticates and isn't listed). A refused token fails `google-github-actions/auth`
+(`tests/test_gke_run.py` fails on a workflow that authenticates and isn't listed). A
+pull request into main may act as CI too, from `terraform-plan.yml` only, to plan a
+foundation PR (PT-342). That file is the PR's own copy, and the account can write (`ci.tf`),
+so whoever can push a branch here can use its rights from a PR; a fork's PR gets no token. A refused token fails `google-github-actions/auth`
 with "The given credential is rejected by the attribute condition".
 
 ### What a run cost
@@ -3037,8 +3040,10 @@ From then on, `terraform init` here takes `-backend-config=bucket=<account_id>-t
 `aws.region`, with the repository's `TF_VAR_github_repository` and
 `TF_VAR_github_subject_prefix` (PT-276; step 2's exports).
 
-Only a token from this repository's main branch may assume `platform-ci` (`oidc.tf`): a
-refused one fails `configure-aws-credentials` with "Not authorized to perform
+Only a token from this repository's main branch, or from a pull request in it (PT-342, to
+plan a foundation PR), may assume `platform-ci` (`oidc.tf`). IAM can't check which workflow
+asks, and the role can write (`ci.tf`), so whoever can push a branch here can use its rights
+from a PR; a fork's PR gets no token. A refused one fails `configure-aws-credentials` with "Not authorized to perform
 sts:AssumeRoleWithWebIdentity". CI can't make or change IAM roles, so a run that needs
 another role, or more for this one, is a change here, applied from the laptop first.
 
