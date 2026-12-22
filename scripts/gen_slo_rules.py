@@ -33,6 +33,7 @@ service still pages. Without it the rules are as before.
 """
 
 import argparse
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -65,6 +66,24 @@ EVENT_WINDOWS = [*LONG_WINDOWS, "30d"]
 # Per-namespace, so staging and prod scraped by one Prometheus get separate budgets. Without a
 # namespace label (local compose) the result is one series with no namespace.
 BY = "sum by (namespace)"
+
+# A `namespace` matcher in an SLI's selector, as written (PT-336). Its value may hold commas
+# and braces (`route="/{code}"`), so matchers are read one by one, not split on commas.
+MATCHER = re.compile(
+    r"""\s*([a-zA-Z_]\w*)\s*(=~|!~|!=|=)\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`)\s*,?"""
+)
+
+
+def own_namespaces(selector: str) -> str:
+    """The selector's `namespace` matchers that pick namespaces (`=`, `=~`), as `, <m>` to
+    add after `slo="..."`: an app's alerts then read only the recorded series of its own
+    namespaces, not those of another app's same-named SLO. Without one, nothing."""
+    found, pos = [], 0
+    while (m := MATCHER.match(selector, pos)) and m.end() > pos:
+        if m[1] == "namespace" and m[2] in ("=", "=~"):
+            found.append(f"namespace{m[2]}{m[3]}")
+        pos = m.end()
+    return "".join(f", {f}" for f in found)
 
 
 def error_ratio(sli: dict[str, Any], window: str) -> str:
@@ -139,15 +158,15 @@ def build(spec: dict[str, Any]) -> dict[str, Any]:
             }
             for w in EVENT_WINDOWS
         ]
+        sel = f'{{slo="{name}"{own_namespaces(slo["sli"]["selector"])}}}'
         rules.append(
             {
                 "record": "slo:error_budget_remaining:ratio",
-                "expr": f'1 - slo:sli_error:ratio_rate30d{{slo="{name}"}} / {fmt(budget)}',
+                "expr": f"1 - slo:sli_error:ratio_rate30d{sel} / {fmt(budget)}",
                 "labels": labels(),
             }
         )
         for severity, pairs, for_ in BURN_ALERTS:
-            sel = f'{{slo="{name}"}}'
             conditions = [
                 f"(slo:sli_error:ratio_rate{long}{sel} > {fmt(rate * budget)}"
                 f" and slo:sli_error:ratio_rate{short}{sel} > {fmt(rate * budget)}"
