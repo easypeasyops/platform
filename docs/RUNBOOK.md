@@ -1886,7 +1886,8 @@ Alertmanager's log, as for the Watchdog step) or never the resolved message.
 
 Next, the step *A refused Slack send's alert reaches the receiver* (PT-340;
 `scripts/cloud-run.sh <provider> slack-drill`, `slack_drill` in the same file) runs the
-on-call drill's `slack` fault: it posts `OncallDrillSlackRefused` to Alertmanager, whose
+on-call drill's `slack` fault: it posts `OncallDrillSlackRefused` to Alertmanager (JSON,
+with curl through a port-forward to `kps-alertmanager`), whose
 `drill-refused-slack` receiver sends it with a token Slack refuses, and fails unless
 `AlertmanagerFailedToSendAlerts` for those sends reaches `watchdog-probe`. As above, a copy
 of the live rule (`monitoring/kps-alertmanager.rules`) with `for: 1m` (`monitoring/slack-drill`),
@@ -1898,6 +1899,8 @@ rule's 15-minute rate keeps it up long after). About 4 minutes. Its last line:
 Red: no rule `AlertmanagerFailedToSendAlerts` in `monitoring/kps-alertmanager.rules` (the
 stack's rule was turned off: `defaultRules` in `deploy/kind/monitoring-values.yaml`); Slack
 sends already refused before the drill (another refusal on the cluster: Alertmanager's log);
+the post refused (`... not posted to Alertmanager`: the line above it gives Alertmanager's
+answer and the port-forward's errors);
 or nothing at the receiver within 7 minutes (the step prints Alertmanager's Slack lines: no
 `invalid_auth` means the send never reached Slack, the node's egress).
 
