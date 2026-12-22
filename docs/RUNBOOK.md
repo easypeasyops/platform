@@ -2866,6 +2866,8 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    gh variable set GCP_BILLING_ACCOUNT --body <billing_account>
    gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --body "$(terraform output -raw workload_identity_provider)"
    gh variable set GCP_CI_SERVICE_ACCOUNT --body "$(terraform output -raw ci_service_account)"
+   gh variable set GCP_PR_WORKLOAD_IDENTITY_PROVIDER --body "$(terraform output -raw pr_workload_identity_provider)"
+   gh variable set GCP_CI_PLAN_SERVICE_ACCOUNT --body "$(terraform output -raw ci_plan_service_account)"
    gh workflow run terraform-plan.yml && gh run watch
    ```
 
@@ -2887,9 +2889,9 @@ Only the workflows in `ci_workflows`, from main, may act as CI (`wif.tf`): today
 `terraform-plan.yml`, and the weekly GKE run's `gke-e2e.yml`, `gke-reaper.yml` and `gke-run-cost.yml`. A new workflow that needs GCP
 is added there, and the change applied from the laptop before the workflow first runs
 (`tests/test_gke_run.py` fails on a workflow that authenticates and isn't listed). A
-pull request into main may act as CI too, from `terraform-plan.yml` only, to plan a
-foundation PR (PT-342). That file is the PR's own copy, and the account can write (`ci.tf`),
-so whoever can push a branch here can use its rights from a PR; a fork's PR gets no token. A refused token fails `google-github-actions/auth`
+pull request into main never acts as CI: its `terraform-plan.yml` plans a foundation PR as
+`platform-ci-plan`, a read-only account behind a pool of its own, `github-pr` (`ci-plan.tf`,
+PT-342), because the PR's workflow file is its own copy. A fork's PR gets no token. A refused token fails `google-github-actions/auth`
 with "The given credential is rejected by the attribute condition".
 
 ### What a run cost
@@ -2933,6 +2935,8 @@ rm backend_override.tf terraform.tfstate*
 gcloud projects delete <project_id>          # what is left in it; undo within 30 days
 gh variable delete GCP_WORKLOAD_IDENTITY_PROVIDER  # terraform-plan.yml goes dormant again
 gh variable delete GCP_CI_SERVICE_ACCOUNT
+gh variable delete GCP_PR_WORKLOAD_IDENTITY_PROVIDER
+gh variable delete GCP_CI_PLAN_SERVICE_ACCOUNT
 gh variable delete GCP_BILLING_ACCOUNT
 gh variable delete GCP_PROJECT_ID
 gcloud billing budgets list --billing-account=<billing_account>   # no "<project_id> monthly"
@@ -3027,6 +3031,7 @@ keeps its state on the laptop and moves it into the bucket afterwards.
    ```sh
    gh variable set AWS_ACCOUNT_ID --body <account_id>
    gh variable set AWS_CI_ROLE_ARN --body "$(terraform output -raw ci_role_arn)"
+   gh variable set AWS_CI_PLAN_ROLE_ARN --body "$(terraform output -raw ci_plan_role_arn)"
    gh secret set AWS_BUDGET_EMAIL              # prompts for the address
    gh workflow run terraform-plan.yml && gh run watch
    ```
@@ -3040,10 +3045,10 @@ From then on, `terraform init` here takes `-backend-config=bucket=<account_id>-t
 `aws.region`, with the repository's `TF_VAR_github_repository` and
 `TF_VAR_github_subject_prefix` (PT-276; step 2's exports).
 
-Only a token from this repository's main branch, or from a pull request in it (PT-342, to
-plan a foundation PR), may assume `platform-ci` (`oidc.tf`). IAM can't check which workflow
-asks, and the role can write (`ci.tf`), so whoever can push a branch here can use its rights
-from a PR; a fork's PR gets no token. A refused one fails `configure-aws-credentials` with "Not authorized to perform
+Only a token from this repository's main branch may assume `platform-ci` (`oidc.tf`). A
+pull request's token may assume only `platform-ci-plan` (`ci-plan.tf`, PT-342), which has
+ReadOnlyAccess and nothing else: IAM can't check which workflow or base branch asks, so a
+same-repository PR's workflow gets read, never write. A fork's PR gets no token. A refused one fails `configure-aws-credentials` with "Not authorized to perform
 sts:AssumeRoleWithWebIdentity". CI can't make or change IAM roles, so a run that needs
 another role, or more for this one, is a change here, applied from the laptop first.
 
@@ -3063,6 +3068,7 @@ terraform init -migrate-state                # the bucket's state into ./terrafo
 terraform destroy                            # the bucket too, with every version in it (force_destroy)
 rm backend_override.tf terraform.tfstate*
 gh variable delete AWS_CI_ROLE_ARN           # terraform-plan.yml's AWS job goes dormant again
+gh variable delete AWS_CI_PLAN_ROLE_ARN
 gh variable delete AWS_ACCOUNT_ID
 gh secret delete AWS_BUDGET_EMAIL
 aws budgets describe-budgets --account-id <account_id>   # no "platform monthly"
@@ -3091,8 +3097,9 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
 - **A foundation PR's plan** (PT-342): a PR that changes `infra/<cloud>/foundation` gets a
   "Terraform plan" comment, edited on each push, listing what the merge would change, by
   action and address. Its changes don't fail the run; a failed plan does. It takes no state
-  lock. Dormant until the trust that admits a PR's token is applied and
-  `gh variable set TERRAFORM_PR_PLAN --body true`. A fork's PR gets no OIDC token, so it isn't planned.
+  lock, and acts as the read-only plan identities (`infra/<cloud>/foundation/ci-plan.tf`),
+  never CI's write ones. Dormant until they are applied, their variables set (Bootstrap)
+  and `gh variable set TERRAFORM_PR_PLAN --body true`. A fork's PR gets no OIDC token, so it isn't planned.
 - **"The ... foundation differs from main"** lists what Terraform would change, by action
   and address, no values. Read the run's plan for the attributes, then either:
   - *the change in the cloud is wanted:* bring it into git (a PR to `infra/<cloud>/foundation`
@@ -3104,7 +3111,7 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
 - **"The ... plan failed"**, or a red step before the plan (*Who CI is*, the auth step): the
   plan couldn't run, so drift is unknown. An auth failure (`Not authorized to perform
   sts:AssumeRoleWithWebIdentity`, "rejected by the attribute condition") is usually a run
-  from a branch other than main and not a PR into main (only those are admitted), or a PR's plan before its trust was applied or a variable that no longer matches the
+  from a branch other than main and not a PR into main (only those are admitted), or a PR's plan before its plan identities were applied, or a variable that no longer matches the
   foundation's outputs; run it again on main once fixed.
 
 ## The weekly wiki drift check

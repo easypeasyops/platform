@@ -32,3 +32,13 @@ output "gke_node_service_account" {
   description = "The account the GKE module's nodes run as."
   value       = google_service_account.gke_nodes.email
 }
+
+output "pr_workload_identity_provider" {
+  description = "For a pull request's plan, google-github-actions/auth's workload_identity_provider (repository variable GCP_PR_WORKLOAD_IDENTITY_PROVIDER)."
+  value       = google_iam_workload_identity_pool_provider.github_pr.name
+}
+
+output "ci_plan_service_account" {
+  description = "The read-only account a pull request's plan acts as (repository variable GCP_CI_PLAN_SERVICE_ACCOUNT)."
+  value       = google_service_account.ci_plan.email
+}
