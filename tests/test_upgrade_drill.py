@@ -65,7 +65,7 @@ read -ra codes <"$d/codes"
 n=$(cat "$d/count" 2>/dev/null || echo 0)
 i=$n
 ((i < ${#codes[@]})) || i=$((${#codes[@]} - 1))
-echo $((n + 1)) >"$d/count"
+echo $((n + 1)) >"$d/count.$$" && mv "$d/count.$$" "$d/count"
 printf %s "${codes[$i]}"
 """
 
