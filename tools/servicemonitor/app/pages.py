@@ -592,6 +592,11 @@ def missing(status: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
+def as_of(status: dict[str, Any]) -> str:
+    """When the oldest answer among `/api/problems`' sources was read, none being `missing`."""
+    return min(str(status["sources"][name]["as_of"]) for name in PROBLEM_SOURCES)
+
+
 def problems(model: dict[str, Any], status: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
     """`/api/problems`: the list the Overview shows (`_problems`)."""
     return _problems(_namespaces(model, status, now), status, _firing(status), now)

@@ -207,8 +207,9 @@ the OFL), are served by the app at `/static`, so a page asks nothing of a font C
 ## `/api/problems`
 
 What is wrong now, for a script or an agent (PT-226): a JSON list, empty when nothing is.
-It is built from the same rows, pods, CronJobs and alerts the Overview marks, and the
-Overview counts the same list under its verdict, so the page and the list can't disagree.
+It is built from the same rows, pods, CronJobs and alerts the Overview marks, by the same
+rules. The Overview counts the list under its verdict from its cached read, so its count can
+be one refresh behind.
 
 ```bash
 curl -s http://servicemonitor.localhost:8090/api/problems
@@ -242,11 +243,13 @@ curl -s http://servicemonitor.localhost:8090/api/problems
 | `since` | When it started, UTC: an alert's `activeAt`; for the other kinds, which have no start time of their own, when this servicemonitor first saw it (so a restart resets it). |
 | `runbook` | The anchor in the platform's `docs/RUNBOOK.md` that the alert's `runbook_url` points to (`log-alerts`); `null` for any other runbook and the other kinds. |
 
-The list is oldest first. A resolved problem is gone from the next answer (up to 15 s
-later: the sources' lifetime, below). When a source it needs (the Kubernetes API,
-Prometheus's targets, alerts or the replicas' and CronJobs' queries) didn't answer its last
-read, the route answers 503 with `{"error": "a source did not answer: alerts", "sources":
-{...}}` instead: an empty list would say nothing is wrong.
+The list is oldest first. Every request reads its sources and waits for them, never the
+cached answer a page gets (below), so a new problem is in the next answer and a resolved one
+is gone from it (PT-358). The `X-Data-As-Of` header says when the oldest of them was read,
+UTC. When a source it needs (the Kubernetes API, Prometheus's targets, alerts or the
+replicas' and CronJobs' queries) didn't answer that read, the route answers 503 with
+`{"error": "a source did not answer: alerts", "sources": {...}}` instead: an empty list
+would say nothing is wrong.
 
 ## What a page waits on
 
@@ -255,7 +258,7 @@ then everything else it shows at once: the status's queries, and on the Overview
 components, the last 24 hours, the radar and the environments, on the Graph tab its own
 queries and its network policies. So it waits on its slowest source, not on their sum.
 
-It waits only on a source it has no answer for: the first load, or the load after a read
+A page waits only on a source it has no answer for: the first load, or the load after a read
 of it failed (a failure isn't kept). Otherwise it gets the source's last answer at once,
 and once that is older than its lifetime, 15 s (`monitors.TTL`) for the monitors, the
 status, the components, the environments, the Graph tab and its network policies, a minute
