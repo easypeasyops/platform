@@ -42,20 +42,20 @@ database:
 cronJobs:
   write:
     schedule: "*/15 * * * *"
-    activeDeadlineSeconds: 120 # the wait's 60s, then the insert
+    # The run's real bounds are the `timeout`s below: 60s for the wait, 30s for the insert. A
+    # relative timer runs on the monotonic clock, so a laptop sleep doesn't count. The Job's
+    # deadline counts wall-clock time, sleeps included: at 120s a run that finished just
+    # before a sleep failed on the wake (PT-347). Now it is only a backstop, 12 hours.
+    activeDeadlineSeconds: 43200
     command:
       - sh
       - -c
       - |
-        deadline=$(( $(date +%s) + 60 ))
-        until pg_isready -q -t 5 -d "$DATABASE_URL"; do
-          if [ "$(date +%s)" -ge "$deadline" ]; then
-            echo "the database still doesn't answer after 60s" >&2
-            exit 1
-          fi
-          sleep 2
-        done
-        exec psql "$DATABASE_URL" --no-psqlrc -v ON_ERROR_STOP=1 \
+        if ! timeout 60 sh -c 'until pg_isready -q -t 5 -d "$DATABASE_URL"; do sleep 2; done'; then
+          echo "the database still doesn't answer after 60s" >&2
+          exit 1
+        fi
+        exec timeout 30 psql "$DATABASE_URL" --no-psqlrc -v ON_ERROR_STOP=1 \
           -c 'CREATE TABLE IF NOT EXISTS beats (at timestamptz PRIMARY KEY DEFAULT now())' \
           -c 'INSERT INTO beats DEFAULT VALUES'
     env:
