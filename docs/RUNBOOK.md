@@ -1818,8 +1818,9 @@ pod. It checks the new pod is Ready within 5 minutes, waits for the alert in Ale
 the firing message (past Alertmanager's 30 s `group_wait`), removes the policy and checks
 the alert resolves within 5 more. The controller runs throughout, unscraped; one pod restart in all. A Monday
 the laptop slept through runs on wake: the drill first waits up to 2 minutes for the API
-server and Alertmanager to take a connection (DNS comes back after the wake), then touches
-nothing and fails if they still don't (PT-272).
+server and Alertmanager to take a connection (DNS comes back after the wake), and for the API
+server to answer its first request (it can refuse one seconds after a connect, PT-346), then
+touches nothing and fails if they still don't (PT-272).
 
 A run that passes shows in #platform-alerts as `ExternalSecretsDown` firing, then resolved,
 and the stack's `TargetDown` on `external-secrets-metrics` with it (the scrape times out).
@@ -1852,7 +1853,7 @@ PASS
 
 | The log says | Means | First look |
 | --- | --- | --- |
-| `not starting: ...:443 still unreachable after 120s: ...` (or `:9093`) | The cluster's DNS, the API server or Alertmanager wasn't back 2 minutes into the run, mostly a laptop wake: the drill touched nothing | `kubectl -n kube-system get pods -l k8s-app=kube-dns`, `kubectl -n monitoring get pods`; once they're up, run the drill by hand (above) |
+| `not starting: ...:443 still unreachable after 120s: ...` (or `:9093`) | The cluster's DNS, the API server or Alertmanager wasn't back (or the API server still refused requests) 2 minutes into the run, mostly a laptop wake: the drill touched nothing | `kubectl -n kube-system get pods -l k8s-app=kube-dns`, `kubectl -n monitoring get pods`; once they're up, run the drill by hand (above) |
 | `not starting: ... isn't Ready` or `... is already active` | The component was already down: the drill left it alone | External Secrets alerts, above |
 | `removing NetworkPolicy ..., left ...s ago by a dead drill` | A policy left behind (above), removed; the drill goes on | Why the last drill died: its Job, if still kept |
 | `not starting: NetworkPolicy ... is ...s old: a drill may run` | A policy younger than the deadline: another drill, likely one started by hand | `kubectl -n monitoring get jobs`; let it finish |

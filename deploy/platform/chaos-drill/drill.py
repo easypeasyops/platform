@@ -21,7 +21,9 @@ hand skips the CronJob's Forbid): the run leaves it and refuses.
 A Monday the laptop slept through runs on wake, before the cluster's DNS is back: the
 2026-12-14 run failed on its first call (`[Errno -3] Try again`). So the drill first waits,
 up to REACH_WITHIN, for the API server and Alertmanager to take a connection, as the canaries
-do (PT-212); after that a DNS or API failure fails the drill (PT-272).
+do (PT-212), and for the API server to answer its first request: on 2026-12-21 it took the
+connection, then refused the first GET (`[Errno 111] Connection refused`, PT-346). After that
+a DNS or API failure fails the drill (PT-272).
 
 Runs in the cluster (the CronJob beside this file), with the standard library only.
 """
@@ -113,11 +115,10 @@ def _kube(method: str, path: str, body: Any = None) -> Any:
         return json.load(response)
 
 
-def unreachable() -> str | None:
-    """Wait, up to REACH_WITHIN, for the API server and Alertmanager to take a connection.
+def unreachable(deadline: float) -> str | None:
+    """Wait, until `deadline`, for the API server and Alertmanager to take a connection.
 
     None once both do; else what is still unreachable."""
-    deadline = time.monotonic() + REACH_WITHIN
     for url in (API, ALERTMANAGER):
         parts = urllib.parse.urlsplit(url)
         address = (str(parts.hostname), parts.port or 443)
@@ -223,11 +224,23 @@ def _stop(signum: int, frame: object) -> None:
 
 def main() -> int:
     signal.signal(signal.SIGTERM, _stop)  # PID 1 ignores SIGTERM unless it handles it
-    problem = unreachable()
+    deadline = time.monotonic() + REACH_WITHIN
+    problem = unreachable(deadline)
     if problem is not None:
         print(f"not starting: {problem}")
         return 1
-    left = policy_age()
+    while True:  # a connect isn't an answer: the first request can still be refused (PT-346)
+        try:
+            left = policy_age()
+            break
+        except urllib.error.HTTPError:
+            raise
+        except urllib.error.URLError as e:
+            if time.monotonic() >= deadline:
+                host = urllib.parse.urlsplit(API).hostname
+                print(f"not starting: {host}:443 still unreachable after {REACH_WITHIN}s: {e}")
+                return 1
+            time.sleep(2)
     if left is not None and left < STALE_AFTER:
         print(
             f"not starting: NetworkPolicy {NAMESPACE}/{POLICY} is {left:.0f}s old: a drill may run"
