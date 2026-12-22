@@ -52,8 +52,8 @@ finish() {
   fi
   # What the two instances did (PT-348): when the old primary stopped and released its lease,
   # when the new one took it and promoted, and what the backup plugin did on both, such as each
-  # WAL or timeline file PostgreSQL asked it for on the way. On a pass too: a slow cloud is read against a fast one. Not
-  # record.query: a statement can hold a secret.
+  # WAL or timeline file PostgreSQL asked it for on the way. On a pass too: a slow cloud is
+  # read against a fast one. Not record.query: a statement can hold a secret.
   if [[ -n "${cordoned:-}" ]]; then
     echo "--- $NS/$db: both instances since the cordon ---"
     sort -u "$LOG".db.* | sort -s -k2,2 | jq -Rr 'capture("^\\[pod/(?<pod>[^/]+)/(?<container>[^]]+)\\] (?<at>[^ ]+) (?<line>.*)$")
