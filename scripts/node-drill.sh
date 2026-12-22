@@ -98,8 +98,9 @@ PROBER=$!
 sleep 5
 
 # Both instances' logs, followed: the drain deletes the old primary's pod, and its log with it
-# (PT-348). Again whenever it ends (a pod goes, or the API server's path to a kubelet does),
-# from the same moment: the repeats are dropped when it is printed.
+# (PT-348). Again whenever it ends (the API server's path to a kubelet goes, say), from the
+# same moment: the repeats are dropped when it is printed. It ends only when both streams do,
+# so an instance restarted or recreated beside a running one may not be followed again.
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 : >"$LOG.db"
 (
