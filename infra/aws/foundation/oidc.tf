@@ -6,7 +6,7 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 
 # Who may assume the CI role: a token for this repository's main branch, or for a pull request
-# in it (PT-342: terraform-plan.yml plans a foundation PR). Another branch's token says its
+# into main in it (PT-342: terraform-plan.yml plans a foundation PR). Another branch's token says its
 # own ref and is refused; a fork's PR gets no OIDC token at all. The repository uses GitHub's
 # immutable subject, which names the owner and the repository by ID too, so a re-created
 # repository of the same name doesn't match. Unlike GCP's provider (infra/gcp/foundation/wif.tf),
@@ -31,7 +31,36 @@ data "aws_iam_policy_document" "ci_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["${var.github_subject_prefix}:ref:refs/heads/main", "${var.github_subject_prefix}:pull_request"]
+      values   = ["${var.github_subject_prefix}:ref:refs/heads/main"]
+    }
+  }
+
+  # A pull request into main (its token's base_ref; a push's is empty, so it's a statement
+  # of its own).
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["${var.github_subject_prefix}:pull_request"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:base_ref"
+      values   = ["main"]
     }
   }
 }
