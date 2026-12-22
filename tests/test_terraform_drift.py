@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -77,7 +78,7 @@ def _drift(
     terraform = tmp_path / "terraform"
     terraform.write_text(
         "#!/usr/bin/env bash\n"
-        f'if [[ "$1" == plan ]]; then exit {plan_exit}; fi\n'
+        f'if [[ "$1" == plan ]]; then echo "$@" >{tmp_path}/plan-args; exit {plan_exit}; fi\n'
         f'if [[ "$1" == show ]]; then cat {tmp_path}/plan.json; fi\n'
     )
     terraform.chmod(0o755)
@@ -164,6 +165,77 @@ def test_a_failed_plan_is_red_and_says_it_failed(tmp_path: Path) -> None:
     assert code == 1
     assert output.startswith("kind=failed\nsummary<<EOF_SUMMARY\n")
     assert "The AWS foundation's plan failed (exit 1): see the run." in output
+
+
+def test_a_pull_requests_plan_never_takes_the_state_lock(tmp_path: Path) -> None:
+    _drift(tmp_path, 0, event_name="pull_request")
+    assert "-lock=false" in (tmp_path / "plan-args").read_text().split()
+
+
+@pytest.mark.parametrize("event_name", ["push", "schedule", "workflow_dispatch"])
+def test_any_other_run_waits_for_the_state_lock(tmp_path: Path, event_name: str) -> None:
+    _drift(tmp_path, 0, event_name=event_name)
+    args = (tmp_path / "plan-args").read_text().split()
+    assert "-lock-timeout=60s" in args
+    assert "-lock=false" not in args
+
+
+def test_a_pull_request_with_changes_is_green_and_proposes_them(tmp_path: Path) -> None:
+    code, output = _drift(tmp_path, 2, event_name="pull_request")
+    assert (code, output) == (
+        0,
+        "kind=proposed\n"
+        "summary<<EOF_SUMMARY\n"
+        "The AWS foundation would change with this PR:\n" + CHANGES,
+    )
+    assert "secret-ish" not in output
+
+
+def test_a_pull_request_with_no_changes_says_so(tmp_path: Path) -> None:
+    assert _drift(tmp_path, 0, event_name="pull_request") == (
+        0,
+        "kind=none\nsummary<<EOF_SUMMARY\nThe AWS foundation: no changes.\nEOF_SUMMARY\n",
+    )
+
+
+def test_a_pull_requests_failed_plan_is_still_red(tmp_path: Path) -> None:
+    code, output = _drift(tmp_path, 1, event_name="pull_request")
+    assert code == 1
+    assert output.startswith("kind=failed\n")
+
+
+def _workflow() -> dict[Any, Any]:
+    workflow: dict[Any, Any] = yaml.safe_load(
+        (ROOT / ".github/workflows/terraform-plan.yml").read_text()
+    )
+    return workflow
+
+
+def test_a_pull_request_that_changes_a_foundation_is_planned() -> None:
+    # `on` is YAML 1.1's True
+    assert _workflow()[True].get("pull_request") == {
+        "paths": ["infra/gcp/foundation/**", "infra/aws/foundation/**"]
+    }
+
+
+@pytest.mark.parametrize("job", ["foundation", "aws-foundation"])
+def test_a_pull_requests_plan_is_dormant_until_the_owner_turns_it_on(job: str) -> None:
+    condition = _workflow()["jobs"][job]["if"]
+    assert "pull_request" in condition
+    assert "vars.TERRAFORM_PR_PLAN == 'true'" in condition
+
+
+def test_a_pull_request_never_touches_the_plans_issue() -> None:
+    assert "github.event_name != 'pull_request'" in _workflow()["jobs"]["report"]["if"]
+
+
+def test_a_pull_requests_plans_are_commented_on_it() -> None:
+    jobs = _workflow()["jobs"]
+    assert "pr-comment" in jobs
+    comment = jobs["pr-comment"]
+    assert comment["needs"] == ["foundation", "aws-foundation"]
+    assert comment["permissions"]["pull-requests"] == "write"
+    assert "github.event_name == 'pull_request'" in comment["if"]
 
 
 def test_the_plan_runs_weekly_and_both_foundations_go_through_it() -> None:

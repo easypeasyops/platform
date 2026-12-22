@@ -9,16 +9,24 @@
 # waits for its by-hand apply, it hasn't drifted (PT-342). Any other changes are
 # `changes`, a failed plan `failed`. The summary lists what would change, by action and
 # address and never a value (the repository is public), or says the plan failed.
+# On a pull request the plan is the PR's own (`proposed`, or `none`), never takes the state
+# lock, and its changes don't fail the job: terraform-plan.yml's pr-comment posts them.
 set -euo pipefail
 
 [[ $# -eq 1 ]] || { echo "usage: $0 <foundation>" >&2; exit 2; }
 foundation=$1
 
+pr=0
+lock=(-lock-timeout=60s)
+if [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then pr=1 lock=(-lock=false); fi
+
 code=0
-terraform plan -input=false -lock-timeout=60s -detailed-exitcode -out=tfplan || code=$?
+terraform plan -input=false "${lock[@]}" -detailed-exitcode -out=tfplan || code=$?
 
 case $code in
-  0) exit 0 ;;
+  0)
+    ((pr)) || exit 0
+    kind=none summary="The $foundation: no changes." ;;
   2)
     # Did the pushed commit change this root? Merges are squashed, one commit per push, and
     # the checkout fetches its parent (fetch-depth: 2). Actions' push event lists no files.
@@ -32,7 +40,10 @@ case $code in
     changes=$(terraform show -json tfplan | jq -r '
       [.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
        | "- \(.change.actions | join("/")) `\(.address)`"] | .[]')
-    if [[ "$kind" == pending ]]; then
+    if ((pr)); then
+      kind=proposed
+      summary="The $foundation would change with this PR:"
+    elif [[ "$kind" == pending ]]; then
       summary="The $foundation awaits the apply of $GITHUB_SHA, which would change:"
     else
       summary="The $foundation differs from main (a change made in the cloud, or a merge not applied yet):"
@@ -49,4 +60,5 @@ esac
   echo "$summary"
   echo "EOF_SUMMARY"
 } >>"${GITHUB_OUTPUT:-/dev/null}"
+if ((pr && code == 2)); then exit 0; fi
 exit "$code"
