@@ -29,25 +29,36 @@ FAILOVER=${NODE_DRILL_FAILOVER:-120}    # seconds from the cordon to a new, read
 DRAIN=${NODE_DRILL_DRAIN:-420}          # seconds for kubectl drain
 SYNC=${NODE_DRILL_SYNC:-300}            # seconds for the sync during the drain (PT-302)
 
-NODE="" PROBER="" LOG=$(mktemp)
+NODE="" PROBER="" FOLLOWER="" LOG=$(mktemp)
 finish() {
   local rc=$?
   [[ -z "$PROBER" ]] || kill "$PROBER" 2>/dev/null || true
+  if [[ -n "$FOLLOWER" ]]; then
+    pkill -P "$FOLLOWER" 2>/dev/null || true # its kubectl first: orphaned, it would follow on
+    kill "$FOLLOWER" 2>/dev/null || true
+  fi
   [[ -z "$NODE" ]] || kube uncordon "$NODE" >/dev/null || true
   if ((rc != 0)); then
     kubectl get nodes -o wide || true
     kubectl -n "$NS" get pods,pdb -o wide || true
     kubectl -n "$NS" get clusters.postgresql.cnpg.io -o wide || true
     kubectl get pods -A --field-selector status.phase!=Running,status.phase!=Succeeded || true
-    # The switchover's own account (PT-316): the operator since just before the cordon, and
-    # the old primary's postgres before its last restart, if it restarted.
+    # The switchover's own account (PT-316): the operator since just before the cordon.
     if [[ -n "${cordoned:-}" ]]; then
       echo "--- cnpg-system/cloudnative-pg since the cordon ---"
       kubectl -n cnpg-system logs deploy/cloudnative-pg --since="$(($(date +%s) - cordoned + 30))s" \
         | grep -F "$NS" | tail -150 || true
-      echo "--- $NS/$primary, postgres before its last restart ---"
-      kubectl -n "$NS" logs "$primary" -c postgres --previous --tail=100 || true
     fi
+  fi
+  # What the two instances did (PT-348): when the old primary stopped and released its lease,
+  # when the new one took it and promoted. On a pass too: a slow cloud is read against a fast
+  # one. Not record.query: a statement can hold a secret.
+  if [[ -n "${cordoned:-}" ]]; then
+    echo "--- $NS/$db: both instances since the cordon ---"
+    sort -u "$LOG.db" | sort -s -k2,2 | jq -Rr 'capture("^\\[pod/(?<pod>[^/]+)/[^ ]* (?<at>[^ ]+) (?<line>.*)$")
+      | . as $l | (.line | fromjson? | objects)
+      | [$l.at, $l.pod, .logger, .msg, .record.message?, .error, .err]
+      | map(select(. != null) | tostring | .[:300]) | join(" ")' | head -200 || true
   fi
 }
 trap finish EXIT
@@ -85,6 +96,21 @@ echo "primary $primary on $NODE; shortly's pods on: $(kube -n "$NS" get pods \
 ) &
 PROBER=$!
 sleep 5
+
+# Both instances' logs, followed: the drain deletes the old primary's pod, and its log with it
+# (PT-348). Again whenever it ends (the API server's path to a kubelet goes, say), from the
+# same moment: the repeats are dropped when it is printed. It ends only when both streams do,
+# so an instance restarted or recreated beside a running one may not be followed again.
+since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+: >"$LOG.db"
+(
+  while :; do
+    kubectl -n "$NS" logs -f -l "cnpg.io/cluster=$db" -c postgres --prefix --timestamps \
+      --ignore-errors --tail=-1 --since-time="$since" >>"$LOG.db" 2>/dev/null || true
+    sleep 1
+  done
+) &
+FOLLOWER=$!
 
 start=$SECONDS cordoned=$(date +%s)
 kube cordon "$NODE" >/dev/null

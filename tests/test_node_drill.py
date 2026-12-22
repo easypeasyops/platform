@@ -10,12 +10,37 @@ waits until the whole list has been probed, so the drill's steps all happen afte
 
 import os
 import re
+import signal
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# What the fake kubectl gives for both instances' logs: one pod's lines after the other's, as
+# kubectl may hand them over, and the same ones each time it is run.
+INSTANCE_LOGS = "".join(
+    f"[pod/shortly-db-{pod}/postgres] 2026-12-21T22:28:{second}Z {line}\n"
+    for pod, second, line in [
+        (1, "31.100000000", '{"logger":"instance-manager","msg":"Stopping the instance"}'),
+        (1, "38.100000000", '{"logger":"instance-manager","msg":"PostgreSQL instance shut down"}'),
+        (1, "39.000000000", "not JSON, so not printed"),
+        (
+            2,
+            "35.000000000",
+            '{"logger":"postgres","msg":"record","record":{"message":"statement failed",'
+            """"query":"ALTER ROLE app PASSWORD 'not-for-the-log'"}}""",
+        ),
+        (
+            2,
+            "40.000000000",
+            '{"logger":"instance-manager","msg":"Promotion failed",'
+            '"error":"the lease is still held"}',
+        ),
+    ]
+)
 
 KUBECTL = r"""#!/usr/bin/env bash
 d=$(dirname "$0")/..
@@ -23,6 +48,7 @@ echo "$*" >>"$d/kubectl-calls"
 n() { local v; v=$(cat "$d/$1" 2>/dev/null || echo 0); echo $((v + 1)) >"$d/$1"; echo "$v"; }
 ready='{"status":{"conditions":[{"type":"Ready","status":"True"}]}}'
 app="get application shortly-staging -o jsonpath={.status.operationState"
+follow="-n shortly-staging logs -f -l cnpg.io/cluster=shortly-db -c postgres"
 case "$*" in
   "get nodes -o json") echo "{\"items\":[$ready,$ready]}" ;;
   *"get clusters.postgresql.cnpg.io -o jsonpath"*) echo shortly-db ;;
@@ -37,11 +63,30 @@ case "$*" in
   *"get httproute"*) echo staging.example ;;
   *"get pods -l app.kubernetes.io/name=shortly"*) echo "node-a node-b " ;;
   *"cordon node-a"*) ;;
-  "drain node-a"*) echo "node/node-a drained" ;;
+  "drain node-a"*)
+    # Not before the instances' logs were read twice (or are being followed for good), so
+    # that the repeats are there however slowly the follower starts.
+    for _ in $(seq 500); do
+      [[ -e "$d/follower-pid" ]] && break
+      (($(cat "$d/follows" 2>/dev/null || echo 0) >= 2)) && break
+      /bin/sleep 0.02
+    done
+    echo "node/node-a drained" ;;
   *"$app.startedAt}") echo t0 ;;
   *"$app.startedAt} {.status.operationState.phase}")
     if (($(n sync) < 1)); then echo "t0 Succeeded"; else echo "t1 Succeeded"; fi ;;
   *"application shortly-staging --type merge"*) ;;
+  # Both instances' logs (INSTANCE_LOGS). With FAKE_FOLLOW=stays it then follows on, as -f
+  # does.
+  "$follow --prefix --timestamps --ignore-errors --tail=-1 --since-time="*)
+    cat "$d/instance-logs"
+    if [[ "${FAKE_FOLLOW:-}" == stays ]]; then
+      echo $$ >"$d/follower-pid"
+      exec /bin/sleep 60
+    fi
+    echo "lost the stream" >&2
+    k=$(cat "$d/follows" 2>/dev/null || echo 0)
+    echo $((k + 1)) >"$d/follows.$$" && mv "$d/follows.$$" "$d/follows" ;;
   *" logs "*) echo "a log line" ;;
   *) echo "fake kubectl: unhandled: $*" >&2; exit 1 ;;
 esac
@@ -105,6 +150,7 @@ def _drill(
         (bin_ / name).write_text(text)
         (bin_ / name).chmod(0o755)
     (tmp_path / "codes").write_text(" ".join(codes))
+    (tmp_path / "instance-logs").write_text(INSTANCE_LOGS)
     run = subprocess.run(
         [ROOT / "scripts/node-drill.sh"],
         env={
@@ -163,31 +209,69 @@ def test_the_limit_is_node_drill_max_outage(tmp_path: Path) -> None:
     assert "unanswered for 11s in one stretch (at most 5s)" in run.stderr
 
 
-def _logs(calls: list[str]) -> tuple[list[str], list[str]]:
-    operator = [
+ACCOUNT_HEADER = "--- shortly-staging/shortly-db: both instances since the cordon ---"
+# The fake's lines in time order.
+ACCOUNT = [
+    "2026-12-21T22:28:31.100000000Z shortly-db-1 instance-manager Stopping the instance",
+    "2026-12-21T22:28:35.000000000Z shortly-db-2 postgres record statement failed",
+    "2026-12-21T22:28:38.100000000Z shortly-db-1 instance-manager PostgreSQL instance shut down",
+    "2026-12-21T22:28:40.000000000Z shortly-db-2 instance-manager Promotion failed"
+    " the lease is still held",
+]
+
+
+@pytest.mark.parametrize(("failed", "rc"), [(11, 0), (51, 1)], ids=["passing", "failing"])
+def test_a_drill_prints_what_both_instances_logged(tmp_path: Path, failed: int, rc: int) -> None:
+    """PT-348: the drain deletes the old primary's pod and its log, so both instances' logs
+    are followed and printed, pass or fail: each line once however often it was read, in time
+    order across the pods, and never a statement's text (it can hold a secret)."""
+    run, calls = _drill(tmp_path, _answers(*_stretch(failed)))
+    assert run.returncode == rc, run.stderr + run.stdout
+    lines = run.stdout.splitlines()
+    assert ACCOUNT_HEADER in lines, run.stdout
+    assert lines[lines.index(ACCOUNT_HEADER) + 1 :] == ACCOUNT
+    assert len([c for c in calls if " logs -f " in c]) >= 2, calls  # there were repeats
+    assert "not-for-the-log" not in run.stdout + run.stderr
+    assert "lost the stream" not in run.stderr
+
+
+def test_the_follower_doesnt_outlive_the_drill(tmp_path: Path) -> None:
+    """PT-348: `kubectl logs -f` doesn't end by itself; the drill's exit stops it."""
+    _drill(tmp_path, _answers(*_stretch(11)), FAKE_FOLLOW="stays")
+    pid_file = tmp_path / "follower-pid"
+    assert pid_file.exists(), "nothing followed the instances' logs"
+    pid = int(pid_file.read_text())
+    for _ in range(100):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.02)
+    os.kill(pid, signal.SIGKILL)
+    pytest.fail("the follower's kubectl was still running after the drill")
+
+
+def _operator_logs(calls: list[str]) -> list[str]:
+    return [
         c
         for c in calls
         if c.startswith("-n cnpg-system logs deploy/cloudnative-pg") and "--since=" in c
     ]
-    old_primary = [
-        c
-        for c in calls
-        if c.startswith("-n shortly-staging logs shortly-db-1 -c postgres") and "--previous" in c
-    ]
-    return operator, old_primary
 
 
-def test_a_failed_drill_prints_the_operators_and_the_old_primarys_logs(tmp_path: Path) -> None:
-    """PT-316: what CloudNativePG did in the window, and why the old primary stopped, are
-    gone with the cluster; the failure prints them."""
+def test_a_failed_drill_prints_the_operators_log(tmp_path: Path) -> None:
+    """PT-316: what CloudNativePG did in the window is gone with the cluster; the failure
+    prints it. PT-348: the old primary's `--previous` container is no longer asked for: its
+    pod is deleted, so there never is one."""
     run, calls = _drill(tmp_path, _answers(*_stretch(51)))
     assert run.returncode == 1
-    operator, old_primary = _logs(calls)
-    assert operator, calls
-    assert old_primary, calls
+    assert not [c for c in calls if "--previous" in c]
+    assert _operator_logs(calls), calls
 
 
-def test_a_passing_drill_prints_no_logs(tmp_path: Path) -> None:
+def test_a_passing_drill_doesnt_read_the_operators_log(tmp_path: Path) -> None:
+    """PT-348: a passing drill prints the instances' account, not the operator's log."""
     run, calls = _drill(tmp_path, _answers(*_stretch(11)))
     assert run.returncode == 0, run.stderr + run.stdout
-    assert not [c for c in calls if " logs " in f" {c} "]
+    assert ACCOUNT_HEADER in run.stdout
+    assert not _operator_logs(calls), calls
