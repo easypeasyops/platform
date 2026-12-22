@@ -2609,7 +2609,10 @@ into `beats` every 15 minutes, so there is always fresh WAL and a recent row to 
 after a restore. Before its one try it waits up to 60s for the database to answer
 (`pg_isready`: the name resolves and it accepts connections), so the run a laptop wake starts
 doesn't fail on DNS that isn't back yet (PT-212); still no answer then, it fails with `the
-database still doesn't answer after 60s`. It requests 128Mi for the database (limit 256Mi)
+database still doesn't answer after 60s`. The insert has 30s. Both bounds are `timeout`s,
+which run on the monotonic clock, so a laptop sleep doesn't count toward them. The Job's
+`activeDeadlineSeconds` counts wall-clock time, sleeps included, so it is only a 12-hour
+backstop: at 120s, a run that finished just before a sleep failed on the wake (PT-347). It requests 128Mi for the database (limit 256Mi)
 and 16Mi for the writer while it runs; what it adds to the node, measured, is on PT-106.
 
 **Don't remove it.** The backup alert (`DatabaseBackupTooOld`) and the restore drills
