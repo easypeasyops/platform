@@ -3312,8 +3312,9 @@ It is dormant until the foundation is bootstrapped: it skips without
     `Error loading plugins` lines: it couldn't reach the Barman Cloud plugin, and stops
     reconciling until it can (the profiles run two of it, one a node). The codes are
     counted on the `probes:` line (000: no answer, 503: no database), the nodes, pods and
-    PDBs follow, then CloudNativePG's operator log for the cluster since the cordon and the
-    old primary's postgres log before its last restart (a crash at the switchover shows here).
+    PDBs follow, then CloudNativePG's operator log for the cluster since the cordon. Last, on
+    a green drill too, *both instances since the cordon* (PT-348): when the old primary
+    stopped and released its lease, when the new one took it and promoted, or a crash.
     When they failed: `failed probes` gives each one in seconds from the cordon, and
     `moments` the new primary, the drain's end, and the sync asked and done on the same
     clock (PT-316), so failures at the failover, the drain or the sync tell themselves
