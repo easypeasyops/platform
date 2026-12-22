@@ -114,15 +114,33 @@ SLACK_DRILL_ALERT=OncallDrillSlackRefused # scripts/oncall-drill.py's SLACK_ALER
 SLACK_DRILL_FAILED=AlertmanagerFailedToSendAlerts
 SLACK_DRILL_AM=/api/v1/namespaces/monitoring/services/http:kps-alertmanager:9093/proxy
 SLACK_DRILL_POSTED="" # set once the drill's alert is posted: the cleanup resolves it
+SLACK_DRILL_PORT=19093 # the port-forward's local end, apart from traces_check's
 
 # slack_drill_post <seconds from now>: the drill's alert to Alertmanager until then; 0 resolves it.
+# Through a port-forward with curl, as traces_check's OTLP span, in JSON: kubectl's raw POST
+# through the API server's proxy got UnsupportedMediaType from Alertmanager (run 50907575886).
+# Returns 1, not die: the cleanup calls it too, and must go on to the deletes.
 slack_drill_post() {
-  local file
-  file=$(mktemp)
-  jq -nc --arg name "$SLACK_DRILL_ALERT" --argjson in "$1" '[{labels: {alertname: $name, severity: "none"},
-    annotations: {summary: "Cloud run (PT-340): sends Slack refuses"}, endsAt: (now + $in | todate)}]' >"$file"
-  kube create --raw "$SLACK_DRILL_AM/api/v2/alerts" -f "$file" >/dev/null
-  rm -f "$file"
+  local body code="" pf pid
+  body=$(jq -nc --arg name "$SLACK_DRILL_ALERT" --argjson in "$1" '[{labels: {alertname: $name, severity: "none"},
+    annotations: {summary: "Cloud run (PT-340): sends Slack refuses"}, endsAt: (now + $in | todate)}]')
+  pf=$(mktemp)
+  kubectl -n monitoring port-forward service/kps-alertmanager "$SLACK_DRILL_PORT:9093" >"$pf" 2>&1 &
+  pid=$!
+  for _ in $(seq 1 30); do # the port-forward takes a moment to listen
+    code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 -X POST -H 'Content-Type: application/json' \
+      -d "$body" "http://127.0.0.1:$SLACK_DRILL_PORT/api/v2/alerts" || true)
+    [[ $code == 200 ]] && break
+    sleep 2
+  done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true # its port free for the next post
+  if [[ $code != 200 ]]; then
+    echo "slack drill: Alertmanager answered ${code:-nothing} to the drill's alert; port-forward: $(grep -v '^Forwarding\|^Handling' "$pf" | head -c 400 | tr "\n" " ")" >&2
+    rm -f "$pf"
+    return 1
+  fi
+  rm -f "$pf"
 }
 
 slack_drill_cleanup() {
@@ -168,7 +186,8 @@ slack_drill() {
   done
   pass "slack drill: $SLACK_DRILL_FAILED with for: $SLACK_DRILL_FOR loaded, refused Slack sends routed to $ns's receiver"
 
-  slack_drill_post $((SLACK_DRILL_FIRE_WITHIN + 120)) # ends by itself if the run dies first
+  slack_drill_post $((SLACK_DRILL_FIRE_WITHIN + 120)) \
+    || die "slack drill: $SLACK_DRILL_ALERT not posted to Alertmanager" # it ends by itself if the run dies first
   SLACK_DRILL_POSTED=1
   end=$((SECONDS + SLACK_DRILL_FIRE_WITHIN))
   while :; do

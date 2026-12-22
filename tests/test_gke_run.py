@@ -538,20 +538,23 @@ SLACK_LOADED = (
     ' echo \'{"data":{"groups":[{"name":"slack-drill"}]}}\' ;;\n'
     '  *"get --raw "*"api/v2/status"*)'
     ' echo \'{"config":{"original":"slack-drill-probe"}}\' ;;\n'
-    '  *"create --raw "*"/api/v2/alerts -f "*) cat "$5" >>{posted} ;;\n'
     '  *"logs statefulset/"*) echo "level=error slack: invalid_auth" ;;\n'
     '  *" delete "*) ;;\n'
 )
 
 
 def _slack_drill(
-    tmp_path: Path, rules: dict[str, Any], extra: str = ""
+    tmp_path: Path, rules: dict[str, Any], extra: str = "", curl_code: str = "200"
 ) -> tuple[subprocess.CompletedProcess[str], list[str], Path, list[list[dict[str, Any]]]]:
     """scripts/lib/alert-drill.sh's slack_drill against a fake kubectl, as _alert_drill's:
     `monitoring/kps-alertmanager.rules` holds `rules`, `apply -f` copies its file to
     tmp_path/applied.json, `extra` (`case` lines; {posted} is the file the alerts posted
-    to Alertmanager are appended to, one JSON array a line) answers the rest. Returns the
-    run, the kubectl calls, the applied file and the alert lists posted, in order."""
+    to Alertmanager are appended to, one JSON array a line) answers the rest. PT-340: a fake
+    curl (the posts go through a port-forward; kubectl's raw POST got UnsupportedMediaType on
+    the real runs) writes each call's argv, tab-separated and without the body after `-d`, to
+    tmp_path/curl-calls, a `curl` line to the kubectl calls, and prints `curl_code`; the body
+    is appended to the posted file only when that is 200. Returns the run, the kubectl calls,
+    the applied file and the alert lists posted, in order."""
     live = {
         "apiVersion": "monitoring.coreos.com/v1",
         "kind": "PrometheusRule",
@@ -569,11 +572,23 @@ def _slack_drill(
         '  "-n monitoring get prometheusrule kps-alertmanager.rules -o json")'
         f" cat {tmp_path}/live.json ;;\n"
         f'  "apply -f "*) cp "$3" {applied} ;;\n'
+        '  "-n monitoring port-forward service/kps-alertmanager 19093:9093") ;;\n'
         f"{extra.replace('{posted}', str(posted))}"
         "  *) exit 1 ;;\n"
         "esac\n"
     )
     kubectl.chmod(0o755)
+    curl = tmp_path / "curl"
+    curl.write_text(
+        "#!/usr/bin/env bash\n"
+        "args=()\n"
+        'while [ $# -gt 0 ]; do args+=("$1"); [ "$1" = -d ] && { body=$2; shift; }; shift; done\n'
+        f"echo curl >>{calls}\n"
+        f"(IFS=$'\\t'; echo \"${{args[*]}}\") >>{tmp_path}/curl-calls\n"
+        f'[ "{curl_code}" = 200 ] && echo "$body" | jq -c . >>{posted}\n'
+        f"printf %s {curl_code}\n"
+    )
+    curl.chmod(0o755)
     run = subprocess.run(
         [
             "bash",
@@ -707,6 +722,43 @@ def test_the_slack_drill_posts_its_alert_waits_for_the_receiver_and_cleans_up(
     assert _ends_at(first) > datetime.now(UTC)
     assert resolved[0]["labels"]["alertname"] == "OncallDrillSlackRefused"
     assert _ends_at(resolved) <= datetime.now(UTC)
+    assert _deleted(calls, "monitoring", "slack-drill", "prometheusrule")
+    assert _deleted(calls, "monitoring", "slack-drill-probe", "alertmanagerconfig")
+
+
+def test_the_slack_drill_posts_through_a_port_forward_with_curl(tmp_path: Path) -> None:
+    """PT-340: kubectl's raw POST got UnsupportedMediaType from Alertmanager on the real
+    runs. Each post is a JSON curl POST to a port-forward of kps-alertmanager, opened first."""
+    line = (
+        f"2026-12-21T14:30:00Z delivered monitoring/slack-drill-probe/probe {FAILED_SENDS} firing"
+    )
+    run, calls, _, posted = _slack_drill(
+        tmp_path, SLACK_ALERT_RULES, SLACK_LOGS.format(probe=line) + SLACK_LOADED
+    )
+    assert run.returncode == 0, run.stderr
+    assert len(posted) == 2
+    forward = "-n monitoring port-forward service/kps-alertmanager 19093:9093"
+    assert forward in calls
+    assert calls.index(forward) < calls.index("curl")
+    assert not [c for c in calls if "create --raw" in c]
+    curls = [ln.split("\t") for ln in (tmp_path / "curl-calls").read_text().splitlines()]
+    assert len(curls) >= 2
+    for argv in curls:
+        assert argv[argv.index("-X") + 1] == "POST"
+        assert argv[argv.index("-H") + 1] == "Content-Type: application/json"
+        assert argv[-1] == "http://127.0.0.1:19093/api/v2/alerts"
+
+
+def test_a_slack_drill_whose_post_is_refused_fails_naming_the_answer_and_cleans_up(
+    tmp_path: Path,
+) -> None:
+    """PT-340: Alertmanager never answers 200 (here 415): the drill fails naming that answer,
+    not a bare kubectl error, and still deletes the rule and the route."""
+    run, calls, _, posted = _slack_drill(tmp_path, SLACK_ALERT_RULES, SLACK_LOADED, curl_code="415")
+    assert run.returncode == 1
+    assert "slack drill" in run.stderr
+    assert "415" in run.stderr
+    assert posted == []
     assert _deleted(calls, "monitoring", "slack-drill", "prometheusrule")
     assert _deleted(calls, "monitoring", "slack-drill-probe", "alertmanagerconfig")
 
