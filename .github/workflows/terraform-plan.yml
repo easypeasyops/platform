@@ -22,7 +22,7 @@ name: Terraform plan
 # CI's roles admit a pull request's token too (infra/aws/foundation/oidc.tf,
 # infra/gcp/foundation/wif.tf; GCP only from this file). Dormant until the owner applies that
 # trust and sets the repository variable TERRAFORM_PR_PLAN to true. The PR's plan takes no
-# state lock and its changes don't fail it. A fork's PR gets no OIDC token.
+# state lock and its changes don't fail it. A fork's PR gets no OIDC token, so it isn't planned.
 on:
   pull_request:
     paths: ["infra/gcp/foundation/**", "infra/aws/foundation/**"]
@@ -47,7 +47,7 @@ concurrency:
 jobs:
   foundation:
     name: foundation plan
-    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && (github.event_name != 'pull_request' || vars.TERRAFORM_PR_PLAN == 'true')
+    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && (github.event_name != 'pull_request' || vars.TERRAFORM_PR_PLAN == 'true' && !github.event.pull_request.head.repo.fork)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -96,7 +96,7 @@ jobs:
 
   aws-foundation:
     name: AWS foundation plan
-    if: vars.AWS_CI_ROLE_ARN != '' && (github.event_name != 'pull_request' || vars.TERRAFORM_PR_PLAN == 'true')
+    if: vars.AWS_CI_ROLE_ARN != '' && (github.event_name != 'pull_request' || vars.TERRAFORM_PR_PLAN == 'true' && !github.event.pull_request.head.repo.fork)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -197,9 +197,14 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GCP_RESULT: ${{ needs.foundation.result }}
           GCP_PLAN: ${{ needs.foundation.outputs.summary }}
+          AWS_RESULT: ${{ needs.aws-foundation.result }}
           AWS_PLAN: ${{ needs.aws-foundation.outputs.summary }}
         run: |
+          # A job that failed before its plan (auth, init) leaves no summary.
+          if [[ "$GCP_RESULT" == failure && -z "$GCP_PLAN" ]]; then GCP_PLAN="The GCP foundation's plan failed before planning: see the run."; fi
+          if [[ "$AWS_RESULT" == failure && -z "$AWS_PLAN" ]]; then AWS_PLAN="The AWS foundation's plan failed before planning: see the run."; fi
           body="**Terraform plan** for $HEAD_SHA ([run]($RUN)). Applied by hand after the merge (RUNBOOK.md)."
           for plan in "$GCP_PLAN" "$AWS_PLAN"; do
             if [[ -n "$plan" ]]; then body+=$'\n\n'"$plan"; fi

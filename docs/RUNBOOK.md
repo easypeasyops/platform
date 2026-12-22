@@ -3087,7 +3087,7 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
   "Terraform plan" comment, edited on each push, listing what the merge would change, by
   action and address. Its changes don't fail the run; a failed plan does. It takes no state
   lock. Dormant until the trust that admits a PR's token is applied and
-  `gh variable set TERRAFORM_PR_PLAN --body true`. A fork's PR gets no OIDC token, so no plan.
+  `gh variable set TERRAFORM_PR_PLAN --body true`. A fork's PR gets no OIDC token, so it isn't planned.
 - **"The ... foundation differs from main"** lists what Terraform would change, by action
   and address, no values. Read the run's plan for the attributes, then either:
   - *the change in the cloud is wanted:* bring it into git (a PR to `infra/<cloud>/foundation`
@@ -3099,7 +3099,7 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
 - **"The ... plan failed"**, or a red step before the plan (*Who CI is*, the auth step): the
   plan couldn't run, so drift is unknown. An auth failure (`Not authorized to perform
   sts:AssumeRoleWithWebIdentity`, "rejected by the attribute condition") is usually a run
-  from a branch (only main is admitted) or a variable that no longer matches the
+  from a branch other than main and not a PR into main (only those are admitted), or a PR's plan before its trust was applied or a variable that no longer matches the
   foundation's outputs; run it again on main once fixed.
 
 ## The weekly wiki drift check
