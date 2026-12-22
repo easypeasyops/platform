@@ -237,9 +237,10 @@ one app's rule fires for the others' namespaces under its own name and route: sh
 backup alert fired for dbcanary-ops (PT-335). The platform's cluster-wide series
 (`platform:*`, the sleep signal) are the exception. `scripts/check-apps.py` (step 9) warns on
 a selector without such a matcher; it fails once the apps have theirs (PT-336). The SLO
-alerts' reads of their recorded series (`slo:*{slo="..."}`) come from
-`scripts/gen_slo_rules.py`, which doesn't add the matcher yet: until it does, step 9 warns on
-them in every app with SLOs.
+rules' reads of their own recorded series (`slo:*{slo="..."}`, in the burn alerts and the
+budget) come from `scripts/gen_slo_rules.py`: it copies the SLI selector's `namespace`
+matcher (`=` or `=~`) onto them, so two apps whose SLOs share a name don't read each other's
+series. A selector without one leaves them unscoped, and step 9 warns on both.
 
 ### Canary releases
 
