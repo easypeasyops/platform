@@ -761,3 +761,27 @@ def test_a_failed_job_message_names_the_job(alertmanager_config: Path) -> None:
     assert message.startswith("🟡 KubeJobFailed in java-hello-prod\n"), message
     assert "• Job java-hello-prod/java-hello-purge-1 failed to complete." in message
     assert "<!channel>" not in message
+
+
+def test_kube_state_metrics_says_how_many_instances_a_database_should_have() -> None:
+    """PT-359: no other series does, so one instance of two missing would look complete. With
+    the hibernation annotation of a suspended app, whose instances are stopped on purpose."""
+    values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+    ksm = values["kube-state-metrics"]
+    (rule,) = [r for r in ksm["rbac"]["extraRules"] if r["apiGroups"] == ["postgresql.cnpg.io"]]
+    assert "clusters" in rule["resources"]
+    assert rule["verbs"] == ["list", "watch"]
+    (resource,) = [
+        r
+        for r in ksm["customResourceState"]["config"]["spec"]["resources"]
+        if r["groupVersionKind"]
+        == {"group": "postgresql.cnpg.io", "version": "v1", "kind": "Cluster"}
+    ]
+    assert resource["labelsFromPath"] == {
+        "exported_namespace": ["metadata", "namespace"],
+        "cluster": ["metadata", "name"],
+        "hibernation": ["metadata", "annotations", "cnpg.io/hibernation"],
+    }
+    (metric,) = resource["metrics"]
+    assert f"{resource['metricNamePrefix']}_{metric['name']}" == "cnpg_cluster_spec_instances"
+    assert metric["each"] == {"type": "Gauge", "gauge": {"path": ["spec", "instances"]}}

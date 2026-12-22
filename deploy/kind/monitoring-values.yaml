@@ -129,7 +129,7 @@ kube-state-metrics:
         resources: [analysisruns]
         verbs: [list, watch]
       - apiGroups: [postgresql.cnpg.io]
-        resources: [scheduledbackups]
+        resources: [scheduledbackups, clusters]
         verbs: [list, watch]
       - apiGroups: [wgpolicyk8s.io]
         resources: [policyreports]
@@ -257,6 +257,23 @@ kube-state-metrics:
                   info:
                     path: [spec, cluster]
                     labelsFromPath: { cluster: [name] }
+          # How many instances each database should have (PT-359): kube-state-metrics' own
+          # metrics count its pods, but only the ones that exist.
+          # cnpg_cluster_spec_instances{exported_namespace, cluster}, plus hibernation="on"
+          # for a suspended app's database, whose instances are stopped on purpose.
+          - groupVersionKind: { group: postgresql.cnpg.io, version: v1, kind: Cluster }
+            metricNamePrefix: cnpg_cluster
+            labelsFromPath:
+              exported_namespace: [metadata, namespace]
+              cluster: [metadata, name]
+              hibernation: [metadata, annotations, cnpg.io/hibernation]
+            metrics:
+              - name: spec_instances
+                help: The instances the database should have
+                each:
+                  type: Gauge
+                  gauge:
+                    path: [spec, instances]
           # Kyverno's background results, one series per result of each PolicyReport (one
           # report per resource the policies match): what a running pod fails since a policy
           # change narrowed what is admitted (RunningPodFailsPolicy,
