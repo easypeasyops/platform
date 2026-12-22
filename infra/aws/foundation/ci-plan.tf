@@ -2,7 +2,8 @@
 # own workflow and .tf files can't write with it. CI's write role (ci.tf) admits main only
 # (oidc.tf). Reading the state is ReadOnlyAccess's s3:GetObject and s3:ListBucket; the plan
 # runs with -lock=false, so it writes no lock object (versions.tf: use_lockfile). It reads
-# every object in the account, the state and the run buckets included, but no secret value.
+# every object in the account, the state (and its sensitive values, such as the budget
+# email) and the run buckets included, but no Secrets Manager value.
 data "aws_iam_policy_document" "ci_plan_trust" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]

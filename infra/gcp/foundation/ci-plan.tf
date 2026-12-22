@@ -9,8 +9,9 @@ resource "google_iam_workload_identity_pool" "github_pr" {
   depends_on = [google_project_service.this]
 }
 
-# A pull request into main in this repository, from its own terraform-plan.yml only. A fork's
-# PR gets no token.
+# A pull request into main in this repository, from a file named terraform-plan.yml: the PR's
+# own copy, so this limits the name, not the content, which is why the account only reads.
+# A fork's PR gets no token.
 resource "google_iam_workload_identity_pool_provider" "github_pr" {
   workload_identity_pool_id          = google_iam_workload_identity_pool.github_pr.workload_identity_pool_id
   workload_identity_pool_provider_id = "plan"

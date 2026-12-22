@@ -20,7 +20,7 @@ name: Terraform plan
 #
 # A PR that changes a foundation gets its plan as a comment (PT-342, the `pr-comment` job):
 # it acts as read-only identities of its own (infra/aws/foundation/ci-plan.tf,
-# infra/gcp/foundation/ci-plan.tf; GCP only from this file), never CI's write ones, which
+# infra/gcp/foundation/ci-plan.tf; GCP only from a file of this name, the PR's own copy), never CI's write ones, which
 # admit main only. Dormant until the owner applies them, sets their repository variables
 # and sets TERRAFORM_PR_PLAN to true. The PR's plan takes no
 # state lock and its changes don't fail it. A fork's PR gets no OIDC token, so it isn't planned.
