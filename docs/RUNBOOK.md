@@ -3078,12 +3078,16 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
   (`scripts/terraform-drift.sh`). The next green run closes it.
   `gh issue list --search "Terraform plan in:title"`.
 - **"Terraform plan awaits apply of <sha>"** is a merge that changed a foundation: its own
-  run plans main against what the cloud has, which differs until you apply (PT-342). CI's
-  roles admit only main's tokens (`infra/aws/foundation/oidc.tf`, `infra/gcp/foundation/wif.tf`),
-  so the plan first shows after the merge, not on the PR. Apply main from the laptop, as in
+  run plans main against what the cloud has, which differs until you apply (PT-342). The
+  PR showed the same plan as a comment (below). Apply main from the laptop, as in
   the foundation's Bootstrap, then `gh workflow run terraform-plan.yml`: the clean plan
   closes the issue. A later merge before the apply closes it for one naming the newer
   commit; the weekly run comments on it rather than opening "Terraform plan is red".
+- **A foundation PR's plan** (PT-342): a PR that changes `infra/<cloud>/foundation` gets a
+  "Terraform plan" comment, edited on each push, listing what the merge would change, by
+  action and address. Its changes don't fail the run; a failed plan does. It takes no state
+  lock. Dormant until the trust that admits a PR's token is applied and
+  `gh variable set TERRAFORM_PR_PLAN --body true`. A fork's PR gets no OIDC token, so no plan.
 - **"The ... foundation differs from main"** lists what Terraform would change, by action
   and address, no values. Read the run's plan for the attributes, then either:
   - *the change in the cloud is wanted:* bring it into git (a PR to `infra/<cloud>/foundation`

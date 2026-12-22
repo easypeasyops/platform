@@ -16,8 +16,16 @@ name: Terraform plan
 # "Terraform plan is red", saying what differs from main or that the plan failed; a green
 # one closes it (the `report` job, scripts/terraform-plan-report.sh). A merge that changes
 # a foundation waits for its by-hand apply: its run opens "Terraform plan awaits apply of
-# <sha>" instead (PT-342). CI's roles admit only main's tokens, so a PR gets no plan.
+# <sha>" instead (PT-342).
+#
+# A PR that changes a foundation gets its plan as a comment (PT-342, the `pr-comment` job):
+# CI's roles admit a pull request's token too (infra/aws/foundation/oidc.tf,
+# infra/gcp/foundation/wif.tf; GCP only from this file). Dormant until the owner applies that
+# trust and sets the repository variable TERRAFORM_PR_PLAN to true. The PR's plan takes no
+# state lock and its changes don't fail it. A fork's PR gets no OIDC token.
 on:
+  pull_request:
+    paths: ["infra/gcp/foundation/**", "infra/aws/foundation/**"]
   push:
     branches: [main]
     paths: ["infra/**", ".github/workflows/terraform-plan.yml", "scripts/terraform-drift.sh", "scripts/terraform-plan-report.sh"]
@@ -32,13 +40,14 @@ permissions:
   id-token: write # the OIDC token Workload Identity Federation and AWS STS exchange
 
 concurrency:
-  group: terraform-plan
-  cancel-in-progress: false # never interrupt a run holding the state lock
+  # A PR's plan takes no lock, so its runs queue apart and a newer push replaces an older run.
+  group: ${{ github.event_name == 'pull_request' && format('terraform-plan-{0}', github.ref) || 'terraform-plan' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # never interrupt a run holding the state lock
 
 jobs:
   foundation:
     name: foundation plan
-    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && (github.event_name != 'pull_request' || vars.TERRAFORM_PR_PLAN == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -82,12 +91,12 @@ jobs:
         run: |
           terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=${TF_VAR_project_id}-tfstate"
-          # Any change fails the job, and its summary says what would change.
+          # Any change fails the job (not on a PR), and its summary says what would change.
           "$GITHUB_WORKSPACE/scripts/terraform-drift.sh" "GCP foundation"
 
   aws-foundation:
     name: AWS foundation plan
-    if: vars.AWS_CI_ROLE_ARN != ''
+    if: vars.AWS_CI_ROLE_ARN != '' && (github.event_name != 'pull_request' || vars.TERRAFORM_PR_PLAN == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -113,7 +122,7 @@ jobs:
             echo "TF_VAR_github_subject_prefix=repo:$GITHUB_REPOSITORY_OWNER@$GITHUB_REPOSITORY_OWNER_ID/${GITHUB_REPOSITORY#*/}@$GITHUB_REPOSITORY_ID"
           } >>"$GITHUB_ENV"
 
-      # Only a token from main is admitted (infra/aws/foundation/oidc.tf).
+      # Only a token from main or a pull request is admitted (infra/aws/foundation/oidc.tf).
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
@@ -133,7 +142,7 @@ jobs:
         run: |
           terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=${TF_VAR_account_id}-tfstate" -backend-config="region=${TF_VAR_region}"
-          # Any change fails the job, and its summary says what would change.
+          # Any change fails the job (not on a PR), and its summary says what would change.
           "$GITHUB_WORKSPACE/scripts/terraform-drift.sh" "AWS foundation"
 
   # Either plan red opens the issue "Terraform plan is red", or comments on it while it's
@@ -144,7 +153,7 @@ jobs:
   report:
     needs: [foundation, aws-foundation]
     if: >-
-      always() && (needs.foundation.result == 'failure' || needs.aws-foundation.result == 'failure'
+      always() && github.event_name != 'pull_request' && (needs.foundation.result == 'failure' || needs.aws-foundation.result == 'failure'
       || !contains(needs.*.result, 'cancelled') && contains(needs.*.result, 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -167,3 +176,32 @@ jobs:
           AWS_KIND: ${{ needs.aws-foundation.outputs.kind }}
           AWS_PLAN: ${{ needs.aws-foundation.outputs.summary }}
         run: scripts/terraform-plan-report.sh
+
+  # A PR's plans, as one comment on it that each run edits (PT-342). Not when both plans
+  # were skipped (dormant) or cancelled.
+  pr-comment:
+    needs: [foundation, aws-foundation]
+    if: >-
+      always() && github.event_name == 'pull_request'
+      && (needs.foundation.result == 'success' || needs.foundation.result == 'failure'
+      || needs.aws-foundation.result == 'success' || needs.aws-foundation.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment the plans on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GCP_PLAN: ${{ needs.foundation.outputs.summary }}
+          AWS_PLAN: ${{ needs.aws-foundation.outputs.summary }}
+        run: |
+          body="**Terraform plan** for $HEAD_SHA ([run]($RUN)). Applied by hand after the merge (RUNBOOK.md)."
+          for plan in "$GCP_PLAN" "$AWS_PLAN"; do
+            if [[ -n "$plan" ]]; then body+=$'\n\n'"$plan"; fi
+          done
+          gh pr comment "$PR" --edit-last --create-if-none --body "$body"
