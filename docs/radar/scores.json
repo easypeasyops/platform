@@ -1187,6 +1187,60 @@
       "evidence": "4.5 holds. New: the weekly drill takes turns with the platform and decoy drills, and three skipped weeks open an issue (PT-295). cluster.sh fails when Argo CD's refresh or the controller-manager restart wasn't seen (PT-330). The EKS reaper stops before deleting when an AWS listing fails (PT-328). A merged foundation change waiting for its apply is no longer called drift (PT-342). wake-watch.py survives a damaged state file (PT-331).",
       "gaps": "Fixed: the platform and decoy drills now run on a schedule, though from launchd on the laptop, so kind only. The Slack drill moved to the cloud runs but isn't green yet. Unchanged: a platform-bootstrap that differs from git's lands only at a cluster.sh up by hand. Tools use the admin login with no SSO.",
       "next": "Land a changed platform-bootstrap without a hand cluster.sh up, so the last hand step in the deploy path goes."
+    },
+    {
+      "week": "2026-12-22",
+      "commit": "6e005c5",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "5 holds. New: a foundation PR's Terraform plan is written to run as a read-only identity of its own, and CI's write roles admit main only (PT-342). It is not in use yet: it waits for an apply by hand (issue 1066). The install, upgrade and app-check steps passed on both clouds in Monday's scheduled runs (2026-12-21); only drills failed.",
+      "gaps": "Unchanged: a release that adds a clean new package still passes with no review. In kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. Version-only minor and patch bumps merge on a green ci with no review.",
+      "next": "Make a release that adds any package wait for review, as a Dependabot PR that adds one already does."
+    },
+    {
+      "week": "2026-12-22",
+      "commit": "6e005c5",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "4.5 holds. Monday's scheduled run (2026-12-21) was red on both clouds, so 5 waits, as the record has asked for a green scheduled run since 2026-12-15. On EKS the node drill passed there; on GKE it failed: shortly went unanswered for 36 seconds, and the limit is 30. The upgrade and restore drills passed on both. Since then the push runs are green five times out of five on EKS and four out of five on GKE. The node drill now prints what both database instances and the backup plugin did during the switchover (PT-348).",
+      "gaps": "Open: the node drill still fails now and then on GKE: a push run on the evening of 2026-12-21 went unanswered for 39 seconds. PT-348 so far adds logs, not a fix. No scheduled cloud run has gone green since the drill was added. Argo CD's application controller stays one replica. The bucket is on the same laptop disk and every app's database shares one bucket identity; prod is one kind node.",
+      "next": "Find from the new logs why the database switchover on GKE sometimes takes over 30 seconds, and fix it, so a scheduled run on both clouds goes green."
+    },
+    {
+      "week": "2026-12-22",
+      "commit": "6e005c5",
+      "axis": "Observability",
+      "score": 4.5,
+      "evidence": "4.5 holds. Monday's scheduled run (2026-12-21) was red on both clouds, so 5 waits, as the record has asked for a green scheduled run since 2026-12-15. The real-fault alert step passed there on both clouds; the refused-Slack-send step failed on both. Fixed since: the drill posts its alert through a port-forward (PT-340), and the step has passed in all five push runs on each cloud. SLO rules read their series in their own namespaces when the SLI names them (PT-336). servicemonitor counts databases' and Argo Rollouts' pods (PT-359), and /api/problems no longer answers from a cached copy (PT-358).",
+      "gaps": "Fixed: the refused-Slack-send step is green on push runs, and the SLO generator adds the namespace matcher. Open: that step hasn't passed on a scheduled run yet; the next is Monday 2026-12-28. An app rule with no namespace matcher still only warns. The 30-day error budget still looks back at most 10 days. Traces are off on the laptop cluster.",
+      "next": "Get the refused-Slack-send step green on a scheduled run, then make an unscoped app rule fail check-apps.py once the apps have their matchers."
+    },
+    {
+      "week": "2026-12-22",
+      "commit": "6e005c5",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "4.5 holds. Monday's scheduled run (2026-12-21) was red on both clouds, so 5 waits, as the record has asked for a green scheduled run since 2026-12-15. The canary drill step itself passed in it on both clouds, its first pass on a scheduled run; the runs were red for other drills. It has also passed in the push runs checked since. New: a foundation PR can get its Terraform plan as a comment (PT-342), but this is off until its identities are applied by hand and it is turned on.",
+      "gaps": "Fixed: the canary drill has now passed on a scheduled run, though no whole scheduled run is green. Unchanged: staging's status poster is still a launchd job on the laptop, so prod pins wait while it sleeps. A PR can't run the GKE or EKS run. New: the Terraform plan on a PR is merged but not in use.",
+      "next": "Move staging's status poster off the laptop, so a prod pin never waits on a sleeping machine."
+    },
+    {
+      "week": "2026-12-22",
+      "commit": "6e005c5",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "4.5 holds. Monday's scheduled run (2026-12-21) was red on both clouds, so 5 waits, as the record has asked for a green scheduled run since 2026-12-15. The new-app step itself passed in it on both clouds, its first pass on a scheduled run. Nothing merged since the last scoring changes onboarding.",
+      "gaps": "Unchanged: the onboarding run's only scheduled run (2026-12-16) failed; the next is Wednesday 2026-12-23. The cloud runs still use new-app.py --local, so the GitHub and Slack path is proven on kind only (PT-341).",
+      "next": "Get the onboarding run's scheduled runs green, then take its GitHub and Slack path to the cloud runs (PT-341)."
+    },
+    {
+      "week": "2026-12-22",
+      "commit": "6e005c5",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "4.5 holds. New: two false failures after a laptop sleep are gone. The chaos drill waits for the API server's first answer (PT-346), and dbcanary's writer no longer counts sleep toward its time limit (PT-347). The Slack drill is green on the cloud push runs (PT-340). The upgrade drill's own tests no longer fail on a slow runner (PT-338).",
+      "gaps": "Partly fixed: the Slack drill is green on push runs, not yet on a scheduled one. Unchanged: a platform-bootstrap that differs from git's lands only at a cluster.sh up by hand. The platform and decoy drills run from launchd on the laptop, so on kind only. A foundation change is applied by hand; one waits now (issue 1066). Tools use the admin login with no SSO.",
+      "next": "Land a changed platform-bootstrap without a hand cluster.sh up, so the last hand step in the deploy path goes."
     }
   ],
   "meta": [
