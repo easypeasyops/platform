@@ -1,8 +1,8 @@
 """scripts/check-apps.py step 9 (PT-336): an app's alert rules are scoped to the app's namespaces.
 
 A rule whose selectors carry no `namespace` matcher limiting them to the app's own namespaces
-sees every app's series, so another app's outage can fire it (or hide in it). Step 9 only
-warns (`::warning::`), it never adds to `errors`. Scoped means a `namespace` matcher that is
+sees every app's series, so another app's outage can fire it (or hide in it). Step 9 fails
+on each such rule. Scoped means a `namespace` matcher that is
 `=` a namespace of the app, or `=~` a regex starting `<app>-` with no top-level `|` that fully
 matches one of the app's namespaces and none of the others. `platform:` series are cluster-wide
 by design and exempt.
@@ -163,30 +163,21 @@ def _rule_doc() -> dict[str, Any]:
     }
 
 
-def test_warn_unscoped_rules_warns_once_per_unscoped_rule_and_adds_no_error(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_each_unscoped_rule_fails_the_check_once() -> None:
     deployment = {"kind": "Deployment", "metadata": {"name": "shortly"}, "spec": {}}
-    messages = check_apps.warn_unscoped_rules(
-        "apps/shortly/prod", APP, [deployment, _rule_doc()], OWN, OTHERS
-    )
+    check_apps.check_rule_scope("apps/shortly/prod", APP, [deployment, _rule_doc()], OWN, OTHERS)
 
-    assert len(messages) == 2
-    loose, record = messages
+    assert len(check_apps.errors) == 2
+    loose, record = check_apps.errors
     assert "apps/shortly/prod" in loose
     assert "Loose" in loose
     assert "load_shed_total" in loose
     assert "loose:ratio" in record
     assert "http_requests_total" in record
-    assert not any("Scoped" in m for m in messages)
-    err = capsys.readouterr().err
-    assert err.count("::warning::") == 2
-    assert f"::warning::{loose}" in err
-    assert f"::warning::{record}" in err
-    assert check_apps.errors == []
+    assert not any("Scoped" in e for e in check_apps.errors)
 
 
-def test_warn_unscoped_rules_ignores_other_kinds(capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_rule_scope_check_ignores_other_kinds() -> None:
     deployment = {"kind": "Deployment", "metadata": {"name": "shortly"}, "spec": {}}
-    assert check_apps.warn_unscoped_rules("apps/shortly/prod", APP, [deployment], OWN, OTHERS) == []
-    assert capsys.readouterr().err == ""
+    check_apps.check_rule_scope("apps/shortly/prod", APP, [deployment], OWN, OTHERS)
+    assert check_apps.errors == []

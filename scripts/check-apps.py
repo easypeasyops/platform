@@ -37,7 +37,7 @@ unroutedApps (apps/unrouted-apps.yaml), which says why; an ops environment's nee
 app's own namespaces (PT-336): `=` one of them, or `=~` a regex starting `<app>-` that matches
 one of them and no other app's. Without it a rule reads every app's series of that name, and
 fires for their namespaces under this app's name. The platform's cluster-wide series
-(`platform:*`) need none. Only a warning for now: the apps are migrating.
+(`platform:*`) need none.
 """
 
 import argparse
@@ -221,12 +221,10 @@ def _top_level_or(regex: str) -> bool:
     return False
 
 
-def warn_unscoped_rules(
+def check_rule_scope(
     where: str, app: str, docs: list[Any], own: set[str], others: set[str]
-) -> list[str]:
-    """9. One warning per rule of the app's PrometheusRules with an unscoped selector. Only a
-    warning while the apps migrate (PT-336): it never adds to `errors`."""
-    warnings = []
+) -> None:
+    """9. One error per rule of the app's PrometheusRules with an unscoped selector (PT-336)."""
     for doc in (d for d in docs if d["kind"] == "PrometheusRule"):
         for group in doc["spec"]["groups"]:
             for rule in group["rules"]:
@@ -237,13 +235,11 @@ def warn_unscoped_rules(
                 if not selectors:
                     continue
                 name = rule.get("alert") or rule.get("record")
-                msg = (
-                    f"{where}: {doc['metadata']['name']} {name} reads {', '.join(selectors)} "
-                    f'without a namespace matcher for {app}\'s namespaces (namespace=~"{app}-.*")'
+                fail(
+                    where,
+                    f"{doc['metadata']['name']} {name} reads {', '.join(selectors)} "
+                    f'without a namespace matcher for {app}\'s namespaces (namespace=~"{app}-.*")',
                 )
-                warnings.append(msg)
-                print(f"::warning::{msg}", file=sys.stderr)
-    return warnings
 
 
 def check(env_file: Path, out: Path) -> None:
@@ -325,7 +321,7 @@ def check(env_file: Path, out: Path) -> None:
     check_cluster_read(where, app, project, docs)
     every = {f"{f.parent.parent.name}-{f.stem}" for f in ROOT.glob("apps/*/envs/*.yaml")}
     own = {f"{app}-{f.stem}" for f in env_file.parent.glob("*.yaml")}
-    warn_unscoped_rules(where, app, docs, own, every - own)
+    check_rule_scope(where, app, docs, own, every - own)
     for route in (d for d in docs if d["kind"] == "HTTPRoute"):
         # No sectionName: every listener that admits the namespace, for an app's the users'.
         listener = route["spec"]["parentRefs"][0].get("sectionName", "http")
