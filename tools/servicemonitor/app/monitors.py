@@ -108,9 +108,7 @@ async def _prometheus() -> list[dict[str, Any]]:
     return targets
 
 
-def _join(
-    kubernetes: dict[str, Any] | None, targets: list[dict[str, Any]] | None
-) -> dict[str, Any]:
+def join(kubernetes: dict[str, Any] | None, targets: list[dict[str, Any]] | None) -> dict[str, Any]:
     by_monitor: dict[str, list[dict[str, Any]]] = {}
     for target in targets or []:
         monitor = "/".join(target["scrapePool"].split("/")[:3])
@@ -190,6 +188,6 @@ async def _read() -> dict[str, Any]:
         )
     )
     data = {name: _last_good[name][1] if name in _last_good else None for name in sources}
-    model = {"sources": sources, **_join(data["kubernetes"], data["prometheus"])}
+    model = {"sources": sources, **join(data["kubernetes"], data["prometheus"])}
     _cache = (time.monotonic(), model)
     return model

@@ -41,6 +41,7 @@ import math
 import time
 from collections.abc import Awaitable, Callable
 from datetime import datetime
+from functools import partial
 from typing import Any
 from urllib.parse import quote
 
@@ -117,31 +118,35 @@ async def _get(path: str, **params: str) -> Any:
     return response.raise_for_status().json()["data"]
 
 
-async def _query(promql: str, at: datetime | None) -> Any:
+async def query(promql: str, at: datetime | None) -> Any:
     return await _get("/api/v1/query", **upstream.query(promql, at))
+
+
+def alert(labels: dict[str, str], active_at: str, annotations: dict[str, str]) -> dict[str, Any]:
+    return {
+        "name": labels["alertname"],
+        "severity": labels.get("severity"),
+        "active_at": active_at,
+        "summary": annotations.get("summary"),
+        "runbook_url": annotations.get("runbook_url"),
+        "labels": labels,
+        # Under Prometheus's own address: its alerts page, filtered to this alert's rule.
+        "prometheus_path": f"/alerts?search={quote(labels['alertname'])}",
+    }
 
 
 async def _alerts() -> list[dict[str, Any]]:
     return [
-        {
-            "name": alert["labels"]["alertname"],
-            "severity": alert["labels"].get("severity"),
-            "active_at": alert["activeAt"],
-            "summary": alert["annotations"].get("summary"),
-            "runbook_url": alert["annotations"].get("runbook_url"),
-            "labels": alert["labels"],
-            # Under Prometheus's own address: its alerts page, filtered to this alert's rule.
-            "prometheus_path": f"/alerts?search={quote(alert['labels']['alertname'])}",
-        }
-        for alert in (await _get("/api/v1/alerts"))["alerts"]
-        if alert["state"] == "firing"  # not pending: nobody has been told yet
-        and alert["labels"]["alertname"] != ALWAYS_FIRING
+        alert(a["labels"], a["activeAt"], a["annotations"])
+        for a in (await _get("/api/v1/alerts"))["alerts"]
+        if a["state"] == "firing"  # not pending: nobody has been told yet
+        and a["labels"]["alertname"] != ALWAYS_FIRING
     ]
 
 
 async def _budgets(at: datetime | None = None) -> list[dict[str, Any]]:
     budgets = []
-    for series in (await _query(BUDGET_QUERY, at))["result"]:
+    for series in (await query(BUDGET_QUERY, at))["result"]:
         remaining = float(series["value"][1])
         budgets.append(
             {
@@ -158,7 +163,7 @@ async def _replicas(at: datetime | None = None) -> dict[str, dict[str, int]]:
     """Per namespace with a workload (REPLICAS): `ready`, `desired`, `short` and
     `none` (workloads)."""
     found: dict[str, dict[str, int]] = {}
-    answers = await asyncio.gather(*(_query(q, at) for q in REPLICAS.values()))
+    answers = await asyncio.gather(*(query(q, at) for q in REPLICAS.values()))
     for key, answer in zip(REPLICAS, answers, strict=True):
         for series in answer["result"]:
             counts = found.setdefault(series["metric"]["namespace"], dict.fromkeys(REPLICAS, 0))
@@ -167,16 +172,25 @@ async def _replicas(at: datetime | None = None) -> dict[str, dict[str, int]]:
 
 
 async def _containers(at: datetime | None = None) -> dict[str, Any]:
-    async def query(promql: str) -> list[dict[str, Any]]:
-        return (await _query(promql, at))["result"]  # type: ignore[no-any-return]
+    async def ask(promql: str) -> list[dict[str, Any]]:
+        return (await query(promql, at))["result"]  # type: ignore[no-any-return]
 
-    return await containers.read(query)
+    return await containers.read(ask)
 
 
 async def _cronjobs(at: datetime | None = None) -> dict[str, list[dict[str, Any]]]:
     """Per namespace with a CronJob, each one's row (app/cronjobs.py)."""
-    answers = await asyncio.gather(*(_query(q, at) for q in cronjobs.QUERIES.values()))
+    answers = await asyncio.gather(*(query(q, at) for q in cronjobs.QUERIES.values()))
     return cronjobs.shape(dict(zip(cronjobs.QUERIES, answers, strict=True)))
+
+
+# The sources Prometheus answers for a past moment too (app/past.py), by name.
+PAST: dict[str, Callable[[datetime | None], Awaitable[Any]]] = {
+    "slo": _budgets,
+    "replicas": _replicas,
+    "containers": _containers,
+    "cronjobs": _cronjobs,
+}
 
 
 async def _sources() -> dict[str, Any]:
@@ -187,10 +201,7 @@ async def _read() -> dict[str, Any]:
     global _cache
     fetches: dict[str, Callable[[], Awaitable[Any]]] = {
         "alerts": _alerts,
-        "slo": _budgets,
-        "replicas": _replicas,
-        "containers": _containers,
-        "cronjobs": _cronjobs,
+        **{source: partial(fetch, None) for source, fetch in PAST.items()},
     }
     answers = await asyncio.gather(
         *(monitors.read_source(_last_good, source, fetch) for source, fetch in fetches.items())
@@ -248,14 +259,23 @@ async def read(fresh: bool = False) -> dict[str, Any]:
         await asyncio.gather(monitors.read(fresh=True), _read())
     model = await monitors.read()
     sources = await _sources()
-    alerts = _last_good["alerts"][1] if "alerts" in _last_good else None
-    budgets = _last_good["slo"][1] if "slo" in _last_good else None
-    replicas = _last_good["replicas"][1] if "replicas" in _last_good else None
-    found = _last_good["containers"][1] if "containers" in _last_good else None
-    crons = _last_good["cronjobs"][1] if "cronjobs" in _last_good else None
+    data = {source: answer for source, (_, answer) in _last_good.items()}
+    kubernetes, targets = monitors.last_good("kubernetes"), monitors.last_good("prometheus")
+    return compose(model, sources, data, kubernetes, targets)
+
+
+def compose(
+    model: dict[str, Any],
+    sources: dict[str, Any],
+    data: dict[str, Any],
+    kubernetes: dict[str, Any] | None,
+    targets: list[dict[str, Any]] | None,
+) -> dict[str, Any]:
+    """The read model over the monitors' `model`: `data` is what each source last answered
+    (one that never has is missing), `kubernetes` and `targets` what the monitors' did."""
+    alerts, budgets = data.get("alerts"), data.get("slo")
     # What the monitors' model leaves out: each namespace's labels, each target's labels.
-    labels = (monitors.last_good("kubernetes") or {}).get("labels", {})
-    targets = monitors.last_good("prometheus")
+    labels = (kubernetes or {}).get("labels", {})
     scraped: dict[str, list[dict[str, str]]] = {}
     for target in targets or []:
         monitor = "/".join(target["scrapePool"].split("/")[:3])
@@ -307,9 +327,9 @@ async def read(fresh: bool = False) -> dict[str, Any]:
             "lowest_budget": None if budgets is None else lowest(budgets),
         },
         "namespaces": namespaces,
-        "replicas": replicas,
-        "containers": found,
-        "cronjobs": crons,  # per namespace with one; None: unknown
+        "replicas": data.get("replicas"),
+        "containers": data.get("containers"),
+        "cronjobs": data.get("cronjobs"),  # per namespace with one; None: unknown
         "unattached": None
         if alerts is None or namespaces is None
         else [alert for i, alert in enumerate(alerts) if i not in attached],
