@@ -22,12 +22,12 @@ slos:
     objective: 0.995 # budget: 0.5% of requests, about 3.6 hours of full outage in 30 days
     sli:
       type: availability
-      selector: 'job="java-template", route!~"/healthz|/readyz|unmatched"'
+      selector: 'namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"'
 
   - name: java-template-latency
     description: The app answers in under 0.5 s
     objective: 0.99
     sli:
       type: latency
-      selector: 'job="java-template", route!~"/healthz|/readyz|unmatched"'
+      selector: 'namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"'
       threshold_seconds: 0.5 # must be a histogram bucket edge (RequestMetrics.java)

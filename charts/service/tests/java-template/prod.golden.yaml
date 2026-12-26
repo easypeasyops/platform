@@ -865,73 +865,73 @@ spec:
       labels:
         slo: java-template-availability
     - record: slo:sli_error:ratio_rate5m
-      expr: (sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[5m])) or 0 * sum by (namespace) (rate(http_requests_total{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[5m]))) / sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[5m]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[5m])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*",
+        job="java-template", route!~"/healthz|/readyz|unmatched"}[5m]))) / sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[5m]))
       labels:
         slo: java-template-availability
     - record: slo:sli_error:ratio_rate30m
-      expr: (sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[30m])) or 0 * sum by (namespace) (rate(http_requests_total{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[30m]))) / sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[30m]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[30m])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*",
+        job="java-template", route!~"/healthz|/readyz|unmatched"}[30m]))) / sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[30m]))
       labels:
         slo: java-template-availability
     - record: slo:sli_error:ratio_rate1h
-      expr: (sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[1h])) or 0 * sum by (namespace) (rate(http_requests_total{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[1h]))) / sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[1h]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[1h])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*",
+        job="java-template", route!~"/healthz|/readyz|unmatched"}[1h]))) / sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[1h]))
       labels:
         slo: java-template-availability
     - record: slo:sli_error:ratio_rate2h
-      expr: (sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[2h])) or 0 * sum by (namespace) (rate(http_requests_total{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[2h]))) / sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[2h]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[2h])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*",
+        job="java-template", route!~"/healthz|/readyz|unmatched"}[2h]))) / sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[2h]))
       labels:
         slo: java-template-availability
     - record: slo:sli_error:ratio_rate6h
-      expr: (sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[6h])) or 0 * sum by (namespace) (rate(http_requests_total{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[6h]))) / sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[6h]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[6h])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*",
+        job="java-template", route!~"/healthz|/readyz|unmatched"}[6h]))) / sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[6h]))
       labels:
         slo: java-template-availability
     - record: slo:sli_error:ratio_rate1d
-      expr: (sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[1d])) or 0 * sum by (namespace) (rate(http_requests_total{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[1d]))) / sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[1d]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[1d])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*",
+        job="java-template", route!~"/healthz|/readyz|unmatched"}[1d]))) / sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[1d]))
       labels:
         slo: java-template-availability
     - record: slo:sli_error:ratio_rate3d
-      expr: (sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[3d])) or 0 * sum by (namespace) (rate(http_requests_total{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[3d]))) / sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[3d]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[3d])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*",
+        job="java-template", route!~"/healthz|/readyz|unmatched"}[3d]))) / sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[3d]))
       labels:
         slo: java-template-availability
     - record: slo:sli_error:ratio_rate30d
-      expr: (sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[30d])) or 0 * sum by (namespace) (rate(http_requests_total{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[30d]))) / sum by (namespace) (rate(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[30d]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", status=~"5.."}[30d])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*",
+        job="java-template", route!~"/healthz|/readyz|unmatched"}[30d]))) / sum by (namespace) (rate(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[30d]))
       labels:
         slo: java-template-availability
     - record: slo:sli_events:increase1h
-      expr: sum by (namespace) (increase(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[1h]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[1h]))
       labels:
         slo: java-template-availability
     - record: slo:sli_events:increase6h
-      expr: sum by (namespace) (increase(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[6h]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[6h]))
       labels:
         slo: java-template-availability
     - record: slo:sli_events:increase1d
-      expr: sum by (namespace) (increase(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[1d]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[1d]))
       labels:
         slo: java-template-availability
     - record: slo:sli_events:increase3d
-      expr: sum by (namespace) (increase(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[3d]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[3d]))
       labels:
         slo: java-template-availability
     - record: slo:sli_events:increase30d
-      expr: sum by (namespace) (increase(http_requests_total{job="java-template", route!~"/healthz|/readyz|unmatched"}[30d]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[30d]))
       labels:
         slo: java-template-availability
     - record: slo:error_budget_remaining:ratio
-      expr: 1 - slo:sli_error:ratio_rate30d{slo="java-template-availability"} / 0.005
+      expr: 1 - slo:sli_error:ratio_rate30d{slo="java-template-availability", namespace=~"java-template-.*"} / 0.005
       labels:
         slo: java-template-availability
     - alert: JavaTemplateAvailabilityBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1h{slo="java-template-availability"} > 0.072 and slo:sli_error:ratio_rate5m{slo="java-template-availability"} > 0.072 and slo:sli_error:ratio_rate1h{slo="java-template-availability"} * slo:sli_events:increase1h{slo="java-template-availability"} >= 5)
-        or (slo:sli_error:ratio_rate6h{slo="java-template-availability"} > 0.03 and slo:sli_error:ratio_rate30m{slo="java-template-availability"} > 0.03 and slo:sli_error:ratio_rate6h{slo="java-template-availability"} * slo:sli_events:increase6h{slo="java-template-availability"} >= 5)
+        (slo:sli_error:ratio_rate1h{slo="java-template-availability", namespace=~"java-template-.*"} > 0.072 and slo:sli_error:ratio_rate5m{slo="java-template-availability", namespace=~"java-template-.*"} > 0.072 and slo:sli_error:ratio_rate1h{slo="java-template-availability", namespace=~"java-template-.*"} * slo:sli_events:increase1h{slo="java-template-availability", namespace=~"java-template-.*"} >= 5)
+        or (slo:sli_error:ratio_rate6h{slo="java-template-availability", namespace=~"java-template-.*"} > 0.03 and slo:sli_error:ratio_rate30m{slo="java-template-availability", namespace=~"java-template-.*"} > 0.03 and slo:sli_error:ratio_rate6h{slo="java-template-availability", namespace=~"java-template-.*"} * slo:sli_events:increase6h{slo="java-template-availability", namespace=~"java-template-.*"} >= 5)
       for: 2m
       labels:
         severity: page
@@ -942,8 +942,8 @@ spec:
         runbook_url: https://github.com/easypeasyops/app-template/blob/main/README.md#slo-burn-rate-alerts
     - alert: JavaTemplateAvailabilityBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1d{slo="java-template-availability"} > 0.015 and slo:sli_error:ratio_rate2h{slo="java-template-availability"} > 0.015 and slo:sli_error:ratio_rate1d{slo="java-template-availability"} * slo:sli_events:increase1d{slo="java-template-availability"} >= 5)
-        or (slo:sli_error:ratio_rate3d{slo="java-template-availability"} > 0.005 and slo:sli_error:ratio_rate6h{slo="java-template-availability"} > 0.005 and slo:sli_error:ratio_rate3d{slo="java-template-availability"} * slo:sli_events:increase3d{slo="java-template-availability"} >= 5)
+        (slo:sli_error:ratio_rate1d{slo="java-template-availability", namespace=~"java-template-.*"} > 0.015 and slo:sli_error:ratio_rate2h{slo="java-template-availability", namespace=~"java-template-.*"} > 0.015 and slo:sli_error:ratio_rate1d{slo="java-template-availability", namespace=~"java-template-.*"} * slo:sli_events:increase1d{slo="java-template-availability", namespace=~"java-template-.*"} >= 5)
+        or (slo:sli_error:ratio_rate3d{slo="java-template-availability", namespace=~"java-template-.*"} > 0.005 and slo:sli_error:ratio_rate6h{slo="java-template-availability", namespace=~"java-template-.*"} > 0.005 and slo:sli_error:ratio_rate3d{slo="java-template-availability", namespace=~"java-template-.*"} * slo:sli_events:increase3d{slo="java-template-availability", namespace=~"java-template-.*"} >= 5)
       for: 15m
       labels:
         severity: ticket
@@ -959,73 +959,73 @@ spec:
       labels:
         slo: java-template-latency
     - record: slo:sli_error:ratio_rate5m
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[5m])) / sum by (namespace) (rate(http_request_duration_seconds_count{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[5m])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[5m])) / sum by (namespace)
+        (rate(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[5m])))
       labels:
         slo: java-template-latency
     - record: slo:sli_error:ratio_rate30m
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[30m])) / sum by (namespace) (rate(http_request_duration_seconds_count{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[30m])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[30m])) / sum by (namespace)
+        (rate(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[30m])))
       labels:
         slo: java-template-latency
     - record: slo:sli_error:ratio_rate1h
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[1h])) / sum by (namespace) (rate(http_request_duration_seconds_count{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[1h])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[1h])) / sum by (namespace)
+        (rate(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[1h])))
       labels:
         slo: java-template-latency
     - record: slo:sli_error:ratio_rate2h
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[2h])) / sum by (namespace) (rate(http_request_duration_seconds_count{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[2h])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[2h])) / sum by (namespace)
+        (rate(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[2h])))
       labels:
         slo: java-template-latency
     - record: slo:sli_error:ratio_rate6h
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[6h])) / sum by (namespace) (rate(http_request_duration_seconds_count{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[6h])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[6h])) / sum by (namespace)
+        (rate(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[6h])))
       labels:
         slo: java-template-latency
     - record: slo:sli_error:ratio_rate1d
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[1d])) / sum by (namespace) (rate(http_request_duration_seconds_count{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[1d])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[1d])) / sum by (namespace)
+        (rate(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[1d])))
       labels:
         slo: java-template-latency
     - record: slo:sli_error:ratio_rate3d
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[3d])) / sum by (namespace) (rate(http_request_duration_seconds_count{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[3d])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[3d])) / sum by (namespace)
+        (rate(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[3d])))
       labels:
         slo: java-template-latency
     - record: slo:sli_error:ratio_rate30d
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[30d])) / sum by (namespace) (rate(http_request_duration_seconds_count{job="java-template",
-        route!~"/healthz|/readyz|unmatched"}[30d])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched", le="0.5"}[30d])) / sum by (namespace)
+        (rate(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[30d])))
       labels:
         slo: java-template-latency
     - record: slo:sli_events:increase1h
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{job="java-template", route!~"/healthz|/readyz|unmatched"}[1h]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[1h]))
       labels:
         slo: java-template-latency
     - record: slo:sli_events:increase6h
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{job="java-template", route!~"/healthz|/readyz|unmatched"}[6h]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[6h]))
       labels:
         slo: java-template-latency
     - record: slo:sli_events:increase1d
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{job="java-template", route!~"/healthz|/readyz|unmatched"}[1d]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[1d]))
       labels:
         slo: java-template-latency
     - record: slo:sli_events:increase3d
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{job="java-template", route!~"/healthz|/readyz|unmatched"}[3d]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[3d]))
       labels:
         slo: java-template-latency
     - record: slo:sli_events:increase30d
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{job="java-template", route!~"/healthz|/readyz|unmatched"}[30d]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"java-template-.*", job="java-template", route!~"/healthz|/readyz|unmatched"}[30d]))
       labels:
         slo: java-template-latency
     - record: slo:error_budget_remaining:ratio
-      expr: 1 - slo:sli_error:ratio_rate30d{slo="java-template-latency"} / 0.01
+      expr: 1 - slo:sli_error:ratio_rate30d{slo="java-template-latency", namespace=~"java-template-.*"} / 0.01
       labels:
         slo: java-template-latency
     - alert: JavaTemplateLatencyBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1h{slo="java-template-latency"} > 0.144 and slo:sli_error:ratio_rate5m{slo="java-template-latency"} > 0.144 and slo:sli_error:ratio_rate1h{slo="java-template-latency"} * slo:sli_events:increase1h{slo="java-template-latency"} >= 5)
-        or (slo:sli_error:ratio_rate6h{slo="java-template-latency"} > 0.06 and slo:sli_error:ratio_rate30m{slo="java-template-latency"} > 0.06 and slo:sli_error:ratio_rate6h{slo="java-template-latency"} * slo:sli_events:increase6h{slo="java-template-latency"} >= 5)
+        (slo:sli_error:ratio_rate1h{slo="java-template-latency", namespace=~"java-template-.*"} > 0.144 and slo:sli_error:ratio_rate5m{slo="java-template-latency", namespace=~"java-template-.*"} > 0.144 and slo:sli_error:ratio_rate1h{slo="java-template-latency", namespace=~"java-template-.*"} * slo:sli_events:increase1h{slo="java-template-latency", namespace=~"java-template-.*"} >= 5)
+        or (slo:sli_error:ratio_rate6h{slo="java-template-latency", namespace=~"java-template-.*"} > 0.06 and slo:sli_error:ratio_rate30m{slo="java-template-latency", namespace=~"java-template-.*"} > 0.06 and slo:sli_error:ratio_rate6h{slo="java-template-latency", namespace=~"java-template-.*"} * slo:sli_events:increase6h{slo="java-template-latency", namespace=~"java-template-.*"} >= 5)
       for: 2m
       labels:
         severity: page
@@ -1036,8 +1036,8 @@ spec:
         runbook_url: https://github.com/easypeasyops/app-template/blob/main/README.md#slo-burn-rate-alerts
     - alert: JavaTemplateLatencyBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1d{slo="java-template-latency"} > 0.03 and slo:sli_error:ratio_rate2h{slo="java-template-latency"} > 0.03 and slo:sli_error:ratio_rate1d{slo="java-template-latency"} * slo:sli_events:increase1d{slo="java-template-latency"} >= 5)
-        or (slo:sli_error:ratio_rate3d{slo="java-template-latency"} > 0.01 and slo:sli_error:ratio_rate6h{slo="java-template-latency"} > 0.01 and slo:sli_error:ratio_rate3d{slo="java-template-latency"} * slo:sli_events:increase3d{slo="java-template-latency"} >= 5)
+        (slo:sli_error:ratio_rate1d{slo="java-template-latency", namespace=~"java-template-.*"} > 0.03 and slo:sli_error:ratio_rate2h{slo="java-template-latency", namespace=~"java-template-.*"} > 0.03 and slo:sli_error:ratio_rate1d{slo="java-template-latency", namespace=~"java-template-.*"} * slo:sli_events:increase1d{slo="java-template-latency", namespace=~"java-template-.*"} >= 5)
+        or (slo:sli_error:ratio_rate3d{slo="java-template-latency", namespace=~"java-template-.*"} > 0.01 and slo:sli_error:ratio_rate6h{slo="java-template-latency", namespace=~"java-template-.*"} > 0.01 and slo:sli_error:ratio_rate3d{slo="java-template-latency", namespace=~"java-template-.*"} * slo:sli_events:increase3d{slo="java-template-latency", namespace=~"java-template-.*"} >= 5)
       for: 15m
       labels:
         severity: ticket
