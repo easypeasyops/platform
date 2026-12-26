@@ -57,8 +57,8 @@ on it, an SLO whose budget is spent. Below it, the Unknown ones and the Healthy 
 Under the table, the last 24 hours, the platform components, the environments and the radar
 sit two by two.
 
-The Overview tab is the same data at a glance: a table with a row per namespace, marked by
-its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
+The Overview tab is the same data at a glance: a table with a row per namespace that has a
+monitor, a workload or a CronJob (PT-360), marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
 an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy), whose
 name links to the Monitors tab filtered to it, and a column per signal: its scrape targets,
 a square each (down marked with a ×) that links to its monitor's row, pods ready, restarts,
@@ -71,11 +71,17 @@ search API; egress to api.github.com in `deploy/envs/ops.yaml`), and an hour the
 agent merged in is ringed: its PR titles start `oncall: ` (PT-230), a person's don't. What the page doesn't
 know is Unknown, never Healthy.
 
+A namespace without a monitor is marked by its pods, containers and CronJobs alone. An
+app's says "no monitor" where its targets would be: a note, never a problem by itself, so
+it isn't in `/api/problems`. Its row links to its group on the Monitors tab, which lists its
+CronJobs and no monitor.
+
 Each row, and each namespace's group on the Monitors tab, also says its pods ready against
 desired: its Deployments', StatefulSets' and Argo Rollouts' replicas and its CloudNativePG
 databases' instances, from kube-state-metrics and the Rollouts controller in Prometheus
-(four queries, `REPLICAS` in `app/status.py`; Jobs and CronJobs are left out, and so is a
-suspended app's database). A workload with none ready makes it Down at once; one short for the whole
+(four queries, `REPLICAS` in `app/status.py`; Jobs and CronJobs are left out, and so are a
+suspended app's database and a restore drill's scratch one, which has nothing ready while
+it restores: the drill's CronJob says whether it worked). A workload with none ready makes it Down at once; one short for the whole
 last minute makes it Alert (`min_over_time` over a 1m subquery, in PromQL), so a rollout's
 brief dip shows in the count only.
 
@@ -209,7 +215,7 @@ the OFL), are served by the app at `/static`, so a page asks nothing of a font C
 
 What is wrong now, for a script or an agent (PT-226): a JSON list, empty when nothing is.
 It is built from the same rows, pods, CronJobs and alerts the Overview marks, by the same
-rules. The Overview counts the list under its verdict from its cached read, so its count can
+rules, so a namespace without a monitor counts too (PT-360). The Overview counts the list under its verdict from its cached read, so its count can
 be one refresh behind.
 
 ```bash

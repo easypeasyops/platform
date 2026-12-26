@@ -37,6 +37,10 @@ def rows(text: str) -> dict[str, str]:
     return {re.findall(r'href=".*?">(.*?)</a>', row)[0]: row for row in found}
 
 
+# The recording's namespaces with a monitor, in the table's order; the ones without are
+# tests/test_unmonitored.py's.
+MONITORED = ["aipostit-prod", "aipostit-staging", "argocd", "monitoring"]
+
 # The table's columns, as each cell is said: its column's name, then what it says.
 COLUMNS = ("", "", "", "pods", "restarts", "memory", "cron", "alerts", "SLO")
 
@@ -72,7 +76,8 @@ def squares(text: str, namespace: str) -> list[tuple[str, str, str, str]]:
 
 def test_one_tile_per_namespace_apps_first_marked_by_its_worst_monitor() -> None:
     text = page()
-    assert tiles(text) == {
+    shown = tiles(text)
+    assert {name: shown[name] for name in MONITORED} == {
         # An alert that is only in the namespace is counted, but it is the budget, spent,
         # that marks these two.
         "aipostit-prod": (
@@ -98,7 +103,7 @@ def test_one_tile_per_namespace_apps_first_marked_by_its_worst_monitor() -> None
             "monitoring Platform · Alert · 5/5 up · pods 7/7 · alerts 1",
         ),
     }
-    assert list(tiles(text)) == ["aipostit-prod", "aipostit-staging", "argocd", "monitoring"]
+    assert [name for name in shown if name in MONITORED] == MONITORED
     # The same shell as the Monitors tab: its summary line, and no notice.
     assert "<b>14 / 14</b> targets up" in text
     assert '<b class="warn">2</b> alerts firing</span>' in text
@@ -141,7 +146,7 @@ def test_every_target_is_a_square_that_names_its_monitor_endpoint_and_state() ->
         )
         for pod in (32, 8)
     ]
-    assert [len(squares(text, ns)) for ns in tiles(text)] == [2, 1, 6, 5]
+    assert [len(squares(text, ns)) for ns in MONITORED] == [2, 1, 6, 5]
     assert text.count('<a class="square ') == 14  # the summary line's 14 targets
     # Hovering shows what the link says.
     assert all(
@@ -215,7 +220,8 @@ def test_every_row_says_its_state_and_every_square_is_a_link_that_does(cluster: 
     text = page()
     # The table's header names each column, so a screen reader says it with each cell.
     assert '<th scope="col">State</th>' in text
-    assert {said.split(" · ")[1] for _, _, said in tiles(text).values()} == {"Down", "Alert"}
+    shown = tiles(text)
+    assert {shown[ns][2].split(" · ")[1] for ns in MONITORED} == {"Down", "Alert"}
     squares_said = [
         text_of(body)
         for row in rows(text).values()
@@ -299,7 +305,7 @@ def test_the_verdict_says_what_needs_you_down_first_and_why() -> None:
         "Alert aipostit-staging namespace SLO aipostit-latency budget at -769%",
         "Alert monitoring namespace firing PrometheusDuplicateTimestamps",
     ]
-    assert rest.endswith("Healthy: argocd")
+    assert "argocd" in rest.split("Healthy: ")[1].split(" , ")
 
 
 def test_a_target_down_puts_its_namespace_in_the_verdict_with_how_many(cluster: Cluster) -> None:
@@ -308,7 +314,7 @@ def test_a_target_down_puts_its_namespace_in_the_verdict_with_how_many(cluster: 
     )
     _, needs, rest = verdict(page())
     assert "Down argocd namespace 1 of 6 targets not up" in needs
-    assert "Healthy" not in rest
+    assert "argocd" not in rest.split("Healthy: ")[1].split(" , ")
 
 
 def test_the_verdict_s_sentence_counts_what_needs_you() -> None:

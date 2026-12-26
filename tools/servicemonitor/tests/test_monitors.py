@@ -239,5 +239,5 @@ def test_in_a_pod_it_sends_the_service_account_token(
 def test_the_route_serves_the_model() -> None:
     response = TestClient(app).get("/api/monitors")
     assert response.status_code == 200
-    assert set(response.json()) == {"sources", "namespaces", "unclaimed"}
+    assert set(response.json()) == {"sources", "namespaces", "apps", "unclaimed"}
     assert len(response.json()["namespaces"]) == 3
