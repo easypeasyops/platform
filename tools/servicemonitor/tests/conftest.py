@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 import pytest
 
-from app import changes, environments, graph, history, netpol, radar, refresh, skills
+from app import changes, environments, graph, groups, history, netpol, radar, refresh, skills
 
 
 @pytest.fixture
@@ -203,4 +203,27 @@ def argocd(monkeypatch: pytest.MonkeyPatch) -> Iterator[ArgoCD]:
     fake = ArgoCD()
     monkeypatch.setattr(changes, "transport", httpx.MockTransport(fake))
     monkeypatch.setattr(changes, "_cache", {})
+    yield fake
+
+
+class Scrapes:
+    """app/groups.py's query: the times Prometheus scraped itself. None unless a test sets
+    `times`, or `down`."""
+
+    def __init__(self) -> None:
+        self.times: list[int] = []
+        self.down = False
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if self.down:
+            raise httpx.ConnectError("connection refused")
+        series = {"metric": {}, "values": [[t, "1"] for t in self.times]}
+        return httpx.Response(200, json={"data": {"result": [series]}})
+
+
+@pytest.fixture(autouse=True)
+def scrapes(monkeypatch: pytest.MonkeyPatch) -> Iterator[Scrapes]:
+    fake = Scrapes()
+    monkeypatch.setattr(groups, "transport", httpx.MockTransport(fake))
+    monkeypatch.setattr(groups, "_cache", None)
     yield fake

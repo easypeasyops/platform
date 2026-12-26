@@ -40,6 +40,14 @@ def test_a_past_page_has_nothing_that_is_only_about_now() -> None:
         assert now not in text
 
 
+def test_a_past_page_lists_every_item_ungrouped_and_says_so() -> None:
+    """app/groups.py needs the problems' starts, which are the live page's (PT-363)."""
+    text = page(URL)
+    assert '<ul class="needs">' in text
+    assert 'class="cause"' not in text
+    assert "which problems began together" in text
+
+
 def test_a_moment_without_data_is_unknown_never_healthy(then: Then) -> None:
     then.up = []
     text = page(URL)

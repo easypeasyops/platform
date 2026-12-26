@@ -11,9 +11,10 @@
 {% set v = verdict %}
 <section class="verdict {{ v.tone }}" aria-labelledby="verdict">
 <h2 id="verdict">{{ v.headline }}</h2>
-{% if v.needs %}<ul class="needs">
-{% for n in v.needs %}<li class="{{ n.tone }}"><span class="pill {{ n.tone }}">{{ n.word }}</span><a{% if n.kind == "namespace" %} class="mono"{% endif %} href="{{ n.href }}">{{ n.name }}</a><span class="kind">{{ n.kind }}</span><span class="why">{{ n.why | join(", ") or "see its line below" }}</span>{% if n.changed %}{% with c = n.changed %}{% include "_changed.html" %}{% endwith %}{% endif %}</li>
-{% endfor %}</ul>{% endif %}
+{% for g in folded.groups %}{% include "_group.html" %}{% endfor %}
+{% if folded.apart %}<ul class="needs">
+{% for n in folded.apart %}{% include "_need.html" %}{% endfor %}</ul>{% endif %}
+{% if folded.unknown %}<p class="rest">The laptop's wakes are unknown, so nothing is grouped under one: {{ folded.unknown }}</p>{% endif %}
 {% if v.unknown %}<p class="rest">Unknown, a source isn't answering: {% for u in v.unknown %}<a{% if u.kind == "namespace" %} class="mono"{% endif %} href="{{ u.href }}">{{ u.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
 {% if v.healthy %}<p class="rest">Healthy: {% for h in v.healthy %}<a class="mono" href="{{ h.href }}">{{ h.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
 {% if not at %}<p class="rest api">{{ api_problems | length }} {{ "problem" if api_problems | length == 1 else "problems" }} as JSON, for a script: <a class="mono" href="/api/problems">/api/problems</a></p>{% endif %}
