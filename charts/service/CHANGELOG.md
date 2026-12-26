@@ -7,6 +7,15 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## 1.14.0
+
+A database with backups on requests 100m CPU for its backup sidecar (the ObjectStore's
+`instanceSidecarConfiguration`, PT-348). It requested none, so on a busy node, as when a drained
+node's pods start, a failover's new primary waited up to 5 s for each of the 4 or 5 files it
+looks up in the bucket before it opens. Nothing for an app to change. Its database's pods are
+replaced once when it moves to this version: with one instance the database is away while its
+pod restarts, with two or more it fails over.
+
 ## 1.13.0
 
 The migration Job's and each CronJob's pod get what the app's pod has (PT-327): the
