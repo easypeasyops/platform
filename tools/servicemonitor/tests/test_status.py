@@ -17,7 +17,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import containers, cronjobs, history, monitors, status
+from app import components, containers, cronjobs, history, monitors, status
 from app.main import app
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -128,6 +128,18 @@ def cluster(monkeypatch: pytest.MonkeyPatch) -> Iterator[Cluster]:
         monkeypatch.setattr(module, "_last_good", {})
     monkeypatch.setattr(history, "_cache", None)
     yield cluster
+
+
+@pytest.fixture
+def healthy(cluster: Cluster, monkeypatch: pytest.MonkeyPatch) -> Cluster:
+    """The recording with nothing wrong: no alert, every budget half left, and none of the
+    platform components, whose monitors it doesn't have."""
+    cluster.alerts.clear()
+    for series in cluster.budgets:
+        series["value"][1] = "0.5"
+    monkeypatch.setattr(components, "COMPONENTS", [])
+    monkeypatch.setattr(components, "_cache", None)
+    return cluster
 
 
 def read() -> dict[str, Any]:

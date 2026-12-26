@@ -17,10 +17,12 @@ from playwright.sync_api import Browser, Page, Route, ViewportSize, expect, sync
 
 from app.main import app
 from tests import test_status
+from tests.test_status import Cluster
 
 cluster = test_status.cluster  # the monitors' recording behind every tab
+healthy = test_status.healthy
 ORIGIN = "http://servicemonitor.test"
-TABS = ["/", "/monitors", "/graph", "/skills", "/learn"]
+TABS = ["/", "/monitors", "/graph", "/skills", "/radar", "/learn"]
 WIDTHS: dict[str, ViewportSize] = {
     "desktop": {"width": 1440, "height": 900},
     "phone": {"width": 390, "height": 844},
@@ -105,6 +107,62 @@ def test_nothing_overlaps_or_overflows(page: Page, tab: str, width: str) -> None
     assert response is not None and response.ok
     page.evaluate("document.fonts.ready")  # the app's own fonts, as people see the page
     assert page.evaluate(PROBLEMS) == []
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+@pytest.mark.parametrize("down", [False, True])
+def test_the_overview_folded_and_unfolded_lays_out(
+    page: Page, healthy: Cluster, down: bool, width: str
+) -> None:
+    """Everything healthy, and one namespace Down; each as it is served, then with every
+    panel open."""
+    if down:
+        healthy.targets[0]["health"] = "down"
+    page.set_viewport_size(WIDTHS[width])
+    page.goto(ORIGIN)
+    page.evaluate("document.fonts.ready")
+    assert page.locator(".nstable").is_visible() is down
+    assert page.evaluate(PROBLEMS) == []
+    page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true })")
+    assert page.locator(".nstable").is_visible()
+    assert page.evaluate(PROBLEMS) == []
+
+
+def refreshed(page: Page) -> None:
+    """The next refresh, landed: it brings a new #live."""
+    page.evaluate("document.getElementById('live').dataset.old = ''")
+    page.clock.run_for(15_000)
+    expect(page.locator("#live")).not_to_have_attribute("data-old", "")
+
+
+def test_a_refresh_keeps_what_the_reader_opened_and_folds_the_rest(
+    page: Page, healthy: Cluster, uncached: None
+) -> None:
+    namespaces, components = page.locator("#fold-namespaces"), page.locator("#fold-components")
+    page.clock.install()
+    page.goto(ORIGIN)
+    components.locator("summary").click()
+    refreshed(page)
+    expect(components).to_have_attribute("open", "")  # the reader's, over the page's fold
+    expect(namespaces).not_to_have_attribute("open", "")
+
+    healthy.targets[0]["health"] = "down"
+    refreshed(page)
+    expect(namespaces).to_have_attribute("open", "")  # a problem opens it
+    namespaces.locator("summary").first.click()
+    refreshed(page)
+    expect(namespaces).not_to_have_attribute("open", "")  # the reader closed it
+
+    healthy.targets[0]["health"] = "up"
+    refreshed(page)
+    healthy.targets[0]["health"] = "down"
+    refreshed(page)
+    expect(namespaces).to_have_attribute("open", "")  # a new problem opens it again
+
+    healthy.targets[0]["health"] = "up"
+    refreshed(page)
+    expect(namespaces).not_to_have_attribute("open", "")  # healthy again, not the reader's
+    expect(components).to_have_attribute("open", "")
 
 
 def test_a_page_that_stopped_refreshing_says_so_until_the_next_answer(page: Page) -> None:

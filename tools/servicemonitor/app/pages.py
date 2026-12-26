@@ -713,6 +713,12 @@ def skills(model: dict[str, Any], status: dict[str, Any], now: datetime) -> dict
     return {**_shell(model, status, every), "tab": "skills"}
 
 
+def radar(model: dict[str, Any], status: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """The Radar tab's shell (its scores are app/radar.py's)."""
+    every = [row for _, rows in _namespaces(model, status, now) for row in rows]
+    return {**_shell(model, status, every), "tab": "radar"}
+
+
 def learn(model: dict[str, Any], status: dict[str, Any], now: datetime) -> dict[str, Any]:
     """The Learn tab's shell (its stages are fixed text, in templates/learn.html)."""
     every = [row for _, rows in _namespaces(model, status, now) for row in rows]

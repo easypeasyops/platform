@@ -3,7 +3,7 @@
 `scores.json` holds the platform's self-assessment on six measures, scored 0–5 from this
 repo (not from the live cluster) against the rubric in its `meta`. It's the record the radar
 charts are drawn from: the [Platform Radar](https://claude.ai/artifact/VemWi4hrxxuzhJf1L9rLuL)
-and the ServiceMonitor page's Overview tab (PT-60), which reads this file from `main` every
+and the ServiceMonitor page's Radar tab (PT-60), which reads this file from `main` every
 hour: a scoring merged here shows there without a release.
 
 - One row per measure per scoring: `{week, commit, axis, score, evidence, gaps, next}`. `week` is

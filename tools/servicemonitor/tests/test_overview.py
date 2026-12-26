@@ -15,6 +15,7 @@ from tests.conftest import Prometheus
 from tests.test_status import Cluster
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
+healthy = test_status.healthy
 client = TestClient(app)
 
 
@@ -118,6 +119,56 @@ def test_the_side_bar_has_every_tab_and_marks_the_one_shown() -> None:
     for url in ("/monitors", "/apps/aipostit"):
         assert current.format("/monitors", "Monitors") in page(url)
         assert '<a href="/">Overview</a>' in page(url)
+
+
+def test_the_side_bar_sets_what_is_not_the_cluster_s_state_apart() -> None:
+    groups = re.findall(r'<nav class=".*?" aria-label="(.*?)">(.*?)</nav>', page(), re.S)
+    assert [(name, re.findall(r'<a href="(.*?)"', links)) for name, links in groups] == [
+        ("The cluster now", ["/", "/monitors", "/graph"]),
+        ("About the platform", ["/skills", "/radar", "/learn"]),
+    ]
+
+
+def test_the_overview_is_the_verdict_then_environments_then_the_last_day() -> None:
+    found = re.findall(r'<h2 id="(\w+)"', page())
+    assert found == ["verdict", "environments", "history", "namespaces", "components"]
+
+
+def folds(text: str) -> dict[str, tuple[bool, str]]:
+    """The Overview's panels that fold: whether each is open, and what its line says."""
+    return {
+        name: (bool(opened), text_of(line))
+        for name, opened, line in re.findall(
+            r'<details class="fold" id="fold-(\w+)"( open)?>\s*<summary>(.*?)</summary>', text, re.S
+        )
+    }
+
+
+def test_the_namespaces_and_components_are_folded_when_every_row_is_healthy(
+    healthy: Cluster,
+) -> None:
+    assert folds(page()) == {
+        "namespaces": (False, "Namespaces 16, all Healthy"),
+        "components": (False, "Platform components 0, all Healthy"),
+    }
+
+
+def test_a_row_that_is_not_healthy_opens_its_panel_only(healthy: Cluster) -> None:
+    next(t for t in healthy.targets if t["labels"]["job"] == "aipostit")["health"] = "down"
+    assert folds(page()) == {
+        "namespaces": (True, "Namespaces 1 of 16 not healthy"),
+        "components": (False, "Platform components 0, all Healthy"),
+    }
+
+
+def test_an_unknown_row_opens_its_panel_too(healthy: Cluster) -> None:
+    healthy.down = {"alerts"}
+    assert folds(page())["namespaces"] == (True, "Namespaces 16 of 16 not healthy")
+
+
+def test_a_component_that_is_not_healthy_opens_the_components() -> None:
+    opened, line = folds(page())["components"]  # the recording has none of most's monitors
+    assert opened and line.endswith("not healthy")
 
 
 def test_the_fonts_are_served_by_the_app_itself() -> None:
