@@ -5,33 +5,21 @@ and a page that stopped refreshing, are in tests/test_layout.py, in a browser.""
 
 import html
 import re
-from collections.abc import Iterator
 from urllib.parse import unquote
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import components
 from app.main import app
 from tests import test_status
 from tests.test_status import Cluster
 
-TABS = ["/", "/monitors", "/graph", "/skills", "/learn"]
+TABS = ["/", "/monitors", "/graph", "/skills", "/radar", "/learn"]
 # What each icon draws, by its outline: colour is never the only sign.
 SHAPES = {"ok": "<circle ", "warn": "M16 2 31 29H1z", "down": "<rect ", "unknown": "M16 1 31 16"}
-recording = test_status.cluster  # behind both APIs
-
-
-@pytest.fixture(autouse=True)
-def cluster(recording: Cluster, monkeypatch: pytest.MonkeyPatch) -> Iterator[Cluster]:
-    """The recording with nothing wrong: no alert, every budget half left, and none of the
-    platform components, whose monitors it doesn't have."""
-    recording.alerts.clear()
-    for series in recording.budgets:
-        series["value"][1] = "0.5"
-    monkeypatch.setattr(components, "COMPONENTS", [])
-    monkeypatch.setattr(components, "_cache", None)
-    yield recording
+cluster = test_status.cluster  # behind both APIs
+healthy = test_status.healthy
+pytestmark = pytest.mark.usefixtures("healthy")
 
 
 def tab(url: str) -> tuple[str, str]:

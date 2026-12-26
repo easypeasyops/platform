@@ -61,15 +61,17 @@ in the 30 minutes before that sync. With several alerts, it is about the one tha
 last. A hint, not a cause; the other kinds of problem have no start that outlives a restart,
 so they get no line. No sync in those hours says so, with how many of them Prometheus has
 data for; a read that fails leaves a note of what is unknown.
-Under the table, the last 24 hours, the platform components, the environments and the radar
-sit two by two.
+Then the environments and the last 24 hours, and under them the namespaces' table and the
+platform components, each folded to one line while every row in it is Healthy. A refresh
+keeps what the reader opened, and one closed during a problem opens again at
+the next, once all of it has been Healthy.
 
 The Overview tab is the same data at a glance: a table with a row per namespace that has a
 monitor, a scrape target, a workload or a CronJob (PT-360), marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
 an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy), whose
 name links to the Monitors tab filtered to it, and a column per signal: its scrape targets,
 a square each (down marked with a ×) that links to its monitor's row, pods ready, restarts,
-memory, CronJobs, alerts and the lowest SLO budget. Below them, the last 24 hours (`app/history.py`): per hour, the
+memory, CronJobs, alerts and the lowest SLO budget. The last 24 hours (`app/history.py`): per hour, the
 Applications Argo CD synced (`argocd_app_sync_total`; focus or hover an hour for which, a
 failed sync in red) and the most targets down and alerts firing at any moment in it (three
 range queries, cached a minute), an hour Prometheus has no data for marked as such, not as
@@ -137,7 +139,7 @@ Prometheus queries and no Kubernetes API call. It marks an environment running t
 at once (a rollout or a canary in progress) and says whether prod is on staging's digest.
 A digest it doesn't know (the query failed, or no pod runs) is never read as a match.
 
-The Overview's Platform Radar (`app/radar.py`) is the platform's weekly self-assessment,
+The Radar tab (`/radar`, `app/radar.py`, `templates/radar.html`) is the platform's weekly self-assessment,
 read from `docs/radar/scores.json` on `main` (`RADAR_URL`, by default its
 raw.githubusercontent.com address), cached for an hour, so a week merged there shows within
 the hour without a release. The newest week is a radar over the target ring at 5, the week
@@ -221,7 +223,8 @@ lines of JS, no library. The keyframes only give where a shape starts, so with
 `prefers-reduced-motion` each stage is its finished still. Fixed text, not from the
 cluster: PLAT's "How a deploy reaches prod" links to it.
 
-The tabs share `templates/base.html`: the side bar (the tabs, the Monitors tab's count of
+The tabs share `templates/base.html`: the side bar (the tabs, the cluster's state apart from
+what is about the platform: Skills, Radar and Learn; the Monitors tab's count of
 the rows "Problems only" shows, whether the page is live, and links out to Prometheus,
 Grafana, Argo CD and the Cluster Atlas), the notices for a source that doesn't answer, the
 summary line and the 15 s refresh. In the background, a browser's tab shows the verdict: its
@@ -283,7 +286,7 @@ would say nothing is wrong.
 
 A page reads the monitors first (the Kubernetes API and Prometheus's targets, at once),
 then everything else it shows at once: the status's queries, the
-components, and on the Overview the last 24 hours, the radar and the environments, on the Graph tab its own
+components, on the Overview the last 24 hours and the environments, on the Graph tab its own
 queries and its network policies. So it waits on its slowest source, not on their sum. The
 Overview then reads what changed before each new problem, once: an answer about the past is
 kept (one that failed, or is about the last 10 minutes, is read again after a minute).

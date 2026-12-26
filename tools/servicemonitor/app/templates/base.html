@@ -68,6 +68,7 @@ a:hover { color: var(--link-hover); text-decoration: underline }
 .tabs a { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; font-weight: 600; color: var(--ink-2) }
 .tabs a:hover { background: var(--group); color: var(--ink); text-decoration: none }
 .tabs a[aria-current] { background: var(--group); color: var(--ink); box-shadow: inset 2px 0 var(--link) }
+.tabs + .tabs { padding-top: 13px; border-top: 1px solid var(--border) }
 .badge:empty { display: none }
 .badge { margin-left: auto; min-width: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; text-align: center; font-size: 12px; line-height: 18px; color: var(--square-mark); background: var(--warn-dot) }
 .live { display: flex; align-items: flex-start; gap: 8px; padding: 0 6px; font-size: 12px; line-height: 16px; color: var(--muted) }
@@ -85,7 +86,7 @@ main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12p
 @media (max-width: 760px) {
   .frame { grid-template-columns: minmax(0, 1fr) }
   .rail { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 14px; border-right: none; border-bottom: 1px solid var(--border) }
-  .tabs { display: flex; flex-wrap: wrap } .tabs a[aria-current] { box-shadow: inset 0 -2px var(--link) }
+  .tabs { display: flex; flex-wrap: wrap } .tabs + .tabs { padding: 0; border: none } .tabs a[aria-current] { box-shadow: inset 0 -2px var(--link) }
   .out { margin: 0; padding: 0; border-top: none; display: flex; flex-wrap: wrap; gap: 4px 12px }
   main.wrap { padding-inline: 12px }
 }
@@ -159,8 +160,14 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .needs .why { color: var(--ink-2) }
 .needs .changed { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted) } .needs .changed a { font-weight: 400; color: var(--link) }
 .rest { margin: 0; font-size: 13px; color: var(--muted) } .rest a { color: var(--ink-2) }
-/* Under the table, the panels two by two: what happened, the platform, what runs, the radar. */
+/* Under the verdict, side by side: what each environment runs, and what happened. */
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 10px; align-items: start }
+/* A panel that folds: its heading is the line that opens it. */
+.fold { border-bottom: none }
+.fold > summary { display: flex; align-items: center; background: var(--head); border-radius: 8px }
+.fold > summary svg { flex: none; margin-left: 12px }
+.fold > summary h2 { background: none; border: none; padding-left: 8px }
+.fold[open] > summary { border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0 }
 .drawing summary { padding: 0 12px 6px; font-size: 13px; color: var(--link); cursor: pointer }
 @media (max-width: 760px) {
   .verdict h2 { font-size: 20px; line-height: 26px }
@@ -244,10 +251,12 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 <div class="frame">
 <aside class="rail">
 <a class="brand" href="/"><svg class="logo" width="20" height="20" viewBox="0 0 26 26" aria-hidden="true"><rect x="0.5" y="0.5" width="25" height="25" rx="6"></rect><path d="M5 14h4l2-5 4 9 2-4h4" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>ServiceMonitors</a>
-<nav class="tabs" aria-label="View">
-{% for name, href in (("Overview", "/"), ("Monitors", "/monitors"), ("Graph", "/graph"), ("Skills", "/skills"), ("Learn", "/learn")) %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}{% if name == "Monitors" %}<span class="badge" id="problems">{% if known and problems %}{{ problems }}<span class="sr"> with a problem</span>{% endif %}</span>{% endif %}</a>
+{% for label, tabs in (("The cluster now", (("Overview", "/"), ("Monitors", "/monitors"), ("Graph", "/graph"))), ("About the platform", (("Skills", "/skills"), ("Radar", "/radar"), ("Learn", "/learn")))) %}
+<nav class="tabs" aria-label="{{ label }}">
+{% for name, href in tabs %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}{% if name == "Monitors" %}<span class="badge" id="problems">{% if known and problems %}{{ problems }}<span class="sr"> with a problem</span>{% endif %}</span>{% endif %}</a>
 {% endfor %}
 </nav>
+{% endfor %}
 <div class="live" id="status">
 {% if stale %}<span class="dot down" aria-hidden="true"></span>Stale: see the notice
 {% else %}<span class="dot ok" aria-hidden="true"></span><span>Live · updated <time datetime="{{ as_of }}">{{ as_of }}</time>, refreshes every 15 s</span>{% endif %}
@@ -318,6 +327,11 @@ const localTimes = () => {
   document.querySelectorAll(".cell .sr").forEach((s) => { s.parentElement.title = s.textContent; });
 };
 localTimes();
+// What each fold was put as, and where the reader set it otherwise: a refresh keeps that.
+const put = new Map(), chosen = new Map();
+const folds = () => document.querySelectorAll("#live details");
+const notePut = () => folds().forEach((d) => put.set(d.id, d.open));
+notePut();
 // A link to a monitor's row (the Overview's squares) opens it.
 if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.setAttribute("open", "");
 // The last answer is out of date: its verdict says since when, and the tab turns unknown.
@@ -340,12 +354,17 @@ setInterval(async () => {
     if (!response.ok) throw new Error(response.status);
     const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
     const live = document.getElementById("live");
-    const open = [...live.querySelectorAll("details[open]")].map((d) => d.id);
+    folds().forEach((d) => { if (d.open !== put.get(d.id)) chosen.set(d.id, d.open); });
     const focus = [...live.querySelectorAll("summary, a")].indexOf(document.activeElement);
     live.replaceWith(fresh.getElementById("live"));
     status.replaceWith(fresh.getElementById("status"));
     document.getElementById("problems").replaceWith(fresh.getElementById("problems"));
-    open.forEach((id) => document.getElementById(id)?.setAttribute("open", ""));
+    folds().forEach((d) => {
+      // Closed while something was wrong, and it no longer is: the next problem opens it.
+      if (!d.open && chosen.get(d.id) === false) chosen.delete(d.id);
+      d.open = chosen.get(d.id) ?? d.open;
+    });
+    notePut();
     document.getElementById("live").querySelectorAll("summary, a")[focus]?.focus();
     document.title = fresh.title;
     document.getElementById("icon").href = fresh.getElementById("icon").getAttribute("href");

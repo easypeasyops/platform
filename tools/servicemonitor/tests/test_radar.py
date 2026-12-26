@@ -1,4 +1,4 @@
-"""The Overview's Platform Radar over the scores file recorded from main
+"""The Radar tab over the scores file recorded from main
 (tests/fixtures/scores.json: the week of 2026-11-16, its only week so far). A second week is
 that one carried to the next Monday with one axis changed, here."""
 
@@ -47,7 +47,7 @@ def next_week(github: GitHub, **scores: float) -> None:
 
 
 def panel() -> str:
-    text = html.unescape(client.get("/").text)
+    text = html.unescape(client.get("/radar").text)
     start = text.index('aria-labelledby="radar"')
     return text[start : text.index("</section>", start)]
 
@@ -122,7 +122,7 @@ def test_a_screen_reader_gets_the_list_not_the_drawing(github: GitHub) -> None:
 
 
 def note() -> str:
-    text = html.unescape(client.get("/").text)
+    text = html.unescape(client.get("/radar").text)
     assert 'aria-labelledby="radar"' not in text and "<svg viewBox" not in text
     (line,) = re.findall(r'<p class="radar-off">(.*?)</p>', text)
     return text_of(line)

@@ -1,4 +1,4 @@
-"""The Overview's Platform Radar (PT-60): the platform's weekly self-assessment on six
+"""The Radar tab's Platform Radar (PT-60): the platform's weekly self-assessment on six
 measures, read from docs/radar/scores.json on `main` (docs/radar/README.md), so a week
 merged there shows here within the hour, without a release.
 
