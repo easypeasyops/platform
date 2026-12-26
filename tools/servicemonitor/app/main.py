@@ -28,6 +28,7 @@ from prometheus_client import Counter, Histogram, start_http_server
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import (
+    changes,
     components,
     environments,
     graph,
@@ -71,6 +72,7 @@ async def overview_tab(request: Request) -> HTMLResponse:
     view["history"] = hours
     view["radar"] = radar_view
     view["environments"] = envs
+    await changes.add(view["verdict"]["needs"], view["api_problems"], now)
     return templates.TemplateResponse(request, "overview.html", view)
 
 

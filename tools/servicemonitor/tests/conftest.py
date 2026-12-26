@@ -7,13 +7,14 @@ environments' and the Graph tab's queries, from recordings, and its network poli
 
 import json
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
-from app import environments, graph, history, netpol, radar, refresh, skills
+from app import changes, environments, graph, history, netpol, radar, refresh, skills
 
 
 @pytest.fixture
@@ -154,4 +155,52 @@ def policies(monkeypatch: pytest.MonkeyPatch) -> Iterator[Policies]:
     fake = Policies()
     monkeypatch.setattr(netpol, "transport", httpx.MockTransport(fake))
     monkeypatch.setattr(netpol, "_cache", None)
+    yield fake
+
+
+class ArgoCD:
+    """app/changes.py's queries: Argo CD's Applications, its metrics' scrapes and its sync
+    counters over the day before a problem. A test sets `applications` ({name: namespace}),
+    `scrapes` (times) and `syncs` ({(application, phase): {time: count}}), or `down`."""
+
+    def __init__(self) -> None:
+        self.applications: dict[str, str] = {}
+        self.scrapes: list[int] = []
+        self.syncs: dict[tuple[str, str], dict[int, int]] = {}
+        self.down = False
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.down:
+            raise httpx.ConnectError("connection refused")
+        query = request.url.params["query"]
+        end = datetime.fromisoformat(request.url.params["time"]).timestamp()
+
+        def samples(points: dict[int, int]) -> list[list[Any]]:
+            return [[t, str(v)] for t, v in points.items() if end - 86400 < t <= end]
+
+        if "argocd_app_info" in query:
+            found = [
+                {"metric": {"name": name}, "value": [end, "1"]}
+                for name, namespace in self.applications.items()
+                if f'"{namespace}"' in query
+            ]
+        elif query.startswith("up{"):
+            found = [{"metric": {}, "values": samples(dict.fromkeys(self.scrapes, 1))}]
+        else:
+            names = query.split('name=~"')[1].split('"')[0].split("|")
+            found = [
+                {"metric": {"name": name, "phase": phase}, "values": samples(points)}
+                for (name, phase), points in self.syncs.items()
+                if name in names and samples(points)
+            ]
+        return httpx.Response(200, json={"data": {"result": found}})
+
+
+@pytest.fixture(autouse=True)
+def argocd(monkeypatch: pytest.MonkeyPatch) -> Iterator[ArgoCD]:
+    fake = ArgoCD()
+    monkeypatch.setattr(changes, "transport", httpx.MockTransport(fake))
+    monkeypatch.setattr(changes, "_cache", {})
     yield fake
