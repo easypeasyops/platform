@@ -15,6 +15,7 @@ is no last good answer: a query that fails leaves what it says unknown, with the
 
 import asyncio
 import time
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -30,8 +31,10 @@ transport: httpx.AsyncBaseTransport | None = None  # the tests' stand-in for the
 _cache: tuple[float, dict[str, Any]] | None = None
 
 
-async def _query(client: httpx.AsyncClient, query: str) -> list[dict[str, Any]]:
-    response = await client.get("/api/v1/query", params={"query": query})
+async def _query(
+    client: httpx.AsyncClient, query: str, at: datetime | None
+) -> list[dict[str, Any]]:
+    response = await client.get("/api/v1/query", params=upstream.query(query, at))
     result: list[dict[str, Any]] = response.raise_for_status().json()["data"]["result"]
     return result
 
@@ -114,20 +117,25 @@ def table(
     return rows
 
 
-async def read() -> dict[str, Any]:
+async def read(at: datetime | None = None) -> dict[str, Any]:
     """`rows` (None: which apps there are is unknown) and each query's `errors`. Cached
-    for monitors.TTL when both queries answer."""
+    for monitors.TTL when both queries answer; `at` a past moment, neither from the cache
+    nor into it, over today's namespaces."""
+    if at is not None:
+        return await _read(at)
     return await refresh.cached("environments", _cache, monitors.TTL, _read)
 
 
-async def _read() -> dict[str, Any]:
+async def _read(at: datetime | None = None) -> dict[str, Any]:
     global _cache
     with upstream.timed("environments"):
         async with httpx.AsyncClient(
             base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=transport
         ) as client:
             answers = await asyncio.gather(
-                _query(client, IMAGES), _query(client, APPLICATIONS), return_exceptions=True
+                _query(client, IMAGES, at),
+                _query(client, APPLICATIONS, at),
+                return_exceptions=True,
             )
     errors = []
     found: list[list[dict[str, Any]] | None] = []
@@ -141,5 +149,6 @@ async def _read() -> dict[str, Any]:
             found.append(answer)
     labels = (monitors.last_good("kubernetes") or {}).get("labels")
     view = {"rows": table(labels, *found), "errors": errors}
-    _cache = None if errors else (time.monotonic(), view)  # a failure is read again
+    if at is None:
+        _cache = None if errors else (time.monotonic(), view)  # a failure is read again
     return view

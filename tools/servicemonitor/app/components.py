@@ -13,6 +13,7 @@ import re
 import string
 import time
 import tomllib
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -80,10 +81,12 @@ def load(path: Path = CONFIG) -> list[dict[str, Any]]:
 COMPONENTS = load()
 
 
-async def _number(client: httpx.AsyncClient, name: str, query: str) -> float | None:
+async def _number(
+    client: httpx.AsyncClient, name: str, query: str, at: datetime | None
+) -> float | None:
     """The query's one number; None when it answers no series."""
     try:
-        response = await client.get("/api/v1/query", params={"query": query})
+        response = await client.get("/api/v1/query", params=upstream.query(query, at))
     except httpx.HTTPError as exc:
         raise ValueError(f"{name}: {str(exc) or type(exc).__name__}") from exc
     if response.is_error:  # Prometheus says why: a bad query, a timeout
@@ -94,14 +97,16 @@ async def _number(client: httpx.AsyncClient, name: str, query: str) -> float | N
     return float(result[0]["value"][1]) if result else None
 
 
-async def _reading(client: httpx.AsyncClient, component: dict[str, Any]) -> dict[str, Any]:
+async def _reading(
+    client: httpx.AsyncClient, component: dict[str, Any], at: datetime | None
+) -> dict[str, Any]:
     """The signal's text, or why it is unknown (`error`)."""
     queries = component["queries"]
     try:
         numbers = dict(
             zip(
                 queries,
-                await asyncio.gather(*(_number(client, n, q) for n, q in queries.items())),
+                await asyncio.gather(*(_number(client, n, q, at) for n, q in queries.items())),
                 strict=True,
             )
         )
@@ -115,19 +120,23 @@ async def _reading(client: httpx.AsyncClient, component: dict[str, Any]) -> dict
     return {"text": component["signal"].format(**numbers), "error": None}
 
 
-async def read() -> list[dict[str, Any]]:
+async def read(at: datetime | None = None) -> list[dict[str, Any]]:
     """Each component of COMPONENTS, in order, with its signal's `reading`: cached for
-    monitors.TTL, like the other sources."""
+    monitors.TTL, like the other sources; `at` a past moment, neither from the cache nor
+    into it."""
+    if at is not None:
+        return await _read(at)
     return await refresh.cached("components", _cache, monitors.TTL, _read)
 
 
-async def _read() -> list[dict[str, Any]]:
+async def _read(at: datetime | None = None) -> list[dict[str, Any]]:
     global _cache
     with upstream.timed("components"):
         async with httpx.AsyncClient(
             base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=monitors.transport
         ) as client:
-            readings = await asyncio.gather(*(_reading(client, c) for c in COMPONENTS))
+            readings = await asyncio.gather(*(_reading(client, c, at) for c in COMPONENTS))
     components = [{**c, "reading": r} for c, r in zip(COMPONENTS, readings, strict=True)]
-    _cache = (time.monotonic(), components)
+    if at is None:
+        _cache = (time.monotonic(), components)
     return components

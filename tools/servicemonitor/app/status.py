@@ -39,6 +39,8 @@ on time.
 import asyncio
 import math
 import time
+from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -115,6 +117,10 @@ async def _get(path: str, **params: str) -> Any:
     return response.raise_for_status().json()["data"]
 
 
+async def _query(promql: str, at: datetime | None) -> Any:
+    return await _get("/api/v1/query", **upstream.query(promql, at))
+
+
 async def _alerts() -> list[dict[str, Any]]:
     return [
         {
@@ -133,9 +139,9 @@ async def _alerts() -> list[dict[str, Any]]:
     ]
 
 
-async def _budgets() -> list[dict[str, Any]]:
+async def _budgets(at: datetime | None = None) -> list[dict[str, Any]]:
     budgets = []
-    for series in (await _get("/api/v1/query", query=BUDGET_QUERY))["result"]:
+    for series in (await _query(BUDGET_QUERY, at))["result"]:
         remaining = float(series["value"][1])
         budgets.append(
             {
@@ -148,11 +154,11 @@ async def _budgets() -> list[dict[str, Any]]:
     return sorted(budgets, key=lambda b: (str(b["namespace"]), b["slo"]))
 
 
-async def _replicas() -> dict[str, dict[str, int]]:
+async def _replicas(at: datetime | None = None) -> dict[str, dict[str, int]]:
     """Per namespace with a workload (REPLICAS): `ready`, `desired`, `short` and
     `none` (workloads)."""
     found: dict[str, dict[str, int]] = {}
-    answers = await asyncio.gather(*(_get("/api/v1/query", query=q) for q in REPLICAS.values()))
+    answers = await asyncio.gather(*(_query(q, at) for q in REPLICAS.values()))
     for key, answer in zip(REPLICAS, answers, strict=True):
         for series in answer["result"]:
             counts = found.setdefault(series["metric"]["namespace"], dict.fromkeys(REPLICAS, 0))
@@ -160,18 +166,16 @@ async def _replicas() -> dict[str, dict[str, int]]:
     return found
 
 
-async def _containers() -> dict[str, Any]:
+async def _containers(at: datetime | None = None) -> dict[str, Any]:
     async def query(promql: str) -> list[dict[str, Any]]:
-        return (await _get("/api/v1/query", query=promql))["result"]  # type: ignore[no-any-return]
+        return (await _query(promql, at))["result"]  # type: ignore[no-any-return]
 
     return await containers.read(query)
 
 
-async def _cronjobs() -> dict[str, list[dict[str, Any]]]:
+async def _cronjobs(at: datetime | None = None) -> dict[str, list[dict[str, Any]]]:
     """Per namespace with a CronJob, each one's row (app/cronjobs.py)."""
-    answers = await asyncio.gather(
-        *(_get("/api/v1/query", query=q) for q in cronjobs.QUERIES.values())
-    )
+    answers = await asyncio.gather(*(_query(q, at) for q in cronjobs.QUERIES.values()))
     return cronjobs.shape(dict(zip(cronjobs.QUERIES, answers, strict=True)))
 
 
@@ -181,7 +185,7 @@ async def _sources() -> dict[str, Any]:
 
 async def _read() -> dict[str, Any]:
     global _cache
-    fetches = {
+    fetches: dict[str, Callable[[], Awaitable[Any]]] = {
         "alerts": _alerts,
         "slo": _budgets,
         "replicas": _replicas,

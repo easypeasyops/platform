@@ -12,6 +12,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from datetime import datetime
 
 import httpx
 from prometheus_client import Histogram
@@ -30,6 +31,11 @@ SECONDS = Histogram(
 TLS = httpx.create_ssl_context()
 
 request: ContextVar[Scope | None] = ContextVar("request", default=None)
+
+
+def query(promql: str, at: datetime | None = None) -> dict[str, str]:
+    """An instant query's parameters: now, or at a past moment (PT-365)."""
+    return {"query": promql} | ({} if at is None else {"time": str(at.timestamp())})
 
 
 @contextmanager

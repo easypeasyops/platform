@@ -65,7 +65,7 @@ QUERIES["deploys"] = (
 # The on-call agent's PR title prefix (PT-230; scripts/oncall/brief.md, tests/test_oncall_check.py).
 AGENT_PREFIX = "oncall: "
 MERGES_URL = os.environ.get("MERGES_URL", "https://api.github.com/search/issues")
-MERGES_QUERY = "org:easypeasyops is:pr is:merged merged:>={since}"
+MERGES_QUERY = "org:easypeasyops is:pr is:merged merged:{since}..{until}"
 
 transport: httpx.AsyncBaseTransport | None = None  # the tests' stand-in for GitHub
 _cache: tuple[float, list[dict[str, Any]]] | None = None
@@ -104,8 +104,8 @@ def _cells(key: str, values: list[list[Any]], end: int) -> list[dict[str, Any]]:
 async def _merges(end: int) -> dict[int, list[dict[str, Any]]] | str:
     """The 24 hours' merged pull requests by the end of their hour, oldest first, each with
     `title`, `url` and `agent`; or why GitHub didn't say."""
-    since = _iso(end - HOURS * HOUR).replace("+00:00", "Z")
-    params = {"q": MERGES_QUERY.format(since=since), "per_page": "100"}
+    since, until = (_iso(t).replace("+00:00", "Z") for t in (end - HOURS * HOUR, end))
+    params = {"q": MERGES_QUERY.format(since=since, until=until), "per_page": "100"}
     try:
         async with httpx.AsyncClient(timeout=5, transport=transport) as client:
             response = await client.get(MERGES_URL, params=params)
@@ -115,7 +115,8 @@ async def _merges(end: int) -> dict[int, list[dict[str, Any]]] | str:
     merges: dict[int, list[dict[str, Any]]] = {}
     for item in sorted(items, key=lambda i: i["pull_request"]["merged_at"]):
         at = datetime.fromisoformat(item["pull_request"]["merged_at"]).timestamp()
-        merges.setdefault((int(at) // HOUR + 1) * HOUR, []).append(
+        hour = end - max(end - int(at) - 1, 0) // HOUR * HOUR
+        merges.setdefault(hour, []).append(
             {
                 "title": item["title"],
                 "url": item["html_url"],
@@ -206,14 +207,18 @@ async def _row(
     return row
 
 
-async def read(now: datetime) -> list[dict[str, Any]]:
-    """One row per query: its name, and its cells or why there are none (`error`)."""
+async def read(now: datetime, past: bool = False) -> list[dict[str, Any]]:
+    """One row per query: its name, and its cells or why there are none (`error`). `past`:
+    `now` is a past moment, and the answer is neither from the cache nor into it."""
+    if past:
+        return await _read(now, past)
     return await refresh.cached("history", _cache, TTL, lambda: _read(now))
 
 
-async def _read(now: datetime) -> list[dict[str, Any]]:
+async def _read(now: datetime, past: bool = False) -> list[dict[str, Any]]:
     global _cache
-    end = (int(now.timestamp()) // HOUR + 1) * HOUR  # the end of the hour in progress
+    # The end of the hour in progress; of a past moment's 24 hours, the moment.
+    end = int(now.timestamp()) if past else (int(now.timestamp()) // HOUR + 1) * HOUR
     with upstream.timed("history"):
         async with httpx.AsyncClient(
             base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=monitors.transport
@@ -222,5 +227,6 @@ async def _read(now: datetime) -> list[dict[str, Any]]:
             rows = await asyncio.gather(*(_row(client, key, end, merging) for key in QUERIES))
             await merging  # awaited even when the deploys query failed
     failed = any(row["error"] for row in rows)
-    _cache = None if failed else (time.monotonic(), rows)  # a failure is retried on the next load
+    if not past:  # a failure is retried on the next load
+        _cache = None if failed else (time.monotonic(), rows)
     return rows
