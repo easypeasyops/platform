@@ -664,6 +664,22 @@ def _verdict(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[s
     }
 
 
+def verdict(
+    model: dict[str, Any],
+    status: dict[str, Any],
+    components: list[dict[str, Any]],
+    now: datetime,
+) -> dict[str, Any]:
+    """The Overview's verdict, for the other tabs' title and icon (templates/base.html)."""
+    namespaces = _namespaces(model, status, now)
+    every = [row for _, rows in namespaces for row in rows]
+    firing = _firing(status)
+    return _verdict(
+        [_tile(ns, rows, status) for ns, rows in namespaces],
+        [_component(c, every, firing) for c in components],
+    )
+
+
 def graph(model: dict[str, Any], status: dict[str, Any], now: datetime) -> dict[str, Any]:
     """The Graph tab's shell (its drawing is app/graph.py's)."""
     every = [row for _, rows in _namespaces(model, status, now) for row in rows]

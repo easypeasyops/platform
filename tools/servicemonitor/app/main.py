@@ -82,15 +82,10 @@ async def monitors_tab(
     """`q` filters by app, namespace or monitor name; `show` is all, problems, apps or
     platform. Both are in the URL, so a filtered page can be shared."""
     model = await monitors.read()  # first: the status joins it
-    view = pages.view(
-        model,
-        await status.read(),
-        request.url.path,
-        q,
-        show,
-        app,
-        datetime.now(UTC),
-    )
+    found, parts = await asyncio.gather(status.read(), components.read())
+    now = datetime.now(UTC)
+    view = pages.view(model, found, request.url.path, q, show, app, now)
+    view["verdict"] = pages.verdict(model, found, parts, now)
     return templates.TemplateResponse(request, "monitors.html", view)
 
 
@@ -99,8 +94,12 @@ async def graph_tab(request: Request) -> HTMLResponse:
     """The cluster as a graph: its entry point, the request path, the edges its network
     policies allow, its nodes and pods."""
     model = await monitors.read()  # first: the status joins it
-    found, drawn, policies = await asyncio.gather(status.read(), graph.read(), netpol.read())
-    view = pages.graph(model, found, datetime.now(UTC))
+    found, parts, drawn, policies = await asyncio.gather(
+        status.read(), components.read(), graph.read(), netpol.read()
+    )
+    now = datetime.now(UTC)
+    view = pages.graph(model, found, now)
+    view["verdict"] = pages.verdict(model, found, parts, now)
     view["graph"] = drawn
     view["netpol"] = policies
     return templates.TemplateResponse(request, "graph.html", view)
@@ -110,8 +109,10 @@ async def graph_tab(request: Request) -> HTMLResponse:
 async def skills_tab(request: Request) -> HTMLResponse:
     """The platform's skills, each in its stage of the work, with what starts it."""
     model = await monitors.read()  # first: the status joins it
-    found, catalog = await asyncio.gather(status.read(), skills.read())
-    view = pages.skills(model, found, datetime.now(UTC))
+    found, parts, catalog = await asyncio.gather(status.read(), components.read(), skills.read())
+    now = datetime.now(UTC)
+    view = pages.skills(model, found, now)
+    view["verdict"] = pages.verdict(model, found, parts, now)
     view["catalog"] = catalog
     return templates.TemplateResponse(request, "skills.html", view)
 
@@ -121,7 +122,10 @@ async def learn_tab(request: Request) -> HTMLResponse:
     """A deploy from push to pods, animated one stage at a time (PT-218). Fixed text: only
     the page's shell reads the cluster."""
     model = await monitors.read()  # first: the status joins it
-    view = pages.learn(model, await status.read(), datetime.now(UTC))
+    found, parts = await asyncio.gather(status.read(), components.read())
+    now = datetime.now(UTC)
+    view = pages.learn(model, found, now)
+    view["verdict"] = pages.verdict(model, found, parts, now)
     return templates.TemplateResponse(request, "learn.html", view)
 
 

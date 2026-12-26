@@ -201,7 +201,11 @@ cluster: PLAT's "How a deploy reaches prod" links to it.
 The tabs share `templates/base.html`: the side bar (the tabs, the Monitors tab's count of
 the rows "Problems only" shows, whether the page is live, and links out to Prometheus,
 Grafana, Argo CD and the Cluster Atlas), the notices for a source that doesn't answer, the
-summary line and the 15 s refresh. Colour marks what needs you: Down and Alert are the only
+summary line and the 15 s refresh. In the background, a browser's tab shows the verdict: its
+title starts with how many namespaces and components need you, or `(?)` when something is
+unknown, and its icon has a shape per state (`templates/_icon.html`). When a refresh fails,
+the Overview's verdict says since when it is out of date, and the tab turns unknown, until the next
+answer. Colour marks what needs you: Down and Alert are the only
 loud tones. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
 the OFL), are served by the app at `/static`, so a page asks nothing of a font CDN.
 
@@ -255,8 +259,8 @@ would say nothing is wrong.
 ## What a page waits on
 
 A page reads the monitors first (the Kubernetes API and Prometheus's targets, at once),
-then everything else it shows at once: the status's queries, and on the Overview the
-components, the last 24 hours, the radar and the environments, on the Graph tab its own
+then everything else it shows at once: the status's queries, the
+components, and on the Overview the last 24 hours, the radar and the environments, on the Graph tab its own
 queries and its network policies. So it waits on its slowest source, not on their sum.
 
 A page waits only on a source it has no answer for: the first load, or the load after a read
