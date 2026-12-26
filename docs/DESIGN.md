@@ -651,7 +651,7 @@ What the children are for:
   minutes the controller runs, unseen, rather than being gone. A CronJob, so it runs where
   the cluster runs, with the standard library's Python (no image of our own) and RBAC
   narrowed by an admission policy to the controller's pods and that one NetworkPolicy. A
-  failed drill is a failed Job, which the stack's `KubeJobFailed` reports like any other.
+  failed drill is a failed Job, which `KubeJobFailed` reports like any other.
   The cloud runs run it once too (PT-303), so a fresh cluster proves a real fault's alert
   reaches a receiver, firing and resolved, not only that the Watchdog does: the same Job,
   with the rule's 10 minutes cut to 1 by a copy of the live rule that Argo CD doesn't

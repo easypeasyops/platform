@@ -85,6 +85,10 @@ defaultRules:
   # is 0 for good: the VM takes its time from the laptop, not from NTP), so this one would
   # fire for ever.
     NodeClockNotSynchronising: true
+  # A restore drill's failed Job would fire it for as long as the Job is kept, a
+  # later pass or not, beside DatabaseRestoreDrillFailed (PT-369). The platform ships its
+  # own, which leaves those out (deploy/argocd/platform/files/prometheus-rules.yaml).
+    KubeJobFailed: true
   # Every node alert (the node-exporter group) links to Node Exporter / Nodes in Slack
   # (alertmanager.templateFiles, links-slack.tmpl): a path under Grafana's root_url.
   additionalRuleGroupAnnotations:
@@ -437,7 +441,7 @@ alertmanager:
             - 'alertname =~ "ArgoCD.+"'
             - 'name =~ "(aipostit|java-hello|oncall-drill|rust-hello|shortly)-(prod|staging)"'
           group_by: [alertname, name]
-        # The stack's KubeJobFailed (warning) on an app's Job made by hand: to the app's
+        # KubeJobFailed (warning) on an app's Job made by hand: to the app's
         # channel too. It fires until the Job is gone. On a CronJob's run it is held back
         # (inhibit_rules): CronJobRunMissed and CronJobLastRunFailed, the platform's
         # (files/app-workloads-rules.yaml), are tickets in the app's namespace, which the
@@ -467,7 +471,7 @@ alertmanager:
         target_matchers: ['alertname =~ ".*BudgetBurn|ShortlyNotReady|ShortlyLoadShedding"']
         equal: [namespace]
       # A CronJob's failed run is CronJobLastRunFailed's, which clears once a later run
-      # succeeds; the stack's KubeJobFailed would fire for as long as the Job is kept (a
+      # succeeds; KubeJobFailed would fire for as long as the Job is kept (a
       # day). The inhibitor fires for every failed run of an app's CronJob
       # (files/app-workloads-rules.yaml).
       - source_matchers: ['alertname = "CronJobRunFailedInhibitor"']
@@ -517,7 +521,7 @@ alertmanager:
     # Every app's messages: the channel #<app>-alerts-<env> from the group's namespace, or
     # the Application's name for Argo CD's (both <app>-<env>). Title: red for a page, yellow
     # for a ticket, the alert and where. Text: @channel on a firing page in prod only, each
-    # alert's summary (the stack's KubeJobFailed: its description, which names the Job),
+    # alert's summary (KubeJobFailed: its description, which names the Job),
     # and its runbook link.
     apps-slack.tmpl: |-
       {{ define "apps.slack.where" }}{{ or .CommonLabels.namespace .CommonLabels.name }}{{ end }}

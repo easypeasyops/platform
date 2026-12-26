@@ -1,8 +1,8 @@
 # The chaos drill: once a week, kill the External Secrets controller's pod with its scrape
 # cut until its alert fires, then check the controller is back and the alert resolves
 # (drill.py says how and why that component). It runs in `monitoring`, beside the
-# provenance canary, and reports the same way: a failed run is a failed Job, which the
-# stack's KubeJobFailed sends to #platform-alerts. tests/test_chaos_drill.py checks what it
+# provenance canary, and reports the same way: a failed run is a failed Job, which
+# KubeJobFailed sends to #platform-alerts. tests/test_chaos_drill.py checks what it
 # is allowed.
 apiVersion: v1
 kind: ServiceAccount

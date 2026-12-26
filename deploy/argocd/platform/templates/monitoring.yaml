@@ -196,7 +196,7 @@ metadata:
 spec:
   {{- include "platform.file" (dict "root" $ "name" "files/argocd-rules.yaml") | fromYaml | toYaml | nindent 2 }}
 ---
-# Alerts on Prometheus itself that replace the stack's (files/prometheus-rules.yaml).
+# Alerts that replace the stack's (files/prometheus-rules.yaml).
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

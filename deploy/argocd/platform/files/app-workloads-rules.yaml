@@ -1,7 +1,7 @@
 # Alerts on every app's scheduled work (PT-99), whichever app: the service chart's CronJobs
 # and their Jobs in <app>-prod and <app>-staging. Routed to the app's own channel,
 # #<app>-alerts-<env> (deploy/kind/monitoring-values.yaml, the `apps` routes). The ops
-# namespaces stay out, as in the routes. A failed Job is the stack's own KubeJobFailed,
+# namespaces stay out, as in the routes. A failed Job is KubeJobFailed,
 # routed there too, except a CronJob's run: CronJobLastRunFailed says that, and stops once
 # a later run succeeds (PT-64).
 groups:
@@ -60,7 +60,7 @@ groups:
         annotations:
           summary: "CronJob {{ $labels.cronjob }} in {{ $labels.namespace }}: its last run, {{ $labels.job_name }}, failed"
           runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
-      # Not a message: it holds back the stack's KubeJobFailed on a CronJob's failed run (an
+      # Not a message: it holds back KubeJobFailed on a CronJob's failed run (an
       # inhibit rule, deploy/kind/monitoring-values.yaml), which would otherwise fire for the
       # day the Job is kept, later successes or not. A Job no CronJob owns keeps its
       # KubeJobFailed. severity none: no route sends it anywhere.

@@ -750,7 +750,7 @@ def test_an_apps_page_notifies_its_channel_in_prod_only(
 
 @pytest.mark.integration
 def test_a_failed_job_message_names_the_job(alertmanager_config: Path) -> None:
-    """The stack's KubeJobFailed: its summary names no Job, its description does."""
+    """KubeJobFailed: its summary names no Job, its description does."""
     data = _notification(
         "apps",
         "firing",

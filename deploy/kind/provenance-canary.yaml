@@ -129,7 +129,7 @@ spec:
     spec:
       backoffLimit: 0 # one try a run: the next run is the retry
       activeDeadlineSeconds: 120 # the wait's 60s (65 with its last connect), then the webhook's timeout of 30s at most
-      # A failed Job is gone before the stack's KubeJobFailed (15 minutes) speaks for it:
+      # A failed Job is gone before KubeJobFailed (15 minutes) speaks for it:
       # the canary's own alert does, and its log stays in VictoriaLogs.
       ttlSecondsAfterFinished: 600
       template:
