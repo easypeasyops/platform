@@ -267,7 +267,10 @@ def test_the_on_call_agents_merge_is_marked_apart_from_a_persons(
 ) -> None:
     cells = deploys()
     (sent,) = merges.requests
-    assert sent.url.params["q"] == "org:easypeasyops is:pr is:merged merged:>=2026-11-16T05:00:00Z"
+    assert (
+        sent.url.params["q"]
+        == "org:easypeasyops is:pr is:merged merged:2026-11-16T05:00:00Z..2026-11-17T05:00:00Z"
+    )
     agent, person = cells[14], cells[15]  # 19:00 and 20:00 UTC
     assert agent["agent"]
     assert agent["text"].endswith(
