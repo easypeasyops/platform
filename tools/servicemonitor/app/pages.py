@@ -188,15 +188,27 @@ def _row(
 def _namespaces(
     model: dict[str, Any], status: dict[str, Any], now: datetime
 ) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
-    """Every namespace with its monitors' rows. `status` is status.read()'s answer over
-    `model`, monitors.read()'s."""
+    """Every namespace with a monitor, a workload or a CronJob (PT-360), with its monitors'
+    rows. `status` is status.read()'s answer over `model`, monitors.read()'s."""
     # A monitor the status doesn't have (it appeared between the two reads): unknown.
     statuses = {
         (ns["name"], monitor["kind"], monitor["name"]): monitor
         for ns in status["namespaces"] or []
         for monitor in ns["monitors"]
     }
-    # Apps first, then the platform; the model has each in name order.
+    monitored = {ns["name"] for ns in model["namespaces"] or []}
+    apps = model["apps"]  # None: the Kubernetes API never answered, so no row at all
+    others = {*(status["replicas"] or {}), *(status["cronjobs"] or {})} - monitored
+    unmonitored = [
+        {
+            "name": name,
+            "owner": "app" if apps.get(name) else "platform",
+            "app": apps.get(name),
+            "monitors": [],
+        }
+        for name in (others if apps is not None else ())
+    ]
+    # Apps first, then the platform, each in name order.
     return [
         (
             ns,
@@ -205,7 +217,10 @@ def _namespaces(
                 for m in ns["monitors"]
             ],
         )
-        for ns in sorted(model["namespaces"] or [], key=lambda ns: ns["owner"] != "app")
+        for ns in sorted(
+            (model["namespaces"] or []) + unmonitored,
+            key=lambda ns: (ns["owner"] != "app", ns["name"]),
+        )
     ]
 
 
@@ -271,15 +286,18 @@ def view(
     namespaces = _namespaces(model, status, now)
     groups = []
     for ns, rows in namespaces:
+        if (app is not None and ns["app"] != app) or (
+            show in ("apps", "platform") and ns["owner"] != show.removesuffix("s")
+        ):
+            continue
+        mine = q in ns["name"] or q in (ns["app"] or "")
         shown = [
             row
             for row in rows
-            if (app is None or ns["app"] == app)
-            and (show != "problems" or row["problem"])
-            and (show not in ("apps", "platform") or ns["owner"] == show.removesuffix("s"))
-            and any(q in text for text in (ns["name"], row["name"], ns["app"] or ""))
+            if (show != "problems" or row["problem"]) and (mine or q in row["name"])
         ]
-        if shown:
+        # Without a monitor, its pods and CronJobs still show: the Overview links here.
+        if shown or (not rows and mine and show != "problems"):
             groups.append(
                 {
                     "name": ns["name"],
@@ -365,7 +383,9 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
     """A namespace on the Overview: its tile, marked by its worst monitor and its pods, and
     a square for each of its targets. What the page doesn't know is unknown, never healthy."""
     targets_known = all(row["tone"] != "unknown" for row in rows)
-    alerts_known = all(row["alerts"] is not None for row in rows)
+    alerts_known = status["unattached"] is not None and all(
+        row["alerts"] is not None for row in rows
+    )
     budgets_known = all(row["slo"] is not None for row in rows)
     pods = _pods(status["replicas"], ns["name"])
     mine = containers.facts(status["containers"], ns["name"])
@@ -387,11 +407,18 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
     # An alert is on the row of every monitor that scrapes its namespace: counted once.
     alerts = {
         tuple(sorted(alert["labels"].items())) for row in rows for alert in row["alerts"] or []
+    } | {  # Without a monitor there is no row for its alerts to be on.
+        tuple(sorted(alert["labels"].items()))
+        for alert in status["unattached"] or []
+        if alert["labels"].get("namespace") == ns["name"]
     }
     budgets = [row["slo"] for row in rows if row["slo"] and row["slo"]["left"]]
     counts = pods["counts"]
     cells = {
-        "targets": f"{sum(t['health'] == 'up' for t in targets)}/{len(targets)} up"
+        # An app without a monitor is said, not marked: no problem by itself (PT-360).
+        "targets": (ns["owner"] == "app" and "no monitor")
+        if not rows
+        else f"{sum(t['health'] == 'up' for t in targets)}/{len(targets)} up"
         if targets_known
         else "unknown",
         "empty": targets_known

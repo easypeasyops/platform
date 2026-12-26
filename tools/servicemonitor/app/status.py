@@ -21,11 +21,11 @@ and at a 99% objective four slow requests out of 200 read as -100%.
 
 The replicas are each namespace's Deployments and StatefulSets, as kube-state-metrics sees
 them, its Argo Rollouts, as their controller does, and its CloudNativePG databases (PT-359;
-Jobs and CronJobs left out): ready against desired, the workloads short for the whole last
-minute, and those with none ready of one or more. The minute is Prometheus's, not the app's:
-`min_over_time` of a workload's shortfall over a 1m subquery, at the evaluation interval (15
-s), is above 0 only if every point in it was, so a rollout's brief dip shows in the count
-but isn't "short".
+Jobs, CronJobs and a restore drill's scratch database left out): ready against desired, the
+workloads short for the whole last minute, and those with none ready of one or more. The
+minute is Prometheus's, not the app's: `min_over_time` of a workload's shortfall over a 1m
+subquery, at the evaluation interval (15 s), is above 0 only if every point in it was, so a
+rollout's brief dip shows in the count but isn't "short".
 
 The containers are each namespace's restarts, OOM kills and memory headroom
 (app/containers.py); the CronJobs, on time or not (app/cronjobs.py).
@@ -73,7 +73,8 @@ def _rollouts(metric: str) -> str:
 
 # Per database, the instances it should have (deploy/kind/monitoring-values.yaml has
 # kube-state-metrics say so). A suspended app's is hibernated: stopped on purpose, not short.
-_INSTANCES = 'cnpg_cluster_spec_instances{hibernation!="on"}'
+# A restore drill's scratch database has none ready while it restores, by design (PT-360).
+_INSTANCES = 'cnpg_cluster_spec_instances{hibernation!="on", exported_namespace!="restore-drill"}'
 _DATABASES = (
     f"max by (namespace, cluster) ({_rename(_INSTANCES, 'exported_namespace', 'namespace')})"
 )

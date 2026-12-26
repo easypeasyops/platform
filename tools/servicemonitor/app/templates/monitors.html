@@ -38,7 +38,7 @@ An app with no ServiceMonitor isn't scraped at all: the service chart creates on
 {% if group.pods.text %}<span class="pill {{ group.pods.tone }}">{{ group.pods.text }}{% if group.pods.tone in ("down", "warn") %} · {{ group.pods.word }}{% endif %}</span>{% endif %}
 {% if group.containers.text %}<span class="pill {{ group.containers.tone }}">{{ group.containers.text }}{% if group.containers.alerting %} · Alert{% endif %}</span>{% endif %}
 <span class="spacer"></span>
-<span>{{ group.monitors | length }} {{ "monitor" if group.monitors | length == 1 else "monitors" }}</span>
+<span>{{ group.monitors | length or "no" }} {{ "monitor" if group.monitors | length <= 1 else "monitors" }}</span>
 </h2>
 {% include "_cronjobs.html" %}
 {% for m in group.monitors %}

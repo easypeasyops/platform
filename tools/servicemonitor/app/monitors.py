@@ -126,7 +126,7 @@ def _join(
             }
         )
     if kubernetes is None:
-        return {"namespaces": None, "unclaimed": None}
+        return {"namespaces": None, "apps": None, "unclaimed": None}
     namespaces: dict[str, dict[str, Any]] = {}
     for namespace, name, kind, detail in kubernetes["monitors"]:
         claimed = by_monitor.pop(f"{kind[0].lower()}{kind[1:]}/{namespace}/{name}", [])
@@ -143,6 +143,7 @@ def _join(
         )
     return {
         "namespaces": list(namespaces.values()),
+        "apps": kubernetes["apps"],  # every namespace's, a monitor there or not (None: platform)
         # Targets of a scrape pool that is no monitor's: a scrape config of Prometheus's own.
         "unclaimed": None if targets is None else [t for ts in by_monitor.values() for t in ts],
     }

@@ -24,7 +24,7 @@
 <tr class="ns {{ ns.tone }}">
 <th scope="row"><a class="mono" href="{{ ns.href }}">{{ ns.name }}</a> <span class="tag {{ ns.owner }}">{{ ns.owner | capitalize }}</span></th>
 <td><span class="pill {{ ns.tone }}">{{ ns.word }}</span></td>
-<td><span class="sq">{% for square in ns.squares or [] %}<a class="square {{ square.health }}" href="{{ square.href }}" title="{{ square.label }}"><span class="sr">{{ square.label }}</span>{% if square.health != "up" %}<span aria-hidden="true">{{ "×" if square.health == "down" else "?" }}</span>{% endif %}</a>{% endfor %}</span> {{ c.targets }}{% if c.empty %} <span class="error">{{ c.empty }}</span>{% endif %}</td>
+<td><span class="sq">{% for square in ns.squares or [] %}<a class="square {{ square.health }}" href="{{ square.href }}" title="{{ square.label }}"><span class="sr">{{ square.label }}</span>{% if square.health != "up" %}<span aria-hidden="true">{{ "×" if square.health == "down" else "?" }}</span>{% endif %}</a>{% endfor %}</span> {{ c.targets or "—" }}{% if c.empty %} <span class="error">{{ c.empty }}</span>{% endif %}</td>
 <td class="num">{{ c.pods or "—" }}</td>
 <td>{{ c.restarts or "—" }}</td>
 <td>{{ c.memory or "—" }}</td>
