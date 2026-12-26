@@ -143,9 +143,9 @@ else
 fi
 
 # CloudNativePG's webhook may not be up yet: a drill missed in a sleep starts on the wake, as
-# the operator does (PT-368). Only a webhook that can't be reached is tried again, for about
-# 3 minutes, counted in tries as the clock runs while the laptop sleeps; anything else fails
-# at once.
+# the operator does (PT-368). Only a webhook that can't be reached is tried again: 36 tries,
+# about 3 minutes when it refuses, longer when it times out. Tries, as the clock runs while
+# the laptop sleeps. Anything else fails at once.
 create_copy() {
   local yaml error try
   yaml=$(cat)
@@ -158,7 +158,6 @@ create_copy() {
   die "the copy wasn't created: $error"
 }
 
-start=$SECONDS
 create_copy <<YAML
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
@@ -193,6 +192,7 @@ $( [[ -n $TARGET_TIME ]] && printf '      recoveryTarget: { targetTime: "%s" }\n
           barmanObjectName: $COPY-source
           serverName: $CLUSTER
 YAML
+start=$SECONDS
 
 phase=""
 for _ in $(seq 1 150); do
