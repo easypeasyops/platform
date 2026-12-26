@@ -151,8 +151,24 @@ data:
           secretAccessKey: { name: $KEYS, key: ACCESS_SECRET_KEY }"
     fi
 
+    # CloudNativePG's webhook may not be up yet: a drill missed in a sleep starts on the wake, as
+    # the operator does (PT-368). Only a webhook that can't be reached is tried again, for about
+    # 3 minutes, counted in tries as the clock runs while the laptop sleeps; anything else fails
+    # at once.
+    create_copy() {
+      local yaml error try
+      yaml=$(cat)
+      for try in $(seq 1 36); do
+        error=$(kubectl -n "$NS" apply -f - 2>&1 >/dev/null <<<"$yaml") && return 0
+        [[ $error == *"failed calling webhook"* ]] || break
+        [[ $try -gt 1 ]] || echo "wait:  CloudNativePG's webhook doesn't answer yet" >&2
+        sleep 5
+      done
+      die "the copy wasn't created: $error"
+    }
+
     start=$SECONDS
-    kubectl -n "$NS" apply -f - >/dev/null <<YAML
+    create_copy <<YAML
     apiVersion: barmancloud.cnpg.io/v1
     kind: ObjectStore
     metadata: { name: $COPY-source }

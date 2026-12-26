@@ -2580,6 +2580,7 @@ next run; its log's last line says which step failed:
 | `the copy never became healthy`, the copy's logs "no target backup found" | No base backup yet, or none the copy can read | `kubectl -n <ns> get backups.postgresql.cnpg.io`; CloudNativePG alerts, below |
 | `the copy never became healthy`, errors connecting to `seaweedfs.backups.svc` or on credentials | The bucket, or Secret `drill-backup` | The backup bucket, above; `kubectl -n restore-drill get externalsecret drill-backup` (Ready True) |
 | `forbidden` | The drill's RBAC (`deploy/restore-drill/restore-drill.yaml`) doesn't allow a step the script now takes | Change them together |
+| `the copy wasn't created`, with `failed calling webhook` | CloudNativePG's webhook didn't answer for about 3 minutes, which the drill waits for it (on a wake both start at once, PT-368). No restore was tried: it says nothing about the backups | `kubectl -n cnpg-system get pods`; once the operator is Ready, run the drill by hand, below |
 | The Job never started a pod | Admission or the image volume (`kubectl -n restore-drill describe job <job>`) | The pod's events |
 
 A Cluster `drill-<ns>` left in `restore-drill` (the Job was killed mid-way) is removed by the
