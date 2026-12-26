@@ -157,7 +157,7 @@ def test_a_target_down(cluster: Cluster) -> None:
     )
     (down,) = by_kind("target down")
     assert (down["namespace"], down["name"], down["severity"], down["runbook"]) == (
-        "argocd",
+        "kyverno",  # where it runs, not its monitor's namespace (PT-361)
         "kyverno",
         "critical",
         None,

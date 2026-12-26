@@ -97,6 +97,7 @@ def test_every_monitor_with_its_targets_up() -> None:
         "scrape_pool": "serviceMonitor/aipostit-prod/aipostit/0",
         "endpoint": "http://10.244.0.32:9100/metrics",
         "job": "aipostit",
+        "namespace": "aipostit-prod",
         "health": "up",
         "last_scrape": "2026-11-16T22:04:29.08962205Z",
         "duration_seconds": 0.007227333,

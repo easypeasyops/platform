@@ -119,6 +119,7 @@ def _join(
                 "scrape_pool": target["scrapePool"],
                 "endpoint": target["scrapeUrl"],
                 "job": target["labels"]["job"],
+                "namespace": target["labels"].get("namespace"),  # where it runs
                 "health": target["health"],
                 "last_scrape": target["lastScrape"],
                 "duration_seconds": target["lastScrapeDuration"],

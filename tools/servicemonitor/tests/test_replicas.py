@@ -63,7 +63,7 @@ def test_full_strength_counts_every_namespace_s_pods() -> None:
     }
     assert tiles(page())["argocd"][::2] == (
         "ok",
-        "argocd Platform · Healthy · 6/6 up · pods 5/5 · alerts 0",
+        "argocd Platform · Healthy · pods 5/5 · alerts 0",
     )
     text = page("/monitors")
     assert groups(text)["argocd"] == "Platform pods 5/5 ready 4 monitors"
@@ -75,7 +75,7 @@ def test_a_namespace_without_workloads_says_nothing_about_pods(
 ) -> None:
     cluster.bodies["replicas"]["ready"]["data"]["result"] = []
     cluster.bodies["replicas"]["desired"]["data"]["result"] = []
-    assert tiles(page())["argocd"][::2] == ("ok", "argocd Platform · Healthy · 6/6 up · alerts 0")
+    assert tiles(page())["argocd"][::2] == ("ok", "argocd Platform · Healthy · alerts 0")
     assert groups(page("/monitors"))["argocd"] == "Platform 4 monitors"
 
 
@@ -84,7 +84,7 @@ def test_one_short_past_the_grace_period_turns_the_tile_alert(cluster: Cluster) 
     answer(cluster, "short", "argocd", 1)
     assert tiles(page())["argocd"][::2] == (
         "warn",
-        "argocd Platform · Alert · 6/6 up · pods 4/5 · alerts 0",
+        "argocd Platform · Alert · pods 4/5 · alerts 0",
     )
     text = page("/monitors")
     assert groups(text)["argocd"] == "Platform pods 4/5 ready · Alert 4 monitors"
@@ -95,7 +95,7 @@ def test_a_brief_dip_inside_the_grace_period_shows_in_the_count_only(cluster: Cl
     answer(cluster, "ready", "argocd", 4)
     assert tiles(page())["argocd"][::2] == (
         "ok",
-        "argocd Platform · Healthy · 6/6 up · pods 4/5 · alerts 0",
+        "argocd Platform · Healthy · pods 4/5 · alerts 0",
     )
     text = page("/monitors")
     assert groups(text)["argocd"] == "Platform pods 4/5 ready 4 monitors"
@@ -125,7 +125,7 @@ def test_the_query_never_answering_leaves_the_pods_unknown_never_healthy(
     assert "connection refused" in text
     assert tiles(text)["argocd"][::2] == (
         "unknown",
-        "argocd Platform · Unknown · 6/6 up · pods unknown · alerts 0",
+        "argocd Platform · Unknown · pods unknown · alerts 0",
     )
     assert tiles(text)["monitoring"][0] == "warn"  # its alert still marks it
     text = page("/monitors")
