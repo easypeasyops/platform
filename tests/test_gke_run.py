@@ -586,6 +586,8 @@ def _slack_drill(
         "#!/usr/bin/env bash\n"
         "args=()\n"
         'while [ $# -gt 0 ]; do args+=("$1"); [ "$1" = -d ] && { body=$2; shift; }; shift; done\n'
+        # As a real one, it gets through only once the forward, started in the background, is up.
+        f"for _ in $(seq 100); do grep -q port-forward {calls} && break; sleep 0.05; done\n"
         f"echo curl >>{calls}\n"
         f"(IFS=$'\\t'; echo \"${{args[*]}}\") >>{tmp_path}/curl-calls\n"
         f'[ "{curl_code}" = 200 ] && echo "$body" | jq -c . >>{posted}\n'
