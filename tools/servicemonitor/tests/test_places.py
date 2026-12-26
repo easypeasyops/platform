@@ -2,6 +2,8 @@
 argocd holds the monitors of Kyverno (3 targets), CloudNativePG (1) and the front door's
 probes (2), and none of Argo CD's own."""
 
+from typing import Any
+
 import pytest
 
 from app import places
@@ -97,3 +99,15 @@ def test_an_alert_without_a_namespace_is_where_its_job_s_target_is(cluster: Clus
     assert (shown["kyverno"][0], shown["kyverno"][2][-8:]) == ("warn", "alerts 1")
     assert "Alert kyverno namespace firing KyvernoDown" in verdict(page())[1]
     assert (shown["argocd"][0], shown["argocd"][2][-8:]) == ("ok", "alerts 0")
+
+
+def test_a_front_door_probe_without_a_target_is_the_front_door_s_too() -> None:
+    """Live, a probe always has its hostname as a target; at a past moment (PT-365) it can
+    have none."""
+    probe: dict[str, Any] = {
+        "kind": "Probe",
+        "name": "front-door-x",
+        "namespaces": None,
+        "targets": [],
+    }
+    assert places.of("argocd", probe) == [places.FRONT_DOOR]

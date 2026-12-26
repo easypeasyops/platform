@@ -20,9 +20,12 @@ def _place(labels: dict[str, Any]) -> str | None:
 
 def of(namespace: str, monitor: dict[str, Any]) -> list[str]:
     """The namespaces a monitor's targets are in. One without targets, or with unknown ones,
-    is in the one namespace it selects, else in its own (`namespace`)."""
+    is in the one namespace it selects, else in its own (`namespace`); a front-door probe,
+    the front door's."""
     if monitor["targets"]:
         return sorted({_place(t) or namespace for t in monitor["targets"]})
+    if monitor["kind"] == "Probe" and monitor["name"].startswith("front-door-"):
+        return [FRONT_DOOR]
     selected = monitor["namespaces"] or []
     return selected if len(selected) == 1 else [namespace]
 
