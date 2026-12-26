@@ -408,6 +408,13 @@ metadata:
     argocd.argoproj.io/sync-wave: "-3"
 spec:
   retentionPolicy: "7d"
+  # The plugin's sidecar in each instance pod. With no CPU request it is last in line on a
+  # busy node, and a failover waits for it: the new primary looks up 4 or 5 files in the
+  # bucket before it opens, each one a new process (0.6 s, or 5 s while a drained node's
+  # pods start: PT-348).
+  instanceSidecarConfiguration:
+    resources:
+      requests: { cpu: 100m }
   configuration:
     destinationPath: s3://cnpg-backups/notes-staging
     endpointURL: http://seaweedfs.backups.svc:8333
