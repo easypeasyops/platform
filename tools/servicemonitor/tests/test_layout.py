@@ -2,7 +2,7 @@
 side in a grid or flex row overlap, no box sticks out of its parent, and the page is no
 wider than the window, at a desktop and a phone width. The other tests read the HTML; a
 CSS mistake (#696: the Skills board took base.html's .lane grid and its cards overlapped)
-only shows here.
+only shows here. So does the 15 s refresh, and what the page says once it fails (PT-366).
 
 The app is served from the recordings the other tests use, through Playwright's request
 routing into a TestClient: no port, no cluster, no Docker. It needs Chromium
@@ -13,7 +13,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from playwright.sync_api import Browser, Page, Route, ViewportSize, sync_playwright
+from playwright.sync_api import Browser, Page, Route, ViewportSize, expect, sync_playwright
 
 from app.main import app
 from tests import test_status
@@ -81,16 +81,16 @@ def browser() -> Iterator[Browser]:
         browser.close()
 
 
+def serve(route: Route) -> None:
+    """The app's own answer to the browser's request."""
+    response = TestClient(app).get(route.request.url.removeprefix(ORIGIN))
+    route.fulfill(
+        status=response.status_code, headers=dict(response.headers), body=response.content
+    )
+
+
 @pytest.fixture
 def page(browser: Browser) -> Iterator[Page]:
-    client = TestClient(app)
-
-    def serve(route: Route) -> None:
-        response = client.get(route.request.url.removeprefix(ORIGIN))
-        route.fulfill(
-            status=response.status_code, headers=dict(response.headers), body=response.content
-        )
-
     page = browser.new_page()
     page.route(f"{ORIGIN}/**", serve)
     yield page
@@ -105,3 +105,45 @@ def test_nothing_overlaps_or_overflows(page: Page, tab: str, width: str) -> None
     assert response is not None and response.ok
     page.evaluate("document.fonts.ready")  # the app's own fonts, as people see the page
     assert page.evaluate(PROBLEMS) == []
+
+
+def test_a_page_that_stopped_refreshing_says_so_until_the_next_answer(page: Page) -> None:
+    """The verdict is the largest text on the page, and the title is all a background tab
+    shows: neither may keep saying what was true before the answers stopped."""
+
+    def icon() -> str | None:
+        return page.locator("link[rel=icon]").get_attribute("href")
+
+    page.clock.install()
+    page.goto(ORIGIN)
+    page.evaluate("document.title = 'not refreshed yet'")
+    page.clock.run_for(15_000)
+    expect(page).to_have_title("(10) ServiceMonitors")  # a refresh updates it
+    answered = page.evaluate("Date.now()")
+    verdict, said, drawn = page.locator("#verdict"), page.inner_text("#verdict"), icon()
+
+    page.route(f"{ORIGIN}/**", lambda route: route.abort())
+    for _ in range(2):  # still since the last answer, not since the last try
+        page.clock.run_for(15_000)
+        expect(page).to_have_title("(?) ServiceMonitors")
+        expect(verdict).to_contain_text("Out of date since")
+        since = page.evaluate("Date.parse(document.querySelector('#verdict time').dateTime)")
+        assert abs(since - answered) < 5_000
+        assert verdict.locator("time").count() == 1
+        assert icon() != drawn
+
+    page.unroute(f"{ORIGIN}/**")
+    page.route(f"{ORIGIN}/**", serve)
+    page.clock.run_for(15_000)
+    expect(page).to_have_title("(10) ServiceMonitors")
+    expect(verdict).to_have_text(said)
+    assert icon() == drawn
+
+
+def test_a_tab_with_no_verdict_still_says_it_stopped_refreshing(page: Page) -> None:
+    page.clock.install()
+    page.goto(f"{ORIGIN}/learn")
+    page.route(f"{ORIGIN}/**", lambda route: route.abort())
+    page.clock.run_for(15_000)
+    expect(page).to_have_title("(?) ServiceMonitors")
+    expect(page.locator("#status")).to_contain_text("Not refreshing")

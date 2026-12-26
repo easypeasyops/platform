@@ -1,9 +1,15 @@
+{% from "_icon.html" import icon %}
+{# What the tab shows in the background: the verdict's tone and how many things need you.
+   Never milder than what isn't known: with a source stale, healthy is unknown. #}
+{% set needs = verdict.needs | length if known else 0 %}
+{% set tone = verdict.tone if needs or (known and not stale) else "unknown" %}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ServiceMonitors</title>
+<title>{{ "(%d) " % needs if needs else "(?) " if tone == "unknown" }}ServiceMonitors</title>
+<link rel="icon" id="icon" href="{{ icon(tone) }}" data-unknown="{{ icon("unknown") }}">
 {# Without JavaScript the whole page reloads instead (and closes the open rows). #}
 <noscript><meta http-equiv="refresh" content="15"></noscript>
 <style>
@@ -144,6 +150,7 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .verdict { padding: 12px 16px 10px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: 6px; display: grid; gap: 8px }
 .verdict.down { border-left-color: var(--down-dot) } .verdict.warn { border-left-color: var(--warn-dot) } .verdict.ok { border-left-color: var(--ok-dot) }
 .verdict h2 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); max-width: 60ch }
+.verdict.late h2 { color: var(--muted) } .verdict.late .since { color: var(--down-ink) }
 .needs { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px }
 .needs li { display: grid; grid-template-columns: 64px minmax(130px, max-content) 140px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 3px 0; border-top: 1px solid var(--border-soft) }
 .needs .pill { justify-self: start; font-size: 12px }
@@ -312,12 +319,23 @@ const localTimes = () => {
 localTimes();
 // A link to a monitor's row (the Overview's squares) opens it.
 if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.setAttribute("open", "");
+// The last answer is out of date: its verdict says since when, and the tab turns unknown.
+let answered = new Date();
+const outOfDate = () => {
+  const icon = document.getElementById("icon"), verdict = document.getElementById("verdict");
+  document.title = "(?) ServiceMonitors";
+  icon.href = icon.dataset.unknown;
+  if (!verdict || verdict.querySelector(".since")) return;
+  verdict.parentElement.className = "verdict late";
+  verdict.insertAdjacentHTML("afterbegin", `<span class="since">Out of date since <time datetime="${answered.toISOString()}"></time>.</span> It said: `);
+  localTimes();
+};
 // Every 15 s: this same URL again, and its #live swapped in, keeping the rows that are
-// open and the keyboard's place.
+// open and the keyboard's place. No answer before the next try is a failed one.
 setInterval(async () => {
   const status = document.getElementById("status");
   try {
-    const response = await fetch(location.href);
+    const response = await fetch(location.href, { signal: AbortSignal.timeout(14000) });
     if (!response.ok) throw new Error(response.status);
     const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
     const live = document.getElementById("live");
@@ -328,8 +346,12 @@ setInterval(async () => {
     document.getElementById("problems").replaceWith(fresh.getElementById("problems"));
     open.forEach((id) => document.getElementById(id)?.setAttribute("open", ""));
     document.getElementById("live").querySelectorAll("summary, a")[focus]?.focus();
+    document.title = fresh.title;
+    document.getElementById("icon").href = fresh.getElementById("icon").getAttribute("href");
+    answered = new Date();
     localTimes();
   } catch {
+    outOfDate();
     status.innerHTML = '<span class="dot down" aria-hidden="true"></span>Not refreshing: this page\'s own server does not answer';
   }
 }, 15000);

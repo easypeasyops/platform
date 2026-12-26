@@ -1,0 +1,8 @@
+{# The tab's icon, inlined: a page whose server stopped answering can still change it. A
+   shape per state as well as a colour, for whoever can't tell the colours apart. #}
+{% macro icon(tone) %}{% set svg %}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+{%- if tone == "ok" %}<circle cx="16" cy="16" r="15" fill="#3F8A6A" stroke="none"/><path d="M9 17l5 5 9-11"/>
+{%- elif tone == "warn" %}<path d="M16 2 31 29H1z" fill="#C07F12" stroke="none"/><path d="M16 12v7M16 24.5v.1"/>
+{%- elif tone == "down" %}<rect x="1" y="1" width="30" height="30" rx="4" fill="#C8392E" stroke="none"/><path d="M10 10l12 12M22 10 10 22"/>
+{%- else %}<path d="M16 1 31 16 16 31 1 16z" fill="#5A6576" stroke="none"/><path d="M12.5 13a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1-1.5 2M16 23v.1" stroke-width="3"/>
+{%- endif %}</svg>{% endset %}data:image/svg+xml,{{ svg | urlencode }}{% endmacro %}
