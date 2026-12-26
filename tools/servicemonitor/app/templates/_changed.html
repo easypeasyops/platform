@@ -1,0 +1,12 @@
+{# What changed before an item's problem (app/changes.py): a hint, never "caused by". #}
+{% macro ago() %}{{ c.ago }} before it, at <time datetime="{{ c.at }}" data-hour>{{ c.at[11:16] }} UTC</time>{% endmacro %}
+<p class="changed">
+{% if c.error %}What changed before {{ c.alert }} started is unknown: {{ c.error }}
+{% elif not c.syncs %}No change in the 24 h before {{ c.alert }} started: Argo CD synced nothing here.{% if c.hours is not none %} Prometheus has data for only {{ c.hours }} of those hours.{% endif %}
+
+{% else %}Changed before {{ c.alert }} started: {% for s in c.syncs %}{{ s.app }}{{ "'s sync failed" if s.failed else " synced" }}{{ ", " if not loop.last }}{% endfor %} {{ ago() }};
+{% if c.merges %}merged in the 30 min before that: {% for m in c.merges %}<a href="{{ m.url }}">{{ m.title }}</a>{{ ", " if not loop.last }}{% endfor %}{% if c.more %} and {{ c.more }} more{% endif %}
+
+{% else %}no pull request merged in the 30 min before that{% endif %}
+{% endif %}
+</p>

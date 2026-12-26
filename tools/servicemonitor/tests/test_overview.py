@@ -284,8 +284,10 @@ def test_the_overview_is_counted_under_its_own_route() -> None:
 
 
 def verdict(text: str) -> tuple[str, list[str], str]:
-    """The top of the Overview: its sentence, each line of what needs you, and the rest."""
+    """The top of the Overview: its sentence, each line of what needs you, and the rest. An
+    item's line on what changed is left out: tests/test_changes.py has it."""
     part = text[text.index('<section class="verdict') :].split("</section>")[0]
+    part = re.sub(r'\s*<p class="changed">.*?</p>\s*', "", part, flags=re.S)
     (headline,) = re.findall(r'<h2 id="verdict">(.*?)</h2>', part)
     needs = [text_of(item) for item in re.findall(r"<li class=\"\w+\">(.*?)</li>", part)]
     return (

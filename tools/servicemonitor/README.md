@@ -54,6 +54,13 @@ need you.", or "Nothing needs you" when every namespace and component is Healthy
 for each namespace and component that is Down or Alert, Down first, with why: targets not up,
 a monitor without targets, pods short, restarts, a CronJob late or failed, the alerts firing
 on it, an SLO whose budget is spent. Below it, the Unknown ones and the Healthy ones, by name.
+An item with an alert of its own firing also has a line on what changed before it
+(`app/changes.py`, PT-362): the last Argo CD sync in its namespace (or of the Application an
+`ArgoCD*` alert names) in the 24 hours before the alert started, and the pull requests merged
+in the 30 minutes before that sync. With several alerts, it is about the one that started
+last. A hint, not a cause; the other kinds of problem have no start that outlives a restart,
+so they get no line. No sync in those hours says so, with how many of them Prometheus has
+data for; a read that fails leaves a note of what is unknown.
 Under the table, the last 24 hours, the platform components, the environments and the radar
 sit two by two.
 
@@ -267,7 +274,9 @@ would say nothing is wrong.
 A page reads the monitors first (the Kubernetes API and Prometheus's targets, at once),
 then everything else it shows at once: the status's queries, the
 components, and on the Overview the last 24 hours, the radar and the environments, on the Graph tab its own
-queries and its network policies. So it waits on its slowest source, not on their sum.
+queries and its network policies. So it waits on its slowest source, not on their sum. The
+Overview then reads what changed before each new problem, once: an answer about the past is
+kept (one that failed, or is about the last 10 minutes, is read again after a minute).
 
 A page waits only on a source it has no answer for: the first load, or the load after a read
 of it failed (a failure isn't kept). Otherwise it gets the source's last answer at once,
@@ -282,7 +291,7 @@ Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
 own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the
 monitors and their targets), `alerts`, `slo`, `replicas`, `containers` and `cronjobs` (the
-status), `components`, `history`, `environments`, `radar`, `skills`, `graph` and `networkpolicies` (the
+status), `components`, `history`, `environments`, `radar`, `changes`, `skills`, `graph` and `networkpolicies` (the
 API's policies and Prometheus's pod labels, at once). A read answered from
 the cache isn't counted. The slowest sources of a page, over the last hour:
 
