@@ -35,10 +35,10 @@ groups:
   - name: platform-jobs
     rules:
       - alert: KubeJobFailed
-        # The stack's rule is the first line alone. The rest leaves out a scheduled restore
-        # drill's run (PT-369): DatabaseRestoreDrillFailed says that one failed and clears
-        # when a later drill passes, while the failed Job stays until a newer one fails. A
-        # drill run by hand (no CronJob owns the Job) still fires here.
+        # The stack's rule is the first line alone. The rest leaves out a restore drill's
+        # Job that its CronJob owns, scheduled or made with --from=cronjob (PT-369):
+        # DatabaseRestoreDrillFailed says that one failed and clears when a later drill
+        # passes, while the failed Job stays until a newer one fails.
         expr: |
           kube_job_failed{job="kube-state-metrics", condition="true"} > 0
           unless on (namespace, job_name)

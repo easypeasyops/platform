@@ -860,7 +860,7 @@ def test_the_provenance_canary_only_asks_as_a_dry_run() -> None:
     assert cron["concurrencyPolicy"] == "Forbid"
     assert "startingDeadlineSeconds" not in cron  # a run missed asleep starts on waking
     assert job["backoffLimit"] == 0
-    # Gone before the stack's KubeJobFailed (15 minutes) would speak for a failed run.
+    # Gone before KubeJobFailed (15 minutes) would speak for a failed run.
     assert job["ttlSecondsAfterFinished"] < 15 * 60
     pod = job["template"]["spec"]
     assert pod["serviceAccountName"] == sa

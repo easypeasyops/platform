@@ -123,7 +123,7 @@ tests:
 
   # PT-64. The run that started at 1m failed; the next one, started at 60m, succeeded at
   # 60m05s. A ticket from 16m (15 minutes on), cleared by the success, though the failed Job
-  # is still there: the inhibitor keeps holding back the stack's KubeJobFailed on it.
+  # is still there: the inhibitor keeps holding back KubeJobFailed on it.
   - name: a failed run followed by a success is a ticket only until the success
     interval: 1m
     input_series:
@@ -198,8 +198,8 @@ tests:
               summary: "CronJob shortly-new in shortly-prod: its last run, shortly-new-1, failed"
               runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
 
-  # A failed Job no CronJob owns (kube-state-metrics gives it no owner_kind) stays the
-  # stack's KubeJobFailed, not held back; an ops namespace's CronJob is no app's prod or
+  # A failed Job no CronJob owns (kube-state-metrics gives it no owner_kind) stays
+  # KubeJobFailed, not held back; an ops namespace's CronJob is no app's prod or
   # staging.
   - name: a standalone failed Job and an ops namespace's run are left to KubeJobFailed
     interval: 1m

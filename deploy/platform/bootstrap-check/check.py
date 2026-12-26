@@ -6,7 +6,7 @@ root parameters reaches the cluster only at the next `up`. This compares the liv
 Application with what git says (expected.json, beside this file, which
 scripts/gen_bootstrap_expected.py writes from them) and exits 1, naming each difference and
 the fix, when they differ. A failed run is servicemonitor's CronJob problem
-(monitoring/bootstrap-check) in /api/problems, and the stack's KubeJobFailed.
+(monitoring/bootstrap-check) in /api/problems, and KubeJobFailed.
 
 What cluster.sh sets per cluster (the revision, the node's architecture, the components)
 may be anything; what git fixes must match: the spec but those, the repo URL, the

@@ -1753,7 +1753,7 @@ one still running count as on time. Check now with `uv run --script scripts/sche
 To the app's own channel, #<app>-alerts-<env> (Slack alerts, above), for every app's
 `<app>-prod` and `<app>-staging`; the ops namespaces' stay in Alertmanager. Rules:
 `deploy/argocd/platform/files/app-workloads-rules.yaml`, and `KubeJobFailed`, the platform's copy of the
-stack's (`prometheus-rules.yaml`), which leaves out a scheduled restore drill's Job (PT-369:
+stack's (`prometheus-rules.yaml`), which leaves out a restore drill's Job (PT-369:
 `DatabaseRestoreDrillFailed` says that one).
 
 | Alert | Means | First look |
@@ -1762,7 +1762,7 @@ stack's (`prometheus-rules.yaml`), which leaves out a scheduled restore drill's 
 | `CronJobLastRunFailed` (ticket) | A CronJob's latest run failed: no run of it has succeeded since that one started. Resolves when a later run succeeds, or when the failed Job is gone (the chart keeps it a day) | `kubectl -n <ns> logs job/<job_name>` while its pod is kept; after, its lines in the logs (Logs) and its events (Logs, Kubernetes events: `DeadlineExceeded` is a run longer than the job's `activeDeadlineSeconds`) |
 | `KubeJobFailed` (warning) | A Job failed that no app CronJob owns: one made by hand, or a run of an ops-namespace CronJob (`monitoring/chaos-drill`, `monitoring/provenance-canary`, `monitoring/bootstrap-check`), which the inhibit rule below doesn't cover. Fires until the Job is gone | `kubectl -n <ns> logs job/<name>`; once understood, `kubectl -n <ns> delete job <name>` clears it |
 
-On a run of a CronJob in `<app>-prod` or `<app>-staging` the stack's `KubeJobFailed` is held back (an inhibit rule, source
+On a run of a CronJob in `<app>-prod` or `<app>-staging` `KubeJobFailed` is held back (an inhibit rule, source
 `CronJobRunFailedInhibitor`, which is never sent): it would fire for the day the failed Job
 is kept, later successes or not (PT-64). **A run skipped with no event at all:** the CronJob controller waits
 for the next run on the VM's monotonic clock, which stops while the Docker VM is paused. A
@@ -1826,7 +1826,7 @@ touches nothing and fails if they still don't (PT-272).
 
 A run that passes shows in #platform-alerts as `ExternalSecretsDown` firing, then resolved,
 and the stack's `TargetDown` on `external-secrets-metrics` with it (the scrape times out).
-A run that fails is a failed Job: the stack's `KubeJobFailed` (warning) in #platform-alerts
+A run that fails is a failed Job: `KubeJobFailed` (warning) in #platform-alerts
 15 minutes later, for as long as the Job is kept (6 days).
 
 **A policy left behind.** The drill removes the policy whenever it stops, a deleted Job or
@@ -1920,7 +1920,7 @@ What git says is `expected.json` beside it, which `scripts/gen_bootstrap_expecte
 (CI fails on a stale one). The check reads that one object and changes nothing.
 
 **The problem:** a failed run is servicemonitor's CronJob problem `bootstrap-check` in
-`monitoring` (`/api/problems`) and the stack's `KubeJobFailed`. Its log names each
+`monitoring` (`/api/problems`) and `KubeJobFailed`. Its log names each
 difference (`parameter org: missing`, `spec.syncPolicy: live ..., git ...`). The fix is a
 person's: the on-call agent proposes it and never runs it.
 
