@@ -47,7 +47,7 @@ _cache: tuple[float, dict[str, Any]] | None = None
 
 def _detail(item: dict[str, Any]) -> dict[str, Any]:
     """What a monitor's own object says: what it selects and where, how often it scrapes,
-    and the Argo CD Application it came from."""
+    the Argo CD Application it came from, and since when it is there."""
     spec, metadata = item["spec"], item["metadata"]
     where = spec.get("namespaceSelector", {})
     endpoints = spec.get("endpoints") or spec.get("podMetricsEndpoints") or [spec]  # a Probe
@@ -60,6 +60,7 @@ def _detail(item: dict[str, Any]) -> dict[str, Any]:
         # Empty: Prometheus's own default interval.
         "intervals": sorted({e["interval"] for e in endpoints if "interval" in e}),
         "application": metadata.get("annotations", {}).get(TRACKING, "").split(":")[0] or None,
+        "created": metadata.get("creationTimestamp"),
     }
 
 

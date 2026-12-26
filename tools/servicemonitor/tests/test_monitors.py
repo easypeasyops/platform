@@ -113,6 +113,7 @@ def test_every_monitor_with_its_targets_up() -> None:
         "namespaces": ["aipostit-prod"],
         "intervals": ["15s"],
         "application": "aipostit-prod",
+        "created": None,  # the recording leaves it out
     }
     assert [ns["app"] for ns in model["namespaces"]] == ["aipostit", None, None]
     assert model["unclaimed"] == []
