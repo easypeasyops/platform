@@ -251,13 +251,13 @@ def test_prometheus_never_answering_shows_nothing_as_healthy(
     assert {tile[::2] for tile in tiles(text).values()} >= {
         (
             "unknown",
-            "argocd Platform · Unknown · unknown · pods unknown · alerts unknown · SLO unknown",
+            "kyverno Platform · Unknown · unknown · pods unknown · alerts unknown · SLO unknown",
         )
     }
     assert {tone for tone, _, _ in tiles(text).values()} == {"unknown"}
     assert "Healthy" not in text
     assert '<a class="square' not in text
-    assert tiles(text)["argocd"][2].split(" · ")[2] == "unknown"  # its targets
+    assert tiles(text)["kyverno"][2].split(" · ")[2] == "unknown"  # its targets
 
 
 def test_alerts_never_answering_leaves_a_tile_with_every_target_up_unknown(
