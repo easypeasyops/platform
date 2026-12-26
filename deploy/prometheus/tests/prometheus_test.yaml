@@ -137,3 +137,35 @@ tests:
         exp_samples:
           - labels: 'platform:slept_last_3h'
             value: 0
+
+  # PT-369: a scheduled restore drill's failed Job is DatabaseRestoreDrillFailed's. One run
+  # by hand, and any other namespace's CronJob run, stay KubeJobFailed's.
+  - name: a scheduled restore drill's failed Job is left to its own alert
+    interval: 1m
+    input_series:
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="restore-drill",job_name="drill-shortly-prod-1",condition="true"}'
+        values: '1x60'
+      - series: 'kube_job_owner{job="kube-state-metrics",namespace="restore-drill",job_name="drill-shortly-prod-1",owner_kind="CronJob",owner_name="drill-shortly-prod",owner_is_controller="true"}'
+        values: '1x60'
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="restore-drill",job_name="drill-shortly-prod-manual",condition="true"}'
+        values: '1x60'
+      - series: 'kube_job_owner{job="kube-state-metrics",namespace="restore-drill",job_name="drill-shortly-prod-manual"}'
+        values: '1x60'
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="monitoring",job_name="chaos-drill-1",condition="true"}'
+        values: '1x60'
+      - series: 'kube_job_owner{job="kube-state-metrics",namespace="monitoring",job_name="chaos-drill-1",owner_kind="CronJob",owner_name="chaos-drill",owner_is_controller="true"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: KubeJobFailed
+        exp_alerts:
+          - exp_labels: {job: kube-state-metrics, namespace: restore-drill, job_name: drill-shortly-prod-manual, condition: "true", severity: warning}
+            exp_annotations:
+              summary: Job failed to complete.
+              description: "Job restore-drill/drill-shortly-prod-manual failed to complete. Removing failed job after investigation should clear this alert."
+              runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
+          - exp_labels: {job: kube-state-metrics, namespace: monitoring, job_name: chaos-drill-1, condition: "true", severity: warning}
+            exp_annotations:
+              summary: Job failed to complete.
+              description: "Job monitoring/chaos-drill-1 failed to complete. Removing failed job after investigation should clear this alert."
+              runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts

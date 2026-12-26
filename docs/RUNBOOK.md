@@ -1752,7 +1752,9 @@ one still running count as on time. Check now with `uv run --script scripts/sche
 
 To the app's own channel, #<app>-alerts-<env> (Slack alerts, above), for every app's
 `<app>-prod` and `<app>-staging`; the ops namespaces' stay in Alertmanager. Rules:
-`deploy/argocd/platform/files/app-workloads-rules.yaml`, and the stack's own `KubeJobFailed`.
+`deploy/argocd/platform/files/app-workloads-rules.yaml`, and `KubeJobFailed`, the platform's copy of the
+stack's (`prometheus-rules.yaml`), which leaves out a scheduled restore drill's Job (PT-369:
+`DatabaseRestoreDrillFailed` says that one).
 
 | Alert | Means | First look |
 | --- | --- | --- |

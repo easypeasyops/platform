@@ -1,5 +1,4 @@
-# Alerts on Prometheus itself that replace the stack's where the stack's is wrong for a
-# cluster on a laptop (the stack's copy is turned off in deploy/kind/monitoring-values.yaml,
+# Alerts that replace the stack's where the stack's is wrong for this platform (the stack's copy is turned off in deploy/kind/monitoring-values.yaml,
 # defaultRules.disabled), and the laptop's sleep signal other alerts use (PT-266). Shipped
 # as a PrometheusRule by the platform chart (templates/monitoring.yaml); tested by
 # deploy/prometheus/tests/prometheus_test.yaml.
@@ -33,6 +32,24 @@ groups:
           summary: Prometheus is skipping evaluations of a rule group
           description: "Prometheus {{ $labels.pod }} skipped {{ printf \"%.0f\" $value }} evaluations of {{ $labels.rule_group }} in the last 5 minutes while it was running. Its alerts, the SLO ones included, may be late."
           runbook_url: docs/RUNBOOK.md#prometheus-misses-rule-evaluations
+  - name: platform-jobs
+    rules:
+      - alert: KubeJobFailed
+        # The stack's rule is the first line alone. The rest leaves out a scheduled restore
+        # drill's run (PT-369): DatabaseRestoreDrillFailed says that one failed and clears
+        # when a later drill passes, while the failed Job stays until a newer one fails. A
+        # drill run by hand (no CronJob owns the Job) still fires here.
+        expr: |
+          kube_job_failed{job="kube-state-metrics", condition="true"} > 0
+          unless on (namespace, job_name)
+          kube_job_owner{job="kube-state-metrics", namespace="restore-drill", owner_kind="CronJob", owner_name=~"drill-.+"}
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Job failed to complete.
+          description: "Job {{ $labels.namespace }}/{{ $labels.job_name }} failed to complete. Removing failed job after investigation should clear this alert."
+          runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
   - name: platform-sleep
     rules:
       # 1 when the laptop slept 45 minutes or more in the last 3 hours, else 0 (PT-266): for

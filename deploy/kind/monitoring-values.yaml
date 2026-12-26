@@ -85,6 +85,10 @@ defaultRules:
   # is 0 for good: the VM takes its time from the laptop, not from NTP), so this one would
   # fire for ever.
     NodeClockNotSynchronising: true
+  # A scheduled restore drill's failed Job would fire it for as long as the Job is kept, a
+  # later pass or not, beside DatabaseRestoreDrillFailed (PT-369). The platform ships its
+  # own, which leaves those out (deploy/argocd/platform/files/prometheus-rules.yaml).
+    KubeJobFailed: true
   # Every node alert (the node-exporter group) links to Node Exporter / Nodes in Slack
   # (alertmanager.templateFiles, links-slack.tmpl): a path under Grafana's root_url.
   additionalRuleGroupAnnotations:

@@ -113,8 +113,8 @@ groups:
       # with backups (deploy/policies/restore-drill.yaml), each a daily restore of its latest
       # backup into a scratch Cluster. These two read kube-state-metrics' CronJob and Job
       # series. `exported_namespace` is the database's namespace, from the CronJob's name.
-      # The stack's KubeJobFailed on a drill's Job goes nowhere (restore-drill isn't a
-      # platform route's namespace): this says it, and clears when a later run succeeds.
+      # KubeJobFailed leaves a scheduled drill's Job out (prometheus-rules.yaml, PT-369):
+      # this says it, and clears when a later run succeeds.
       - alert: DatabaseRestoreDrillFailed
         # The drill's latest run failed: a failed Job of it that started after its last
         # success (or, never successful, after it was created). As CronJobLastRunFailed
