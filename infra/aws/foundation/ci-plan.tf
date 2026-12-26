@@ -41,3 +41,4 @@ resource "aws_iam_role_policy_attachment" "ci_plan_read" {
   role       = aws_iam_role.ci_plan.name
   policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
 }
+# PT-342 demo: this comment changes nothing; it only starts a pull request plan.
