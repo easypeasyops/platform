@@ -442,6 +442,6 @@ def test_the_budget_series_is_one_the_platforms_generator_records(tmp_path: Path
     assert all("sum by (namespace)" in expr for expr, _ in events)
     for expr, slo in budgets:
         # The budget's `namespace` label comes from the series it is computed from.
-        (source,) = re.findall(r"^1 - (\S+)\{slo=\"" + slo + r"\"\} / ", expr)
+        (source,) = re.findall(r"^1 - (\S+)\{slo=\"" + slo + r"\", namespace=~[^}]+\} / ", expr)
         (source_expr,) = (e for record, e, s in recorded if record == source and s == slo)
         assert "sum by (namespace)" in source_expr
