@@ -3,6 +3,7 @@ it must be the script, byte for byte. Regenerate it with
 `UPDATE=1 uv run pytest -n 0 tests/test_restore_drill.py`."""
 
 import os
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -88,3 +89,67 @@ def test_a_drill_the_laptop_slept_through_may_finish_after_waking() -> None:
     """PT-250: activeDeadlineSeconds counts sleep; 900 failed drills that slept mid-run."""
     spec = _drill_cronjob()["spec"]
     assert spec["jobTemplate"]["spec"]["activeDeadlineSeconds"] >= spec["startingDeadlineSeconds"]
+
+
+REFUSED = (
+    "Error from server (InternalError): Internal error occurred: failed calling webhook "
+    '"mcluster.cnpg.io": failed to call webhook: Post "https://cnpg-webhook-service.cnpg-system'
+    '.svc:443/mutate": dial tcp 10.96.79.251:443: connect: connection refused'
+)
+
+
+def _drill(
+    tmp_path: Path, failures: int, error: str
+) -> tuple[subprocess.CompletedProcess[str], int]:
+    """The drill with a fake kubectl whose first `failures` creations of the copy fail with
+    `error`, and a sleep that doesn't. Returns the run and how many times it tried."""
+    bin_, tries = tmp_path / "bin", tmp_path / "tries"
+    bin_.mkdir()
+    tries.touch()
+    (tmp_path / "error").write_text(error + "\n")
+    (bin_ / "kubectl").write_text(f"""#!/bin/bash
+case "$*" in
+  *" -f -")
+    grep -q "kind: Cluster" || exit 3
+    echo x >>"{tries}"
+    [[ $(grep -c x "{tries}") -gt {failures} ]] || {{ cat "{tmp_path}/error" >&2; exit 1; }} ;;
+  *.status.phase*) echo -n "Cluster in healthy state" ;;
+  *.status.currentPrimary*) echo -n drill-1 ;;
+  *" exec "*) echo public.beats ;;
+esac
+""")
+    (bin_ / "sleep").write_text("#!/bin/bash\n")
+    for f in bin_.iterdir():
+        f.chmod(0o755)
+    run = subprocess.run(
+        ["bash", str(SCRIPT), "--drill", "shortly-prod/shortly-db"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"},
+        timeout=60,
+    )
+    return run, len(tries.read_text().splitlines())
+
+
+def test_a_webhook_not_up_yet_is_tried_again(tmp_path: Path) -> None:
+    """PT-368: a drill started on a wake was refused before CloudNativePG's webhook was up."""
+    run, tries = _drill(tmp_path, failures=3, error=REFUSED)
+    assert run.returncode == 0, run.stderr
+    assert tries == 4
+    assert "ok:    shortly-prod/shortly-db restored" in run.stdout
+
+
+def test_a_webhook_that_stays_down_fails_the_drill_with_its_error(tmp_path: Path) -> None:
+    run, tries = _drill(tmp_path, failures=1000, error=REFUSED)
+    assert run.returncode == 1
+    assert tries == 36
+    assert "the copy wasn't created" in run.stderr
+    assert "connection refused" in run.stderr
+
+
+def test_any_other_refusal_is_not_tried_again(tmp_path: Path) -> None:
+    denied = 'admission webhook "vcluster.cnpg.io" denied the request: spec.imageName: Invalid'
+    run, tries = _drill(tmp_path, failures=1000, error=denied)
+    assert run.returncode == 1
+    assert tries == 1
+    assert "denied the request" in run.stderr
