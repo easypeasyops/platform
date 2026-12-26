@@ -42,8 +42,8 @@ def test_every_namespace_with_workloads_has_a_row_and_an_app_s_says_no_monitor()
         "ok",
         "deploybot-ops App · Healthy · no monitor · pods 1/1 · alerts 0",
     )
-    # The platform's: scraped by a monitor in another namespace, or by none. Not said.
-    assert shown["kyverno"][::2] == ("ok", "kyverno Platform · Healthy · pods 3/3 · alerts 0")
+    # The platform's that nothing scrapes: not said.
+    assert shown["backups"][::2] == ("ok", "backups Platform · Healthy · pods 1/1 · alerts 0")
     assert "cnpg-system" in shown and "local-path-storage" in shown
     assert list(shown)[:3] == ["aipostit-prod", "aipostit-staging", "deploybot-ops"]
 
@@ -84,7 +84,7 @@ def test_an_alert_in_it_is_counted_and_unknown_alerts_are_never_healthy(
 def test_its_link_opens_a_group_on_the_monitors_tab_with_its_cronjobs(cluster: Cluster) -> None:
     failed_drill(cluster)
     text = page(tiles(page())["restore-drill"][1])
-    assert test_replicas.groups(text) == {"restore-drill": "Platform no monitor"}
+    assert test_replicas.groups(text) == {"restore-drill": "Platform no monitor of its own"}
     assert "latest Job drill-1 failed" in text_of(text)
     assert "deploybot-ops" in test_replicas.groups(page("/apps/deploybot"))
     assert "deploybot-ops" not in test_replicas.groups(page("/monitors?show=problems"))

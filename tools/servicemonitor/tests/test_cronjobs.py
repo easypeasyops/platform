@@ -173,7 +173,7 @@ def test_the_query_failing_leaves_the_cronjobs_unknown(cluster: Cluster) -> None
     assert "Prometheus's query API has not answered yet: the CronJobs are unknown." in text
     assert tiles(text)["argocd"][::2] == (
         "unknown",
-        "argocd Platform · Unknown · 6/6 up · pods 5/5 · cron unknown · alerts 0",
+        "argocd Platform · Unknown · pods 5/5 · cron unknown · alerts 0",
     )
     assert "CronJobs unknown" in page("/monitors?q=aipostit-prod")
 

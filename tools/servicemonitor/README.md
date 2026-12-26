@@ -65,7 +65,7 @@ Under the table, the last 24 hours, the platform components, the environments an
 sit two by two.
 
 The Overview tab is the same data at a glance: a table with a row per namespace that has a
-monitor, a workload or a CronJob (PT-360), marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
+monitor, a scrape target, a workload or a CronJob (PT-360), marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
 an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy), whose
 name links to the Monitors tab filtered to it, and a column per signal: its scrape targets,
 a square each (down marked with a ×) that links to its monitor's row, pods ready, restarts,
@@ -78,10 +78,20 @@ search API; egress to api.github.com in `deploy/envs/ops.yaml`), and an hour the
 agent merged in is ringed: its PR titles start `oncall: ` (PT-230), a person's don't. What the page doesn't
 know is Unknown, never Healthy.
 
-A namespace without a monitor is marked by its pods, containers and CronJobs alone. An
+A target is in the row of the namespace it runs in (its `namespace` label), wherever its
+monitor is: Kyverno's are kyverno's, though argocd holds the monitor (PT-361). The front
+door's probes, whose targets are hostnames, are in envoy-gateway-system's, where its proxies
+run (and so are the alerts on them, though `/api/problems` gives an alert's own `namespace`
+label). A monitor without targets is in the one namespace it selects, else in its own
+(`app/places.py`). A row counts the alerts about its namespace, and those with no namespace
+on a job scraped there. The Monitors tab groups by
+the monitor's own namespace; filtered to a namespace, it also shows the monitors that scrape
+it from elsewhere.
+
+A namespace that no monitor is in or scrapes is marked by its pods, containers and CronJobs alone. An
 app's says "no monitor" where its targets would be: a note, never a problem by itself, so
 it isn't in `/api/problems`. Its row links to its group on the Monitors tab, which lists its
-CronJobs and no monitor.
+CronJobs and says "no monitor of its own".
 
 Each row, and each namespace's group on the Monitors tab, also says its pods ready against
 desired: its Deployments', StatefulSets' and Argo Rollouts' replicas and its CloudNativePG
@@ -253,7 +263,7 @@ curl -s http://servicemonitor.localhost:8090/api/problems
 |---|---|
 | `id` | 16 hex characters, the same on every call while the problem lasts: a hash of its kind and what it is about (an alert's labels; a target's monitor and endpoint; a namespace; a CronJob's namespace and name). |
 | `kind` | `alert` (firing, Watchdog left out), `target down` (a scrape target that isn't up), `replicas` (a namespace's pods: a workload short for over a minute, or with none ready), `CronJob` (late while the laptop didn't sleep, or its latest Job failed). |
-| `namespace` | Where it is: an alert's `namespace` label (`null` without one), a target's monitor's namespace, the namespace of the pods or the CronJob. |
+| `namespace` | Where it is: an alert's `namespace` label (`null` without one); the namespace a target runs in, which can differ from its monitor's (a front-door probe's: `envoy-gateway-system`, where the front door runs; PT-361); the namespace of the pods or the CronJob. |
 | `name` | An alert's name, a target's monitor, `pods` for `replicas` (the read model counts a namespace's workloads, it doesn't name them), a CronJob's name. |
 | `application` | The Argo CD Application an alert is about (`<app>-<env>`): the `name` label of an `ArgoCD*` alert, which says where it is, as it has no `namespace`. `null` for every other alert (another alert's `name` label, a Certificate's or a Rollout's, isn't an Application) and for the other kinds (PT-242). |
 | `labels` | A firing alert's labels as Prometheus gives them; the on-call check matches an alert's `alone_if` against them (PT-323). `null` for the other kinds. |

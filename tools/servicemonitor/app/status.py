@@ -214,7 +214,7 @@ def _job_monitors(alert: dict[str, Any], scraped: dict[str, list[dict[str, str]]
     return set()
 
 
-def _lowest(budgets: list[dict[str, Any]]) -> dict[str, Any] | None:
+def lowest(budgets: list[dict[str, Any]]) -> dict[str, Any] | None:
     known = [b for b in budgets if b["remaining"] is not None]
     return min(known, key=lambda b: b["remaining"], default=None)
 
@@ -235,7 +235,7 @@ def _slo(
             if other.get(monitors.APP_LABEL) in apps and ENV_LABEL in other:
                 reason = TOO_FEW
                 break
-    return {"budgets": mine, "lowest": _lowest(mine), "reason": reason}
+    return {"budgets": mine, "lowest": lowest(mine), "reason": reason}
 
 
 async def read(fresh: bool = False) -> dict[str, Any]:
@@ -300,7 +300,7 @@ async def read(fresh: bool = False) -> dict[str, Any]:
             "targets_up": count("up"),
             "targets_down": count("down"),
             "alerts_firing": None if alerts is None else len(alerts),
-            "lowest_budget": None if budgets is None else _lowest(budgets),
+            "lowest_budget": None if budgets is None else lowest(budgets),
         },
         "namespaces": namespaces,
         "replicas": replicas,

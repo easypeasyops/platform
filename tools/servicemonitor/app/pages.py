@@ -22,7 +22,7 @@ from fnmatch import fnmatchcase
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from app import containers, status
+from app import containers, places, status
 
 # Where a browser reaches the tools: the front door's `tools` listener on the laptop.
 GRAFANA = os.environ.get("GRAFANA_LINK_URL", "http://grafana.localhost:8090")
@@ -152,6 +152,7 @@ def _row(
         "id": f"{monitor['kind']}/{ns['name']}/{monitor['name']}",
         "name": monitor["name"],
         "kind": monitor["kind"],
+        "places": places.of(ns["name"], monitor),
         "status": status,
         "tone": tone,
         "dot": "warn" if alerting and tone == "ok" else tone,
@@ -186,41 +187,42 @@ def _row(
 
 
 def _namespaces(
-    model: dict[str, Any], status: dict[str, Any], now: datetime
+    model: dict[str, Any], status: dict[str, Any], now: datetime, placed: bool = False
 ) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
     """Every namespace with a monitor, a workload or a CronJob (PT-360), with its monitors'
-    rows. `status` is status.read()'s answer over `model`, monitors.read()'s."""
+    rows; `placed`, with a row for each monitor that scrapes a target there, wherever the
+    monitor is (app/places.py). `status` is status.read()'s answer over `model`,
+    monitors.read()'s."""
+    apps = model["apps"]
+    if apps is None:  # the Kubernetes API never answered
+        return []
     # A monitor the status doesn't have (it appeared between the two reads): unknown.
     statuses = {
         (ns["name"], monitor["kind"], monitor["name"]): monitor
         for ns in status["namespaces"] or []
         for monitor in ns["monitors"]
     }
-    monitored = {ns["name"] for ns in model["namespaces"] or []}
-    apps = model["apps"]  # None: the Kubernetes API never answered, so no row at all
-    others = {*(status["replicas"] or {}), *(status["cronjobs"] or {})} - monitored
-    unmonitored = [
-        {
-            "name": name,
-            "owner": "app" if apps.get(name) else "platform",
-            "app": apps.get(name),
-            "monitors": [],
-        }
-        for name in (others if apps is not None else ())
-    ]
+    rows: dict[str, list[dict[str, Any]]] = {
+        name: [] for name in (*(status["replicas"] or {}), *(status["cronjobs"] or {}))
+    }
+    for ns in model["namespaces"]:
+        rows.setdefault(ns["name"], [])
+        for m in ns["monitors"]:
+            state = statuses.get((ns["name"], m["kind"], m["name"]), {})
+            parts = places.split(ns["name"], m, state) if placed else [(ns["name"], m, state)]
+            for place, part, its in parts:
+                rows.setdefault(place, []).append(_row(ns, part, its, now))
     # Apps first, then the platform, each in name order.
     return [
         (
-            ns,
-            [
-                _row(ns, m, statuses.get((ns["name"], m["kind"], m["name"]), {}), now)
-                for m in ns["monitors"]
-            ],
+            {
+                "name": name,
+                "owner": "app" if apps.get(name) else "platform",
+                "app": apps.get(name),
+            },
+            rows[name],
         )
-        for ns in sorted(
-            (model["namespaces"] or []) + unmonitored,
-            key=lambda ns: (ns["owner"] != "app", ns["name"]),
-        )
+        for name in sorted(rows, key=lambda name: (not apps.get(name), name))
     ]
 
 
@@ -294,7 +296,8 @@ def view(
         shown = [
             row
             for row in rows
-            if (show != "problems" or row["problem"]) and (mine or q in row["name"])
+            if (show != "problems" or row["problem"])
+            and (mine or q in row["name"] or any(q in place for place in row["places"]))
         ]
         # Without a monitor, its pods and CronJobs still show: the Overview links here.
         if shown or (not rows and mine and show != "problems"):
@@ -383,9 +386,8 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
     """A namespace on the Overview: its tile, marked by its worst monitor and its pods, and
     a square for each of its targets. What the page doesn't know is unknown, never healthy."""
     targets_known = all(row["tone"] != "unknown" for row in rows)
-    alerts_known = status["unattached"] is not None and all(
-        row["alerts"] is not None for row in rows
-    )
+    alerts = places.alerts(_firing(status), ns["name"], rows)
+    alerts_known = alerts is not None and all(row["alerts"] is not None for row in rows)
     budgets_known = all(row["slo"] is not None for row in rows)
     pods = _pods(status["replicas"], ns["name"])
     mine = containers.facts(status["containers"], ns["name"])
@@ -404,14 +406,6 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
     # The Overview's table: a cell per column, None where there is nothing to say.
     targets = [t for row in rows for t in row["targets"]]
     empty = sum(row["tone"] == "warn" for row in rows)
-    # An alert is on the row of every monitor that scrapes its namespace: counted once.
-    alerts = {
-        tuple(sorted(alert["labels"].items())) for row in rows for alert in row["alerts"] or []
-    } | {  # Without a monitor there is no row for its alerts to be on.
-        tuple(sorted(alert["labels"].items()))
-        for alert in status["unattached"] or []
-        if alert["labels"].get("namespace") == ns["name"]
-    }
     budgets = [row["slo"] for row in rows if row["slo"] and row["slo"]["left"]]
     counts = pods["counts"]
     cells = {
@@ -430,7 +424,7 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         "restarts": mine["restarts"],
         "memory": mine["memory"],
         "cron": cron["text"] and cron["text"].removeprefix("cron "),
-        "alerts": str(len(alerts)) if alerts_known else "unknown",
+        "alerts": str(alerts) if alerts_known else "unknown",
         "slo": "unknown"
         if not budgets_known
         else budgets and min(budgets, key=lambda slo: slo["remaining"])["left"],
@@ -626,7 +620,7 @@ def as_of(status: dict[str, Any]) -> str:
 
 def problems(model: dict[str, Any], status: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
     """`/api/problems`: the list the Overview shows (`_problems`)."""
-    return _problems(_namespaces(model, status, now), status, _firing(status), now)
+    return _problems(_namespaces(model, status, now, placed=True), status, _firing(status), now)
 
 
 def overview(
@@ -637,8 +631,8 @@ def overview(
 ) -> dict[str, Any]:
     """The Overview tab: every namespace as a tile and as a row of squares, and each
     platform component as a line."""
-    namespaces = _namespaces(model, status, now)
-    every = [row for _, rows in namespaces for row in rows]
+    namespaces = _namespaces(model, status, now, placed=True)
+    every = [row for _, rows in _namespaces(model, status, now) for row in rows]
     firing = _firing(status)
     tiles = [_tile(ns, rows, status) for ns, rows in namespaces]
     lines = [_component(c, every, firing) for c in components]
@@ -698,8 +692,8 @@ def verdict(
     now: datetime,
 ) -> dict[str, Any]:
     """The Overview's verdict, for the other tabs' title and icon (templates/base.html)."""
-    namespaces = _namespaces(model, status, now)
-    every = [row for _, rows in namespaces for row in rows]
+    namespaces = _namespaces(model, status, now, placed=True)
+    every = [row for _, rows in _namespaces(model, status, now) for row in rows]
     firing = _firing(status)
     return _verdict(
         [_tile(ns, rows, status) for ns, rows in namespaces],

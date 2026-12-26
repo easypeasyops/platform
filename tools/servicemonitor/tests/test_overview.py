@@ -48,7 +48,7 @@ COLUMNS = ("", "", "", "pods", "restarts", "memory", "cron", "alerts", "SLO")
 def tiles(text: str) -> dict[str, tuple[str, str, str]]:
     """Each namespace's row: its class, where its name links to, and what its cells say,
     each but the first three after its column's name, the squares and an empty cell left
-    out: "argocd Platform · Healthy · 6/6 up · pods 5/5 · alerts 0"."""
+    out: "argocd Platform · Healthy · pods 5/5 · alerts 0"."""
     found = {}
     for name, row in rows(text).items():
         tone, href = re.findall(
@@ -93,7 +93,7 @@ def test_one_tile_per_namespace_apps_first_marked_by_its_worst_monitor() -> None
         "argocd": (
             "ok",
             "/monitors?q=argocd",
-            "argocd Platform · Healthy · 6/6 up · pods 5/5 · alerts 0",
+            "argocd Platform · Healthy · pods 5/5 · alerts 0",
         ),
         # PrometheusDuplicateTimestamps, on kps-prometheus's job: on the other monitors'
         # rows too, and one alert.
@@ -146,7 +146,9 @@ def test_every_target_is_a_square_that_names_its_monitor_endpoint_and_state() ->
         )
         for pod in (32, 8)
     ]
-    assert [len(squares(text, ns)) for ns in MONITORED] == [2, 1, 6, 5]
+    # argocd's monitors scrape Kyverno, CloudNativePG and the front door (PT-361).
+    scraped = ("cnpg-system", "envoy-gateway-system", "kyverno")
+    assert [len(squares(text, ns)) for ns in (*MONITORED, *scraped)] == [2, 1, 0, 5, 1, 2, 3]
     assert text.count('<a class="square ') == 14  # the summary line's 14 targets
     # Hovering shows what the link says.
     assert all(
@@ -165,17 +167,17 @@ def test_a_target_down_turns_its_tile_down_and_its_square_down_with_a_cross(
     down = next(t for t in cluster.targets if t["labels"]["job"] == "kyverno-svc-metrics")
     down["health"] = "down"
     text = page()
-    assert tiles(text)["argocd"] == (
+    assert tiles(text)["kyverno"] == (
         "down",
-        "/monitors?q=argocd",
-        "argocd Platform · Down · 5/6 up · pods 5/5 · alerts 0",
+        "/monitors?q=kyverno",
+        "kyverno Platform · Down · 2/3 up · pods 3/3 · alerts 0",
     )
     assert '<span class="pill down">Down</span>' in text
     marks = [
-        (tone, said.rsplit(" · ", 1)[1], mark) for tone, _, said, mark in squares(text, "argocd")
+        (tone, said.rsplit(" · ", 1)[1], mark) for tone, _, said, mark in squares(text, "kyverno")
     ]
-    assert sorted(marks) == [("down", "down", "×")] + [("up", "up", "")] * 5
-    (cross,) = [said for tone, _, said, _ in squares(text, "argocd") if tone == "down"]
+    assert sorted(marks) == [("down", "down", "×")] + [("up", "up", "")] * 2
+    (cross,) = [said for tone, _, said, _ in squares(text, "kyverno") if tone == "down"]
     assert cross.startswith("kyverno · http://10.244.0.")
 
 
@@ -189,11 +191,11 @@ def test_down_wins_over_an_alert_and_a_spent_budget(cluster: Cluster) -> None:
 def test_a_monitor_with_no_targets_turns_its_tile_down(cluster: Cluster) -> None:
     cluster.targets = [t for t in cluster.targets if t["labels"]["job"] != "cloudnative-pg"]
     text = page()
-    assert tiles(text)["argocd"][::2] == (
+    assert tiles(text)["cnpg-system"][::2] == (
         "down",
-        "argocd Platform · Down · 5/5 up 1 monitor without targets · pods 5/5 · alerts 0",
+        "cnpg-system Platform · Down · 0/0 up 1 monitor without targets · pods 2/2 · alerts 0",
     )
-    assert len(squares(text, "argocd")) == 5  # a square is a target: it has none
+    assert len(squares(text, "cnpg-system")) == 0  # a square is a target: it has none
 
 
 def test_an_alert_that_is_only_in_the_namespace_leaves_the_tile_healthy(cluster: Cluster) -> None:
@@ -221,7 +223,13 @@ def test_every_row_says_its_state_and_every_square_is_a_link_that_does(cluster: 
     # The table's header names each column, so a screen reader says it with each cell.
     assert '<th scope="col">State</th>' in text
     shown = tiles(text)
-    assert {shown[ns][2].split(" · ")[1] for ns in MONITORED} == {"Down", "Alert"}
+    assert [shown[ns][2].split(" · ")[1] for ns in (*MONITORED, "kyverno")] == [
+        "Down",
+        "Alert",
+        "Healthy",
+        "Alert",
+        "Down",
+    ]
     squares_said = [
         text_of(body)
         for row in rows(text).values()
@@ -257,12 +265,12 @@ def test_alerts_never_answering_leaves_a_tile_with_every_target_up_unknown(
 ) -> None:
     cluster.down = {"alerts"}
     text = page()
-    assert tiles(text)["argocd"][::2] == (
+    assert tiles(text)["kyverno"][::2] == (
         "unknown",
-        "argocd Platform · Unknown · 6/6 up · pods 5/5 · alerts unknown",
+        "kyverno Platform · Unknown · 3/3 up · pods 3/3 · alerts unknown",
     )
     assert tiles(text)["aipostit-prod"][2].startswith("aipostit-prod App · Alert ")  # its budget
-    assert len(squares(text, "argocd")) == 6  # the targets are known
+    assert len(squares(text, "kyverno")) == 3  # the targets are known
 
 
 def test_kubernetes_never_answering_shows_no_tile(cluster: Cluster) -> None:
@@ -315,8 +323,8 @@ def test_a_target_down_puts_its_namespace_in_the_verdict_with_how_many(cluster: 
         "down"
     )
     _, needs, rest = verdict(page())
-    assert "Down argocd namespace 1 of 6 targets not up" in needs
-    assert "argocd" not in rest.split("Healthy: ")[1].split(" , ")
+    assert "Down kyverno namespace 1 of 3 targets not up" in needs
+    assert "kyverno" not in rest.split("Healthy: ")[1].split(" , ")
 
 
 def test_the_verdict_s_sentence_counts_what_needs_you() -> None:
