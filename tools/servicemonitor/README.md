@@ -80,6 +80,22 @@ search API; egress to api.github.com in `deploy/envs/ops.yaml`), and an hour the
 agent merged in is ringed: its PR titles start `oncall: ` (PT-230), a person's don't. What the page doesn't
 know is Unknown, never Healthy.
 
+`/?at=2026-12-21T18:20:00-08:00` is the Overview as it was then, for reading back an incident
+from a link (`app/past.py`, PT-365): a past time with its offset, else a 400. It says which
+moment it shows, doesn't refresh, and puts nothing of then in what the live page has cached (it reads today's
+monitors and targets from there).
+The alerts are Prometheus's `ALERTS` series and the targets its `up`, as its alerts and
+targets APIs have no past. What it can't show:
+
+- the monitors, namespaces and labels of then: the Kubernetes API has only today's. A target
+  goes to the monitor that scrapes the same endpoint today; a monitor with no target then is
+  Down only if it already existed and has one today, else Unknown;
+- an alert's summary and runbook link, and a target's error;
+- what changed before a problem; its links open the pages as they are now;
+- a time Prometheus has no data for (asleep, or older than it keeps): Unknown, never Healthy.
+
+`/api/problems` is about now only.
+
 A target is in the row of the namespace it runs in (its `namespace` label), wherever its
 monitor is: Kyverno's are kyverno's, though argocd holds the monitor (PT-361). The front
 door's probes, whose targets are hostnames, are in envoy-gateway-system's, where its proxies

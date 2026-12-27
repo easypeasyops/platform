@@ -14,13 +14,14 @@ an app:
 
 import asyncio
 import os
+import re
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import uvicorn
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -36,6 +37,7 @@ from app import (
     monitors,
     netpol,
     pages,
+    past,
     radar,
     skills,
     status,
@@ -50,6 +52,8 @@ LATENCY = Histogram("http_request_duration_seconds", "Time to answer", ["method"
 # would let a client add series without limit. Anything else is `other`.
 METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 # No OpenAPI document or docs pages: the routes are pages for people, not an API.
@@ -59,9 +63,25 @@ api = FastAPI(title="servicemonitor", openapi_url=None)
 api.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 
+def _moment(at: str, now: datetime) -> datetime:
+    """`?at=`: a time with its offset, whose `+` may come as the space it means in a URL."""
+    moment = None
+    try:
+        moment = datetime.fromisoformat(re.sub(r" (?=\d\d:?\d\d$)", "+", at))
+    except ValueError:
+        pass
+    if moment is None or moment.tzinfo is None or not EPOCH <= moment <= now:
+        raise HTTPException(400, "at: a past time with its offset, as 2026-12-21T18:20:00-08:00")
+    return moment
+
+
 @api.get("/", response_class=HTMLResponse)
-async def overview_tab(request: Request) -> HTMLResponse:
+async def overview_tab(request: Request, at: str | None = None) -> HTMLResponse:
+    """`at`: the page as it was at that time (app/past.py)."""
     now = datetime.now(UTC)
+    if at is not None:
+        view = await past.overview(_moment(at, now))
+        return templates.TemplateResponse(request, "overview.html", view)
     # The monitors first: the status joins them, and the environments read their namespaces'
     # labels. Then the rest at once, so the page waits on the slowest, not on their sum.
     model = await monitors.read()
