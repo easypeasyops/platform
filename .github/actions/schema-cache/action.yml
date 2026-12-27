@@ -1,0 +1,12 @@
+name: Schema cache
+description: Restores the schemas scripts/validate-manifests.sh's kubeconform keeps, and saves them after a green job
+# PT-370. A schema at a pinned commit or Kubernetes version never changes, so the key is those
+# pins, from ci.yml's env: moving one downloads that job's schemas again. A saved cache never
+# changes either: a kind the job first validates later is downloaded each run until then.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/kubeconform-schemas
+        key: schemas-${{ github.job }}-${{ env.K8S_VERSION }}-${{ env.K8S_NEXT }}-${{ env.CRDS }}

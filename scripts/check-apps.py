@@ -46,13 +46,15 @@ import re
 import subprocess
 import sys
 import tempfile
-import urllib.request
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+import github_raw  # noqa: E402
+
 GITHUB = yaml.safe_load((ROOT / "platform.yaml").read_text())["github"]  # PT-279
 SLUG = f"{GITHUB['org']}/{GITHUB['repo']}"
 CHART = f"oci://ghcr.io/{GITHUB['org']}/charts/service"
@@ -125,9 +127,7 @@ def values_file(repo: str, revision: str, path: str) -> bytes:
     fetched at the revision its env file names."""
     if repo == PLATFORM:
         return (ROOT / path).read_bytes()
-    with urllib.request.urlopen(raw_url(repo, revision, path), timeout=30) as r:  # noqa: S310
-        data: bytes = r.read()
-    return data
+    return github_raw.read(raw_url(repo, revision, path))
 
 
 def cluster_read_objects(namespace: str) -> list[dict[str, str]]:
