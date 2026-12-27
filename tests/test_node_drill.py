@@ -80,6 +80,11 @@ case "$*" in
   *"get gateway front-door"*) echo 192.0.2.1 ;;
   *"get httproute"*) echo staging.example ;;
   *"get pods -l app.kubernetes.io/name=shortly"*) echo "node-a node-b " ;;
+  *"get lease db9c8771.cnpg.io"*) echo cloudnative-pg-abc_0f1e ;;
+  *"-n cnpg-system get pod cloudnative-pg-abc -o jsonpath={.spec.nodeName}"*) echo node-a ;;
+  # The operator labels the new primary only when asked a third time.
+  *"get pods -l cnpg.io/cluster=shortly-db,cnpg.io/instanceRole=primary"*)
+    if (($(n labelled) < 2)); then echo; else echo shortly-db-2; fi ;;
   *"cordon node-a"*) ;;
   "drain node-a"*)
     # Not before each container's logs were read twice (or are being followed for good), so
@@ -331,7 +336,8 @@ def _operator_logs(calls: list[str]) -> list[str]:
     return [
         c
         for c in calls
-        if c.startswith("-n cnpg-system logs deploy/cloudnative-pg") and "--since=" in c
+        if c.startswith("-n cnpg-system logs -l app.kubernetes.io/name=cloudnative-pg")
+        and "--since=" in c
     ]
 
 
@@ -351,3 +357,13 @@ def test_a_passing_drill_doesnt_read_the_operators_log(tmp_path: Path) -> None:
     assert run.returncode == 0, run.stderr + run.stdout
     assert ACCOUNT_HEADER in run.stdout
     assert not _operator_logs(calls), calls
+
+
+def test_a_drill_says_who_led_and_when_the_new_primary_was_labelled(tmp_path: Path) -> None:
+    """PT-348: the app reaches a new primary once the operator has labelled it. A green drill
+    shows that, and whether it drained the operator that led."""
+    run, calls = _drill(tmp_path, _answers(*_stretch(11)))
+    assert run.returncode == 0, run.stderr + run.stdout
+    assert "CloudNativePG's leader: cloudnative-pg-abc on node-a" in run.stdout
+    assert re.search(r"new primary \d+, labelled \d+, drain done", run.stdout), run.stdout
+    assert len([c for c in calls if "cnpg.io/instanceRole=primary" in c]) == 3
