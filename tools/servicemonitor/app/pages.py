@@ -136,6 +136,7 @@ def _row(
             "href": PROMETHEUS + alert["prometheus_path"],
             "dim": alert["match"] == "namespace",
             "labels": alert["labels"],
+            "id": _alert_id(alert["labels"]),
         }
         for alert in state["alerts"]
     ]
@@ -382,6 +383,16 @@ def _cron(crons: dict[str, list[dict[str, Any]]] | None, namespace: str) -> dict
     }
 
 
+def _down_ids(rows: list[dict[str, Any]]) -> set[str]:
+    """`/api/problems`' ids of the rows' targets that aren't up."""
+    return {
+        _problem_id("target down", row["id"], t["endpoint"])
+        for row in rows
+        for t in row["targets"]
+        if t["health"] != "up"
+    }
+
+
 def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]) -> dict[str, Any]:
     """A namespace on the Overview: its tile, marked by its worst monitor and its pods, and
     a square for each of its targets. What the page doesn't know is unknown, never healthy."""
@@ -455,6 +466,12 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         if row["slo"] and row["slo"].get("spent")
     }
     why += [f"SLO {name} budget at {left}" for name, left in sorted(spent.items())]
+    # The same reasons for app/groups.py: the problems of `/api/problems`, by id, and whether
+    # there is one that no cause explains: it isn't in that list, or is a CronJob.
+    problem_ids = _down_ids(rows)
+    problem_ids |= {a["id"] for row in rows for a in row["alerts"] or [] if not a["dim"]}
+    if counts and (counts["none"] or counts["short"]):
+        problem_ids.add(_problem_id("replicas", ns["name"]))
     monitors = f"/monitors?q={quote(ns['name'])}"
     return {
         "name": ns["name"],
@@ -463,6 +480,8 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         "tone": tone,
         "cells": cells,
         "why": why,
+        "problem_ids": problem_ids,
+        "other": bool(cells["empty"] or mine["alerting"] or cron["problem"] or spent),
         "href": monitors,
         # None: unknown, Prometheus never said which targets there are.
         "squares": [
@@ -490,7 +509,11 @@ def _component(
         m for m in component["monitors"] if not any(fnmatchcase(row["id"], m) for row in rows)
     ]
     alerts = firing and [
-        {"name": alert["name"], "href": PROMETHEUS + alert["prometheus_path"]}
+        {
+            "name": alert["name"],
+            "href": PROMETHEUS + alert["prometheus_path"],
+            "id": _alert_id(alert["labels"]),
+        }
         for alert in firing
         if any(fnmatchcase(alert["name"], name) for name in component["alerts"])
     ]
@@ -512,6 +535,8 @@ def _component(
     return {
         "name": component["name"],
         "why": why,
+        "problem_ids": _down_ids(mine) | {a["id"] for a in alerts or []},  # as in _tile
+        "other": bool(missing or empty),
         "word": word,
         "tone": tone,
         "targets": f"{sum(t['health'] == 'up' for t in targets)}/{len(targets)} up"
@@ -540,6 +565,10 @@ def _problem_id(*parts: str) -> str:
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:16]
 
 
+def _alert_id(labels: dict[str, str]) -> str:
+    return _problem_id("alert", *(f"{k}={v}" for k, v in sorted(labels.items())))
+
+
 def _problems(
     namespaces: list[tuple[dict[str, Any], list[dict[str, Any]]]],
     status: dict[str, Any],
@@ -551,7 +580,7 @@ def _problems(
     short or have none ready, every CronJob late or failed. Oldest first."""
     found = [
         {
-            "id": _problem_id("alert", *(f"{k}={v}" for k, v in sorted(a["labels"].items()))),
+            "id": _alert_id(a["labels"]),
             "kind": "alert",
             "namespace": a["labels"].get("namespace"),
             "name": a["name"],

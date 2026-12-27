@@ -1,0 +1,7 @@
+{# Items that began with one cause (app/groups.py), closed: its line says how many. #}
+<details class="cause" id="cause-{{ g.key }}">
+<summary><span class="pill {{ "down" if g.down else "warn" }}">{{ "Down" if g.down else "Alert" }}</span> <b>{{ g.cause }}</b> at {% for t in g.at %}<time datetime="{{ t }}" data-hour>{{ t[11:16] }} UTC</time>{{ ", " if not loop.last }}{% endfor %}: {{ g["items"] | length }} lines began with it. <span class="more">Open them</span></summary>
+<ul class="needs">
+{% for n in g["items"] %}{% include "_need.html" %}{% endfor %}</ul>
+{% if g.also %}<p class="rest">Began with it, on no line of this page: {{ g.also | join(", ") }}</p>{% endif %}
+</details>

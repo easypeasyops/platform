@@ -61,6 +61,15 @@ in the 30 minutes before that sync. With several alerts, it is about the one tha
 last. A hint, not a cause; the other kinds of problem have no start that outlives a restart,
 so they get no line. No sync in those hours says so, with how many of them Prometheus has
 data for; a read that fails leaves a note of what is unknown.
+Items that began with one cause are folded under it: a closed line with the cause, when, and
+how many, that opens (`app/groups.py`, PT-363). The causes, in order: the laptop woke (a hole of
+5 minutes or more in Prometheus's scrapes of itself), the node, the API server, the front door.
+An item folds only when all its reasons are of a kind the cause explains and began with it, from
+1 minute before to 5 after, and only with another: a failed Job, a late CronJob, a spent budget
+or a monitor without targets keeps it on its own line. After 30 minutes awake since its wake, a
+problem isn't the wake's any more. Nor is a target or a pod grouped that this servicemonitor
+first saw in its first 10 minutes: it may be older. The headline counts them all, and
+`/api/problems` doesn't group.
 Then the environments and the last 24 hours, and under them the namespaces' table and the
 platform components, each folded to one line while every row in it is Healthy. A refresh
 keeps what the reader opened, and one closed during a problem opens again at
@@ -90,6 +99,7 @@ targets APIs have no past. What it can't show:
 - the monitors, namespaces and labels of then: the Kubernetes API has only today's. A target
   goes to the monitor that scrapes the same endpoint today; a monitor with no target then is
   Down only if it already existed and has one today, else Unknown;
+- which problems began together (`app/groups.py`): every item is on its own line;
 - an alert's summary and runbook link, and a target's error;
 - what changed before a problem; its links open the pages as they are now;
 - a time Prometheus has no data for (asleep, or older than it keeps): Unknown, never Healthy.
@@ -304,7 +314,7 @@ would say nothing is wrong.
 
 A page reads the monitors first (the Kubernetes API and Prometheus's targets, at once),
 then everything else it shows at once: the status's queries, the
-components, on the Overview the last 24 hours and the environments, on the Graph tab its own
+components, on the Overview the last 24 hours, the environments and the laptop's sleeps, on the Graph tab its own
 queries and its network policies. So it waits on its slowest source, not on their sum. The
 Overview then reads what changed before each new problem, once: an answer about the past is
 kept (one that failed, or is about the last 10 minutes, is read again after a minute).
@@ -312,7 +322,7 @@ kept (one that failed, or is about the last 10 minutes, is read again after a mi
 A page waits only on a source it has no answer for: the first load, or the load after a read
 of it failed (a failure isn't kept). Otherwise it gets the source's last answer at once,
 and once that is older than its lifetime, 15 s (`monitors.TTL`) for the monitors, the
-status, the components, the environments, the Graph tab and its network policies, a minute
+status, the components, the environments, the sleeps, the Graph tab and its network policies, a minute
 for the last 24 hours, an hour for the radar (a minute after it failed), the load also
 starts one read of it in the background, which the next load sees (`app/refresh.py`). So an
 open tab shows data up to a lifetime plus one read old, and nothing is read while no tab is
@@ -322,7 +332,7 @@ Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
 own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the
 monitors and their targets), `alerts`, `slo`, `replicas`, `containers` and `cronjobs` (the
-status), `components`, `history`, `environments`, `radar`, `changes`, `skills`, `graph` and `networkpolicies` (the
+status), `components`, `history`, `environments`, `radar`, `changes`, `sleeps`, `skills`, `graph` and `networkpolicies` (the
 API's policies and Prometheus's pod labels, at once). A read answered from
 the cache isn't counted. The slowest sources of a page, over the last hour:
 

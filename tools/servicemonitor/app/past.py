@@ -24,7 +24,7 @@ from typing import Any
 
 import httpx
 
-from app import components, environments, history, monitors, pages, status
+from app import components, environments, groups, history, monitors, pages, status
 
 NO_DATA = "Prometheus has no data for this moment"
 # What names a target's endpoint of its monitor, whichever pod it was then.
@@ -130,4 +130,5 @@ async def overview(at: datetime) -> dict[str, Any]:
         labels = (monitors.last_good("kubernetes") or {}).get("labels")
         envs = {"rows": environments.table(labels, None, None), "errors": [NO_DATA]}
     view = pages.overview(model, found, parts, at, past=True)
+    view["folded"] = groups.fold(view["verdict"]["needs"], [], [], at)  # no problems: no group
     return {**view, "at": at.isoformat(), "history": hours, "environments": envs}

@@ -161,6 +161,8 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .needs .kind { font-size: 12px; color: var(--muted) }
 .needs .why { color: var(--ink-2) }
 .needs .changed { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--muted) } .needs .changed a { font-weight: 400; color: var(--link) }
+.cause { padding: 3px 0; border-top: 1px solid var(--border-soft); border-bottom: 0 } .cause summary .pill { font-size: 12px }
+.cause summary { font-size: 14px; color: var(--ink) } .cause summary .more { color: var(--link) } .cause[open] summary .more { display: none } .cause .needs { padding-left: 16px }
 .rest { margin: 0; font-size: 14px; color: var(--muted) } .rest a { color: var(--ink-2) }
 /* Under the verdict, side by side: what each environment runs, and what happened. */
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 10px; align-items: start }
@@ -292,7 +294,7 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 <div id="live">
 {% if at %}
 <p class="banner past" role="note">As it was at <time datetime="{{ at }}" data-day>{{ at }}</time>. <a href="/">Open the page as it is now</a>
-<span class="was">Its monitors, namespaces and links are today's. Left out: an alert's summary, a target's error, what changed before a problem.</span></p>
+<span class="was">Its monitors, namespaces and links are today's. Left out: an alert's summary, a target's error, what changed before a problem, which problems began together.</span></p>
 {% endif %}
 {% for source in stale %}
 <p class="banner" role="alert">
