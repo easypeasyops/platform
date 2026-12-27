@@ -16,7 +16,7 @@
 {% endfor %}</ul>{% endif %}
 {% if v.unknown %}<p class="rest">Unknown, a source isn't answering: {% for u in v.unknown %}<a{% if u.kind == "namespace" %} class="mono"{% endif %} href="{{ u.href }}">{{ u.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
 {% if v.healthy %}<p class="rest">Healthy: {% for h in v.healthy %}<a class="mono" href="{{ h.href }}">{{ h.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
-<p class="rest api">{{ api_problems | length }} {{ "problem" if api_problems | length == 1 else "problems" }} as JSON, for a script: <a class="mono" href="/api/problems">/api/problems</a></p>
+{% if not at %}<p class="rest api">{{ api_problems | length }} {{ "problem" if api_problems | length == 1 else "problems" }} as JSON, for a script: <a class="mono" href="/api/problems">/api/problems</a></p>{% endif %}
 </section>
 {% endblock %}
 
@@ -25,7 +25,7 @@
 {% include "environments.html" %}
 
 <section class="panel" aria-labelledby="history">
-<h2 id="history" class="title">Last 24 hours, per hour</h2>
+<h2 id="history" class="title">{{ "The 24 hours before, per hour" if at else "Last 24 hours, per hour" }}</h2>
 <div class="history">
 {% with row = history | selectattr("key", "equalto", "deploys") | first %}{% include "deploys.html" %}{% endwith %}
 {% for row in history if row.key != "deploys" %}
@@ -35,12 +35,12 @@
 <span>{{ row.name }}</span>
 {% if row.cells is none %}<span class="error">unknown: Prometheus's query API did not answer. <span class="mono">{{ row.error }}</span></span>
 {% else %}<ol class="cells" aria-label="{{ row.name }}, per hour, oldest first">
-{% for cell in row.cells %}<li class="cell h-{{ row.key }} l{{ cell.level }}"><span class="sr"><time datetime="{{ cell.start }}" data-hour>{{ cell.start[11:16] }} UTC</time>–{% if cell.end %}<time datetime="{{ cell.end }}" data-hour>{{ cell.end[11:16] }} UTC</time>{% else %}now{% endif %}: {{ cell.text }}</span><span aria-hidden="true">{{ cell.value or "" }}</span></li>
+{% for cell in row.cells %}<li class="cell h-{{ row.key }} l{{ cell.level }}"><span class="sr"><time datetime="{{ cell.start }}" data-hour>{{ cell.start[11:16] }} UTC</time>–{% if cell.end %}<time datetime="{{ cell.end }}" data-hour>{{ cell.end[11:16] }} UTC</time>{% else %}{{ "then" if at else "now" }}{% endif %}: {{ cell.text }}</span><span aria-hidden="true">{{ cell.value or "" }}</span></li>
 {% endfor %}</ol>{% endif %}
-<b>{{ now }} now</b>
+<b>{{ now }} {{ "then" if at else "now" }}</b>
 </div>
 {% endfor %}
-<div class="lane axis" aria-hidden="true"><span></span><span><span>−24 h</span><span>−18 h</span><span>−12 h</span><span>−6 h</span><span>now</span></span></div>
+<div class="lane axis" aria-hidden="true"><span></span><span><span>−24 h</span><span>−18 h</span><span>−12 h</span><span>−6 h</span><span>{{ "then" if at else "now" }}</span></span></div>
 <div class="legend">
 <span><span class="cell l0" aria-hidden="true"></span>none</span>
 <span><span class="cell h-down l1" aria-hidden="true"></span><span class="cell h-alerts l1" aria-hidden="true"></span>1</span>

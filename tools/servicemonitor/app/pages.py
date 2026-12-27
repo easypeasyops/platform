@@ -628,9 +628,11 @@ def overview(
     status: dict[str, Any],
     components: list[dict[str, Any]],
     now: datetime,
+    past: bool = False,
 ) -> dict[str, Any]:
     """The Overview tab: every namespace as a tile and as a row of squares, and each
-    platform component as a line."""
+    platform component as a line. `past`: `now` is a past moment, whose problems aren't
+    `/api/problems`' (and would change when those were first seen)."""
     namespaces = _namespaces(model, status, now, placed=True)
     every = [row for _, rows in _namespaces(model, status, now) for row in rows]
     firing = _firing(status)
@@ -640,7 +642,7 @@ def overview(
         **_shell(model, status, every),
         "tab": "overview",
         "verdict": _verdict(tiles, lines),
-        "api_problems": _problems(namespaces, status, firing, now),
+        "api_problems": [] if past else _problems(namespaces, status, firing, now),
         "namespaces": tiles,
         "components": lines,
     }

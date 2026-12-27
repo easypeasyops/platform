@@ -1,5 +1,5 @@
-"""The monitors' and the status's read models at a past moment (PT-365), for the Overview's
-`?at=`: what app/monitors.py and app/status.py answer, asked about then.
+"""The Overview at a past moment (PT-365), for its `?at=`: what app/monitors.py
+and app/status.py answer, asked about then, and the page's view of it (`overview`).
 
 Prometheus answers its queries for any moment it has data of, but not its alerts and
 targets APIs. The alerts are its `ALERTS` series, and since when each fired
@@ -24,7 +24,7 @@ from typing import Any
 
 import httpx
 
-from app import monitors, status
+from app import components, environments, history, monitors, pages, status
 
 NO_DATA = "Prometheus has no data for this moment"
 # What names a target's endpoint of its monitor, whichever pod it was then.
@@ -117,3 +117,17 @@ async def read(at: datetime) -> tuple[dict[str, Any], dict[str, Any]]:
         model, dict(zip(fetches, answers, strict=True)), data, kubernetes, data.get("prometheus")
     )
     return model, found
+
+
+async def overview(at: datetime) -> dict[str, Any]:
+    """The Overview's view at `at`, without what only the page as it is now has."""
+    model, found = await read(at)
+    parts, hours, envs = await asyncio.gather(
+        components.read(at), history.read(at, past=True), environments.read(at)
+    )
+    if model["sources"]["prometheus"]["error"] == NO_DATA:  # their queries answer no series
+        parts = [{**c, "reading": {"text": None, "error": NO_DATA}} for c in parts]
+        labels = (monitors.last_good("kubernetes") or {}).get("labels")
+        envs = {"rows": environments.table(labels, None, None), "errors": [NO_DATA]}
+    view = pages.overview(model, found, parts, at, past=True)
+    return {**view, "at": at.isoformat(), "history": hours, "environments": envs}

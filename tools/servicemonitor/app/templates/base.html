@@ -1,17 +1,18 @@
 {% from "_icon.html" import icon %}
 {# What the tab shows in the background: the verdict's tone and how many things need you.
-   Never milder than what isn't known: with a source stale, healthy is unknown. #}
-{% set needs = verdict.needs | length if known else 0 %}
-{% set tone = verdict.tone if needs or (known and not stale) else "unknown" %}
+   Never milder than what isn't known: with a source stale, healthy is unknown. A page at
+   a past moment (`at`) says that instead: it isn't the state now. #}
+{% set needs = verdict.needs | length if known and not at else 0 %}
+{% set tone = verdict.tone if needs or (known and not stale and not at) else "unknown" %}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ "(%d) " % needs if needs else "(?) " if tone == "unknown" }}ServiceMonitors</title>
+<title>{{ "At %s: " % at if at else "(%d) " % needs if needs else "(?) " if tone == "unknown" }}ServiceMonitors</title>
 <link rel="icon" id="icon" href="{{ icon(tone) }}" data-unknown="{{ icon("unknown") }}">
 {# Without JavaScript the whole page reloads instead (and closes the open rows). #}
-<noscript><meta http-equiv="refresh" content="15"></noscript>
+{% if not at %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}
 <style>
 @font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 400; font-display: swap; src: url("/static/fonts/ibm-plex-sans-condensed-400.woff2") format("woff2") }
 @font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 600; font-display: swap; src: url("/static/fonts/ibm-plex-sans-condensed-600.woff2") format("woff2") }
@@ -78,6 +79,7 @@ a:hover { color: var(--link-hover); text-decoration: underline }
 /* One column no wider than the screen: the table scrolls in its own box. */
 main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12px 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px }
 #live { display: contents }
+.banner.past { background: var(--group); color: var(--ink) } .banner.past .was { display: block; font-weight: 400; color: var(--ink-2) }
 .banner { margin: 0; background: var(--down-bg); color: var(--down-ink); border-radius: 6px; padding: 6px 12px; font-weight: 600 }
 .summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 0; color: var(--muted) }
 .summary > span { padding: 0 14px; border-left: 1px solid var(--border) } .summary > span:first-child { border-left: none }
@@ -253,12 +255,13 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 <a class="brand" href="/"><svg class="logo" width="20" height="20" viewBox="0 0 26 26" aria-hidden="true"><rect x="0.5" y="0.5" width="25" height="25" rx="6"></rect><path d="M5 14h4l2-5 4 9 2-4h4" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>ServiceMonitors</a>
 {% for label, tabs in (("The cluster now", (("Overview", "/"), ("Monitors", "/monitors"), ("Graph", "/graph"))), ("About the platform", (("Skills", "/skills"), ("Radar", "/radar"), ("Learn", "/learn")))) %}
 <nav class="tabs" aria-label="{{ label }}">
-{% for name, href in tabs %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}{% if name == "Monitors" %}<span class="badge" id="problems">{% if known and problems %}{{ problems }}<span class="sr"> with a problem</span>{% endif %}</span>{% endif %}</a>
+{% for name, href in tabs %}<a href="{{ href }}"{% if name | lower == tab %} aria-current="page"{% endif %}>{{ name }}{% if name == "Monitors" %}<span class="badge" id="problems">{% if known and problems and not at %}{{ problems }}<span class="sr"> with a problem</span>{% endif %}</span>{% endif %}</a>
 {% endfor %}
 </nav>
 {% endfor %}
 <div class="live" id="status">
-{% if stale %}<span class="dot down" aria-hidden="true"></span>Stale: see the notice
+{% if at %}<span class="dot" aria-hidden="true"></span><span>A past moment: doesn't refresh</span>
+{% elif stale %}<span class="dot down" aria-hidden="true"></span>Stale: see the notice
 {% else %}<span class="dot ok" aria-hidden="true"></span><span>Live · updated <time datetime="{{ as_of }}">{{ as_of }}</time>, refreshes every 15 s</span>{% endif %}
 </div>
 <ul class="out" aria-label="Tools">
@@ -274,9 +277,14 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 
 {# Everything below is replaced on each refresh. #}
 <div id="live">
+{% if at %}
+<p class="banner past" role="note">As it was at <time datetime="{{ at }}" data-day>{{ at }}</time>. <a href="/">Open the page as it is now</a>
+<span class="was">Its monitors, namespaces and links are today's. Left out: an alert's summary, a target's error, what changed before a problem.</span></p>
+{% endif %}
 {% for source in stale %}
 <p class="banner" role="alert">
 {% if source.as_of %}{{ source.name }} has not answered since <time datetime="{{ source.as_of }}">{{ source.as_of }}</time>: {{ source.what }} below are what it said then.
+{% elif at %}{{ source.name }} did not answer about then: {{ source.what }} are unknown.
 {% else %}{{ source.name }} has not answered yet: {{ source.what }} are unknown.{% endif %}
 <span class="mono">{{ source.error }}</span>
 </p>
@@ -321,7 +329,10 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 const localTimes = () => {
   document.querySelectorAll("time").forEach((t) => {
     const hour = "hour" in t.dataset ? { hour: "numeric", minute: "2-digit" } : {};
-    t.textContent = new Date(t.dateTime).toLocaleTimeString([], hour);
+    const time = new Date(t.dateTime);
+    t.textContent = "day" in t.dataset
+      ? time.toLocaleString([], { dateStyle: "full", timeStyle: "long" })
+      : time.toLocaleTimeString([], hour);
   });
   // A cell of the last 24 hours: hovering shows what it says.
   document.querySelectorAll(".cell .sr").forEach((s) => { s.parentElement.title = s.textContent; });
@@ -345,6 +356,7 @@ const outOfDate = () => {
   verdict.insertAdjacentHTML("afterbegin", `<span class="since">Out of date since <time datetime="${answered.toISOString()}"></time>.</span> It said: `);
   localTimes();
 };
+{% if not at %}
 // Every 15 s: this same URL again, and its #live swapped in, keeping the rows that are
 // open and the keyboard's place. No answer before the next try is a failed one.
 setInterval(async () => {
@@ -375,6 +387,7 @@ setInterval(async () => {
     status.innerHTML = '<span class="dot down" aria-hidden="true"></span>Not refreshing: this page\'s own server does not answer';
   }
 }, 15000);
+{% endif %}
 </script>
 </body>
 </html>
