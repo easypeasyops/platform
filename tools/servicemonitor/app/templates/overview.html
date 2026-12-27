@@ -44,7 +44,7 @@
 <div class="legend">
 <span><span class="cell l0" aria-hidden="true"></span>none</span>
 <span><span class="cell h-down l1" aria-hidden="true"></span><span class="cell h-alerts l1" aria-hidden="true"></span>1</span>
-<span><span class="cell h-down l2" aria-hidden="true"></span><span class="cell h-alerts l2" aria-hidden="true"></span>2 or more (the number is in the cell)</span>
+<span><span class="cell h-down l2" aria-hidden="true"></span><span class="cell h-alerts l2" aria-hidden="true"></span>2 or more (its number, where it fits)</span>
 <span><span class="cell h-deploys l1" aria-hidden="true"></span>Argo CD synced (focus the hour for which) <span class="cell h-deploys l2" aria-hidden="true"></span>a sync failed</span>
 <span><span class="cell h-deploys l1 agent" aria-hidden="true"></span>the on-call agent merged (a person's merge is not ringed)</span>
 <span><span class="cell lnone" aria-hidden="true"></span>no data: Prometheus wasn't running</span>
@@ -64,13 +64,13 @@
 <tr class="ns {{ ns.tone }}">
 <th scope="row"><a class="mono" href="{{ ns.href }}">{{ ns.name }}</a> <span class="tag {{ ns.owner }}">{{ ns.owner | capitalize }}</span></th>
 <td><span class="pill {{ ns.tone }}">{{ ns.word }}</span></td>
-<td><span class="sq">{% for square in ns.squares or [] %}<a class="square {{ square.health }}" href="{{ square.href }}" title="{{ square.label }}"><span class="sr">{{ square.label }}</span>{% if square.health != "up" %}<span aria-hidden="true">{{ "×" if square.health == "down" else "?" }}</span>{% endif %}</a>{% endfor %}</span> {{ c.targets or "—" }}{% if c.empty %} <span class="error">{{ c.empty }}</span>{% endif %}</td>
-<td class="num">{{ c.pods or "—" }}</td>
-<td>{{ c.restarts or "—" }}</td>
-<td>{{ c.memory or "—" }}</td>
-<td>{{ c.cron or "—" }}</td>
-<td class="num">{{ c.alerts }}</td>
-<td class="num">{{ c.slo or "—" }}</td>
+<td{% if not c.targets %} class="none"{% endif %}><span class="sq">{% for square in ns.squares or [] %}<a class="square {{ square.health }}" href="{{ square.href }}" title="{{ square.label }}"><span class="sr">{{ square.label }}</span>{% if square.health != "up" %}<span aria-hidden="true">{{ "×" if square.health == "down" else "?" }}</span>{% endif %}</a>{% endfor %}</span> {{ c.targets or "—" }}{% if c.empty %} <span class="error">{{ c.empty }}</span>{% endif %}</td>
+<td class="num{{ '' if c.pods else ' none' }}" data-name="Pods ready">{{ c.pods or "—" }}</td>
+<td{% if not c.restarts %} class="none"{% endif %} data-name="Restarts">{{ c.restarts or "—" }}</td>
+<td{% if not c.memory %} class="none"{% endif %} data-name="Memory">{{ c.memory or "—" }}</td>
+<td{% if not c.cron %} class="none"{% endif %} data-name="CronJobs">{{ c.cron or "—" }}</td>
+<td class="num" data-name="Alerts">{{ c.alerts }}</td>
+<td class="num{{ '' if c.slo else ' none' }}" data-name="SLO budget">{{ c.slo or "—" }}</td>
 </tr>
 {% endfor %}
 </tbody>

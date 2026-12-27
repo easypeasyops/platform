@@ -9,7 +9,10 @@ routing into a TestClient: no port, no cluster, no Docker. It needs Chromium
 (`uv run playwright install --only-shell chromium`), so `uv run pytest` leaves it out (pyproject's
 addopts) and CI runs it in its own job: `uv run pytest tests/test_layout.py`."""
 
+import re
+import time
 from collections.abc import Iterator
+from typing import Literal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -126,6 +129,94 @@ def test_the_overview_folded_and_unfolded_lays_out(
     page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true })")
     assert page.locator(".nstable").is_visible()
     assert page.evaluate(PROBLEMS) == []
+
+
+def contrast(one: str, other: str) -> float:
+    """WCAG's contrast ratio of two colours as the browser computes them: "rgb(200, 57, 46)"."""
+
+    def luminance(colour: str) -> float:
+        parts = [int(n) / 255 for n in re.findall(r"\d+", colour)]
+        assert len(parts) == 3, colour  # an alpha would need what is behind it
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    dark, light = sorted((luminance(one), luminance(other)))
+    return (light + 0.05) / (dark + 0.05)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_a_down_square_stands_out_from_an_up_one(
+    page: Page, healthy: Cluster, scheme: Literal["light", "dark"]
+) -> None:
+    healthy.targets[0]["health"] = "down"
+    page.emulate_media(color_scheme=scheme)
+    page.goto(ORIGIN)
+
+    def style(selector: str, name: str) -> str:
+        shown = f"getComputedStyle(document.querySelector('{selector}')).{name}"
+        return str(page.evaluate(shown))
+
+    down = style("a.square.down", "backgroundColor")
+    assert style("a.square.up", "backgroundColor") == "rgba(0, 0, 0, 0)"  # an outline only
+    for beside in (
+        style("a.square.up", "borderTopColor"),
+        style(".panel", "backgroundColor"),
+        style("tr.down", "backgroundColor"),
+    ):
+        assert contrast(down, beside) >= 3, beside
+    width = "document.querySelector('a.square.{}').getBoundingClientRect().width"
+    assert page.evaluate(width.format("down")) > page.evaluate(width.format("up"))
+
+
+def test_on_a_phone_each_namespace_is_a_card_problems_first(page: Page, healthy: Cluster) -> None:
+    down = next(t for t in healthy.targets if t["labels"]["job"] == "kyverno-svc-metrics")
+    down["health"] = "down"  # kyverno's, which the table has after the apps
+    page.set_viewport_size(WIDTHS["phone"])
+    page.goto(ORIGIN)
+    scrolls = "e => [e.scrollWidth, e.clientWidth]"
+    width, window = page.locator(".nsscroll").evaluate(scrolls)
+    assert width <= window
+    cards = page.locator(".nstable tbody tr")
+    top = min(cards.all(), key=lambda card: (card.bounding_box() or {"y": 0})["y"])
+    assert top.locator("th a").inner_text() == "kyverno"
+    assert "Down" in top.inner_text()
+    # The table's facts, each after its column's name, which the hidden header no longer
+    # gives. A dash is a column with nothing to say.
+    name = "e => getComputedStyle(e, '::before').content"
+    said = {cell.evaluate(name).split('"')[1].strip(): cell for cell in top.locator("td").all()[2:]}
+    assert list(said) == ["Pods ready", "Restarts", "Memory", "CronJobs", "Alerts", "SLO budget"]
+    assert {n: cell.is_visible() for n, cell in said.items()} == {
+        n: cell.text_content() != "—" for n, cell in said.items()
+    }
+    assert said["Pods ready"].inner_text() == "3/3"
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_number_in_the_history_is_whole_or_left_to_its_cell_s_text(
+    page: Page, cluster: Cluster, width: str
+) -> None:
+    this_hour = int(time.time()) // 3600 * 3600 + 3600
+    cluster.bodies["history"]["alerts"]["data"]["result"] = [
+        {
+            "metric": {},
+            "values": [[this_hour - 3600 * n, ("2", "20", "200")[n % 3]] for n in range(24)],
+        }
+    ]
+    page.set_viewport_size(WIDTHS[width])
+    page.goto(ORIGIN)
+    page.evaluate("document.fonts.ready")
+    cells = page.locator(".cells .cell.h-alerts").all()
+    assert len(cells) == 24
+    for cell in cells:
+        text = cell.locator("[aria-hidden]").text_content()
+        assert f"up to {text} " in (cell.locator(".sr").text_content() or "")
+        box, number = cell.bounding_box(), cell.locator("[aria-hidden]").bounding_box()
+        assert box and number
+        inside = number["x"] >= box["x"] and number["width"] <= box["width"]
+        below = number["y"] >= box["y"] + box["height"]  # clipped, all of it
+        assert inside or below
+        if text != "20":  # it just fits a phone's cell on Linux, and just doesn't on a Mac
+            assert below is (text == "200")
 
 
 def refreshed(page: Page) -> None:
