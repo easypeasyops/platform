@@ -85,7 +85,10 @@ DOCKER = r"""#!/usr/bin/env bash
 echo "$*" >>"$FAKE/calls"
 n=$(wc -l <"$FAKE/calls" | tr -d ' ')
 answer=$FAKE/answers/$n
-[[ -f $answer ]] || { touch "$FAKE/tmp/kubeconform-schemas/schema-$n" 2>/dev/null; echo "Valid: 1"; exit 0; }
+if [[ ! -f $answer ]]; then
+  touch "$FAKE/tmp/kubeconform-schemas/schema-$n" 2>/dev/null
+  exit 0
+fi
 cat "$answer"
 exit 1
 """
