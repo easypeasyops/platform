@@ -9,4 +9,4 @@ runs:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/kubeconform-schemas
-        key: schemas-${{ github.job }}-${{ env.K8S_VERSION }}-${{ env.K8S_NEXT }}-${{ env.CRDS }}
+        key: schemas-${{ github.job }}-${{ env.KUBECONFORM }}-${{ env.K8S_VERSION }}-${{ env.K8S_NEXT }}-${{ env.CRDS }}

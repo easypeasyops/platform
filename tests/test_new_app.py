@@ -44,6 +44,7 @@ PLATFORM_FILES = [
     "platform.yaml",
     "scripts/new-app.py",
     "scripts/check-apps.py",
+    "scripts/lib/github_raw.py",
     "scripts/gen_slo_rules.py",
     "scripts/load-app-env.sh",
     "scripts/lib/app-env.sh",

@@ -25,6 +25,11 @@ github_raw = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(github_raw)
 
 
+@pytest.fixture(autouse=True)
+def server_not_given_up_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(github_raw, "gave_up", False)
+
+
 def _http(code: int) -> urllib.error.HTTPError:
     return urllib.error.HTTPError(URL, code, "Backend.max_conn reached", Message(), io.BytesIO())
 
@@ -77,6 +82,10 @@ def test_a_server_that_stays_down_fails(monkeypatch: pytest.MonkeyPatch) -> None
     error, tries, _ = _read(monkeypatch, [_http(503)])
     assert isinstance(error, urllib.error.HTTPError)
     assert (error.code, tries) == (503, 5)
+    # The next file isn't waited for as long: the check has minutes, and several files.
+    error, tries, pauses = _read(monkeypatch, [_http(503)])
+    assert isinstance(error, urllib.error.HTTPError)
+    assert (error.code, tries, pauses) == (503, 1, [])
 
 
 # kubeconform's answers in turn, from the files in $FAKE/answers; it keeps one schema a run.
