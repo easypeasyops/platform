@@ -31,10 +31,10 @@
   --ok-ink: #2F6B52; --ok-bg: #E6F0EB; --ok-dot: #3F8A6A;
   --down-ink: #A3231A; --down-bg: #FCE7E5; --down-dot: #C8392E; --down-row: #FFF6F5; --down-border: #F2C2BC;
   --warn-ink: #7A4A00; --warn-bg: #FDF0DA; --warn-dot: #C07F12; --warn-row: #FFFBF2; --warn-border: #EFD3A2;
-  --square-up: #7FAE99; --square-mark: #FFFFFF; --down-2: #7A140D; --warn-2: #8A4F00;
+  --square-up: #B4D3C5; --square-mark: #FFFFFF; --down-2: #7A140D; --warn-2: #8A4F00;
   --app-ink: #1A418F; --app-bg: #E4EBFA; --platform-ink: #3A4555; --platform-bg: #E3E7ED;
   --on-bg: #18202C; --on-ink: #FFFFFF;
-  --columns: 28px minmax(230px, 2.2fr) 110px 120px 110px minmax(170px, 1.4fr) minmax(160px, 1.2fr) minmax(210px, 1.5fr);
+  --columns: 28px minmax(230px, 2.2fr) 98px 120px 98px minmax(170px, 1.4fr) minmax(184px, 1.2fr) minmax(210px, 1.5fr);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -45,7 +45,7 @@
     --ok-ink: #8FBFA8; --ok-bg: #17272B; --ok-dot: #4F9479;
     --down-ink: #FF8F84; --down-bg: #3A1A1E; --down-dot: #E5574B; --down-row: #231A24; --down-border: #6A2B30;
     --warn-ink: #F0BC68; --warn-bg: #33270F; --warn-dot: #E0A03A; --warn-row: #211F1E; --warn-border: #5E4718;
-    --square-up: #3B6A5B; --square-mark: #0E1420; --down-2: #FF8F84; --warn-2: #F6D29A;
+    --square-up: #264037; --square-mark: #0E1420; --down-2: #FF8F84; --warn-2: #F6D29A;
     --app-ink: #A8C4FF; --app-bg: #1C2A48; --platform-ink: #B4BFCF; --platform-bg: #243044;
     --on-bg: #DCE3EE; --on-ink: #0E1420;
   }
@@ -62,7 +62,7 @@ a:hover { color: var(--link-hover); text-decoration: underline }
 /* The frame: a side bar to move between tabs and out to the tools, the tab beside it. */
 .frame { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 100vh }
 .rail { position: sticky; top: 0; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 12px 10px; background: var(--surface); border-right: 1px solid var(--border) }
-.brand { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 15px; font-weight: 600; color: var(--ink) }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 16px; font-weight: 600; color: var(--ink) }
 .brand:hover { color: var(--ink); text-decoration: none }
 .logo rect { fill: var(--ink) } .logo path { stroke: var(--surface) }
 .tabs { display: grid; gap: 1px }
@@ -74,7 +74,7 @@ a:hover { color: var(--link-hover); text-decoration: underline }
 .badge { margin-left: auto; min-width: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; text-align: center; font-size: 12px; line-height: 18px; color: var(--square-mark); background: var(--warn-dot) }
 .live { display: flex; align-items: flex-start; gap: 8px; padding: 0 6px; font-size: 12px; line-height: 16px; color: var(--muted) }
 .live .dot { margin-top: 4px }
-.out { margin: auto 0 0; padding: 10px 6px 0; list-style: none; display: grid; gap: 4px; border-top: 1px solid var(--border); font-size: 13px }
+.out { margin: auto 0 0; padding: 10px 6px 0; list-style: none; display: grid; gap: 4px; border-top: 1px solid var(--border); font-size: 14px }
 .out a { color: var(--ink-2) } .out a:hover { color: var(--link-hover) }
 /* One column no wider than the screen: the table scrolls in its own box. */
 main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12px 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px }
@@ -105,10 +105,10 @@ main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12p
 .scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px }
 .table { min-width: 1190px }
 .columns { display: grid; grid-template-columns: var(--columns); align-items: center; padding-right: 12px }
-.head { padding-block: 5px; border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; color: var(--muted); background: var(--head) }
+.head { padding-block: 5px; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--muted); background: var(--head) }
 .group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 0; padding: 4px 12px; background: var(--group); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 400; color: var(--muted) }
 .group .mono { font-weight: 600; color: var(--ink) }
-.tag { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 8px; color: var(--platform-ink); background: var(--platform-bg) }
+.tag { font-size: 12px; font-weight: 600; border-radius: 4px; padding: 1px 8px; color: var(--platform-ink); background: var(--platform-bg) }
 .tag.app { color: var(--app-ink); background: var(--app-bg) }
 details { border-bottom: 1px solid var(--border-soft) }
 details.down { background: var(--down-row) }
@@ -124,11 +124,11 @@ details[open] summary svg { transform: rotate(90deg) }
 .pill.warn { color: var(--warn-ink); background: var(--warn-bg) }
 .alerts { display: flex; flex-wrap: wrap; gap: 4px; padding-right: 10px }
 /* A long alert name wraps inside its pill rather than run into the next column. */
-a.alert, a.alert:hover { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; color: var(--warn-ink); background: var(--warn-bg); overflow-wrap: anywhere }
+a.alert, a.alert:hover { font-size: 12px; font-weight: 600; border-radius: 4px; padding: 0 6px; color: var(--warn-ink); background: var(--warn-bg); overflow-wrap: anywhere }
 /* Fires in a namespace the monitor scrapes, not on a job of its own. */
 a.alert.dim, a.alert.dim:hover { font-weight: 400; color: var(--muted); background: none; box-shadow: inset 0 0 0 1px var(--border-strong) }
-.note { font-size: 11px; color: var(--muted) }
-.slo { display: grid; gap: 2px; padding-right: 12px; font-size: 11px; line-height: 14px; color: var(--muted) }
+.note { font-size: 12px; color: var(--muted) }
+.slo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-right: 12px; font-size: 12px; line-height: 14px; color: var(--muted) }
 .slo .figures { display: flex; justify-content: space-between; gap: 8px }
 .slo .figures span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .slo b { color: var(--ink); white-space: nowrap } .slo.spent b { color: var(--down-ink) }
@@ -140,8 +140,8 @@ a.alert.dim, a.alert.dim:hover { font-weight: 400; color: var(--muted); backgrou
 .target.head { align-items: center }
 .target .mono { color: var(--ink); overflow-wrap: anywhere }
 .target .error { color: var(--down-ink) }
-.spec { padding: 3px 10px; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 14px }
-.spec .mono { font-size: 11px }
+.spec { padding: 3px 10px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 14px }
+.spec .mono { font-size: 12px }
 /* The Overview tab. */
 h2.title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink) }
 h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
@@ -160,8 +160,8 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .needs a { font-weight: 600; color: var(--ink) }
 .needs .kind { font-size: 12px; color: var(--muted) }
 .needs .why { color: var(--ink-2) }
-.needs .changed { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted) } .needs .changed a { font-weight: 400; color: var(--link) }
-.rest { margin: 0; font-size: 13px; color: var(--muted) } .rest a { color: var(--ink-2) }
+.needs .changed { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--muted) } .needs .changed a { font-weight: 400; color: var(--link) }
+.rest { margin: 0; font-size: 14px; color: var(--muted) } .rest a { color: var(--ink-2) }
 /* Under the verdict, side by side: what each environment runs, and what happened. */
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 10px; align-items: start }
 /* A panel that folds: its heading is the line that opens it. */
@@ -170,14 +170,13 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .fold > summary svg { flex: none; margin-left: 12px }
 .fold > summary h2 { background: none; border: none; padding-left: 8px }
 .fold[open] > summary { border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0 }
-.drawing summary { padding: 0 12px 6px; font-size: 13px; color: var(--link); cursor: pointer }
+.drawing summary { padding: 0 12px 6px; font-size: 14px; color: var(--link); cursor: pointer }
 @media (max-width: 760px) {
-  .verdict h2 { font-size: 20px; line-height: 26px }
   .needs li { grid-template-columns: auto minmax(0, 1fr) } .needs .kind { display: none } .needs .why { grid-column: 1 / -1 }
 }
 /* The Overview's namespaces: a row each, a column per signal; only a problem row is coloured. */
 .nsscroll { overflow-x: auto; position: relative }
-.nstable { width: 100%; min-width: 980px; border-collapse: collapse; font-size: 13px; color: var(--ink-2) }
+.nstable { width: 100%; min-width: 980px; border-collapse: collapse; font-size: 14px; color: var(--ink-2) }
 .nstable th, .nstable td { padding: 4px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border-soft) }
 .nstable thead th { font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap }
 .nstable tbody th { font-weight: 400; white-space: nowrap }
@@ -189,16 +188,29 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .nstable tr.down { background: var(--down-row) } .nstable tr.down th { box-shadow: inset 3px 0 var(--down-dot) }
 .nstable tr.warn { background: var(--warn-row) } .nstable tr.warn th { box-shadow: inset 3px 0 var(--warn-dot) }
 .nstable tr.unknown th { box-shadow: inset 3px 0 var(--border-strong) }
-.sq { display: inline-flex; flex-wrap: wrap; gap: 2px; vertical-align: middle; max-width: 300px }
-.sq .square { width: 12px; height: 12px; font-size: 10px }
+/* On a phone, a card per namespace, problems first: each fact after its column's name, and
+   a column with nothing to say left out. */
+@media (max-width: 760px) {
+  .nstable { display: block; min-width: 0 } .nstable thead, .nstable .none { display: none } .nstable tbody { display: grid }
+  .nstable tr { order: 3; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 8px 12px; border-bottom: 1px solid var(--border-soft) }
+  .nstable tr.down { order: 0; box-shadow: inset 3px 0 var(--down-dot) } .nstable tr.warn { order: 1; box-shadow: inset 3px 0 var(--warn-dot) }
+  .nstable tr.unknown { order: 2; box-shadow: inset 3px 0 var(--border-strong) }
+  .nstable tr[class] th, .nstable td { padding: 0; border: none; box-shadow: none; white-space: normal }
+  .nstable tr[class] th { flex: 1 } .nstable td:nth-child(3) { flex-basis: 100% }
+  .nstable td:nth-child(3).none { display: block; height: 0; overflow: hidden } /* still breaks the line */
+  .nstable td[data-name]::before { content: attr(data-name) " "; font-size: 12px; color: var(--muted) }
+}
+.sq { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; vertical-align: middle; max-width: 300px }
+.sq .square:not(.down) { width: 12px; height: 12px }
 .nslegend { padding: 6px 12px }
-.square, a.square:hover { width: 14px; height: 14px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; font-weight: 700; text-decoration: none; color: var(--ink); background: var(--border-strong) }
-.square.up { background: var(--square-up) }
-.square.down, a.square.down:hover { color: var(--square-mark); background: var(--down-dot) }
+.square, a.square:hover { width: 14px; height: 14px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; font-weight: 700; text-decoration: none; color: var(--ink); background: var(--border-strong) }
+/* Up is a quiet outline, down solid and larger: it is what the eye should land on. */
+.square.up, a.square.up:hover { box-sizing: border-box; border: 1px solid var(--square-up); background: none }
+.square.down, a.square.down:hover { width: 16px; height: 16px; color: var(--square-mark); background: var(--down-dot) }
 .component { display: grid; grid-template-columns: 110px 64px 64px minmax(0, 1fr) 72px; grid-template-areas: "name pill targets signal dash"; gap: 2px 10px; align-items: center; padding: 4px 12px; border-bottom: 1px solid var(--border-soft); font-size: 12px; color: var(--ink-2) }
 .component:last-child { border-bottom: none }
 .component .cname { grid-area: name; font-weight: 600; color: var(--ink) }
-.component .pill { grid-area: pill; font-size: 11px }
+.component .pill { grid-area: pill; font-size: 12px }
 .component .ctargets { grid-area: targets; white-space: nowrap }
 .component .csignal { grid-area: signal; align-items: center; padding-right: 0 }
 .component .cdash { grid-area: dash }
@@ -207,13 +219,15 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
   .component { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name pill" "targets dash" "signal signal" }
 }
 .legend, .legend span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px }
-.legend { gap: 4px 14px; padding-top: 2px; font-size: 11px; color: var(--muted) }
+.legend { gap: 4px 14px; padding-top: 2px; font-size: 12px; color: var(--muted) }
 .legend .square { width: 10px; height: 10px; border-radius: 2px; margin-right: 1px }
 .history { padding: 8px 12px; display: grid; gap: 4px }
 .lane { display: grid; grid-template-columns: 130px minmax(0, 1fr) 70px; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-2) }
 .lane .error { color: var(--down-ink) }
 .cells { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px }
-.cell { height: 18px; box-sizing: border-box; border-radius: 2px; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 10px; font-weight: 700; color: var(--square-mark); background: var(--border) }
+.cell { height: 18px; line-height: 18px; box-sizing: border-box; border-radius: 2px; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; overflow: hidden; font-size: 12px; font-weight: 700; color: var(--square-mark); background: var(--border) }
+/* A number wider than its cell wraps under this, out of sight: its colour and text stay. */
+.cell::before { content: ""; height: 100% }
 .cell.h-down.l1 { background: var(--down-dot) } .cell.h-down.l2 { background: var(--down-2) }
 .cell.h-alerts.l1 { background: var(--warn-dot) } .cell.h-alerts.l2 { background: var(--warn-2) }
 .cell.h-deploys.l1 { background: var(--link) } .cell.h-deploys.l2 { background: var(--down-dot) }
@@ -223,7 +237,7 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .cell.h-deploys:focus > .sr { clip-path: none; width: max-content; max-width: 320px; height: auto; top: 22px; left: 0; z-index: 1; padding: 4px 6px; white-space: normal; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 4px }
 .cell.h-deploys:nth-child(n+13):focus > .sr { left: auto; right: 0 }
 .cell.lnone { background: none; border: 1px dashed var(--border-strong) }
-.axis > :last-child { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted) }
+.axis > :last-child { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted) }
 .history .legend .cell { display: inline-block; width: 10px; height: 10px; margin-right: 1px }
 .radar-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px }
 .radar-head a { font-weight: 400 }
@@ -234,9 +248,9 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .radar .spokes { stroke: var(--border) }
 .radar .now { fill: var(--link); fill-opacity: 0.16; stroke: var(--link); stroke-width: 2; stroke-linejoin: round }
 .radar .last { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4 }
-.radar text { font-size: 11px; fill: var(--ink-2) } .radar .v { font-weight: 700; fill: var(--ink) }
+.radar text { font-size: 12px; fill: var(--ink-2) } .radar .v { font-weight: 700; fill: var(--ink) }
 .rscores { min-width: 0; display: grid; gap: 4px; color: var(--muted) }
-.rscores p { margin: 0 } .rscores p b { font-size: 20px; color: var(--ink) }
+.rscores p { margin: 0 } .rscores p b { font-size: 24px; color: var(--ink) }
 .raxes { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px }
 .raxes li { display: grid; grid-template-columns: minmax(0, 13em) 2.5em minmax(40px, 1fr) 72px; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-2) }
 .raxes .bar { height: 6px } .raxes .bar .low { background: var(--warn-dot) }
@@ -245,7 +259,6 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
   .lane { grid-template-columns: minmax(0, 1fr) auto }
   .lane .cells, .lane .error, .axis > :last-child { grid-column: 1 / -1; grid-row: 2 }
   .axis > :first-child { display: none }
-  .cell { font-size: 8px; letter-spacing: -0.5px } /* two digits in a 13 px cell */
 }
 </style>
 </head>

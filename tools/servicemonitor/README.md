@@ -70,7 +70,7 @@ The Overview tab is the same data at a glance: a table with a row per namespace 
 monitor, a scrape target, a workload or a CronJob (PT-360), marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
 an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy), whose
 name links to the Monitors tab filtered to it, and a column per signal: its scrape targets,
-a square each (down marked with a ×) that links to its monitor's row, pods ready, restarts,
+a square each (up an outline, down solid, larger and marked with a ×) that links to its monitor's row, pods ready, restarts,
 memory, CronJobs, alerts and the lowest SLO budget. The last 24 hours (`app/history.py`): per hour, the
 Applications Argo CD synced (`argocd_app_sync_total`; focus or hover an hour for which, a
 failed sync in red) and the most targets down and alerts firing at any moment in it (three
@@ -248,7 +248,9 @@ title starts with how many namespaces and components need you, or `(?)` when som
 unknown, and its icon has a shape per state (`templates/_icon.html`). When a refresh fails,
 the Overview's verdict says since when it is out of date, and the tab turns unknown, until the next
 answer. Colour marks what needs you: Down and Alert are the only
-loud tones. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
+loud tones. Text has four sizes, 12px the smallest
+(a drawing that shrinks to fit shrinks its own). Up to 760px wide, the
+Overview's table is a card per namespace, problems first. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
 the OFL), are served by the app at `/static`, so a page asks nothing of a font CDN.
 
 ## `/api/problems`

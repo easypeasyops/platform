@@ -3,6 +3,7 @@
 
 import html
 import re
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -392,3 +393,13 @@ def test_the_verdict_s_sentence_counts_what_needs_you() -> None:
         "Nothing is failing that this page can see, but 1 part is unknown."
     )
     assert pages._verdict([warn], [unknown])["tone"] == "warn"
+
+
+def test_the_pages_use_four_text_sizes_and_none_under_12px() -> None:
+    templates = Path(pages.__file__).parent / "templates"
+    sizes = {
+        float(size)
+        for template in templates.glob("*.html")
+        for size in re.findall(r"font(?:-size)?:[^;}\"]*?([\d.]+)px", template.read_text())
+    }
+    assert sizes == {12, 14, 16, 24}
