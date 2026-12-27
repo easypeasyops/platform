@@ -97,15 +97,18 @@ async def _changed(application: str | None, namespace: str | None, since: str) -
     async with httpx.AsyncClient(
         base_url=monitors.PROMETHEUS_URL, verify=upstream.TLS, transport=transport
     ) as client:
-        info = f"argocd_app_info{{dest_namespace={json.dumps(namespace)}}}[1d]"
-        up, found = await asyncio.gather(
-            _query(client, SCRAPES, since),
-            _query(client, f"count by (name) (last_over_time({info}))", since),
-        )
+
+        async def applications() -> list[str]:
+            if application:  # an Argo CD alert's: it has no namespace to ask about
+                return [application]
+            info = f"argocd_app_info{{dest_namespace={json.dumps(namespace)}}}[1d]"
+            found = await _query(client, f"count by (name) (last_over_time({info}))", since)
+            return sorted(s["metric"]["name"] for s in found)
+
+        up, names = await asyncio.gather(_query(client, SCRAPES, since), applications())
         scrapes = sorted({t for one in up for t, value in one["values"] if value == "1"})
         if not scrapes:  # first: without them no Application is known either
             raise Unknown("Prometheus has no data from Argo CD for the 24 h before it")
-        names = [application] if application else sorted(s["metric"]["name"] for s in found)
         if not names:
             raise Unknown(f"no Argo CD Application deploys to {namespace}")
         counter = f'argocd_app_sync_total{{dry_run="false", name=~"{"|".join(names)}"}}[1d]'

@@ -180,6 +180,8 @@ class ArgoCD:
         def samples(points: dict[int, int]) -> list[list[Any]]:
             return [[t, str(v)] for t, v in points.items() if end - 86400 < t <= end]
 
+        if "=null" in query:  # a label's value is a string: Prometheus refuses the query
+            return httpx.Response(400, json={"status": "error"})
         if "argocd_app_info" in query:
             found = [
                 {"metric": {"name": name}, "value": [end, "1"]}
