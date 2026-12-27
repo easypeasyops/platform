@@ -142,16 +142,20 @@ while ((SECONDS - start < FAILOVER)); do
   sleep 2
 done
 # The app reaches the new primary only once the operator has labelled it: the database's
-# Service selects on that label (PT-348).
-labelled=""
-while [[ -n "$failover" ]] && ((SECONDS - start < FAILOVER)); do
-  if [[ " $(kube -n "$NS" get pods -l "cnpg.io/cluster=$db,cnpg.io/instanceRole=primary" \
-    -o jsonpath='{.items[*].metadata.name}') " == *" $now "* ]]; then
-    labelled=$((SECONDS - start))
-    break
-  fi
-  sleep 1
-done
+# Service selects on that label (PT-348). In the background: a late label doesn't hold up the
+# drain's end or the sync.
+(
+  while [[ -n "$failover" ]] && ((SECONDS - start < FAILOVER)); do
+    if [[ " $(kube -n "$NS" get pods -l "cnpg.io/cluster=$db,cnpg.io/instanceRole=primary" \
+      -o jsonpath='{.items[*].metadata.name}') " == *" $now "* ]]; then
+      echo $((SECONDS - start)) >"$LOG.labelled"
+      break
+    fi
+    sleep 1
+  done
+) &
+labeller=$!
+FOLLOWERS+=("$labeller")
 rc=0
 wait "$drain" || rc=$?
 drained=$((SECONDS - start))
@@ -177,6 +181,8 @@ if ((rc == 0)); then
   done
 fi
 sleep 5 # the probe after the drain and the sync, too
+wait "$labeller" || true
+labelled=$(cat "$LOG.labelled" 2>/dev/null || true)
 
 total=$(wc -l <"$LOG" | tr -d ' ')
 failed=$(awk '$2 != "200"' "$LOG" | wc -l | tr -d ' ')
