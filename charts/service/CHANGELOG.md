@@ -7,6 +7,12 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## 1.15.0
+
+`database.cluster.backup.sidecarCpu` sets the CPU a database's backup sidecar requests (PT-348).
+Its default is the 100m that 1.14.0 fixed, so nothing an app renders changes. Raising it
+replaces the database's pods, as 1.14.0 did.
+
 ## 1.14.0
 
 A database with backups on requests 100m CPU for its backup sidecar (the ObjectStore's

@@ -95,7 +95,8 @@
                 "destinationPath": { "type": "string" },
                 "credentials": { "enum": ["keys", "workloadIdentity", "inheritFromIAMRole"] },
                 "secretStore": { "type": "string" },
-                "remoteSecret": { "type": "string" }
+                "remoteSecret": { "type": "string" },
+                "sidecarCpu": { "type": "string" }
               }
             }
           }
