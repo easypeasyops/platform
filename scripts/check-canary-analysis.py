@@ -22,11 +22,14 @@ import json
 import re
 import subprocess
 import sys
-import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import github_raw
 
 
 def kubectl_json(*args: str) -> Any:
@@ -38,8 +41,7 @@ def kubectl_json(*args: str) -> Any:
 def fetch(repo_url: str, revision: str, path: str) -> dict[str, Any]:
     repo = re.sub(r"\.git$", "", repo_url).removeprefix("https://github.com/")
     url = f"https://raw.githubusercontent.com/{repo}/{revision}/{path}"
-    with urllib.request.urlopen(url, timeout=30) as r:
-        return yaml.safe_load(r.read()) or {}
+    return yaml.safe_load(github_raw.read(url)) or {}
 
 
 Read = Callable[[str, str, str], dict[str, Any]]  # (repo URL, revision, path) -> its values
