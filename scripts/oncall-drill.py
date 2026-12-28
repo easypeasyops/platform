@@ -50,8 +50,8 @@ before RETRY. A slot that ended with no drill, whatever the reason, is reported 
 issue TITLE.
 
 It skips (exit 0, no issue for the skip itself) when another drill or staged failure may be
-under way: a lock file (LOCK), an open PR that changes the app's staging (its repo's staging.yaml, or this
-repo's apps/oncall-drill/envs/staging.yaml), any problem already in
+under way: a lock file (LOCK), an open PR that changes the app's staging (its repo's
+staging.yaml, or this repo's apps/oncall-drill/envs/staging.yaml), any problem already in
 servicemonitor's /api/problems (the agent takes the oldest first), or node memory at
 MEMORY_SKIP% or more. Otherwise it leaves LOCK while it runs, and always puts staging back
 afterwards (the faults with a PR; slack has none): a PR that restores staging.yaml as it
