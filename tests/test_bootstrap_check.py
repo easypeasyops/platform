@@ -2,6 +2,7 @@
 
 import copy
 import importlib.util
+import io
 import json
 from pathlib import Path
 from types import ModuleType
@@ -110,6 +111,59 @@ def test_the_staging_replicas_parameter_is_optional_not_required() -> None:
 
 def test_expected_json_is_what_the_generator_writes() -> None:
     assert (DIR / "expected.json").read_text() == gen.render(ROOT)
+
+
+def _read_live(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answers_after: float) -> float:
+    """Run read_live against an API server that answers once the clock reaches answers_after:
+    a request before that hangs for its whole timeout. The wall clock jumps 16 minutes at its
+    second reading (the laptop slept). Returns the clock when read_live ended."""
+    clock, wall_readings = [0.0], [0]
+
+    def wall() -> float:
+        wall_readings[0] += 1
+        return clock[0] + (16 * 60 if wall_readings[0] > 1 else 0)
+
+    def urlopen(request: Any, timeout: float, context: Any) -> io.BytesIO:
+        if clock[0] < answers_after:
+            clock[0] += timeout
+            raise TimeoutError("timed out")
+        return io.BytesIO(b"{}")
+
+    (tmp_path / "token").write_text("t")
+    monkeypatch.setattr(check, "SA", str(tmp_path))
+    monkeypatch.setattr(check.ssl, "create_default_context", lambda cafile: None)
+    monkeypatch.setattr(check.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(check.time, "time", wall)
+    monkeypatch.setattr(check.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(check.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    try:
+        check.read_live()
+    except TimeoutError:
+        assert answers_after == float("inf")
+    return clock[0]
+
+
+def test_the_wait_for_the_api_server_does_not_count_a_laptop_sleep(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert _read_live(monkeypatch, tmp_path, answers_after=100) == 120
+
+
+def test_the_check_gives_up_on_an_api_server_that_never_answers(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    waited = _read_live(monkeypatch, tmp_path, answers_after=float("inf"))
+    # The wait, one pause and one last request.
+    assert check.REACH_WITHIN < waited <= check.REACH_WITHIN + 10 + 30
+
+
+def test_the_job_deadline_is_a_backstop_that_ends_before_the_next_run() -> None:
+    """PT-374: activeDeadlineSeconds counts sleep; 600 failed a run that slept before its pod
+    started. concurrencyPolicy Forbid: a stuck run must be gone by the next day's."""
+    docs = list(yaml.safe_load_all((DIR / "bootstrap-check.yaml").read_text()))
+    (cron,) = (d for d in docs if d["kind"] == "CronJob")
+    deadline = cron["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"]
+    assert 12 * 3600 <= deadline < 24 * 3600
 
 
 def test_the_role_only_gets_the_one_application() -> None:

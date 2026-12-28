@@ -1926,7 +1926,11 @@ Application with git's: its spec, less what `cluster.sh` sets per cluster (the r
 its values), the repo URL, every parameter `root_params` always passes (with its value where
 git fixes it: `org`, `repoURL`, `components.argocd`) and no parameter it no longer passes.
 What git says is `expected.json` beside it, which `scripts/gen_bootstrap_expected.py` writes
-(CI fails on a stale one). The check reads that one object and changes nothing.
+(CI fails on a stale one). The check reads that one object and changes nothing. It waits up
+to 5 minutes for the API server to answer, on the monotonic clock, so a laptop sleep doesn't
+count. The Job's `activeDeadlineSeconds` counts wall-clock time, sleeps included, so it is
+only a 12-hour backstop: at 600s, a run the laptop slept through failed on the wake with
+`DeadlineExceeded`, having compared nothing (PT-374).
 
 **The problem:** a failed run is servicemonitor's CronJob problem `bootstrap-check` in
 `monitoring` (`/api/problems`) and `KubeJobFailed`. Its log names each
@@ -1943,7 +1947,9 @@ kubectl -n monitoring create job bootstrap-check-$(date +%s) --from=cronjob/boot
 A passing run clears the CronJob problem; `KubeJobFailed` stops when the failed Job is gone
 (23 hours, before the next run), or at once with `kubectl -n monitoring delete job <name>`.
 While the drift stays, the problem goes for about an hour each day (the failed Job gone at
-08:00, the next run at 09:00) and comes back with a new `since`.
+08:00, the next run at 09:00) and comes back with a new `since`. The 23 hours count from
+the failure: a run that failed hours after 09:00 (the laptop slept) can keep `KubeJobFailed`
+firing after the next run passed, until its Job is gone or deleted.
 
 ## cert-manager alerts
 
