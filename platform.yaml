@@ -11,6 +11,10 @@ atlassian:
 github:
   org: easypeasyops
   repo: platform
+  # The slug of the org's team that is admin in Argo CD and Grafana once people sign in through
+  # GitHub (PT-382; RUNBOOK, Signing in to the tools). It must exist before the login is on: any
+  # member may create a team of this name while there is none.
+  adminTeam: platform-admins
 # The GitHub App that posts staging's deploy/<app>-staging status, and the one the prod-pin
 # check accepts as <app>[bot] (PT-290): its slug, its App ID and the ID of its installation on
 # the org (`gh api orgs/<org>/installations`). None is a secret; its key is in Keychain.

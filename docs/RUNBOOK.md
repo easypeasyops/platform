@@ -26,8 +26,8 @@ newer; `scripts/install-prereqs.sh` installs them).
 | Without the front door (ports 8080 and 8090 left free) | `FRONT_DOOR=0 scripts/cluster.sh up`; then port-forward by hand, e.g. `kubectl -n monitoring port-forward svc/grafana 3000:80` |
 | Platform state | `kubectl -n argocd get applications -l app.kubernetes.io/part-of=platform`, or the Argo CD UI |
 | Every app's state | `kubectl -n argocd get applications` (`<app>-<env>`) |
-| Argo CD UI | http://argocd.localhost:8090, user `admin`; password: `security find-generic-password -s easypeasyops-argocd-admin -w`, the same after every rebuild (PT-204). Without Keychain (Linux): `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d` |
-| Grafana | http://grafana.localhost:8090, user `admin`; password: `security find-generic-password -s easypeasyops-grafana-admin -w`, the same after every rebuild (PT-204). Without Keychain (Linux): `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' \| base64 -d` |
+| Argo CD UI | http://argocd.localhost:8090, with GitHub where it is on (Signing in to the tools). Break glass: user `admin`; password: `security find-generic-password -s easypeasyops-argocd-admin -w`, the same after every rebuild (PT-204). Without Keychain (Linux): `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d` |
+| Grafana | http://grafana.localhost:8090, with GitHub where it is on (Signing in to the tools). Break glass: user `admin`; password: `security find-generic-password -s easypeasyops-grafana-admin -w`, the same after every rebuild (PT-204). Without Keychain (Linux): `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' \| base64 -d` |
 | Grafana, read only (mcp-grafana, other tools) | The same address, user `viewer` (Viewer role: reads dashboards, can't edit); password: `security find-generic-password -s easypeasyops-grafana-viewer -w`. The `grafana-viewer` container in Grafana's pod makes the user at every start (PT-345); `cluster.sh create` writes the password, and `up` or `install` turns the viewer on where the store has it. The laptop's `~/.local/bin/mcp-grafana-kind` logs in with it |
 | Prometheus UI (targets, rules, alerts) | http://prometheus.localhost:8090 |
 | Alertmanager UI (routing, silences) | http://alertmanager.localhost:8090 |
@@ -184,6 +184,104 @@ made it atomic, or a hand edit): the next sleep wakes as usual, nothing to remov
 `launchctl print gui/$(id -u)/com.easypeasyops.wake | grep -E 'state|runs|last exit'`.
 **Stop** it: `launchctl bootout gui/$(id -u)/com.easypeasyops.wake`; for good, also
 `rm ~/Library/LaunchAgents/com.easypeasyops.wake.plist`.
+
+## Signing in to the tools
+
+People sign in to Argo CD and Grafana with their own GitHub accounts (PT-382) once the steps
+below are done; until then both have the admin login only. Who may do what is in
+[DESIGN](DESIGN.md#signing-in-to-the-tools): the org's team `github.adminTeam` in
+`platform.yaml` (`platform-admins`) is admin in both, everyone else in the org may read, and
+nobody outside the org gets in.
+
+**Turn it on, once.** As an owner of the GitHub org, in this order:
+
+1. **The team first.** On the org's page, Teams, New team, named exactly `platform-admins`; add
+   yourself. By default any member may create a team: with the login on and no such team,
+   whoever made it would be admin.
+2. **Two OAuth apps.** On the org's page, Settings, Developer settings, OAuth apps, New OAuth
+   App. Leave Enable Device Flow off, and don't allow wildcards in the callback URL.
+
+   | Application name | Homepage URL | Authorization callback URL |
+   | --- | --- | --- |
+   | `Argo CD (laptop)` | `http://argocd.localhost:8090` | `http://argocd.localhost:8090/api/dex/callback` |
+   | `Grafana (laptop)` | `http://grafana.localhost:8090` | `http://grafana.localhost:8090/login/github` |
+
+3. **Their keys.** On each app's page, Generate a new client secret (GitHub shows it once), then
+   give the loader the Client ID and the secret when it asks. It saves them in Keychain and
+   prints neither:
+
+   ```bash
+   scripts/load-github-login.sh argocd
+   scripts/load-github-login.sh grafana
+   scripts/cluster.sh up        # copies both into the store and turns the login on
+   ```
+
+4. **Check.** Sign in to each with GitHub: Argo CD's User Info lists `<org>:platform-admins`,
+   and Grafana's profile says Admin. Then someone in the org but not in the team: they see
+   Applications without a working Sync, and are a Viewer in Grafana. Someone outside the org is
+   refused.
+
+**Add a person:** invite them to the GitHub org (they may read); for admin, add them to the
+team too. They sign in again for a new role to count.
+
+**Remove a person:** take them out of the team or the org. What they had lasts until their
+session ends, at most 24 hours. To end every session now (everyone signs in again):
+
+```bash
+kubectl -n argocd rollout restart deploy/argocd-dex-server deploy/argocd-server
+kubectl -n monitoring rollout restart deploy/grafana
+```
+
+An admin can also have made tokens, which outlive the session. Grafana's go with that restart
+(its database is an emptyDir). Argo CD's are in the AppProjects' roles, where git has none: this
+lists them, and the project's page in Argo CD (Settings, Projects, Roles) removes one.
+
+```bash
+kubectl -n argocd get appprojects -o custom-columns='PROJECT:.metadata.name,ROLES:.spec.roles[*].name'
+```
+
+**The admin logins are for break glass:** GitHub is down, the login is broken, nobody in the
+team can sign in, or a Grafana server setting is needed. They always work, and their passwords
+are where they were (Local cluster operations). Used by hand, they leave only `admin` in the
+logs, so say on the ticket who used one and why. If one was shared or leaked, rotate it
+(Platform secrets).
+
+**Rotate a client secret** (it leaked; they don't expire). On the app's page, generate a new one,
+load it, check a sign-in, then delete the old one there. For Grafana, use its names and restart
+it, as it reads the secret at start; Argo CD takes the new one without a restart:
+
+```bash
+scripts/load-github-login.sh argocd          # or grafana
+scripts/cluster.sh up
+kubectl -n argocd annotate externalsecret argocd-github-login force-sync=$(date +%s) --overwrite
+# Grafana:
+kubectl -n monitoring annotate externalsecret grafana-github-login force-sync=$(date +%s) --overwrite
+kubectl -n monitoring rollout restart deploy/grafana
+```
+
+**A sign-in fails:**
+
+| You see | Do |
+| --- | --- |
+| No GitHub button | The login is off: `up` turns it on only with both tools' keys in the store. `kubectl -n secret-store get secret argocd-github-login grafana-github-login` |
+| GitHub: the `redirect_uri` is not associated with this application | The app's callback URL isn't the table's, to the letter |
+| GitHub answers 404, or `incorrect_client_credentials` | The Client ID or the secret is wrong, or its copy is missing: `kubectl -n argocd get secret argocd-github-login`, `kubectl -n monitoring get secret grafana-github-login` (Grafana's ExternalSecret is Ready even when the store has nothing). Load it again, as in the rotation above |
+| Argo CD: `Failed to query provider` | Dex isn't answering: `kubectl -n argocd logs deploy/argocd-dex-server` |
+| Signed in, but not an admin | Not in the team at sign-in, or the team's slug isn't `github.adminTeam`. Sign out and in again |
+
+**Turn it off:** delete the keys from Keychain and the store, then `up`:
+
+```bash
+for tool in argocd grafana; do
+  security delete-generic-password -s "easypeasyops-app-env.$tool-github-login.0"
+  kubectl -n secret-store delete secret "$tool-github-login"
+done
+scripts/cluster.sh up
+# What the removed `github-login` Application leaves: Argo CD's copy, and its store's reader
+kubectl -n argocd delete externalsecret argocd-github-login
+kubectl delete clustersecretstore argocd-github-login
+kubectl -n secret-store delete rolebinding,role,serviceaccount argocd-github-login
+```
 
 ## An agent's access to the cluster
 
@@ -1773,6 +1871,8 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | `grafana-viewer` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-viewer`), or new and saved there; immutable (PT-345) | `monitoring` (Grafana's read-only login `viewer`), only where `up` or `install` found it in the store (`components.grafanaViewer`) |
 | `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store; the copy job's `backup-copy` in `backups`, through the `backup-copy` store |
 | `backup-copy` | `cluster.sh up`, from Keychain (`scripts/load-backup-copy.sh`; The backup copy, below) | `backups` (the copy job: the writer's key) and `restore-drill` (the drill from the copy: the reader's key), through the `backup-copy` store, which no app's namespace may use |
+| `argocd-github-login` | `cluster.sh up`, from Keychain (`scripts/load-github-login.sh argocd`; Signing in to the tools, above) | `argocd`, through the `argocd-github-login` store, which reads this one Secret, only with `components.githubLogin` |
+| `grafana-github-login` | The same, `scripts/load-github-login.sh grafana` | `monitoring`, only with `components.githubLogin` |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
 | `staging-status` | `scripts/load-staging-status-key.sh`, from Keychain or the App's `.pem` (Staging's deploy status, above) | `monitoring` (`staging-status-key`, which no pod mounts: External Secrets makes the token with it), only with `components.stagingStatus` |
 | `<app>` | `new-app.py staging <app> --env-file <dotenv file>`, once its platform PR (which adds the app's store) has merged; without `--env-file`, its last line gives the `scripts/load-app-env.sh <app> <dotenv file>` to run. Either saves the keys in Keychain too; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run `load-app-env.sh` again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
