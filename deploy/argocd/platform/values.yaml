@@ -130,10 +130,10 @@ charts:
     repo: oci://ghcr.io/victoriametrics/helm-charts/victoria-logs-single
     version: 0.13.16
     digest: sha256:b22e241629afb5d0040092c27b1cae6ded47a30570a7087307f56b30c9ceff8f
-  logCollector: # vlagent v1.53.0: sends every pod's log lines to VictoriaLogs
+  logCollector: # vlagent v1.57.0: sends every pod's log lines to VictoriaLogs
     repo: oci://ghcr.io/victoriametrics/helm-charts/victoria-logs-collector
-    version: 0.3.11
-    digest: sha256:ce1c7a6fadf9090dd658a7fc493509ebd8033017054e2ef9d9a2e75574569856
+    version: 0.3.12
+    digest: sha256:e5f99a64a833386340544d9c816f09515f8cb81fe46b64445fc6b16f14a14d71
   nodeExporter: # node-exporter v1.12.1: the node's CPU, memory and disk, for Prometheus
     repo: oci://ghcr.io/prometheus-community/charts/prometheus-node-exporter
     version: 6.0.1
