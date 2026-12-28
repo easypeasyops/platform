@@ -327,10 +327,11 @@ prometheus:
   prometheusSpec:
     scrapeInterval: 15s
     evaluationInterval: 15s
-    # 10 days on a volume of its own, so the data outlives the pod (an emptyDir lost it at
-    # every recreation). About 0.5 GB a day at today's scrape load; retentionSize keeps it
-    # inside the claim if that grows.
-    retention: 10d
+    # 30 days, the SLO rules' window (PT-393), on a volume of its own, so the data outlives
+    # the pod (an emptyDir lost it at every recreation). About 0.14 GB a day as the laptop
+    # is awake, 0.24 GB if it never sleeps (2026-12-28); retentionSize keeps it inside the
+    # claim if that grows.
+    retention: 30d
     retentionSize: 12GB
     storageSpec:
       volumeClaimTemplate:
