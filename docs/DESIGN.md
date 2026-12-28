@@ -186,15 +186,24 @@ the same way in its own repo (links' `test_prod_runs_only_what_staging_ran`).
 **Who posts staging's status.** Anyone who can write statuses on the repo could post
 `deploy/<app>-staging: success`, so the check counts only its poster's (the status's
 `creator`, PT-290): a GitHub App with one permission, Commit statuses: write, installed on
-this repo only, named by `stagingStatus` in `platform.yaml` (its slug and App ID). Its
-private key is in the laptop's Keychain (`<prefix>-staging-status-key.*`), not the cluster's
-secret store: the job runs on the Mac, not in the cluster, and the store is rebuilt with it.
-The job signs a 10-minute JWT with the key and trades it for an hour's installation token
+this repo only, named by `stagingStatus` in `platform.yaml` (its slug, App ID and
+installation ID). Its private key is in the laptop's Keychain
+(`<prefix>-staging-status-key.*`). The job signs a 10-minute JWT with the key and trades it for an hour's installation token
 scoped to statuses on this repo; no person's login posts. It still runs on the laptop, not
 in a GitHub-hosted workflow, because a hosted runner can't reach `kind-shortly`; a sleeping
 laptop still holds prod pins (out of scope). The check accepts the App alone: the owner's
 `gh` login, which posted until the App's status was proven on a real prod pin (#904), no
 longer counts.
+
+A cluster without a Mac can't run that job, so the same work is moving into the cluster
+(PT-353): the CronJob `staging-status` (`deploy/platform/staging-status/`), off until
+`components.stagingStatus`. External Secrets holds the App's key and trades it for the hour's
+token (its `GithubAccessToken` generator); the pod gets the token, never the key, may list
+Applications and nothing else, and reaches only DNS, the API server and GitHub's API. Not
+Argo CD's notifications controller: it posts on a commit an Application names, and a staging
+Application names its chart's digest, its app repo's commit and this repo's newest one, not the
+older commit that pinned the digest, which is the one the check reads. It would also run all
+the time on a node with no memory to spare, where a CronJob's pod runs for seconds.
 
 **SLO rules.** `scripts/gen_slo_rules.py` turns an app's SLO spec into recording rules and
 multi-window burn-rate alerts (each needing a minimum of bad events, so a quiet hour can't
@@ -557,6 +566,7 @@ and digests are in `deploy/argocd/platform/values.yaml`; values in `deploy/kind/
 | Provenance canary | `provenance-canary` · `provenance-canary` | Every 15 minutes, a dry-run Pod with a released image, so a policy that refuses releases is noticed before a deploy |
 | Chaos drill | `chaos-drill` · `monitoring` | Every Monday, kills the External Secrets controller's pod and keeps it unscraped until its alert reaches Alertmanager, then checks both come back (RUNBOOK, The chaos drill) |
 | Bootstrap check | `bootstrap-check` · `monitoring` | Every day, compares the live `platform-bootstrap` with git's and fails, a problem in servicemonitor, when a `scripts/cluster.sh up` is needed (RUNBOOK, Platform bootstrap drift) |
+| Staging's deploy status | `staging-status` · `monitoring` | Every 5 minutes, posts `deploy/<app>-staging` on GitHub for each staging Application Synced and Healthy (only with `components.stagingStatus`; RUNBOOK, Staging's deploy status) |
 | Platform AppProject | `platform-project` · `argocd` | What the platform's Applications may deploy, and where (wave -2) |
 | The platform's alerts | the root (`templates/monitoring.yaml`) · component namespaces | Scrapes, probes and PrometheusRules that watch the components above (wave 1) |
 
@@ -731,7 +741,7 @@ source of every secret; External Secrets copies each to where it is used.
 ```mermaid
 flowchart LR
   gen["Admin logins<br/>Keychain, immutable"] --> store[("secret-store<br/>namespace")]
-  hand["Loaded by hand<br/>Slack bot token, app keys"] --> store
+  hand["Loaded by hand<br/>Slack bot token, app keys,<br/>staging-status App key"] --> store
   store -->|"platform<br/>may read all"| p["monitoring, backups"]
   store -->|"backup-bucket<br/>one Secret"| a["app namespaces<br/>database backups"]
   store -->|"app-stores.yaml<br/>one Secret each"| o["that app's namespaces<br/>secretEnv"]
@@ -743,7 +753,7 @@ flowchart LR
 | Several ClusterSecretStores, each with its own reader | A store's conditions say which namespaces may use it, not which Secret each may read. So what the app namespaces can reach is bounded by the reader's Role: `backup-bucket` may get the bucket's keys only, an app's store that app's one Secret only, and only namespaces labelled with that app may use it |
 | Admin passwords kept in Keychain, written once into an immutable Secret | `cluster.sh create` copies Grafana's into the store, and Argo CD's bcrypt hash into `argocd-secret`, from Keychain (`scripts/lib/admin-logins.sh`): a rebuilt cluster keeps both logins (PT-204). The first time, it saves what the cluster already has, or a new one. A Password generator in the cluster (until PT-204) made a new one with every cluster, and its first sync overwrites an existing Secret, so it couldn't be seeded. `immutable: true`: a value is replaced only by deleting it. Without Keychain (Linux, CI) each cluster gets a new Grafana password, and Argo CD makes its own. Grafana's read-only login `viewer` (PT-345) is kept the same way; Grafana's database is an emptyDir, so a container beside Grafana (`files/grafana-viewer.py`) makes the user, or resets its password, through Grafana's API at every start, where a PostSync hook would run only on a sync and a service-account token would die with the pod. It is on only where the store has the password (`components.grafanaViewer`, as Slack): elsewhere its ExternalSecret would hold the monitoring sync for good |
 | Consumers derive the rest | The ExternalSecret beside the chart that reads it templates the user name or config file around the stored value, and syncs before the workload |
-| Loaded by hand what can't be generated | Slack's bot token or an app's API key comes from somewhere else: `scripts/load-slack.sh` (once, into Keychain, on the laptop only; `cluster.sh up` copies it: [secret backend](#c-secrets)), `scripts/load-app-env.sh` (into Keychain too, which `up` copies from, PT-196) and RUNBOOK say how, and the value never passes through git, chat or a ticket. Nothing the platform needs to come up may wait on one: Slack is wired only where `cluster.sh` finds the token in the store (`components.slack`), so a cluster installs without it; with Slack on (unless `SLACK=0`), `up` then fails at the end, so a missing token is never silent |
+| Loaded by hand what can't be generated | Slack's bot token or an app's API key comes from somewhere else: `scripts/load-slack.sh` (once, into Keychain, on the laptop only; `cluster.sh up` copies it: [secret backend](#c-secrets)), `scripts/load-app-env.sh` (into Keychain too, which `up` copies from, PT-196), `scripts/load-staging-status-key.sh` (the staging-status App's key, PT-353) and RUNBOOK say how, and the value never passes through git, chat or a ticket. Nothing the platform needs to come up may wait on one: Slack is wired only where `cluster.sh` finds the token in the store (`components.slack`), so a cluster installs without it; with Slack on (unless `SLACK=0`), `up` then fails at the end, so a missing token is never silent |
 
 The database's credentials are not here: CloudNativePG generates them into the app's
 namespace. `tests/test_secret_store.py` checks each reader's reach and where each value

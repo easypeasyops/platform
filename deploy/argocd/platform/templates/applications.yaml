@@ -537,6 +537,27 @@ spec:
     path: deploy/platform/bootstrap-check
   destination: { server: {{ $dest }}, namespace: monitoring }
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
+{{- if $v.components.stagingStatus }}
+{{- $status := $v.stagingStatus }}
+{{- $values := dict "org" $v.org "repo" ($v.repoURL | trimPrefix "https://github.com/" | trimSuffix ".git") "app" $status.app "appId" (toString $status.appId) "installationId" (toString $status.installationId) }}
+{{- with $v.cluster.api_server }}{{ $_ := set $values "apiServer" (dict "cidrs" .cidrs "port" (int .port)) }}{{ end }}
+---
+# Staging's deploy status (deploy/platform/staging-status/, PT-353): a CronJob that posts
+# deploy/<app>-staging on GitHub for each staging Application Synced and Healthy, which a prod
+# chart pin's check reads. Only where the store has the GitHub App's key.
+{{ include "platform.meta" (dict "name" "staging-status" "wave" 0) }}
+spec:
+  project: platform
+  source:
+    repoURL: {{ $v.repoURL }}
+    targetRevision: {{ $v.revision }}
+    path: deploy/platform/staging-status
+    helm:
+      valuesObject:
+        {{- toYaml $values | nindent 8 }}
+  destination: { server: {{ $dest }}, namespace: monitoring }
+  {{- include "platform.syncPolicy" (dict) | nindent 2 }}
+{{- end }}
 {{- end }}
 ---
 # An AI agent's read access (deploy/platform/agent-access/): a ServiceAccount and the

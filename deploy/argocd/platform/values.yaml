@@ -59,6 +59,13 @@ components:
   # data source for it. Off by default, and on the laptop, whose node has no memory to spare
   # for it; cluster.sh's TRACES=1 sets it (the kind e2e, the cloud run).
   traces: false
+  # Staging's deploy status posted from this cluster (PT-353; deploy/platform/staging-status/).
+  # Off by default: it needs the GitHub App's key in the store, which a person loads
+  # (scripts/load-staging-status-key.sh). It runs in monitoring's namespace, so with it.
+  stagingStatus: false
+# The GitHub App that posts staging's status (components.stagingStatus), from platform.yaml's
+# stagingStatus: its slug, App ID and installation ID, none a secret. No default (PT-281).
+stagingStatus: { app: "", appId: "", installationId: "" }
 # Environments (<app>-<env>) this cluster runs suspended, whatever their env file says: the
 # chart's `suspended`, as `enabled: false` gives (no pods, no ExternalSecret). For an app
 # whose keys only a person can load, on a cluster nobody loads them into (the gke and eks

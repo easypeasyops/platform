@@ -12,10 +12,12 @@ github:
   org: easypeasyops
   repo: platform
 # The GitHub App that posts staging's deploy/<app>-staging status, and the one the prod-pin
-# check accepts as <app>[bot] (PT-290). Neither value is a secret; its key is in Keychain.
+# check accepts as <app>[bot] (PT-290): its slug, its App ID and the ID of its installation on
+# the org (`gh api orgs/<org>/installations`). None is a secret; its key is in Keychain.
 stagingStatus:
   app: easypeasyops-staging-status
   appId: 6239258
+  installationId: 193410692
 # The one engineer who approves what skills, hooks and the on-call agent can't do alone
 # (PT-277). Prose says "the owner"; this names them.
 owner:

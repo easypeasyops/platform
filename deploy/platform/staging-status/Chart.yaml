@@ -1,0 +1,5 @@
+apiVersion: v2
+name: staging-status
+description: The CronJob that posts staging's deploy status on GitHub, from inside the cluster (PT-353).
+type: application
+version: 0.1.0
