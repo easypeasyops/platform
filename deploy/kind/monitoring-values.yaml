@@ -619,6 +619,10 @@ grafana:
   # so a pod that starts with no route to grafana.com finds the plugin there (PT-13). Only
   # that directory: the rest of Grafana's disk stays an emptyDir, so its database is still
   # rebuilt from git and the secret store at every start.
+  # One node attaches that claim at a time, so the old pod stops before the new one starts:
+  # a rolling update whose new pod lands on another node never gets the volume (PT-391).
+  deploymentStrategy:
+    type: Recreate
   extraVolumes:
     - name: plugins
       existingClaim: grafana-plugins

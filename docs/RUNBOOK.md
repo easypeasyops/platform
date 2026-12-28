@@ -2458,6 +2458,8 @@ starts with it whether the laptop is online or not. Grafana downloads it from gr
 only when the volume doesn't hold the pinned version: on a new cluster, after the PVC was
 deleted, and after a bump of `grafana.plugins`. Offline, that one start waits for the
 network (`kubectl -n monitoring logs deploy/grafana -c grafana | grep -i plugin`).
+Because one node attaches that volume at a time, a Grafana rollout stops the old pod before
+it starts the new one (`deploymentStrategy: Recreate`): Grafana is away for its start time.
 
 **Asking it directly.** `kubectl -n monitoring port-forward svc/victoria-logs 9428`, then its own UI
 at http://localhost:9428/select/vmui, or:
