@@ -300,11 +300,12 @@ def test_the_loader_keeps_the_keys_in_keychain_and_prints_neither(
     [
         ("dex", "Ov23liABCDEFGHIJKLMN", SECRET),
         ("argocd", "", SECRET),
+        ("argocd", "4154411", SECRET),  # the app's number, in its page's address
         ("argocd", "Ov23liABCDEFGHIJKLMN", ""),
         ("argocd", SECRET, "Ov23liABCDEFGHIJKLMN"),
         ("argocd", SECRET, SECRET),
     ],
-    ids=["another tool", "no id", "no secret", "swapped", "the secret twice"],
+    ids=["another tool", "no id", "the number", "no secret", "swapped", "the secret twice"],
 )
 def test_the_loader_refuses_what_is_not_a_key_and_saves_nothing(
     tmp_path: Path, tool: str, client_id: str, secret: str
