@@ -129,8 +129,8 @@ charts:
     digest: sha256:ce1c7a6fadf9090dd658a7fc493509ebd8033017054e2ef9d9a2e75574569856
   nodeExporter: # node-exporter v1.12.1: the node's CPU, memory and disk, for Prometheus
     repo: oci://ghcr.io/prometheus-community/charts/prometheus-node-exporter
-    version: 5.2.0
-    digest: sha256:4422191e9ffe05a2181a5cf64f3f203baaa65a6898f87247d9d0e0bb2a331154
+    version: 6.0.1
+    digest: sha256:496fae772f3347e88cfbbf387f046865b79080e9ebd227abb355e2f797abfec1
   blackboxExporter: # blackbox exporter v0.29.1: probes each app through the front door, as a user would
     repo: oci://ghcr.io/prometheus-community/charts/prometheus-blackbox-exporter
     version: 11.26.2
