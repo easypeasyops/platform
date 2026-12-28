@@ -622,8 +622,9 @@ The App's key (rotate it the same way, when it may have leaked):
 5. Back in Private keys, delete the old key. Lost with the laptop: delete it there first.
 
 **From inside the cluster** (PT-353; `deploy/platform/staging-status/`): the CronJob
-`monitoring/staging-status` does the same with no Mac, where `components.stagingStatus` is on
-(off by default). It needs the App's key in the store, which a person loads:
+`monitoring/staging-status` does the same with no Mac, where `components.stagingStatus` is on.
+`cluster.sh up` turns it on where the store has the App's key, which a person loads first, and
+again after a rebuild:
 
 ```bash
 scripts/load-staging-status-key.sh               # from Keychain; prints no value
@@ -636,6 +637,10 @@ cloud's secret manager: the key goes there, as `staging-status` with the key `pr
 Before that, check in GitHub that the App can do no more than post: its settings, Permissions,
 Repository: Commit statuses `Read and write`, Metadata `Read-only`, all else `No access`; and
 Install App, the org's installation: Only select repositories, this one alone.
+
+It runs beside the launchd job for now. It posts nothing where the job already did; the job
+doesn't look, so a pin the cluster posted first gets a second, equal status.
+The cluster's says `from the cluster` in its description.
 
 What it posted, or why not: `kubectl -n monitoring logs -l app.kubernetes.io/name=staging-status`.
 

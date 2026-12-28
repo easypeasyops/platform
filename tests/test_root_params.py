@@ -89,3 +89,39 @@ def test_the_viewer_is_a_parameter_of_the_root_only_when_asked_for(
     params = _root_params(tmp_path, *args)
     viewer = [p for p in params if "grafanaViewer" in str(p["name"])]
     assert viewer == ([{"name": "components.grafanaViewer", "value": "true"}] if on else [])
+
+
+@pytest.mark.parametrize(
+    ("args", "on"),
+    [(("false", "true"), True), (("false", "false"), False), ((), False)],
+    ids=["true", "false", "absent"],
+)
+def test_the_staging_status_poster_comes_with_its_app_only_when_asked_for(
+    tmp_path: Path, args: tuple[str, ...], on: bool
+) -> None:
+    """PT-353: components.stagingStatus=true only where the store has the GitHub App's key, with
+    the App platform.yaml names; its IDs as strings, or Helm would print them as floats."""
+    env = {"STAGING_APP": "x-status", "STAGING_APP_ID": "12", "STAGING_INSTALLATION_ID": "34"}
+    params = _root_params(tmp_path, *args, **env)
+    found = [p for p in params if "stagingStatus" in str(p["name"])]
+    assert found == (
+        [
+            {"name": "components.stagingStatus", "value": "true"},
+            {"name": "stagingStatus.app", "value": "x-status", "forceString": True},
+            {"name": "stagingStatus.appId", "value": "12", "forceString": True},
+            {"name": "stagingStatus.installationId", "value": "34", "forceString": True},
+        ]
+        if on
+        else []
+    )
+
+
+def test_platform_asks_the_store_for_the_app_s_key_and_reads_platform_yaml() -> None:
+    script = CLUSTER_SH.read_text()
+    assert "STAGING_APP_ID=$(platform_config stagingStatus.appId)" in script
+    assert 'root_params "$slack" "$viewer" "$staging"' in _function(script, "platform")
+    lookup = _function(script, "staging_key_in_store")
+    loader = (ROOT / "scripts/load-staging-status-key.sh").read_text()
+    for name in ("staging-status", "private-key"):
+        assert name in lookup
+        assert name in loader

@@ -92,6 +92,10 @@ source "$ROOT/scripts/lib/cluster-lock.sh"
 source "$ROOT/scripts/lib/platform-config.sh"
 GITHUB_ORG=$(platform_config github.org)
 PLATFORM_REPO_URL="https://github.com/$GITHUB_ORG/$(platform_config github.repo).git"
+# The GitHub App that posts staging's status (PT-353)
+STAGING_APP=$(platform_config stagingStatus.app)
+STAGING_APP_ID=$(platform_config stagingStatus.appId)
+STAGING_INSTALLATION_ID=$(platform_config stagingStatus.installationId)
 # Argo CD: deploys the platform and the app from git. Pinned by version and digest beside
 # the platform's other chart pins (deploy/argocd/platform/values.yaml, charts.argocd, which
 # Renovate bumps): the tag says what it is, the digest that it can't change.
@@ -280,6 +284,8 @@ root_params() {
   if [[ "${TRACES:-0}" != 0 ]]; then params=${params%]}',{"name":"components.traces","value":"true"}]'; fi
   # The second argument (platform() decides it from the store, PT-345); left out when false.
   if [[ "${2:-false}" == true ]]; then params=${params%]}',{"name":"components.grafanaViewer","value":"true"}]'; fi
+  # The third (platform() decides it from the store too, PT-353). One `if` line, as below.
+  if [[ "${3:-false}" == true ]]; then params=${params%]}',{"name":"components.stagingStatus","value":"true"},{"name":"stagingStatus.app","value":"'"$STAGING_APP"'","forceString":true},{"name":"stagingStatus.appId","value":"'"$STAGING_APP_ID"'","forceString":true},{"name":"stagingStatus.installationId","value":"'"$STAGING_INSTALLATION_ID"'","forceString":true}]'; fi
   # Not forceString: --set, so the service chart gets an integer. A parameter beats the
   # profile's value file, and Helm merges it into the profile's appValues (PT-316). One
   # `if` line: gen_bootstrap_expected.py reads it as optional.
@@ -625,11 +631,17 @@ EOF
   kubectl top node 2>/dev/null || echo "  (no kubectl top: metrics-server not serving yet)"
 }
 
+# "found" where the store has the staging-status App's key (scripts/load-staging-status-key.sh).
+staging_key_in_store() {
+  kubectl --context "$1" -n secret-store get secret staging-status --ignore-not-found \
+    -o go-template='{{if index .data "private-key"}}found{{end}}'
+}
+
 # Apply the platform's root Application and wait until every child is Synced and Healthy.
 # Its Helm parameters are root_params: the node's architecture, which commit to
 # deploy, which components this cluster wants, and platform.yaml's org and repo URL.
 platform() {
-  local revision found slack=false viewer=false params children
+  local revision found slack=false viewer=false staging=false params children
   revision=${PLATFORM_REVISION:-main}
   # Slack (on unless SLACK=0; part of monitoring) only where the store has the bot token
   # (RUNBOOK, Slack alerts): without it the monitoring Application would wait for good on an
@@ -648,7 +660,9 @@ platform() {
   # Grafana's read-only login (PT-345) only where the store has its password: kind's, from
   # create (admin_logins). Elsewhere it stays off, for the same reason as Slack.
   if on MONITORING && [[ -n "$(grafana_viewer_in_store "$CONTEXT")" ]]; then viewer=true; fi
-  params=$(root_params "$slack" "$viewer")
+  # Staging's deploy status (PT-353), the same way: only where a person loaded the App's key.
+  if on MONITORING && [[ -n "$(staging_key_in_store "$CONTEXT")" ]]; then staging=true; fi
+  params=$(root_params "$slack" "$viewer" "$staging")
   # A profile: the root's parameter `profile` (each child adds its overlay) and the
   # profile's own values for the root, which must exist.
   if [[ -n "${PROFILE:-}" && ! -f "$ROOT/deploy/profiles/$PROFILE/platform.yaml" ]]; then

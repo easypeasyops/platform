@@ -3,8 +3,12 @@
     "appValues.shortly-staging.replicaCount",
     "components.apps",
     "components.grafanaViewer",
+    "components.stagingStatus",
     "components.traces",
-    "profile"
+    "profile",
+    "stagingStatus.app",
+    "stagingStatus.appId",
+    "stagingStatus.installationId"
   ],
   "repoURL": "https://github.com/easypeasyops/platform.git",
   "required": {
