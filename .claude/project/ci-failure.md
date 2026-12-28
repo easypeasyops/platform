@@ -36,7 +36,7 @@ apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
   later fix before calling it open.
 - **Stale:** a CVE every PR hits (fix it in its own PR, as links #182, then rebase). In the
   servicemonitor image's "Scan image", a fixed Debian CVE the base digest doesn't have yet
-  goes in the Dockerfile's `--only-upgrade` list until Dependabot moves the digest (#938:
+  goes in the Dockerfile's `--only-upgrade` list until Renovate moves the digest (#938:
   shadow's CVE-2026-150246). The app's `platform.lock` behind what the check expects (links #157). In hotel_social_posts,
   "aipostit's SLO rules match their spec" fails when the platform's generator changed:
   regenerate at the lock's commit (`/platform-lock-move`). A pin that must move is

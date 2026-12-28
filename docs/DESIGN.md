@@ -91,17 +91,25 @@ provenance it attests, and the admission policy and the deploy gate identify a r
 its signer: the app repo's own `release.yml`. So each app repo keeps its release workflow.
 
 Actions are pinned by commit SHA, tokens are least-privilege (`permissions`,
-`persist-credentials: false`), and Dependabot keeps the pins fresh. A release is at least a
-week old before Dependabot or Renovate opens its PR, so a
-compromised release is likely pulled before it can merge on a green `ci` (PT-190); security
-updates and the apps' own service chart pins don't wait.
+`persist-credentials: false`), and Renovate keeps every pin fresh (`renovate.json5`, PT-383;
+Dependabot is off, its config kept until Renovate has opened a PR of each kind). A release is
+at least a week old before its PR opens, so a compromised release is likely pulled before it
+can merge on a green `ci` (PT-190); the apps' own service chart pins don't wait. An action,
+Python package or base image whose release date nothing gives (the uv image) is held on the
+Dependency Dashboard until someone ticks it.
 
-What auto-merges on a green `ci` (`dependabot-auto-merge.yml`): Dependabot's minor, patch
-and base image digest PRs whose lockfiles only change versions, and Renovate's staging and
-ops chart pins. What waits for Emrah: a major update, a Dependabot PR that adds a package to
-a lockfile (a transitive one included), Renovate's upstream bumps and every prod pin. On
-every Dependabot or Renovate PR, `scripts/dependency-diff.py` comments the packages it adds,
-removes and changes in each `uv.lock` and `.terraform.lock.hcl` (PT-211).
+What auto-merges on a green `ci`: minor and patch updates of actions and Python packages, and
+base image digests, when their lockfiles only change versions; and the staging and ops chart
+pins. What waits for Emrah: a major update (a tick on the Dependency Dashboard opens its PR),
+one that adds a package to a lockfile (a transitive one included), an action's digest that
+moves under the same version, a base image's new tag, the upstream bumps and every prod pin.
+On every PR of Renovate's, `scripts/dependency-diff.py` comments the packages it adds, removes
+and changes in each `uv.lock` and `.terraform.lock.hcl` (PT-211).
+
+Renovate merges only the chart pins itself. A merge by its token starts the workflows a push
+to main starts, and an action bump in a cloud run's workflow would start a paid run with
+nobody watching. So `dependabot-auto-merge.yml` merges the rest with `GITHUB_TOKEN`, whose
+merge starts none, and knows them by their branch, which only `renovate.json5` names.
 
 ## The service chart
 
