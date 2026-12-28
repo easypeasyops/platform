@@ -3,10 +3,10 @@ app: servicemonitor
 env: ops
 # The platform's service chart, pinned by digest (the version is for people). 1.9.0 has
 # gateway.sectionName (the tools listener) and rbac.clusterRead, which this tool uses;
-# 1.14.0 lets rbac.clusterRead read NetworkPolicies too.
+# 1.15.0 lets rbac.clusterRead read NetworkPolicies too.
 chart:
-  version: 1.14.0
-  digest: sha256:59fea49aeda9d9aa5b2e412543c0e9bf856efc4e1cff60cbc060385829d27585
+  version: 1.15.0
+  digest: sha256:cb34625b241a94a6291a98c9e91173ff1604aa3956d6e949afb7424923a99c08
 # servicemonitor's values, from this repo at this revision, layered in this order.
 values:
   repoURL: https://github.com/easypeasyops/platform.git
