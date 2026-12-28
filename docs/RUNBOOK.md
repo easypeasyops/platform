@@ -610,8 +610,41 @@ The App's key (rotate it the same way, when it may have leaked):
    Delete the `.pem`.
 3. Check the next pass in `status.log` posts (a new pin), or that it says nothing about the
    App; `not posted ... App ...` names what failed (no key, or GitHub refused it).
-4. Back in Private keys, delete the old key. A key never leaves Keychain: lost with the
-   laptop, delete it there first.
+4. Where the cluster has the key too (below), run `scripts/load-staging-status-key.sh` again
+   and pull the new one out at once, or tokens fail for up to an hour:
+
+   ```sh
+   kubectl -n monitoring annotate externalsecret staging-status-key force-sync=$(date +%s) --overwrite
+   kubectl -n monitoring annotate externalsecret staging-status-token force-sync=$(date +%s) --overwrite
+   kubectl -n monitoring get externalsecret staging-status-key staging-status-token   # both Ready
+   ```
+
+5. Back in Private keys, delete the old key. Lost with the laptop: delete it there first.
+
+**From inside the cluster** (PT-353; `deploy/platform/staging-status/`): the CronJob
+`monitoring/staging-status` does the same with no Mac, where `components.stagingStatus` is on
+(off by default). It needs the App's key in the store, which a person loads:
+
+```bash
+scripts/load-staging-status-key.sh               # from Keychain; prints no value
+scripts/load-staging-status-key.sh <file.pem>    # without Keychain (Linux): GitHub's file
+```
+
+Both are for kind, whose store is the namespace `secret-store`. On GKE or EKS the store is the
+cloud's secret manager: the key goes there, as `staging-status` with the key `private-key`.
+
+Before that, check in GitHub that the App can do no more than post: its settings, Permissions,
+Repository: Commit statuses `Read and write`, Metadata `Read-only`, all else `No access`; and
+Install App, the org's installation: Only select repositories, this one alone.
+
+What it posted, or why not: `kubectl -n monitoring logs -l app.kubernetes.io/name=staging-status`.
+
+- **`refused the token (401)`:** the token expired while the laptop slept; External Secrets
+  makes a new one within 10 minutes. If it stays:
+  `kubectl -n monitoring get externalsecret staging-status-key staging-status-token`.
+- **`no answer from GitHub`, run after run:** GitHub's API may answer from a new address.
+  Compare `gh api meta --jq '.api[]'` with `githubCidrs` in the chart's `values.yaml`.
+- **`not posted: HTTP Error 403`:** the App lost a permission or its installation.
 
 A status the check doesn't count: `gh api repos/easypeasyops/platform/commits/<sha>/statuses
 --jq '.[] | .context + " " + .creator.login + " " + .state'` shows who posted it; only the
@@ -1707,6 +1740,7 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | `grafana-viewer` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-viewer`), or new and saved there; immutable (PT-345) | `monitoring` (Grafana's read-only login `viewer`), only where `up` or `install` found it in the store (`components.grafanaViewer`) |
 | `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
+| `staging-status` | `scripts/load-staging-status-key.sh`, from Keychain or the App's `.pem` (Staging's deploy status, above) | `monitoring` (`staging-status-key`, which no pod mounts: External Secrets makes the token with it), only with `components.stagingStatus` |
 | `<app>` | `new-app.py staging <app> --env-file <dotenv file>`, once its platform PR (which adds the app's store) has merged; without `--env-file`, its last line gives the `scripts/load-app-env.sh <app> <dotenv file>` to run. Either saves the keys in Keychain too; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run `load-app-env.sh` again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
 
 **Rotate a generated secret** (it leaked). Its source is immutable, so deleting it is the
@@ -1865,7 +1899,7 @@ is the ExternalSecret's namespace (`namespace` is the controller's). Rules:
 
 | The ExternalSecret says | Cause | Fix |
 | --- | --- | --- |
-| The store Secret or one of its keys doesn't exist | Never loaded, or loaded without that key | Platform secrets, above: `scripts/load-app-env.sh` for an app's, `scripts/load-slack.sh` for `alertmanager-slack` (Slack alerts) |
+| The store Secret or one of its keys doesn't exist | Never loaded, or loaded without that key | Platform secrets, above: `scripts/load-app-env.sh` for an app's, `scripts/load-slack.sh` for `alertmanager-slack` (Slack alerts), `scripts/load-staging-status-key.sh` for `staging-status` (Staging's deploy status) |
 | The store isn't ready | `kubectl get clustersecretstore` shows which; `kubectl describe clustersecretstore <name>` why (its ServiceAccount or Role in `secret-store`) | `deploy/secrets/`, through a PR |
 | Nothing wrong, after a fix | The next try is up to an hour away | `kubectl -n <ns> annotate externalsecret <name> force-sync=$(date +%s) --overwrite` |
 

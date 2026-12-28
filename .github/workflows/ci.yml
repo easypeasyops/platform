@@ -88,6 +88,10 @@ jobs:
           kubectl kustomize deploy/platform/chaos-drill | kc -
           # The bootstrap check, likewise (PT-286).
           kubectl kustomize deploy/platform/bootstrap-check | kc -
+          # Staging's deploy status, posted from the cluster (PT-353): off by default, so the
+          # platform chart's renders above have neither it nor its Application.
+          staging_status=(--set-string appId=1 --set-string installationId=1 --set app=x)
+          helm template staging-status deploy/platform/staging-status --set "org=$org" --set "repo=$org/x" "${staging_status[@]}" | kc -
           # The dev tools' routes on the kind Gateway.
           kc deploy/kind/tools
           # The event exporter, the provenance canary and an agent's access: plain manifests

@@ -1,0 +1,42 @@
+# Set by the platform chart's staging-status Application (deploy/argocd/platform), from
+# platform.yaml. No defaults of ours: a render without them fails (PT-281).
+org: "" # github.org
+repo: "" # <github.org>/<github.repo>
+# The GitHub App that posts (platform.yaml's stagingStatus): its slug, its App ID, and the ID
+# of its installation on the org. None is a secret.
+app: ""
+appId: ""
+installationId: ""
+# The API server as the network policy sees it, past the `kubernetes` Service: on kind a
+# private address at 6443. A create step's cluster hands its own (cluster.api_server).
+apiServer:
+  cidrs: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+  port: 6443
+# Where api.github.com answers: `gh api meta --jq '.api[]'`, IPv4, on 2026-12-27 (the same
+# list as tools/servicemonitor/deploy/envs/ops.yaml). A policy can't name a host. If GitHub
+# adds an address, the runs that are given it fail with no answer: update the list.
+githubCidrs:
+  - 192.30.252.0/22
+  - 185.199.108.0/22
+  - 140.82.112.0/20
+  - 143.55.64.0/20
+  - 20.205.243.168/32
+  - 20.87.245.6/32
+  - 4.237.22.34/32
+  - 4.228.31.149/32
+  - 20.207.73.85/32
+  - 20.27.177.116/32
+  - 20.200.245.245/32
+  - 20.175.192.149/32
+  - 20.233.83.146/32
+  - 20.29.134.17/32
+  - 20.199.39.228/32
+  - 20.217.135.0/32
+  - 4.225.11.201/32
+  - 20.250.119.72/32
+  - 4.208.26.200/32
+  - 20.26.156.210/32
+  - 172.182.252.137/32
+  - 4.249.131.166/32
+  - 48.202.248.39/32
+  - 48.204.201.2/32
