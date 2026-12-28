@@ -3,7 +3,7 @@ name: Drill e2e
 # A cloud run's drills on kind, before they merge (PT-349): a cloud run takes main only, so a
 # broken drill used to show up after its merge, on a paid cluster. ci.yml's drills-e2e calls
 # this on a PR that changes a drill, with the drills to run (scripts/changed-drills.sh), each
-# with the command cloud-run.yml gives it. One kind cluster for all of them; about 25 minutes
+# with the command cloud-run.yml gives it. One kind cluster for all of them; about 19 minutes
 # for the four. Which drills run here and which only on a cloud: RUNBOOK, A platform PR's
 # drills on kind.
 on:
