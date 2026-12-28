@@ -1,6 +1,8 @@
 """Signing in to Argo CD and Grafana with GitHub (PT-382), off unless `components.githubLogin`."""
 
+import base64
 import json
+import os
 import subprocess
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -254,6 +256,110 @@ def test_the_login_merges_with_the_viewer_and_tempo() -> None:
     assert "envValueFrom" in grafana
     for name in ("grafana-viewer.yaml", f"{GRAFANA_SECRET}.yaml"):
         assert name in _include(*sets)
+
+
+def _load(
+    tmp_path: Path, tool: str, client_id: str, secret: str
+) -> subprocess.CompletedProcess[str]:
+    """scripts/load-github-login.sh with the fake Keychain, the answers on its stdin."""
+    (tmp_path / "keychain").mkdir(exist_ok=True)
+    env = {
+        **os.environ,
+        "PATH": f"{ROOT / 'tests/fake-keychain'}:{os.environ['PATH']}",
+        "FAKE_KEYCHAIN": str(tmp_path / "keychain"),
+        "USER": "me",
+    }
+    return subprocess.run(
+        [str(ROOT / "scripts/load-github-login.sh"), tool],
+        input=f"{client_id}\n{secret}\n",
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+
+SECRET = "0123456789abcdef" * 2 + "01234567"
+
+
+@pytest.mark.parametrize("tool", ["argocd", "grafana"])
+def test_the_loader_keeps_the_keys_in_keychain_and_prints_neither(
+    tmp_path: Path, tool: str
+) -> None:
+    run = _load(tmp_path, tool, "Ov23liABCDEFGHIJKLMN", SECRET)
+    assert run.returncode == 0, run.stderr
+    assert SECRET not in run.stdout + run.stderr
+    assert "Ov23li" not in run.stdout + run.stderr
+    (item,) = (tmp_path / "keychain").iterdir()
+    assert item.name.endswith(f"-app-env.{tool}-github-login.0")
+    dotenv = base64.b64decode(item.read_text()).decode()
+    assert dotenv == f"client-id=Ov23liABCDEFGHIJKLMN\nclient-secret={SECRET}\n"
+
+
+@pytest.mark.parametrize(
+    ("tool", "client_id", "secret"),
+    [
+        ("dex", "Ov23liABCDEFGHIJKLMN", SECRET),
+        ("argocd", "", SECRET),
+        ("argocd", "Ov23liABCDEFGHIJKLMN", ""),
+        ("argocd", SECRET, "Ov23liABCDEFGHIJKLMN"),
+        ("argocd", SECRET, SECRET),
+    ],
+    ids=["another tool", "no id", "no secret", "swapped", "the secret twice"],
+)
+def test_the_loader_refuses_what_is_not_a_key_and_saves_nothing(
+    tmp_path: Path, tool: str, client_id: str, secret: str
+) -> None:
+    run = _load(tmp_path, tool, client_id, secret)
+    assert run.returncode != 0
+    assert SECRET not in run.stdout + run.stderr
+    assert not list((tmp_path / "keychain").iterdir())
+
+
+@pytest.mark.parametrize(
+    ("has", "found"),
+    [("argocd grafana", "foundfound"), ("argocd", "found"), ("", "")],
+    ids=["both", "one", "none"],
+)
+def test_up_turns_the_login_on_only_with_both_tools_keys(
+    tmp_path: Path, has: str, found: str
+) -> None:
+    """One tool's alone would leave the other with a button that fails."""
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text(
+        "#!/usr/bin/env bash\n"
+        f'for t in {has}; do [[ " $* " != *" $t-github-login "* ]] || printf found; done\n'
+    )
+    kubectl.chmod(0o755)
+    run = subprocess.run(
+        ["bash", "-c", ". scripts/lib/app-env.sh; github_login_in_store ctx"],
+        cwd=ROOT,
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert run.stdout == found
+    script = (ROOT / "scripts/cluster.sh").read_text()
+    assert 'found=$(github_login_in_store "$CONTEXT")\n' in script  # a failure stops `up`
+    assert '[[ "$found" == foundfound ]]; then login=true' in script
+    assert 'root_params "$slack" "$viewer" "$staging" "$copy" "$login"' in script
+    assert "GITHUB_ADMIN_TEAM=$(platform_config github.adminTeam)" in script
+    copied = (ROOT / "scripts/lib/app-env.sh").read_text()
+    assert " argocd-github-login grafana-github-login; do" in copied
+
+
+def test_a_failed_lookup_is_not_read_as_no_keys(tmp_path: Path) -> None:
+    """One timeout during `up` would otherwise remove Dex and the button."""
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text('#!/usr/bin/env bash\n[[ " $* " != *" argocd-github-login "* ]]\n')
+    kubectl.chmod(0o755)
+    run = subprocess.run(
+        ["bash", "-c", ". scripts/lib/app-env.sh; github_login_in_store ctx"],
+        cwd=ROOT,
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        check=False,
+    )
+    assert run.returncode != 0
 
 
 @pytest.mark.integration

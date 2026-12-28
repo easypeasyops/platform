@@ -104,9 +104,11 @@ PENDING: set[str] = set()
 
 
 def test_platform_yaml_names_the_github_org() -> None:
-    assert set(GITHUB) == {"org", "repo"}
+    assert set(GITHUB) == {"org", "repo", "adminTeam"}
     assert re.fullmatch(r"[a-z0-9-]+", GITHUB["org"]), "lowercase: it names ghcr.io images too"
     assert re.fullmatch(r"[A-Za-z0-9._-]+", GITHUB["repo"])  # cluster.sh builds a URL from it
+    # A slug: cluster.sh puts it in JSON, Argo CD's policy and Grafana's role expression.
+    assert re.fullmatch(r"[a-z0-9-]+", GITHUB["adminTeam"])
 
 
 def test_the_cluster_takes_the_org_and_repo_from_platform_yaml() -> None:

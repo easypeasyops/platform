@@ -92,6 +92,8 @@ source "$ROOT/scripts/lib/cluster-lock.sh"
 source "$ROOT/scripts/lib/platform-config.sh"
 GITHUB_ORG=$(platform_config github.org)
 PLATFORM_REPO_URL="https://github.com/$GITHUB_ORG/$(platform_config github.repo).git"
+# The GitHub team that is admin in Argo CD and Grafana (PT-382)
+GITHUB_ADMIN_TEAM=$(platform_config github.adminTeam)
 # The GitHub App that posts staging's status (PT-353)
 STAGING_APP=$(platform_config stagingStatus.app)
 STAGING_APP_ID=$(platform_config stagingStatus.appId)
@@ -288,6 +290,8 @@ root_params() {
   if [[ "${3:-false}" == true ]]; then params=${params%]}',{"name":"components.stagingStatus","value":"true"},{"name":"stagingStatus.app","value":"'"$STAGING_APP"'","forceString":true},{"name":"stagingStatus.appId","value":"'"$STAGING_APP_ID"'","forceString":true},{"name":"stagingStatus.installationId","value":"'"$STAGING_INSTALLATION_ID"'","forceString":true}]'; fi
   # The fourth, the same way (PT-350).
   if [[ "${4:-false}" == true ]]; then params=${params%]}',{"name":"components.backupCopy","value":"true"}]'; fi
+  # The fifth, the same way (PT-382).
+  if [[ "${5:-false}" == true ]]; then params=${params%]}',{"name":"components.githubLogin","value":"true"},{"name":"githubLogin.adminTeam","value":"'"$GITHUB_ADMIN_TEAM"'","forceString":true}]'; fi
   # Not forceString: --set, so the service chart gets an integer. A parameter beats the
   # profile's value file, and Helm merges it into the profile's appValues (PT-316). One
   # `if` line: gen_bootstrap_expected.py reads it as optional.
@@ -643,7 +647,7 @@ staging_key_in_store() {
 # Its Helm parameters are root_params: the node's architecture, which commit to
 # deploy, which components this cluster wants, and platform.yaml's org and repo URL.
 platform() {
-  local revision found slack=false viewer=false staging=false copy=false params children
+  local revision found slack=false viewer=false staging=false copy=false login=false params children
   revision=${PLATFORM_REVISION:-main}
   # Slack (on unless SLACK=0; part of monitoring) only where the store has the bot token
   # (RUNBOOK, Slack alerts): without it the monitoring Application would wait for good on an
@@ -667,7 +671,11 @@ platform() {
   # The databases' copy off the laptop (PT-350) only where the store has its keys, for the
   # same reason: kind's, from Keychain above.
   if on BACKUPS && [[ -n "$(backup_copy_in_store "$CONTEXT")" ]]; then copy=true; fi
-  params=$(root_params "$slack" "$viewer" "$staging" "$copy")
+  # Signing in through GitHub (PT-382) only where the store has both tools' OAuth apps.
+  # A failed lookup stops here: read as "no keys", it would turn the login off.
+  found=$(github_login_in_store "$CONTEXT")
+  if [[ "$found" == foundfound ]]; then login=true; fi
+  params=$(root_params "$slack" "$viewer" "$staging" "$copy" "$login")
   # A profile: the root's parameter `profile` (each child adds its overlay) and the
   # profile's own values for the root, which must exist.
   if [[ -n "${PROFILE:-}" && ! -f "$ROOT/deploy/profiles/$PROFILE/platform.yaml" ]]; then

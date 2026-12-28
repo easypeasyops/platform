@@ -42,12 +42,13 @@ app_env_from_keychain() {
 # context $1. The apps are those with a store (deploy/secrets/app-stores.yaml). Nothing to do
 # where there is no Keychain (Linux, CI): the store keeps what was loaded by hand. Applied
 # server-side under load-app-env's field manager, as that script does. The keys of the
-# databases' copy (scripts/load-backup-copy.sh, PT-350) are kept and copied the same way.
+# databases' copy (scripts/load-backup-copy.sh, PT-350) and the tools' OAuth apps
+# (scripts/load-github-login.sh, PT-382) are kept and copied the same way.
 app_envs_to_store() {
   local context=$1 app
   command -v security >/dev/null || return 0
   # shellcheck disable=SC2013 # app names are single words
-  for app in $(sed -nE 's/^  name: (.+)-reader$/\1/p' "$ROOT/deploy/secrets/app-stores.yaml" | sort -u) backup-copy; do
+  for app in $(sed -nE 's/^  name: (.+)-reader$/\1/p' "$ROOT/deploy/secrets/app-stores.yaml" | sort -u) backup-copy argocd-github-login grafana-github-login; do
     security find-generic-password -s "$APP_ENV_KEYCHAIN_SERVICE.$app.0" >/dev/null 2>&1 || continue
     # Before Argo CD makes the namespace, as slack_token_to_store does.
     kubectl --context "$context" create namespace secret-store --dry-run=client -o yaml \
@@ -67,4 +68,13 @@ app_envs_to_store() {
 backup_copy_in_store() {
   kubectl --context "$1" -n secret-store get secret backup-copy --ignore-not-found \
     -o go-template='{{if index .data "writer"}}found{{end}}'
+}
+
+# "found" for each tool whose OAuth app the store has: "foundfound" where it has both.
+github_login_in_store() {
+  local tool
+  for tool in argocd grafana; do
+    kubectl --context "$1" -n secret-store get secret "$tool-github-login" --ignore-not-found \
+      -o go-template='{{if and (index .data "client-id") (index .data "client-secret")}}found{{end}}' || return 1
+  done
 }

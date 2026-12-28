@@ -735,6 +735,7 @@ shared admin logins stay either way, for break glass.
   there, and its environment references are optional. The admin logins don't use GitHub.
 - **A session ends within a day.** Both tools ask GitHub at sign-in only, and a session lasts
   24 hours. A token an admin made in either tool outlives it.
+  [RUNBOOK](RUNBOOK.md#signing-in-to-the-tools) says how to end both at once.
 - **Plain HTTP.** Argo CD's `url` becomes `http://`, as it is served: the callback and the
   session cookie's Secure flag follow it. The chart's `https://` would send people back from
   GitHub to an address nothing serves. The front door listens on 127.0.0.1 only.
@@ -812,7 +813,7 @@ flowchart LR
 | Several ClusterSecretStores, each with its own reader | A store's conditions say which namespaces may use it, not which Secret each may read. So what the app namespaces can reach is bounded by the reader's Role: `backup-bucket` may get the bucket's keys only, `backup-copy` those and the copy's, for the platform's namespaces alone (its reader key opens every database's backups), `argocd-github-login` Argo CD's OAuth app and nothing else, an app's store that app's one Secret only, and only namespaces labelled with that app may use it |
 | Admin passwords kept in Keychain, written once into an immutable Secret | `cluster.sh create` copies Grafana's into the store, and Argo CD's bcrypt hash into `argocd-secret`, from Keychain (`scripts/lib/admin-logins.sh`): a rebuilt cluster keeps both logins (PT-204). The first time, it saves what the cluster already has, or a new one. A Password generator in the cluster (until PT-204) made a new one with every cluster, and its first sync overwrites an existing Secret, so it couldn't be seeded. `immutable: true`: a value is replaced only by deleting it. Without Keychain (Linux, CI) each cluster gets a new Grafana password, and Argo CD makes its own. Grafana's read-only login `viewer` (PT-345) is kept the same way; Grafana's database is an emptyDir, so a container beside Grafana (`files/grafana-viewer.py`) makes the user, or resets its password, through Grafana's API at every start, where a PostSync hook would run only on a sync and a service-account token would die with the pod. It is on only where the store has the password (`components.grafanaViewer`, as Slack): elsewhere its ExternalSecret would hold the monitoring sync for good |
 | Consumers derive the rest | The ExternalSecret beside the chart that reads it templates the user name or config file around the stored value, and syncs before the workload |
-| Loaded by hand what can't be generated | Slack's bot token or an app's API key comes from somewhere else: `scripts/load-slack.sh` (once, into Keychain, on the laptop only; `cluster.sh up` copies it: [secret backend](#c-secrets)), `scripts/load-app-env.sh` (into Keychain too, which `up` copies from, PT-196), `scripts/load-staging-status-key.sh` (the staging-status App's key, PT-353), `scripts/load-backup-copy.sh` (into Keychain too, PT-350) and RUNBOOK say how, and the value never passes through git, chat or a ticket. Nothing the platform needs to come up may wait on one: Slack is wired only where `cluster.sh` finds the token in the store (`components.slack`), so a cluster installs without it; with Slack on (unless `SLACK=0`), `up` then fails at the end, so a missing token is never silent |
+| Loaded by hand what can't be generated | Slack's bot token or an app's API key comes from somewhere else: `scripts/load-slack.sh` (once, into Keychain, on the laptop only; `cluster.sh up` copies it: [secret backend](#c-secrets)), `scripts/load-app-env.sh` (into Keychain too, which `up` copies from, PT-196), `scripts/load-staging-status-key.sh` (the staging-status App's key, PT-353), `scripts/load-backup-copy.sh` and `scripts/load-github-login.sh` (into Keychain too, PT-350, PT-382) and RUNBOOK say how, and the value never passes through git, chat or a ticket. Nothing the platform needs to come up may wait on one: Slack is wired only where `cluster.sh` finds the token in the store (`components.slack`), so a cluster installs without it; with Slack on (unless `SLACK=0`), `up` then fails at the end, so a missing token is never silent |
 
 The database's credentials are not here: CloudNativePG generates them into the app's
 namespace. `tests/test_secret_store.py` checks each reader's reach and where each value
@@ -1140,7 +1141,9 @@ is in the app's repo, against the platform commit it pins.
   identity: the keys are the only guard.
 - The secret store is Kubernetes Secrets in one namespace: whoever may read Secrets there
   reads every platform and app secret.
-- One replica of each Argo CD component, admin login, no SSO; the tools' listener has no
-  login of its own and is bound to 127.0.0.1.
+- One replica of each Argo CD component. People sign in to Argo CD and Grafana through GitHub
+  only once the owner has loaded both OAuth apps ([RUNBOOK](RUNBOOK.md#signing-in-to-the-tools));
+  until then, and on a cloud run, there is only the shared admin login. The tools' listener has
+  no login of its own (Prometheus and Alertmanager are open) and is bound to 127.0.0.1.
 - Argo Rollouts' Gateway API plugin is alpha. Canary analysis judges synthetic traffic
   against absolute thresholds.

@@ -125,3 +125,24 @@ def test_platform_asks_the_store_for_the_app_s_key_and_reads_platform_yaml() -> 
     for name in ("staging-status", "private-key"):
         assert name in lookup
         assert name in loader
+
+
+@pytest.mark.parametrize(
+    ("args", "on"),
+    [(("false",) * 3 + ("true",), True), (("false",) * 4, False), ((), False)],
+    ids=["true", "false", "absent"],
+)
+def test_the_github_login_comes_with_its_admin_team_only_when_asked_for(
+    tmp_path: Path, args: tuple[str, ...], on: bool
+) -> None:
+    """PT-382: components.githubLogin=true only where the store has both tools' OAuth apps."""
+    params = _root_params(tmp_path, *args, GITHUB_ADMIN_TEAM="admins")
+    found = [p for p in params if "githubLogin" in str(p["name"])]
+    assert found == (
+        [
+            {"name": "components.githubLogin", "value": "true"},
+            {"name": "githubLogin.adminTeam", "value": "admins", "forceString": True},
+        ]
+        if on
+        else []
+    )
