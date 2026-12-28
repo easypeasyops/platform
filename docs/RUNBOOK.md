@@ -268,7 +268,8 @@ agent, the brief `scripts/oncall/brief.md`, the tools in `scripts/oncall/allowed
 kubeconfig `~/.kube/agent.yaml`) only for a problem id it hasn't handled that has lasted
 its settle time since the later of its first sighting and the last wake (macOS's
 `kern.waketime` or, after a restart, `kern.boottime`, or the kind node's Ready transition). One run at a time, the oldest
-problem first; a problem that resolves is forgotten, so if it comes back it is new.
+problem first; a problem that resolves is forgotten, so if it comes back it is new. An alert
+that Alertmanager starts inhibiting leaves the list too (from servicemonitor 0.20.2 on), so the check takes it as resolved.
 The settle time is 15 minutes, or an alert's own `settle` (minutes) in
 `scripts/oncall/allowlist.yaml`: 5 for `ArgoCDSyncFailed`, which clears about 15 minutes
 after one failed sync and so could clear before a 15-minute settle (PT-243). CronJob problems
@@ -1538,8 +1539,8 @@ those alerts can't tell an app's missing channel from the platform's. The ops na
 (`pager`, `tickets`).
 
 **When Slack refuses Alertmanager's posts**, the stack's own alerts say so. They go to
-#platform-alerts too, which is no help when the token is broken. Like every firing alert,
-they are also listed in `/api/problems`, so the on-call check sees them (PT-258).
+#platform-alerts too, which is no help when the token is broken. They
+are also listed in `/api/problems`, so the on-call check sees them (PT-258).
 `tests/test_alerting.py` checks that `defaultRules` keeps them on.
 
 | Alert | Means | First look |

@@ -71,6 +71,8 @@ class Cluster:
             if self.bodies["queries"][query] is None:  # Prometheus's answer to a bad query
                 return httpx.Response(422, json={"status": "error", "error": "bad_data"})
             return httpx.Response(200, json=self.bodies["queries"][query])
+        if request.url.path == "/api/v2/alerts":  # Alertmanager inhibits none
+            return httpx.Response(200, json=[])
         if request.url.path in self.down or request.url.path == "/api/v1/query_range":
             # The last 24 hours (app/history.py) aren't in this recording.
             raise httpx.ConnectError("connection refused")

@@ -11,6 +11,9 @@ kube-state-metrics series carries kube-state-metrics's job with the namespace of
 object it is about. An alert that reaches no monitor (no namespace, or one nothing is
 scraped in) is `unattached`; the summary counts it too. Watchdog is left out everywhere: it
 fires all the time by design (the dead man's switch), so it says nothing about the cluster.
+So are the alerts nobody is sent (PT-372): those with severity `none`, and those Alertmanager
+is inhibiting. While Alertmanager doesn't answer, the inhibited ones are listed: one too many
+beats a problem hidden. A silenced alert is still listed.
 
 The budget is the series the platform's SLO dashboard shows, recorded by the rules that
 its `scripts/gen_slo_rules.py` generates (a test reads the name from the generator's
@@ -37,7 +40,9 @@ on time.
 """
 
 import asyncio
+import logging
 import math
+import os
 import time
 from collections.abc import Awaitable, Callable
 from datetime import datetime
@@ -49,6 +54,9 @@ import httpx
 
 from app import containers, cronjobs, monitors, refresh, upstream
 
+log = logging.getLogger(__name__)
+
+ALERTMANAGER_URL = os.environ.get("ALERTMANAGER_URL", "http://kps-alertmanager.monitoring.svc:9093")
 BUDGET = "slo:error_budget_remaining:ratio"  # 1 = untouched, below 0 = overspent
 EVENTS = "slo:sli_events:increase30d"  # the requests the budget is counted over
 MIN_REQUESTS = 1000
@@ -60,6 +68,12 @@ ENV_LABEL = "easypeasyops.github.io/env"
 # Fires all the time by design, so Alertmanager's receiver can tell alerting is alive: never
 # a problem, so never counted or shown (history's alerts row leaves it out too).
 ALWAYS_FIRING = "Watchdog"
+# A helper no route sends anywhere, such as CronJobRunFailedInhibitor: not a problem either.
+NEVER_SENT = "none"
+# The firing alerts as PromQL, for the past: Alertmanager doesn't say what it inhibited then.
+FIRING = f'ALERTS{{alertstate="firing", alertname!="{ALWAYS_FIRING}", severity!="{NEVER_SENT}"}}'
+# Prometheus's external label (the operator's default): only Alertmanager's copy of an alert has it.
+EXTERNAL_LABEL = "prometheus"
 _WORKLOAD = "namespace, deployment, statefulset, rollout, cluster"
 
 
@@ -135,12 +149,37 @@ def alert(labels: dict[str, str], active_at: str, annotations: dict[str, str]) -
     }
 
 
+async def _inhibited() -> list[dict[str, str]]:
+    """The labels, as Prometheus has them, of each alert Alertmanager is inhibiting now. None
+    while it doesn't answer: never its last answer, which could hide a problem."""
+    try:
+        with upstream.timed("alertmanager"):
+            async with httpx.AsyncClient(
+                base_url=ALERTMANAGER_URL, verify=upstream.TLS, transport=monitors.transport
+            ) as client:
+                response = await client.get("/api/v2/alerts")
+            alerts = response.raise_for_status().json()
+    except httpx.HTTPError as exc:
+        log.warning(
+            "Alertmanager: %s; listing inhibited alerts too", str(exc) or type(exc).__name__
+        )
+        return []
+    return [
+        {k: v for k, v in a["labels"].items() if k != EXTERNAL_LABEL}
+        for a in alerts
+        if a["status"]["inhibitedBy"]
+    ]
+
+
 async def _alerts() -> list[dict[str, Any]]:
+    answer, inhibited = await asyncio.gather(_get("/api/v1/alerts"), _inhibited())
     return [
         alert(a["labels"], a["activeAt"], a["annotations"])
-        for a in (await _get("/api/v1/alerts"))["alerts"]
+        for a in answer["alerts"]
         if a["state"] == "firing"  # not pending: nobody has been told yet
         and a["labels"]["alertname"] != ALWAYS_FIRING
+        and a["labels"].get("severity") != NEVER_SENT
+        and a["labels"] not in inhibited
     ]
 
 
