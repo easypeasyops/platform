@@ -162,10 +162,10 @@ charts:
     repo: oci://ghcr.io/grafana-community/helm-charts/tempo
     version: 3.2.2
     digest: sha256:3c22e16e3086d8ed07d771633547df9d43fa662a91e64f06869ce32dbe66f019
-  otelCollector: # OpenTelemetry Collector 0.166.0: where the apps send spans, for Tempo
+  otelCollector: # OpenTelemetry Collector 0.167.0: where the apps send spans, for Tempo
     repo: oci://ghcr.io/open-telemetry/opentelemetry-helm-charts/opentelemetry-collector
-    version: 0.184.3
-    digest: sha256:bfc154ed8dee27d977b84fa1788c810b2d32b535907c9dde8f85572058993e06
+    version: 0.185.0
+    digest: sha256:a8bf79ad82d495556b6872dba5c7d8b5f3b390984b996c8b4d01b1326c097f46
   # Argo CD v3.5.6 itself: scripts/cluster.sh bootstraps it before the platform,
   # from this pin and deploy/kind/argocd-values.yaml; the `argocd` Application, the same.
   argocd:
