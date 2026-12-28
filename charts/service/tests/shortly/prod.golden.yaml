@@ -1317,7 +1317,7 @@ spec:
         # traffic data, every ratio is empty, and no burn-rate alert can fire. A full outage
         # would be silent without this one.
         - alert: ShortlyDown
-          expr: sum(up{job="shortly"}) == 0 or absent(up{job="shortly"})
+          expr: sum(up{namespace=~"shortly-.*", job="shortly"}) == 0 or absent(up{namespace=~"shortly-.*", job="shortly"})
           for: 2m
           labels:
             severity: page
@@ -1331,7 +1331,7 @@ spec:
         # Counted over the ReplicaSets ("shortly-<pod hash>"), which a Deployment (staging) and
         # an Argo Rollout (prod) both create: kube-state-metrics knows nothing about Rollouts.
         - alert: ShortlyNoAvailablePods
-          expr: sum by (namespace) (kube_replicaset_status_ready_replicas{replicaset=~"shortly-[a-z0-9]+"}) == 0
+          expr: sum by (namespace) (kube_replicaset_status_ready_replicas{namespace=~"shortly-.*", replicaset=~"shortly-[a-z0-9]+"}) == 0
           for: 1m
           labels:
             severity: page
@@ -1344,8 +1344,8 @@ spec:
         # load balancer, which the app never sees, so the availability SLI stays green.
         - alert: ShortlyNotReady
           expr: |-
-            sum by (namespace) (rate(http_requests_total{route="/readyz", status="503"}[5m]))
-              / sum by (namespace) (rate(http_requests_total{route="/readyz"}[5m])) > 0.5
+            sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", route="/readyz", status="503"}[5m]))
+              / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", route="/readyz"}[5m])) > 0.5
           for: 5m
           labels:
             severity: page
@@ -1360,7 +1360,7 @@ spec:
           # One alert per reason: "concurrency" is too much traffic for the pods (the HPA's
           # job), "pool" and "db_timeout" point at the database. Different fixes, so the
           # ticket says which.
-          expr: sum by (namespace, reason) (rate(load_shed_total[5m])) > 0
+          expr: sum by (namespace, reason) (rate(load_shed_total{namespace=~"shortly-.*"}[5m])) > 0
           for: 5m
           labels:
             severity: ticket
@@ -1373,8 +1373,8 @@ spec:
         # next traffic increase becomes latency: raise maxReplicas or add capacity.
         - alert: ShortlyAtMaxReplicas
           expr: |-
-            kube_horizontalpodautoscaler_status_current_replicas{horizontalpodautoscaler="shortly"}
-              >= kube_horizontalpodautoscaler_spec_max_replicas{horizontalpodautoscaler="shortly"}
+            kube_horizontalpodautoscaler_status_current_replicas{namespace=~"shortly-.*", horizontalpodautoscaler="shortly"}
+              >= kube_horizontalpodautoscaler_spec_max_replicas{namespace=~"shortly-.*", horizontalpodautoscaler="shortly"}
           for: 15m
           labels:
             severity: ticket
@@ -1389,8 +1389,8 @@ spec:
         # address (corporate or carrier-grade NAT).
         - alert: ShortlyRateLimiting
           expr: |-
-            sum by (namespace) (rate(rate_limited_total[15m]))
-              / sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[15m])) > 0.1
+            sum by (namespace) (rate(rate_limited_total{namespace=~"shortly-.*"}[15m]))
+              / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[15m])) > 0.1
           for: 30m
           labels:
             severity: ticket
@@ -1403,7 +1403,7 @@ spec:
         # drill was abandoned or the setting leaked into a release: users are getting 500s on
         # purpose. The availability SLO burns too, but this names the cause.
         - alert: ShortlyFaultInjectionOn
-          expr: sum by (namespace) (rate(faults_injected_total[5m])) > 0
+          expr: sum by (namespace) (rate(faults_injected_total{namespace=~"shortly-.*"}[5m])) > 0
           for: 15m
           labels:
             severity: ticket
@@ -1415,14 +1415,18 @@ spec:
         # Needs kube-state-metrics. A cron job that stops running fails silently: nothing
         # breaks for weeks, then the table is huge. Fires when the last success is over
         # 3 hours old (3 missed hourly runs), or the CronJob has existed for 3 hours
-        # without ever succeeding (a new install whose first runs all fail).
+        # without ever succeeding (a new install whose first runs all fail). Quiet while the
+        # platform's platform:slept_last_3h is 1: after a laptop sleep the CronJob is late, not broken.
         - alert: ShortlyCleanupNotRunning
           expr: |-
-            time() - max by (namespace) (kube_cronjob_status_last_successful_time{cronjob="shortly-cleanup"}) > 3 * 3600
-              or (
-                time() - max by (namespace) (kube_cronjob_created{cronjob="shortly-cleanup"}) > 3 * 3600
-                  unless max by (namespace) (kube_cronjob_status_last_successful_time{cronjob="shortly-cleanup"})
-              )
+            (
+              time() - max by (namespace) (kube_cronjob_status_last_successful_time{namespace=~"shortly-.*", cronjob="shortly-cleanup"}) > 3 * 3600
+                or (
+                  time() - max by (namespace) (kube_cronjob_created{namespace=~"shortly-.*", cronjob="shortly-cleanup"}) > 3 * 3600
+                    unless max by (namespace) (kube_cronjob_status_last_successful_time{namespace=~"shortly-.*", cronjob="shortly-cleanup"})
+                )
+            )
+            unless on () platform:slept_last_3h == 1
           for: 15m
           labels:
             severity: ticket
@@ -1431,24 +1435,34 @@ spec:
             description: The shortly-cleanup CronJob has missed at least 3 runs, or has never succeeded. Expired links pile up until it runs again.
             runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#cleanup-job-not-running
   
-        # Needs kube-state-metrics. Backups that silently stopped are found during the
-        # incident that needs them. Hourly job (RPO 1 h): fires after 2 missed runs, or if it
-        # has never succeeded in 2 hours. Only where a postgres-backup CronJob exists (the
-        # kind setup); a managed database's backups are watched through its provider.
+        # The databases' backups (CloudNativePG, platform plan 4.3), from each instance's
+        # exporter (the service chart's PodMonitor, chart 1.1.0). Backups that silently stopped
+        # are found during the incident that needs them. A base backup every hour: fires after
+        # 2 missed, or if there has never been one (the plugin reports 0). If the metric is
+        # missing altogether, the scrape is broken and the monitoring checks catch that.
         - alert: ShortlyBackupNotRunning
-          expr: |-
-            time() - max by (namespace) (kube_cronjob_status_last_successful_time{cronjob="postgres-backup"}) > 2 * 3600
-              or (
-                time() - max by (namespace) (kube_cronjob_created{cronjob="postgres-backup"}) > 2 * 3600
-                  unless max by (namespace) (kube_cronjob_status_last_successful_time{cronjob="postgres-backup"})
-              )
+          expr: time() - max by (namespace) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace=~"shortly-.*"}) > 2 * 3600
           for: 15m
           labels:
             severity: ticket
           annotations:
-            summary: Postgres backups haven't succeeded for over 2 hours
-            description: The postgres-backup CronJob has missed at least 2 runs, or has never succeeded. Data written since the last good backup can't be recovered if the database is lost.
-            runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#backup-job-not-running
+            summary: Postgres base backups haven't succeeded for over 2 hours
+            description: The newest base backup of the namespace's database is over 2 hours old, or there is none. A restore has to replay WAL from an older base backup, or has nothing to start from.
+            runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#backups-not-running
+  
+        # Between base backups, every change is in the WAL archive: when archiving fails, the
+        # point a restore can reach stops moving, and unarchived WAL fills the database's
+        # volume. Fires when the last attempt failed and none has succeeded since (the primary
+        # reports both, as epoch seconds; -1 = never).
+        - alert: ShortlyWalArchivingFailing
+          expr: max by (namespace) (cnpg_pg_stat_archiver_last_failed_time{namespace=~"shortly-.*"}) > max by (namespace) (cnpg_pg_stat_archiver_last_archived_time{namespace=~"shortly-.*"})
+          for: 15m
+          labels:
+            severity: ticket
+          annotations:
+            summary: WAL archiving to the backup bucket is failing
+            description: The database's last attempt to archive WAL failed and none has succeeded since. A restore can't reach past the last archived segment, and WAL piles up on the database's volume until it fills.
+            runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#backups-not-running
   
 
 ---
@@ -1474,73 +1488,73 @@ spec:
       labels:
         slo: redirect-availability
     - record: slo:sli_error:ratio_rate5m
-      expr: (sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}", status=~"5.."}[5m])) or 0 * sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[5m]))) / sum
-        by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[5m]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}", status=~"5.."}[5m])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[5m]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[5m]))
       labels:
         slo: redirect-availability
     - record: slo:sli_error:ratio_rate30m
-      expr: (sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}", status=~"5.."}[30m])) or 0 * sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[30m]))) /
-        sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[30m]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}", status=~"5.."}[30m])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[30m]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[30m]))
       labels:
         slo: redirect-availability
     - record: slo:sli_error:ratio_rate1h
-      expr: (sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}", status=~"5.."}[1h])) or 0 * sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[1h]))) / sum
-        by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[1h]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}", status=~"5.."}[1h])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[1h]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[1h]))
       labels:
         slo: redirect-availability
     - record: slo:sli_error:ratio_rate2h
-      expr: (sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}", status=~"5.."}[2h])) or 0 * sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[2h]))) / sum
-        by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[2h]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}", status=~"5.."}[2h])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[2h]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[2h]))
       labels:
         slo: redirect-availability
     - record: slo:sli_error:ratio_rate6h
-      expr: (sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}", status=~"5.."}[6h])) or 0 * sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[6h]))) / sum
-        by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[6h]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}", status=~"5.."}[6h])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[6h]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[6h]))
       labels:
         slo: redirect-availability
     - record: slo:sli_error:ratio_rate1d
-      expr: (sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}", status=~"5.."}[1d])) or 0 * sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[1d]))) / sum
-        by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[1d]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}", status=~"5.."}[1d])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[1d]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[1d]))
       labels:
         slo: redirect-availability
     - record: slo:sli_error:ratio_rate3d
-      expr: (sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}", status=~"5.."}[3d])) or 0 * sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[3d]))) / sum
-        by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[3d]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}", status=~"5.."}[3d])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[3d]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[3d]))
       labels:
         slo: redirect-availability
     - record: slo:sli_error:ratio_rate30d
-      expr: (sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}", status=~"5.."}[30d])) or 0 * sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[30d]))) /
-        sum by (namespace) (rate(http_requests_total{method="GET", route="/{code}"}[30d]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}", status=~"5.."}[30d])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[30d]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[30d]))
       labels:
         slo: redirect-availability
     - record: slo:sli_events:increase1h
-      expr: sum by (namespace) (increase(http_requests_total{method="GET", route="/{code}"}[1h]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[1h]))
       labels:
         slo: redirect-availability
     - record: slo:sli_events:increase6h
-      expr: sum by (namespace) (increase(http_requests_total{method="GET", route="/{code}"}[6h]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[6h]))
       labels:
         slo: redirect-availability
     - record: slo:sli_events:increase1d
-      expr: sum by (namespace) (increase(http_requests_total{method="GET", route="/{code}"}[1d]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[1d]))
       labels:
         slo: redirect-availability
     - record: slo:sli_events:increase3d
-      expr: sum by (namespace) (increase(http_requests_total{method="GET", route="/{code}"}[3d]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[3d]))
       labels:
         slo: redirect-availability
     - record: slo:sli_events:increase30d
-      expr: sum by (namespace) (increase(http_requests_total{method="GET", route="/{code}"}[30d]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"shortly-.*", method="GET", route="/{code}"}[30d]))
       labels:
         slo: redirect-availability
     - record: slo:error_budget_remaining:ratio
-      expr: 1 - slo:sli_error:ratio_rate30d{slo="redirect-availability"} / 0.001
+      expr: 1 - slo:sli_error:ratio_rate30d{slo="redirect-availability", namespace=~"shortly-.*"} / 0.001
       labels:
         slo: redirect-availability
     - alert: RedirectAvailabilityBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1h{slo="redirect-availability"} > 0.0144 and slo:sli_error:ratio_rate5m{slo="redirect-availability"} > 0.0144 and slo:sli_error:ratio_rate1h{slo="redirect-availability"} * slo:sli_events:increase1h{slo="redirect-availability"} >= 5)
-        or (slo:sli_error:ratio_rate6h{slo="redirect-availability"} > 0.006 and slo:sli_error:ratio_rate30m{slo="redirect-availability"} > 0.006 and slo:sli_error:ratio_rate6h{slo="redirect-availability"} * slo:sli_events:increase6h{slo="redirect-availability"} >= 5)
+        (slo:sli_error:ratio_rate1h{slo="redirect-availability", namespace=~"shortly-.*"} > 0.0144 and slo:sli_error:ratio_rate5m{slo="redirect-availability", namespace=~"shortly-.*"} > 0.0144 and slo:sli_error:ratio_rate1h{slo="redirect-availability", namespace=~"shortly-.*"} * slo:sli_events:increase1h{slo="redirect-availability", namespace=~"shortly-.*"} >= 5)
+        or (slo:sli_error:ratio_rate6h{slo="redirect-availability", namespace=~"shortly-.*"} > 0.006 and slo:sli_error:ratio_rate30m{slo="redirect-availability", namespace=~"shortly-.*"} > 0.006 and slo:sli_error:ratio_rate6h{slo="redirect-availability", namespace=~"shortly-.*"} * slo:sli_events:increase6h{slo="redirect-availability", namespace=~"shortly-.*"} >= 5)
       for: 2m
       labels:
         severity: page
@@ -1551,8 +1565,8 @@ spec:
         runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#slo-burn-rate-alerts
     - alert: RedirectAvailabilityBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1d{slo="redirect-availability"} > 0.003 and slo:sli_error:ratio_rate2h{slo="redirect-availability"} > 0.003 and slo:sli_error:ratio_rate1d{slo="redirect-availability"} * slo:sli_events:increase1d{slo="redirect-availability"} >= 5)
-        or (slo:sli_error:ratio_rate3d{slo="redirect-availability"} > 0.001 and slo:sli_error:ratio_rate6h{slo="redirect-availability"} > 0.001 and slo:sli_error:ratio_rate3d{slo="redirect-availability"} * slo:sli_events:increase3d{slo="redirect-availability"} >= 5)
+        (slo:sli_error:ratio_rate1d{slo="redirect-availability", namespace=~"shortly-.*"} > 0.003 and slo:sli_error:ratio_rate2h{slo="redirect-availability", namespace=~"shortly-.*"} > 0.003 and slo:sli_error:ratio_rate1d{slo="redirect-availability", namespace=~"shortly-.*"} * slo:sli_events:increase1d{slo="redirect-availability", namespace=~"shortly-.*"} >= 5)
+        or (slo:sli_error:ratio_rate3d{slo="redirect-availability", namespace=~"shortly-.*"} > 0.001 and slo:sli_error:ratio_rate6h{slo="redirect-availability", namespace=~"shortly-.*"} > 0.001 and slo:sli_error:ratio_rate3d{slo="redirect-availability", namespace=~"shortly-.*"} * slo:sli_events:increase3d{slo="redirect-availability", namespace=~"shortly-.*"} >= 5)
       for: 15m
       labels:
         severity: ticket
@@ -1568,73 +1582,73 @@ spec:
       labels:
         slo: redirect-latency
     - record: slo:sli_error:ratio_rate5m
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="GET", route="/{code}", le="0.05"}[5m])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="GET",
-        route="/{code}"}[5m])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="GET", route="/{code}", le="0.05"}[5m])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[5m])))
       labels:
         slo: redirect-latency
     - record: slo:sli_error:ratio_rate30m
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="GET", route="/{code}", le="0.05"}[30m])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="GET",
-        route="/{code}"}[30m])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="GET", route="/{code}", le="0.05"}[30m])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[30m])))
       labels:
         slo: redirect-latency
     - record: slo:sli_error:ratio_rate1h
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="GET", route="/{code}", le="0.05"}[1h])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="GET",
-        route="/{code}"}[1h])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="GET", route="/{code}", le="0.05"}[1h])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[1h])))
       labels:
         slo: redirect-latency
     - record: slo:sli_error:ratio_rate2h
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="GET", route="/{code}", le="0.05"}[2h])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="GET",
-        route="/{code}"}[2h])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="GET", route="/{code}", le="0.05"}[2h])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[2h])))
       labels:
         slo: redirect-latency
     - record: slo:sli_error:ratio_rate6h
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="GET", route="/{code}", le="0.05"}[6h])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="GET",
-        route="/{code}"}[6h])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="GET", route="/{code}", le="0.05"}[6h])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[6h])))
       labels:
         slo: redirect-latency
     - record: slo:sli_error:ratio_rate1d
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="GET", route="/{code}", le="0.05"}[1d])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="GET",
-        route="/{code}"}[1d])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="GET", route="/{code}", le="0.05"}[1d])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[1d])))
       labels:
         slo: redirect-latency
     - record: slo:sli_error:ratio_rate3d
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="GET", route="/{code}", le="0.05"}[3d])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="GET",
-        route="/{code}"}[3d])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="GET", route="/{code}", le="0.05"}[3d])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[3d])))
       labels:
         slo: redirect-latency
     - record: slo:sli_error:ratio_rate30d
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="GET", route="/{code}", le="0.05"}[30d])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="GET",
-        route="/{code}"}[30d])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="GET", route="/{code}", le="0.05"}[30d])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="GET", route="/{code}"}[30d])))
       labels:
         slo: redirect-latency
     - record: slo:sli_events:increase1h
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{method="GET", route="/{code}"}[1h]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"shortly-.*", method="GET", route="/{code}"}[1h]))
       labels:
         slo: redirect-latency
     - record: slo:sli_events:increase6h
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{method="GET", route="/{code}"}[6h]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"shortly-.*", method="GET", route="/{code}"}[6h]))
       labels:
         slo: redirect-latency
     - record: slo:sli_events:increase1d
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{method="GET", route="/{code}"}[1d]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"shortly-.*", method="GET", route="/{code}"}[1d]))
       labels:
         slo: redirect-latency
     - record: slo:sli_events:increase3d
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{method="GET", route="/{code}"}[3d]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"shortly-.*", method="GET", route="/{code}"}[3d]))
       labels:
         slo: redirect-latency
     - record: slo:sli_events:increase30d
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{method="GET", route="/{code}"}[30d]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"shortly-.*", method="GET", route="/{code}"}[30d]))
       labels:
         slo: redirect-latency
     - record: slo:error_budget_remaining:ratio
-      expr: 1 - slo:sli_error:ratio_rate30d{slo="redirect-latency"} / 0.01
+      expr: 1 - slo:sli_error:ratio_rate30d{slo="redirect-latency", namespace=~"shortly-.*"} / 0.01
       labels:
         slo: redirect-latency
     - alert: RedirectLatencyBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1h{slo="redirect-latency"} > 0.144 and slo:sli_error:ratio_rate5m{slo="redirect-latency"} > 0.144 and slo:sli_error:ratio_rate1h{slo="redirect-latency"} * slo:sli_events:increase1h{slo="redirect-latency"} >= 5)
-        or (slo:sli_error:ratio_rate6h{slo="redirect-latency"} > 0.06 and slo:sli_error:ratio_rate30m{slo="redirect-latency"} > 0.06 and slo:sli_error:ratio_rate6h{slo="redirect-latency"} * slo:sli_events:increase6h{slo="redirect-latency"} >= 5)
+        (slo:sli_error:ratio_rate1h{slo="redirect-latency", namespace=~"shortly-.*"} > 0.144 and slo:sli_error:ratio_rate5m{slo="redirect-latency", namespace=~"shortly-.*"} > 0.144 and slo:sli_error:ratio_rate1h{slo="redirect-latency", namespace=~"shortly-.*"} * slo:sli_events:increase1h{slo="redirect-latency", namespace=~"shortly-.*"} >= 5)
+        or (slo:sli_error:ratio_rate6h{slo="redirect-latency", namespace=~"shortly-.*"} > 0.06 and slo:sli_error:ratio_rate30m{slo="redirect-latency", namespace=~"shortly-.*"} > 0.06 and slo:sli_error:ratio_rate6h{slo="redirect-latency", namespace=~"shortly-.*"} * slo:sli_events:increase6h{slo="redirect-latency", namespace=~"shortly-.*"} >= 5)
       for: 2m
       labels:
         severity: page
@@ -1645,8 +1659,8 @@ spec:
         runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#slo-burn-rate-alerts
     - alert: RedirectLatencyBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1d{slo="redirect-latency"} > 0.03 and slo:sli_error:ratio_rate2h{slo="redirect-latency"} > 0.03 and slo:sli_error:ratio_rate1d{slo="redirect-latency"} * slo:sli_events:increase1d{slo="redirect-latency"} >= 5)
-        or (slo:sli_error:ratio_rate3d{slo="redirect-latency"} > 0.01 and slo:sli_error:ratio_rate6h{slo="redirect-latency"} > 0.01 and slo:sli_error:ratio_rate3d{slo="redirect-latency"} * slo:sli_events:increase3d{slo="redirect-latency"} >= 5)
+        (slo:sli_error:ratio_rate1d{slo="redirect-latency", namespace=~"shortly-.*"} > 0.03 and slo:sli_error:ratio_rate2h{slo="redirect-latency", namespace=~"shortly-.*"} > 0.03 and slo:sli_error:ratio_rate1d{slo="redirect-latency", namespace=~"shortly-.*"} * slo:sli_events:increase1d{slo="redirect-latency", namespace=~"shortly-.*"} >= 5)
+        or (slo:sli_error:ratio_rate3d{slo="redirect-latency", namespace=~"shortly-.*"} > 0.01 and slo:sli_error:ratio_rate6h{slo="redirect-latency", namespace=~"shortly-.*"} > 0.01 and slo:sli_error:ratio_rate3d{slo="redirect-latency", namespace=~"shortly-.*"} * slo:sli_events:increase3d{slo="redirect-latency", namespace=~"shortly-.*"} >= 5)
       for: 15m
       labels:
         severity: ticket
@@ -1662,73 +1676,73 @@ spec:
       labels:
         slo: create-availability
     - record: slo:sli_error:ratio_rate5m
-      expr: (sum by (namespace) (rate(http_requests_total{method="POST", route="/links", status=~"5.."}[5m])) or 0 * sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[5m]))) / sum
-        by (namespace) (rate(http_requests_total{method="POST", route="/links"}[5m]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links", status=~"5.."}[5m])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="POST", route="/links"}[5m]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[5m]))
       labels:
         slo: create-availability
     - record: slo:sli_error:ratio_rate30m
-      expr: (sum by (namespace) (rate(http_requests_total{method="POST", route="/links", status=~"5.."}[30m])) or 0 * sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[30m]))) /
-        sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[30m]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links", status=~"5.."}[30m])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="POST", route="/links"}[30m]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[30m]))
       labels:
         slo: create-availability
     - record: slo:sli_error:ratio_rate1h
-      expr: (sum by (namespace) (rate(http_requests_total{method="POST", route="/links", status=~"5.."}[1h])) or 0 * sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[1h]))) / sum
-        by (namespace) (rate(http_requests_total{method="POST", route="/links"}[1h]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links", status=~"5.."}[1h])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="POST", route="/links"}[1h]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[1h]))
       labels:
         slo: create-availability
     - record: slo:sli_error:ratio_rate2h
-      expr: (sum by (namespace) (rate(http_requests_total{method="POST", route="/links", status=~"5.."}[2h])) or 0 * sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[2h]))) / sum
-        by (namespace) (rate(http_requests_total{method="POST", route="/links"}[2h]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links", status=~"5.."}[2h])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="POST", route="/links"}[2h]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[2h]))
       labels:
         slo: create-availability
     - record: slo:sli_error:ratio_rate6h
-      expr: (sum by (namespace) (rate(http_requests_total{method="POST", route="/links", status=~"5.."}[6h])) or 0 * sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[6h]))) / sum
-        by (namespace) (rate(http_requests_total{method="POST", route="/links"}[6h]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links", status=~"5.."}[6h])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="POST", route="/links"}[6h]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[6h]))
       labels:
         slo: create-availability
     - record: slo:sli_error:ratio_rate1d
-      expr: (sum by (namespace) (rate(http_requests_total{method="POST", route="/links", status=~"5.."}[1d])) or 0 * sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[1d]))) / sum
-        by (namespace) (rate(http_requests_total{method="POST", route="/links"}[1d]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links", status=~"5.."}[1d])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="POST", route="/links"}[1d]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[1d]))
       labels:
         slo: create-availability
     - record: slo:sli_error:ratio_rate3d
-      expr: (sum by (namespace) (rate(http_requests_total{method="POST", route="/links", status=~"5.."}[3d])) or 0 * sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[3d]))) / sum
-        by (namespace) (rate(http_requests_total{method="POST", route="/links"}[3d]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links", status=~"5.."}[3d])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="POST", route="/links"}[3d]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[3d]))
       labels:
         slo: create-availability
     - record: slo:sli_error:ratio_rate30d
-      expr: (sum by (namespace) (rate(http_requests_total{method="POST", route="/links", status=~"5.."}[30d])) or 0 * sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[30d]))) /
-        sum by (namespace) (rate(http_requests_total{method="POST", route="/links"}[30d]))
+      expr: (sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links", status=~"5.."}[30d])) or 0 * sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*",
+        method="POST", route="/links"}[30d]))) / sum by (namespace) (rate(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[30d]))
       labels:
         slo: create-availability
     - record: slo:sli_events:increase1h
-      expr: sum by (namespace) (increase(http_requests_total{method="POST", route="/links"}[1h]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[1h]))
       labels:
         slo: create-availability
     - record: slo:sli_events:increase6h
-      expr: sum by (namespace) (increase(http_requests_total{method="POST", route="/links"}[6h]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[6h]))
       labels:
         slo: create-availability
     - record: slo:sli_events:increase1d
-      expr: sum by (namespace) (increase(http_requests_total{method="POST", route="/links"}[1d]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[1d]))
       labels:
         slo: create-availability
     - record: slo:sli_events:increase3d
-      expr: sum by (namespace) (increase(http_requests_total{method="POST", route="/links"}[3d]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[3d]))
       labels:
         slo: create-availability
     - record: slo:sli_events:increase30d
-      expr: sum by (namespace) (increase(http_requests_total{method="POST", route="/links"}[30d]))
+      expr: sum by (namespace) (increase(http_requests_total{namespace=~"shortly-.*", method="POST", route="/links"}[30d]))
       labels:
         slo: create-availability
     - record: slo:error_budget_remaining:ratio
-      expr: 1 - slo:sli_error:ratio_rate30d{slo="create-availability"} / 0.005
+      expr: 1 - slo:sli_error:ratio_rate30d{slo="create-availability", namespace=~"shortly-.*"} / 0.005
       labels:
         slo: create-availability
     - alert: CreateAvailabilityBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1h{slo="create-availability"} > 0.072 and slo:sli_error:ratio_rate5m{slo="create-availability"} > 0.072 and slo:sli_error:ratio_rate1h{slo="create-availability"} * slo:sli_events:increase1h{slo="create-availability"} >= 5)
-        or (slo:sli_error:ratio_rate6h{slo="create-availability"} > 0.03 and slo:sli_error:ratio_rate30m{slo="create-availability"} > 0.03 and slo:sli_error:ratio_rate6h{slo="create-availability"} * slo:sli_events:increase6h{slo="create-availability"} >= 5)
+        (slo:sli_error:ratio_rate1h{slo="create-availability", namespace=~"shortly-.*"} > 0.072 and slo:sli_error:ratio_rate5m{slo="create-availability", namespace=~"shortly-.*"} > 0.072 and slo:sli_error:ratio_rate1h{slo="create-availability", namespace=~"shortly-.*"} * slo:sli_events:increase1h{slo="create-availability", namespace=~"shortly-.*"} >= 5)
+        or (slo:sli_error:ratio_rate6h{slo="create-availability", namespace=~"shortly-.*"} > 0.03 and slo:sli_error:ratio_rate30m{slo="create-availability", namespace=~"shortly-.*"} > 0.03 and slo:sli_error:ratio_rate6h{slo="create-availability", namespace=~"shortly-.*"} * slo:sli_events:increase6h{slo="create-availability", namespace=~"shortly-.*"} >= 5)
       for: 2m
       labels:
         severity: page
@@ -1739,8 +1753,8 @@ spec:
         runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#slo-burn-rate-alerts
     - alert: CreateAvailabilityBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1d{slo="create-availability"} > 0.015 and slo:sli_error:ratio_rate2h{slo="create-availability"} > 0.015 and slo:sli_error:ratio_rate1d{slo="create-availability"} * slo:sli_events:increase1d{slo="create-availability"} >= 5)
-        or (slo:sli_error:ratio_rate3d{slo="create-availability"} > 0.005 and slo:sli_error:ratio_rate6h{slo="create-availability"} > 0.005 and slo:sli_error:ratio_rate3d{slo="create-availability"} * slo:sli_events:increase3d{slo="create-availability"} >= 5)
+        (slo:sli_error:ratio_rate1d{slo="create-availability", namespace=~"shortly-.*"} > 0.015 and slo:sli_error:ratio_rate2h{slo="create-availability", namespace=~"shortly-.*"} > 0.015 and slo:sli_error:ratio_rate1d{slo="create-availability", namespace=~"shortly-.*"} * slo:sli_events:increase1d{slo="create-availability", namespace=~"shortly-.*"} >= 5)
+        or (slo:sli_error:ratio_rate3d{slo="create-availability", namespace=~"shortly-.*"} > 0.005 and slo:sli_error:ratio_rate6h{slo="create-availability", namespace=~"shortly-.*"} > 0.005 and slo:sli_error:ratio_rate3d{slo="create-availability", namespace=~"shortly-.*"} * slo:sli_events:increase3d{slo="create-availability", namespace=~"shortly-.*"} >= 5)
       for: 15m
       labels:
         severity: ticket
@@ -1756,73 +1770,73 @@ spec:
       labels:
         slo: create-latency
     - record: slo:sli_error:ratio_rate5m
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="POST", route="/links", le="0.1"}[5m])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="POST",
-        route="/links"}[5m])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="POST", route="/links", le="0.1"}[5m])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="POST", route="/links"}[5m])))
       labels:
         slo: create-latency
     - record: slo:sli_error:ratio_rate30m
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="POST", route="/links", le="0.1"}[30m])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="POST",
-        route="/links"}[30m])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="POST", route="/links", le="0.1"}[30m])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="POST", route="/links"}[30m])))
       labels:
         slo: create-latency
     - record: slo:sli_error:ratio_rate1h
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="POST", route="/links", le="0.1"}[1h])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="POST",
-        route="/links"}[1h])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="POST", route="/links", le="0.1"}[1h])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="POST", route="/links"}[1h])))
       labels:
         slo: create-latency
     - record: slo:sli_error:ratio_rate2h
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="POST", route="/links", le="0.1"}[2h])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="POST",
-        route="/links"}[2h])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="POST", route="/links", le="0.1"}[2h])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="POST", route="/links"}[2h])))
       labels:
         slo: create-latency
     - record: slo:sli_error:ratio_rate6h
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="POST", route="/links", le="0.1"}[6h])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="POST",
-        route="/links"}[6h])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="POST", route="/links", le="0.1"}[6h])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="POST", route="/links"}[6h])))
       labels:
         slo: create-latency
     - record: slo:sli_error:ratio_rate1d
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="POST", route="/links", le="0.1"}[1d])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="POST",
-        route="/links"}[1d])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="POST", route="/links", le="0.1"}[1d])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="POST", route="/links"}[1d])))
       labels:
         slo: create-latency
     - record: slo:sli_error:ratio_rate3d
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="POST", route="/links", le="0.1"}[3d])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="POST",
-        route="/links"}[3d])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="POST", route="/links", le="0.1"}[3d])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="POST", route="/links"}[3d])))
       labels:
         slo: create-latency
     - record: slo:sli_error:ratio_rate30d
-      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{method="POST", route="/links", le="0.1"}[30d])) / sum by (namespace) (rate(http_request_duration_seconds_count{method="POST",
-        route="/links"}[30d])))
+      expr: 1 - (sum by (namespace) (rate(http_request_duration_seconds_bucket{namespace=~"shortly-.*", method="POST", route="/links", le="0.1"}[30d])) / sum by (namespace) (rate(http_request_duration_seconds_count{namespace=~"shortly-.*",
+        method="POST", route="/links"}[30d])))
       labels:
         slo: create-latency
     - record: slo:sli_events:increase1h
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{method="POST", route="/links"}[1h]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"shortly-.*", method="POST", route="/links"}[1h]))
       labels:
         slo: create-latency
     - record: slo:sli_events:increase6h
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{method="POST", route="/links"}[6h]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"shortly-.*", method="POST", route="/links"}[6h]))
       labels:
         slo: create-latency
     - record: slo:sli_events:increase1d
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{method="POST", route="/links"}[1d]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"shortly-.*", method="POST", route="/links"}[1d]))
       labels:
         slo: create-latency
     - record: slo:sli_events:increase3d
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{method="POST", route="/links"}[3d]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"shortly-.*", method="POST", route="/links"}[3d]))
       labels:
         slo: create-latency
     - record: slo:sli_events:increase30d
-      expr: sum by (namespace) (increase(http_request_duration_seconds_count{method="POST", route="/links"}[30d]))
+      expr: sum by (namespace) (increase(http_request_duration_seconds_count{namespace=~"shortly-.*", method="POST", route="/links"}[30d]))
       labels:
         slo: create-latency
     - record: slo:error_budget_remaining:ratio
-      expr: 1 - slo:sli_error:ratio_rate30d{slo="create-latency"} / 0.01
+      expr: 1 - slo:sli_error:ratio_rate30d{slo="create-latency", namespace=~"shortly-.*"} / 0.01
       labels:
         slo: create-latency
     - alert: CreateLatencyBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1h{slo="create-latency"} > 0.144 and slo:sli_error:ratio_rate5m{slo="create-latency"} > 0.144 and slo:sli_error:ratio_rate1h{slo="create-latency"} * slo:sli_events:increase1h{slo="create-latency"} >= 5)
-        or (slo:sli_error:ratio_rate6h{slo="create-latency"} > 0.06 and slo:sli_error:ratio_rate30m{slo="create-latency"} > 0.06 and slo:sli_error:ratio_rate6h{slo="create-latency"} * slo:sli_events:increase6h{slo="create-latency"} >= 5)
+        (slo:sli_error:ratio_rate1h{slo="create-latency", namespace=~"shortly-.*"} > 0.144 and slo:sli_error:ratio_rate5m{slo="create-latency", namespace=~"shortly-.*"} > 0.144 and slo:sli_error:ratio_rate1h{slo="create-latency", namespace=~"shortly-.*"} * slo:sli_events:increase1h{slo="create-latency", namespace=~"shortly-.*"} >= 5)
+        or (slo:sli_error:ratio_rate6h{slo="create-latency", namespace=~"shortly-.*"} > 0.06 and slo:sli_error:ratio_rate30m{slo="create-latency", namespace=~"shortly-.*"} > 0.06 and slo:sli_error:ratio_rate6h{slo="create-latency", namespace=~"shortly-.*"} * slo:sli_events:increase6h{slo="create-latency", namespace=~"shortly-.*"} >= 5)
       for: 2m
       labels:
         severity: page
@@ -1833,8 +1847,8 @@ spec:
         runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#slo-burn-rate-alerts
     - alert: CreateLatencyBudgetBurn
       expr: |-
-        (slo:sli_error:ratio_rate1d{slo="create-latency"} > 0.03 and slo:sli_error:ratio_rate2h{slo="create-latency"} > 0.03 and slo:sli_error:ratio_rate1d{slo="create-latency"} * slo:sli_events:increase1d{slo="create-latency"} >= 5)
-        or (slo:sli_error:ratio_rate3d{slo="create-latency"} > 0.01 and slo:sli_error:ratio_rate6h{slo="create-latency"} > 0.01 and slo:sli_error:ratio_rate3d{slo="create-latency"} * slo:sli_events:increase3d{slo="create-latency"} >= 5)
+        (slo:sli_error:ratio_rate1d{slo="create-latency", namespace=~"shortly-.*"} > 0.03 and slo:sli_error:ratio_rate2h{slo="create-latency", namespace=~"shortly-.*"} > 0.03 and slo:sli_error:ratio_rate1d{slo="create-latency", namespace=~"shortly-.*"} * slo:sli_events:increase1d{slo="create-latency", namespace=~"shortly-.*"} >= 5)
+        or (slo:sli_error:ratio_rate3d{slo="create-latency", namespace=~"shortly-.*"} > 0.01 and slo:sli_error:ratio_rate6h{slo="create-latency", namespace=~"shortly-.*"} > 0.01 and slo:sli_error:ratio_rate3d{slo="create-latency", namespace=~"shortly-.*"} * slo:sli_events:increase3d{slo="create-latency", namespace=~"shortly-.*"} >= 5)
       for: 15m
       labels:
         severity: ticket
