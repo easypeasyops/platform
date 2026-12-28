@@ -560,7 +560,7 @@ tail ~/.local/state/easypeasyops-oncall/drill.log          # one line per drill:
 ls -t ~/.local/state/easypeasyops-oncall/drills | head -1  # the last drill's record
 ```
 
-It **skips** (exit 0, no issue) when `drill.lock` exists in the state folder (another drill
+It **skips** (exit 0, no issue for the skip itself) when `drill.lock` exists in the state folder (another drill
 or staged failure: a session staging one on oncall-drill leaves it too), an open PR in
 oncall-drill changes its `staging.yaml` (or one here changes `apps/oncall-drill/envs/staging.yaml`), `/api/problems` isn't empty, or the node's memory is
 at 78% or more; `platform` and `decoy` also when an open PR to this repo's `main` has
@@ -588,15 +588,18 @@ day after a late one.
   waits write nothing to `drill.log`; `drill-turn.json`'s `why` holds the last one.
 - **A skipped attempt** (the guards above), or one that couldn't read them, is tried again
   3 hours later, so a guard that holds all week leaves at most 8 `skipped` lines a day in
-  `drill.log`.
+  `drill.log`. A dead drill's failed put-back (below) is tried again as often, and each try
+  comments on the issue: staging is still broken until one works.
 - **A week with no drill**, for whatever reason (the laptop off all week, the cluster down, a
   guard that held, such as a PR to `main` stuck with auto-merge on): the first start after
-  the next Saturday 10:00 opens or comments on the drill's issue (below), once per missed
-  week, before it tries that week's drill. The comment names the Saturday and the last
-  reason. The next drill that runs green closes the issue.
+  the next Saturday 10:00 opens or comments on the drill's issue (below), once, before it
+  tries that week's drill. The comment names the latest missed Saturday, the Saturday the
+  last drill ran for, and the last reason. The next drill that runs green closes the issue.
 - **After a change to the job** (`StartInterval` came with PT-385), run
   `scripts/oncall-drill.py install` again from the main checkout: the plist names the script's
-  path. With a Saturday owed, the first start after that runs a real drill.
+  path. With a Saturday owed, the first start, 30 minutes after the install, runs a real
+  drill. Until it is installed again the old job's one start a week still obeys the waits
+  above, so a Saturday start straight after a wake does nothing that week.
 
 **Its ticket is labelled `drill`, not `incident`** (PT-384), which keeps
 rehearsals out of the incident list. The check decides when it starts a run, never the agent,

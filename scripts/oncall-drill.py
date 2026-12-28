@@ -49,7 +49,7 @@ after the Mac's wake or boot and the node's Ready, and after an attempt that did
 before RETRY. A slot that ended with no drill, whatever the reason, is reported once in the
 issue TITLE.
 
-It skips (exit 0, no issue) when another drill or staged failure may be under way: a lock
+It skips (exit 0, no issue for the skip itself) when another drill or staged failure may be under way: a lock
 file (LOCK), an open PR that changes the app's staging (its repo's staging.yaml, or this
 repo's apps/oncall-drill/envs/staging.yaml), any problem already in
 servicemonitor's /api/problems (the agent takes the oldest first), or node memory at
