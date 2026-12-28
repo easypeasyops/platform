@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -426,28 +427,51 @@ def test_a_hand_lock_is_left_alone(tmp_path: Path, monkeypatch: Any) -> None:
     assert not world.ships
 
 
-ISSUES: list[tuple[str, str]] = []
+# Mid-week at noon UTC: the same Saturday's slot in every time zone (2026-12-26's here).
+MONDAY = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+WEDNESDAY = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+WEEK = timedelta(days=7)
+
+
+class Job:
+    """The weekly job's world: STATE in tmp_path; `run`, the wake time and the report stubbed."""
+
+    def __init__(self, tmp_path: Path, monkeypatch: Any, colours: list[str]) -> None:
+        self.path = tmp_path / "drill-turn.json"
+        self.log = tmp_path / "drill.log"
+        self.colours = list(colours)
+        self.ran: list[str] = []
+        self.reports: list[str] = []
+        self.report_answers: list[bool] = []  # then True
+        self.woke: datetime | None = WEDNESDAY - 52 * WEEK
+        monkeypatch.setattr(drill, "STATE", tmp_path)
+        monkeypatch.setattr(drill, "run", self.run)
+        monkeypatch.setattr(drill, "last_wake", lambda: self.woke)
+        monkeypatch.setattr(drill, "report_no_drill", self.report)
+        monkeypatch.setattr(drill, "issue", lambda *a: pytest.fail(f"a real issue: {a}"))
+
+    def run(self, fault: str) -> str:
+        self.ran.append(fault)
+        return self.colours.pop(0)
+
+    def report(self, detail: str) -> bool:
+        self.reports.append(detail)
+        return self.report_answers.pop(0) if self.report_answers else True
+
+    def seed(self, **turn: str) -> None:
+        self.path.write_text(json.dumps(turn) + "\n")
+
+    def turn(self) -> dict[str, Any]:
+        read: dict[str, Any] = json.loads(self.path.read_text())
+        return read
 
 
 def _weekly(tmp_path: Path, monkeypatch: Any, colours: list[str]) -> list[str]:
-    """Run the weekly job once per colour, `run` stubbed to answer it; the faults it ran."""
-    monkeypatch.setattr(drill, "STATE", tmp_path)
-    ran: list[str] = []
-    answers = iter(colours)
-
-    def run(fault: str) -> str:
-        ran.append(fault)
-        return next(answers)
-
-    def issue(colour: str, detail: str) -> str:
-        ISSUES.append((colour, detail))
-        return ""
-
-    monkeypatch.setattr(drill, "run", run)
-    monkeypatch.setattr(drill, "issue", issue)
-    for _ in colours:
-        drill.weekly()
-    return ran
+    """Run the weekly job once per colour, a week apart; the faults it ran."""
+    job = Job(tmp_path, monkeypatch, colours)
+    for week in range(len(colours)):
+        drill.weekly(WEDNESDAY + week * WEEK)
+    return job.ran
 
 
 def test_the_weekly_job_takes_turns_with_the_platform_and_decoy_drills(
@@ -467,10 +491,10 @@ def test_a_skipped_week_keeps_the_weekly_order(tmp_path: Path, monkeypatch: Any)
 
 
 def test_the_weekly_job_fails_only_on_a_red(tmp_path: Path, monkeypatch: Any) -> None:
-    monkeypatch.setattr(drill, "STATE", tmp_path)
-    for colour, code in (("green", 0), ("skipped", 0), ("red", 1), ("dead-drill", 1)):
-        monkeypatch.setattr(drill, "run", lambda fault, colour=colour: colour)
-        assert drill.weekly() == code, colour
+    colours = ["green", "skipped", "red", "dead-drill"]
+    Job(tmp_path, monkeypatch, colours)
+    for week, (colour, code) in enumerate(zip(colours, (0, 0, 1, 1), strict=True)):
+        assert drill.weekly(WEDNESDAY + week * WEEK) == code, colour
 
 
 def test_a_platform_drill_skips_while_a_merge_to_main_is_in_flight(
@@ -485,19 +509,170 @@ def test_a_platform_drill_skips_while_a_merge_to_main_is_in_flight(
     assert not world.ships
 
 
-def test_three_skipped_weeks_in_a_row_open_the_drills_issue(
+def test_a_week_that_ends_with_no_drill_is_reported_once(tmp_path: Path, monkeypatch: Any) -> None:
+    """PT-385: a guard that holds all week would otherwise stop the drills quietly."""
+    job = Job(tmp_path, monkeypatch, ["skipped"] * 4)
+    job.seed(next="app", drilled="2026-12-19")
+    drill.weekly(WEDNESDAY)
+    assert not job.reports  # the week isn't over
+    for later in (timedelta(0), 30 * MIN, timedelta(days=1)):
+        drill.weekly(WEDNESDAY + WEEK + later)
+    assert len(job.reports) == 1
+    assert "2026-12-26" in job.reports[0]
+    assert job.turn()["reported"] == "2026-12-26"
+    drill.weekly(WEDNESDAY + 2 * WEEK)  # the next week ends with none too
+    assert len(job.reports) == 2
+    assert "2027-01-02" in job.reports[1]
+
+
+def test_a_report_that_fails_is_tried_again_even_with_no_cluster(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    """A guard that holds every week would stop the drills quietly: the third skip says so."""
-    ISSUES.clear()
-    _weekly(tmp_path, monkeypatch, ["skipped", "skipped"])
-    assert not ISSUES
-    _weekly(tmp_path, monkeypatch, ["skipped"])
-    assert [colour for colour, _ in ISSUES] == ["red"]
-    assert "skipped 3 weeks in a row" in ISSUES[0][1]
-    ISSUES.clear()
-    _weekly(tmp_path, monkeypatch, ["green", "skipped", "skipped"])  # a run starts the count over
-    assert not ISSUES
+    """PT-385: `reported` moves only once the issue was opened or commented on."""
+    job = Job(tmp_path, monkeypatch, [])
+    job.seed(next="app", drilled="2026-12-12")
+    job.woke = None
+    job.report_answers = [False]
+    drill.weekly(WEDNESDAY)
+    assert len(job.reports) == 1
+    assert job.turn().get("reported") is None
+    drill.weekly(WEDNESDAY + 30 * MIN)
+    drill.weekly(WEDNESDAY + 60 * MIN)
+    assert len(job.reports) == 2
+    assert job.turn()["reported"] == "2026-12-19"
+    assert not job.ran
+
+
+def test_two_missed_saturdays_give_one_drill_and_one_report(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """PT-385: the missed weeks aren't made up one by one."""
+    job = Job(tmp_path, monkeypatch, ["green"])
+    job.seed(next="app", drilled="2026-12-12")
+    drill.weekly(WEDNESDAY)
+    drill.weekly(WEDNESDAY + 30 * MIN)
+    assert job.ran == ["canary"]
+    assert len(job.reports) == 1
+    assert "2026-12-19" in job.reports[0]
+    assert job.turn()["drilled"] == "2026-12-26"
+    assert job.turn()["reported"] == "2026-12-19"
+
+
+def test_a_slot_missed_while_the_laptop_was_off_runs_once_at_the_next_chance(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """PT-385: Saturday 10:00 passed with the laptop off; Monday's first start drills."""
+    job = Job(tmp_path, monkeypatch, ["green"])
+    job.seed(next="app", drilled="2026-12-19")
+    assert drill.weekly(MONDAY) == 0
+    assert drill.weekly(MONDAY + 30 * MIN) == 0
+    assert job.ran == ["canary"]
+    assert job.turn()["drilled"] == "2026-12-26"
+    assert job.turn()["next"] == "platform"
+    assert not job.reports
+
+
+def test_a_drilled_slot_waits_for_the_next_saturday_at_ten(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """PT-385: one drill a slot, and the next slot starts at 10:00:00 local, inclusive."""
+    job = Job(tmp_path, monkeypatch, ["green"])
+    job.seed(next="app", drilled="2026-12-26")
+    saturday = datetime(2027, 1, 2, 10, 0).astimezone()
+    for at in (WEDNESDAY, WEDNESDAY + timedelta(days=2), saturday - timedelta(seconds=1)):
+        assert drill.weekly(at) == 0
+    assert not job.ran
+    drill.weekly(saturday)
+    assert job.ran == ["canary"]
+    assert job.turn()["drilled"] == "2027-01-02"
+
+
+def test_nothing_runs_until_the_cluster_has_settled_after_a_boot(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """PT-385: unsettled or unreachable is no attempt: no turn taken, no log, no RETRY wait."""
+    job = Job(tmp_path, monkeypatch, ["green"])
+    job.seed(next="platform", drilled="2026-12-19")
+    woke = WEDNESDAY - 5 * MIN
+    for seen in (woke, None):
+        job.woke = seen
+        assert drill.weekly(WEDNESDAY) == 0
+    assert not job.ran
+    assert job.turn()["next"] == "platform"
+    assert not job.log.exists()
+    job.woke = woke
+    drill.weekly(woke + drill.WAKE_SETTLE)
+    assert job.ran == ["platform"]
+
+
+@pytest.mark.parametrize("colour", ["skipped", "dead-drill"])
+def test_a_failed_attempt_is_retried_in_the_same_slot_after_retry(
+    tmp_path: Path, monkeypatch: Any, colour: str
+) -> None:
+    """PT-385: not at every 30-minute start, and not only next week."""
+    job = Job(tmp_path, monkeypatch, [colour, "green"])
+    job.seed(next="app", drilled="2026-12-19")
+    drill.weekly(WEDNESDAY)
+    for early in (30 * MIN, drill.RETRY - timedelta(seconds=1)):
+        assert drill.weekly(WEDNESDAY + early) == 0
+    assert job.ran == ["canary"]
+    drill.weekly(WEDNESDAY + drill.RETRY)
+    assert job.ran == ["canary", "canary"]
+    assert job.turn()["drilled"] == "2026-12-26"
+
+
+def test_a_drill_that_cant_start_is_a_failed_attempt_not_a_crash_every_start(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """PT-385: the guards' reads fail (servicemonitor down, say); the report made just before
+    is kept, so the next start doesn't comment on the issue again."""
+    job = Job(tmp_path, monkeypatch, ["green"])
+    job.seed(next="app", drilled="2026-12-12")
+
+    def run(fault: str) -> str:
+        assert job.turn()["reported"] == "2026-12-19"  # saved before the drill
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(drill, "run", run)
+    assert drill.weekly(WEDNESDAY) == 0
+    assert "connection refused" in job.turn()["why"]
+    monkeypatch.setattr(drill, "run", job.run)
+    assert drill.weekly(WEDNESDAY + 30 * MIN) == 0
+    assert job.ran == []
+    drill.weekly(WEDNESDAY + drill.RETRY)
+    assert job.ran == ["canary"]
+    assert len(job.reports) == 1
+
+
+def test_with_no_record_the_latest_slot_is_owed_and_nothing_is_reported(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """PT-385: no turn file, or one from before it, says nothing about earlier weeks."""
+    job = Job(tmp_path, monkeypatch, ["green", "green"])
+    drill.weekly(WEDNESDAY)
+    assert job.ran == ["canary"]
+    job.path.write_text(json.dumps({"next": "platform", "skips": 2}) + "\n")
+    drill.weekly(WEDNESDAY)
+    assert job.ran == ["canary", "platform"]
+    assert not job.reports
+
+
+def test_a_slot_is_the_latest_saturday_at_ten_local_time() -> None:
+    assert drill.slot(WEDNESDAY) == "2026-12-26"
+    assert drill.slot(datetime(2027, 1, 2, 9, 59).astimezone()) == "2026-12-26"
+    assert drill.slot(datetime(2027, 1, 2, 10, 0).astimezone()) == "2027-01-02"
+
+
+def test_the_installed_job_starts_every_30_minutes(tmp_path: Path, monkeypatch: Any) -> None:
+    """PT-385: a start only on Saturday 10:00 is lost when the laptop is off then."""
+    (tmp_path / "Library/LaunchAgents").mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(drill, "STATE", tmp_path)
+    monkeypatch.setattr(drill.subprocess, "run", lambda *a, **k: None)  # no launchctl
+    drill.install()
+    plist = (tmp_path / f"Library/LaunchAgents/{drill.LABEL}.plist").read_text()
+    assert "<string>weekly</string>" in plist
+    assert "<key>StartInterval</key><integer>1800</integer>" in plist
 
 
 def test_a_damaged_turn_file_starts_over_rather_than_stopping_the_job(
