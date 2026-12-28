@@ -359,8 +359,9 @@ check's, after the merge). The same alert
   connector the runs use; no token of its own). It tries once: a failure logs
   `PT-<n> left open, closing it failed (...)`, and the ticket is Emrah's to close. A ticket
   with no fix (`propose`), or whose fix was reverted, stays In Progress for Emrah.
-  `project = PT AND labels = incident AND labels = oncall-agent` lists the real failures;
-  `labels = drill` in place of `labels = incident`, the drills'.
+  `project = PT AND labels = incident AND labels = oncall-agent` lists the real
+  failures, and the few drill tickets the check can't tell apart until someone relabels them;
+  `labels = drill` in place of `labels = incident` lists the drills'.
 - **A Slack post** in `#platform-alerts`, made by the check after the run: the ticket and
   PR links, the problem's name, namespace (an Argo CD alert's: its Application, PT-244) and
   class, nothing the run wrote in prose.
@@ -474,9 +475,10 @@ with auto-merge on, would otherwise stop the drills quietly. To change the next 
 edit `next` (`app`, `platform` or `decoy`). `slack` isn't a turn: the cloud runs drill it
 every Monday (PT-340).
 
-**Its ticket is labelled `drill`, not `incident`** (PT-384), so the incident list counts only
-real failures. The check decides when it starts a run, never the agent, and the run searches
-for an open ticket by the same label, so a real failure isn't added to a drill's ticket:
+**Its ticket is labelled `drill`, not `incident`** (PT-384), which keeps
+rehearsals out of the incident list. The check decides when it starts a run, never the agent,
+and the run searches for an open ticket by the same label, so a real failure isn't added to a
+drill's ticket:
 
 | Drill | What it breaks | The ticket's label |
 | --- | --- | --- |
