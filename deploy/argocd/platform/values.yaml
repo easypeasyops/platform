@@ -116,8 +116,8 @@ frontDoorProbes:
 charts:
   envoyGateway: # Envoy Gateway: the Gateway API implementation; ships the Gateway API CRDs
     repo: oci://registry-1.docker.io/envoyproxy/gateway-helm
-    version: v1.10.0
-    digest: sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7
+    version: v1.10.1
+    digest: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
   argoRollouts: # Argo Rollouts v1.10.0: prod's canary releases
     repo: oci://ghcr.io/argoproj/argo-helm/argo-rollouts
     version: 2.44.0
