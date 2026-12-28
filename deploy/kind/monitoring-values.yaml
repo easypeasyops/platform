@@ -621,8 +621,11 @@ grafana:
   # rebuilt from git and the secret store at every start.
   # One node attaches that claim at a time, so the old pod stops before the new one starts:
   # a rolling update whose new pod lands on another node never gets the volume (PT-391).
+  # Not `type: Recreate`: the API server refuses that switch on a Deployment that has
+  # rollingUpdate settings, so Argo CD could no longer compare an existing cluster's Grafana.
   deploymentStrategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 0, maxUnavailable: 1 }
   extraVolumes:
     - name: plugins
       existingClaim: grafana-plugins
