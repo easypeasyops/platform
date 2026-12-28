@@ -2915,6 +2915,23 @@ pull request into main never acts as CI: its `terraform-plan.yml` plans a founda
 PT-342), because the PR's workflow file is its own copy. A fork's PR gets no token. A refused token fails `google-github-actions/auth`
 with "The given credential is rejected by the attribute condition".
 
+### What an infra PR would cost
+
+Infracost's GitHub App (PT-344) comments on a PR that changes the Terraform's resources: the
+monthly estimate, and its change against main. It reads the PR's files only, with no cloud
+credentials and no secret of ours. Its check `Infracost` isn't required, and it is `skipped`
+on a PR that changes no Terraform.
+
+- **Read the change, not the total.** It prices every resource for a whole month (730
+  hours), but a run's cluster lives about an hour a week. A second NAT gateway in the EKS
+  run showed `+$33 (+9%)`, to $399 a month (#1128, the demo).
+- **Usage costs** (traffic, storage) show as `-`: we give it no usage figures.
+- **A red check** is one of its policies, such as its example tagging policy, which asks for
+  `Service` and `Environment` tags we don't use. It doesn't block a merge. Turn a policy off
+  in [its dashboard](https://dashboard.infracost.io/org/consultingcem).
+- **What was really billed:** `scripts/gke-run-cost.sh` (next) for a GKE run, and Cost
+  Explorer for AWS: the whole account's spend, which it can't split by run.
+
 ### What a run cost
 
 Every resource a run makes carries its `run-id` label, and the billing export has each
