@@ -4,3 +4,10 @@ repoURL: "" # this repo, from platform.yaml's github block; no default (PT-281)
 parameters: [] # the platform chart's Helm parameters: arch, revision, components.*, profile, org, repoURL
 profile: "" # a profile under deploy/profiles/ (PROFILE): its platform.yaml is added
 cluster: {} # the create step's outputs (CLUSTER_OUTPUTS), as the platform chart's `cluster`
+# From git, never from cluster.sh (PT-352): the bootstrap renders itself too
+# (templates/platform-bootstrap.yaml), and git's values win over the ones cluster.sh passed.
+selfManaged: false
+# With selfManaged, the parameters every cluster gets, besides org and repoURL. cluster.sh's
+# root_params passes the same ones, for an install's first render.
+fixedParameters:
+  - { name: components.argocd, value: "true" }

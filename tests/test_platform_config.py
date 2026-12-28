@@ -357,6 +357,7 @@ DEPLOY_COPIES = {
     "deploy/argocd/platform-bootstrap.yaml": 1,
     "deploy/argocd/platform-project.yaml": 1,
     "deploy/argocd/platform/files/applicationset.yaml": 3,
+    "deploy/argocd/root/files/platform-bootstrap.yaml": 1,  # a link to platform-bootstrap.yaml
     "deploy/kind/provenance-canary.yaml": 1,
     "deploy/platform/bootstrap-check/expected.json": 4,
 }

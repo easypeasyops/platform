@@ -1456,7 +1456,7 @@ def _root(*args: str) -> dict[str, Any]:
         check=True,
     ).stdout
     root: dict[str, Any]
-    (root,) = [d for d in yaml.safe_load_all(out) if d]
+    (root,) = [d for d in yaml.safe_load_all(out) if d and d["metadata"]["name"] == "platform"]
     return root
 
 
