@@ -109,6 +109,12 @@ def test_the_gke_profile_runs_shortly_staging_with_two_replicas() -> None:
     assert values["database"]["cluster"]["instances"] == 2
 
 
+def test_the_gke_profile_gives_shortly_staging_s_backup_sidecar_half_a_cpu() -> None:
+    """PT-348: at the chart's 100m the sidecar's lookups took most of a GKE failover."""
+    cluster = _shortly_staging_values()["database"]["cluster"]
+    assert cluster["backup"]["sidecarCpu"] == "500m"
+
+
 def test_a_set_replica_count_wins_over_the_profile_s_and_keeps_its_database() -> None:
     """PT-316: `--set appValues.shortly-staging.replicaCount=1` (what cluster.sh's root_params
     passes for STAGING_REPLICAS=1) merges over the profile's map: replicaCount is the integer

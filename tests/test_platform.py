@@ -1484,11 +1484,35 @@ def test_a_cloud_run_keeps_two_barman_cloud_plugin_replicas_apart_and_kind_one()
     assert kind.get("replicaCount", 1) == 1
 
 
-def test_the_barman_cloud_application_layers_the_profiles_values_over_kinds() -> None:
-    (app,) = [a for a in _render("profile=gke") if a["metadata"]["name"] == "barman-cloud"]
+def test_a_cloud_run_keeps_two_cloudnative_pg_operators_apart_and_kind_one() -> None:
+    """PT-348: the node drill evicted the only operator, and the new primary waited 10 s for its
+    label, and so for traffic, until another had started."""
+    gke = yaml.safe_load((ROOT / "deploy/profiles/gke/cloudnative-pg-values.yaml").read_text())
+    eks = yaml.safe_load((ROOT / "deploy/profiles/eks/cloudnative-pg-values.yaml").read_text())
+    assert gke == eks
+    assert gke["replicaCount"] == 2
+    (spread,) = gke["topologySpreadConstraints"]
+    assert spread["topologyKey"] == "kubernetes.io/hostname"
+    assert spread["whenUnsatisfiable"] == "DoNotSchedule"
+    assert spread["labelSelector"]["matchLabels"] == {
+        "app.kubernetes.io/name": "cloudnative-pg",
+        "app.kubernetes.io/instance": "cloudnative-pg",
+    }
+    kind = yaml.safe_load((ROOT / "deploy/kind/cloudnative-pg-values.yaml").read_text())
+    assert kind.get("replicaCount", 1) == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "values"),
+    [("barman-cloud", "barman-cloud-values"), ("cloudnative-pg", "cloudnative-pg-values")],
+)
+def test_the_database_applications_layer_the_profiles_values_over_kinds(
+    name: str, values: str
+) -> None:
+    (app,) = [a for a in _render("profile=gke") if a["metadata"]["name"] == name]
     assert app["spec"]["sources"][0]["helm"]["valueFiles"] == [
-        "$values/deploy/kind/barman-cloud-values.yaml",
-        "$values/deploy/profiles/gke/barman-cloud-values.yaml",
+        f"$values/deploy/kind/{values}.yaml",
+        f"$values/deploy/profiles/gke/{values}.yaml",
     ]
 
 

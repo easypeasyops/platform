@@ -9,7 +9,8 @@
 # the front door's two proxies (platform.yaml); two of Argo CD's server, repo server and
 # ApplicationSet controller (argocd-values.yaml) and of Envoy Gateway's controller
 # (envoy-gateway-values.yaml), each with a PodDisruptionBudget; two of the Barman Cloud
-# plugin, one a node (barman-cloud-values.yaml). Kyverno's admission
+# plugin and of CloudNativePG's operator, one a node (barman-cloud-values.yaml,
+# cloudnative-pg-values.yaml). Kyverno's admission
 # controller is two everywhere. DESIGN, Profiles.
 markers:
   gke: [cloud.google.com, googleapis.com]

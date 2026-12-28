@@ -492,7 +492,9 @@ loads, into the laptop's store (the gke and eks profiles: deploybot, links' rele
 It may give one environment values of the cluster's own (`appValues`, over the app's files
 and the cluster's values) and run more than one front door proxy (`frontDoorReplicas`, with
 a PodDisruptionBudget): the gke and eks profiles give shortly-staging two pods and two
-database instances, and the front door two proxies, for the node drill (PT-301). A
+database instances, and the front door two proxies, for the node drill (PT-301). They run
+two of CloudNativePG's operator, one a node: with one, a drained node's failover waited for
+a new operator to label the new primary (PT-348). A
 dispatched cloud run's `staging_replicas` overrides shortly-staging's pods for that run
 only, as a root Helm parameter `cluster.sh` sets (`STAGING_REPLICAS`), which beats the
 profile's file: nothing is committed (PT-316). Their

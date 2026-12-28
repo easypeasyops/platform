@@ -46,8 +46,9 @@ finish() {
     # The switchover's own account (PT-316): the operator since just before the cordon.
     if [[ -n "${cordoned:-}" ]]; then
       echo "--- cnpg-system/cloudnative-pg since the cordon ---"
-      kubectl -n cnpg-system logs deploy/cloudnative-pg --since="$(($(date +%s) - cordoned + 30))s" \
-        | grep -F "$NS" | tail -150 || true
+      # Every replica's: the leader is one of them, and may change during the drill (PT-348).
+      kubectl -n cnpg-system logs -l app.kubernetes.io/name=cloudnative-pg --prefix --tail=-1 \
+        --since="$(($(date +%s) - cordoned + 30))s" | grep -F "$NS" | tail -150 || true
     fi
   fi
   # What the two instances did (PT-348): when the old primary stopped and released its lease,
@@ -86,6 +87,11 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -m 3 -H "Host: $host" "$url" || tr
 [[ "$code" == 200 ]] || die "$host/readyz answers ${code:-nothing} before the drill"
 echo "primary $primary on $NODE; shortly's pods on: $(kube -n "$NS" get pods \
   -l app.kubernetes.io/name=shortly -o jsonpath='{range .items[*]}{.spec.nodeName} {end}')"
+# Whether the drain takes the operator that leads (its lease's holder is <pod>_<uuid>): only then
+# does the drill show another taking over (PT-348).
+leader=$(kube -n cnpg-system get lease db9c8771.cnpg.io -o jsonpath='{.spec.holderIdentity}' || true)
+echo "CloudNativePG's leader: ${leader%%_*} on $(kube -n cnpg-system get pod "${leader%%_*}" \
+  -o jsonpath='{.spec.nodeName}' || true)"
 
 # The probe: one line per second, its time and the answer's code (000: none within 2 s).
 (
@@ -135,6 +141,21 @@ while ((SECONDS - start < FAILOVER)); do
   fi
   sleep 2
 done
+# The app reaches the new primary only once the operator has labelled it: the database's
+# Service selects on that label (PT-348). In the background: a late label doesn't hold up the
+# drain's end or the sync.
+(
+  while [[ -n "$failover" ]] && ((SECONDS - start < FAILOVER)); do
+    if [[ " $(kube -n "$NS" get pods -l "cnpg.io/cluster=$db,cnpg.io/instanceRole=primary" \
+      -o jsonpath='{.items[*].metadata.name}') " == *" $now "* ]]; then
+      echo $((SECONDS - start)) >"$LOG.labelled"
+      break
+    fi
+    sleep 1
+  done
+) &
+labeller=$!
+FOLLOWERS+=("$labeller")
 rc=0
 wait "$drain" || rc=$?
 drained=$((SECONDS - start))
@@ -160,6 +181,8 @@ if ((rc == 0)); then
   done
 fi
 sleep 5 # the probe after the drain and the sync, too
+wait "$labeller" || true
+labelled=$(cat "$LOG.labelled" 2>/dev/null || true)
 
 total=$(wc -l <"$LOG" | tr -d ' ')
 failed=$(awk '$2 != "200"' "$LOG" | wc -l | tr -d ' ')
@@ -173,7 +196,7 @@ longest=$(awk '$2 != "200" { if (from == "") from = $1; last = $1; next }
   END { if (from != "" && last + 1 - from > max) max = last + 1 - from; print max + 0 }' "$LOG")
 echo "longest outage: ${longest}s (at most ${MAX_OUTAGE}s)"
 [[ -n "$sync_done" ]] || sync_done="never (last phase ${phase:-none})"
-echo "moments (s from the cordon): new primary ${failover:-never}, drain done $drained (exit $rc), sync asked ${asked:-never}, sync done $sync_done"
+echo "moments (s from the cordon): new primary ${failover:-never}, labelled ${labelled:-never}, drain done $drained (exit $rc), sync asked ${asked:-never}, sync done $sync_done"
 [[ -n "$failover" ]] || die "$NS/$db: no new ready primary ${FAILOVER}s after cordoning $NODE (still $primary)"
 ((rc == 0)) || die "kubectl drain $NODE failed after ${drained}s"
 ((longest <= MAX_OUTAGE)) || die "$host/readyz unanswered for ${longest}s in one stretch (at most ${MAX_OUTAGE}s)"

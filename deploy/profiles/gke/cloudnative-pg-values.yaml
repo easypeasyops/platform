@@ -1,0 +1,14 @@
+# The CloudNativePG operator on a cloud run's two nodes, over deploy/kind/cloudnative-pg-values.yaml:
+# two, one a node. One leads; the other takes over when the leader's pod stops. With one, a drain
+# of its node left a database that had failed over without its primary label, so without traffic,
+# for the 10 s a new operator took to start (PT-348, GKE run 52072472944). Not a soft spread, as
+# for the Barman Cloud plugin (barman-cloud-values.yaml). kind keeps one: no memory to spare.
+replicaCount: 2
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: cloudnative-pg
+        app.kubernetes.io/instance: cloudnative-pg

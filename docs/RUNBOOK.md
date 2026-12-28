@@ -3329,7 +3329,10 @@ It is dormant until the foundation is bootstrapped: it skips without
     `/readyz` failed for longer than `NODE_DRILL_MAX_OUTAGE` (30 s; the switchovers that
     passed took 11 to 16 s, PT-316), almost always the switchover itself. The operator's
     `Error loading plugins` lines: it couldn't reach the Barman Cloud plugin, and stops
-    reconciling until it can (the profiles run two of it, one a node). The codes are
+    reconciling until it can (the profiles run two of it, one a node). `labelled` long
+    after `new primary` on the `moments` line: the operator was slow to point the
+    database's Service at it (the profiles run two operators, one a node; *CloudNativePG's
+    leader* names the one that led before the drain, PT-348). The codes are
     counted on the `probes:` line (000: no answer, 503: no database), the nodes, pods and
     PDBs follow, then CloudNativePG's operator log for the cluster since the cordon. Last, on
     a green drill too, *both instances since the cordon* (PT-348): when the old primary
@@ -3337,7 +3340,7 @@ It is dormant until the foundation is bootstrapped: it skips without
     `plugin-barman-cloud` lines are the backup plugin's, on both instances: on the new
     primary, the files PostgreSQL asked the backup store for (`Restoring WAL file`).
     When they failed: `failed probes` gives each one in seconds from the cordon, and
-    `moments` the new primary, the drain's end, and the sync asked and done on the same
+    `moments` the new primary, its label, the drain's end, and the sync asked and done on the same
     clock (PT-316), so failures at the failover, the drain or the sync tell themselves
     apart; the `drain:` lines are kubectl drain's whole log (which pods it evicted). The
     node is uncordoned either way; a drain left half done changes nothing for the teardown.
