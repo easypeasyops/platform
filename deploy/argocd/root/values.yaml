@@ -6,7 +6,7 @@ profile: "" # a profile under deploy/profiles/ (PROFILE): its platform.yaml is a
 cluster: {} # the create step's outputs (CLUSTER_OUTPUTS), as the platform chart's `cluster`
 # From git, never from cluster.sh (PT-352): the bootstrap renders itself too
 # (templates/platform-bootstrap.yaml), and git's values win over the ones cluster.sh passed.
-selfManaged: false
+selfManaged: true
 # With selfManaged, the parameters every cluster gets, besides org and repoURL. cluster.sh's
 # root_params passes the same ones, for an install's first render.
 fixedParameters:
