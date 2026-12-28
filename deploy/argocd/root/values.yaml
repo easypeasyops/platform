@@ -1,4 +1,5 @@
-# Set by scripts/cluster.sh in platform-bootstrap's valuesObject: what git can't know.
+# Down to `cluster`, set by scripts/cluster.sh in platform-bootstrap's valuesObject: what git
+# can't know.
 revision: main # the commit the platform is deployed from (PLATFORM_REVISION)
 repoURL: "" # this repo, from platform.yaml's github block; no default (PT-281)
 parameters: [] # the platform chart's Helm parameters: arch, revision, components.*, profile, org, repoURL

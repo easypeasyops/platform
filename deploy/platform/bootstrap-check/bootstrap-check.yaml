@@ -1,7 +1,7 @@
 # The bootstrap check: once a day, compare the live platform-bootstrap Application with what
 # git says (check.py). It runs in `monitoring`, beside the chaos drill, and reports the same
 # way: a failed run is servicemonitor's CronJob problem and KubeJobFailed. It
-# reads one object and changes nothing: the fix, scripts/cluster.sh up, is a person's.
+# reads one object and changes nothing: the fix is a person's (RUNBOOK, Platform bootstrap drift).
 apiVersion: v1
 kind: ServiceAccount
 metadata:

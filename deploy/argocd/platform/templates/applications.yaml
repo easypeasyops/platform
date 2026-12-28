@@ -624,7 +624,7 @@ spec:
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
 ---
 # The bootstrap check (deploy/platform/bootstrap-check/): once a day it compares the live
-# platform-bootstrap with git's, so a needed scripts/cluster.sh up is a problem servicemonitor
+# platform-bootstrap with git's, so a merge that didn't reach it is a problem servicemonitor
 # lists (PT-286). Its CronJob runs in `monitoring`, as the chaos drill's.
 {{ include "platform.meta" (dict "name" "bootstrap-check" "wave" 0) }}
 spec:

@@ -128,3 +128,7 @@ def test_cluster_sh_passes_the_same_fixed_parameters() -> None:
     found = re.findall(r'\{"name":"([\w.-]+)","value":"([^"%]+)"\}', printf)
     fixed = yaml.safe_load((CHART / "values.yaml").read_text())["fixedParameters"]
     assert [(p["name"], p["value"]) for p in fixed] == found
+
+
+def test_it_is_on() -> None:
+    assert yaml.safe_load((CHART / "values.yaml").read_text())["selfManaged"] is True

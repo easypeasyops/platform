@@ -1347,6 +1347,11 @@ check, `test_platform_config.py` and `test_bootstrap_check.py`.
   there; a URL still naming our repo gets a 404 and the start-up fails. No apps: a made-up
   org has no released chart or images. No Headlamp: its chart downloads from `github.com`,
   which here is the runner (PT-429).
+- **Then the bootstrap drill** (`scripts/bootstrap-drill.sh`, PT-352): it merges to that repo's
+  `main` a new bootstrap spec and fixed parameter, a spec the API server refuses, and
+  `selfManaged` off and on, with no `cluster.sh up`. Each must land, or change nothing, with
+  the root and its children Synced and Healthy. A `FAIL: <what>: not within 420s` prints every
+  Application and the bootstrap's own conditions.
 - **Red at the start-up:** the retry's `kubectl -n argocd get applications` and the step
   `The git server's log` show which Application failed and what it fetched. A
   `repository not found` for our repo is a URL that doesn't come from `repoURL`. An
@@ -2418,33 +2423,43 @@ or nothing at the receiver within 7 minutes (the step prints Alertmanager's Slac
 
 ## Platform bootstrap drift
 
-`scripts/cluster.sh up` applies the Application `argocd/platform-bootstrap`, and nothing
-applies it again: a merge that changes `deploy/argocd/platform-bootstrap.yaml` or
-`root_params` in `cluster.sh` reaches the cluster only at the next `up` (PT-281 waited on
-one, 2026-12-14). Every day at 09:00 (America/Los_Angeles) the CronJob
-`monitoring/bootstrap-check` (PT-286; `deploy/platform/bootstrap-check/`) compares the live
-Application with git's: its spec, less what `cluster.sh` sets per cluster (the revision and
-its values), the repo URL, every parameter `root_params` always passes (with its value where
-git fixes it: `org`, `repoURL`, `components.argocd`) and no parameter it no longer passes.
-What git says is `expected.json` beside it, which `scripts/gen_bootstrap_expected.py` writes
-(CI fails on a stale one). The check reads that one object and changes nothing. It waits up
-to 5 minutes for the API server to answer, on the monotonic clock, so a laptop sleep doesn't
-count. The Job's `activeDeadlineSeconds` counts wall-clock time, sleeps included, so it is
-only a 12-hour backstop: at 600s, a run the laptop slept through failed on the wake with
-`DeadlineExceeded`, having compared nothing (PT-374).
+The Application `argocd/platform-bootstrap` manages itself from git (PT-352; DESIGN, The
+platform chart): a merged change to `deploy/argocd/platform-bootstrap.yaml`, or to the root
+chart's `fixedParameters`, reaches the cluster within a minute or two, with nothing to run.
+What stays the cluster's own is what `scripts/cluster.sh up` wrote: the revision, and in
+`valuesObject` the architecture, the components, a profile and a create step's outputs.
+
+Every day at 09:00 (America/Los_Angeles) the CronJob `monitoring/bootstrap-check` (PT-286;
+`deploy/platform/bootstrap-check/`) compares the live Application with git's: its spec, less
+the cluster's own values, every parameter `root_params` in `cluster.sh` always passes, and no
+parameter it no longer passes. What git says is `expected.json` beside it, which
+`scripts/gen_bootstrap_expected.py` writes (CI fails on a stale one). The check reads that one
+object and changes nothing. It waits up to 5 minutes for the API server to answer, on the
+monotonic clock, so a laptop sleep doesn't count. The Job's `activeDeadlineSeconds` counts
+wall-clock time, sleeps included, so it is only a 12-hour backstop: at 600s, a run the laptop
+slept through failed on the wake with `DeadlineExceeded`, having compared nothing (PT-374).
 
 **The problem:** a failed run is servicemonitor's CronJob problem `bootstrap-check` in
 `monitoring` (`/api/problems`) and `KubeJobFailed`, unless
 [a laptop sleep holds it back](#what-a-laptop-sleep-holds-back). Its log names each
-difference (`parameter org: missing`, `spec.syncPolicy: live ..., git ...`). The fix is a
-person's: the on-call agent proposes it and never runs it.
+difference. The fix is a person's: the on-call agent proposes it and never runs it.
 
 ```sh
 kubectl -n monitoring logs job/$(kubectl -n monitoring get jobs -l app.kubernetes.io/name=bootstrap-check \
   --sort-by=.metadata.creationTimestamp -o name | tail -1 | cut -d/ -f2)   # what differs
-scripts/cluster.sh up                                                    # apply git's bootstrap
-kubectl -n monitoring create job bootstrap-check-$(date +%s) --from=cronjob/bootstrap-check   # check again now
+kubectl -n argocd get application platform-bootstrap -o jsonpath='{.status.sync.status} {.status.sync.revision}{"\n"}{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}{.status.operationState.message}{"\n"}'
 ```
+
+| The log says | Cause | Fix |
+| --- | --- | --- |
+| `spec...`, and the Application is `OutOfSync` or `Unknown` | Git's bootstrap doesn't render or the API server refuses it: the message names the field. The last good spec keeps running, and so do the root and every child | A PR with the correction, or a revert. It lands by itself |
+| `spec...`, and the Application is `Synced` | A field git no longer sets that `cluster.sh` still owns from its last `up`, or a spec that no longer reads `deploy/argocd/root` or no longer syncs, so it can't take its own fix | `scripts/cluster.sh up` from an up-to-date `main` |
+| `parameter <name>: missing` or `no longer passes it` | `root_params` changed what a cluster is asked for, which git can't answer for it | `scripts/cluster.sh up` |
+
+Then check again with `kubectl -n monitoring create job bootstrap-check-$(date +%s) --from=cronjob/bootstrap-check`.
+
+**Turn it off:** `selfManaged: false` in `deploy/argocd/root/values.yaml`, by PR. The
+bootstrap stays as it is, Synced, and from then on only `cluster.sh up` changes it.
 
 A passing run clears the CronJob problem; `KubeJobFailed` stops when the failed Job is gone
 (23 hours, before the next run), or at once with `kubectl -n monitoring delete job <name>`.

@@ -15,8 +15,9 @@ Run from the repository root:
 From deploy/argocd/platform-bootstrap.yaml, its spec as scripts/cluster.sh applies it, less
 what cluster.sh sets per cluster (source.targetRevision, source.helm.valuesObject). From
 platform.yaml, the repo URL. From cluster.sh's root_params, the root parameters: those it
-always passes (each with its value where git fixes it, else null) and those it passes on a
-condition (an `if` line, and `profile`). tests/test_bootstrap_check.py fails on a stale file.
+always passes (null: any value) and, as optional, those it passes on a condition (an `if`
+line, and `profile`) and those git sets itself (the root chart's fixedParameters, org and
+repoURL). tests/test_bootstrap_check.py fails on a stale file.
 """
 
 import argparse
@@ -50,14 +51,19 @@ def expected(root: Path = ROOT) -> dict[str, Any]:
             optional += [name for name, _ in names]
         else:
             required |= {name: None if value == "%s" else value for name, value in names}
+    # Git's own, which the root chart sets over whatever the cluster was passed (PT-352): a
+    # stale copy changes nothing.
+    values = yaml.safe_load((root / "deploy/argocd/root/values.yaml").read_text())
+    git_owned = [p["name"] for p in values["fixedParameters"]] + ["org", "repoURL"]
     # Fail rather than miss one: a parameter left out here is one the check calls stale.
     if "arch" not in required or "revision" not in required:
         raise ValueError("cluster.sh: root_params' printf no longer reads as this parses it")
     for name, var in (("org", "$org"), ("repoURL", "$url")):
         if f'{{name: "{name}", value: {var}, forceString: true}}' not in body:
             raise ValueError(f"cluster.sh: root_params no longer passes {name} as this parses it")
-    required |= {"org": github["org"], "repoURL": url}
-    return {"spec": spec, "repoURL": url, "required": required, "optional": sorted(optional)}
+    required = {name: value for name, value in required.items() if name not in git_owned}
+    optional += git_owned
+    return {"spec": spec, "required": required, "optional": sorted(optional)}
 
 
 def render(root: Path = ROOT) -> str:
