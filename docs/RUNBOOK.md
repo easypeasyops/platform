@@ -1082,9 +1082,10 @@ kubectl -n argocd patch application <name> --type merge -p '{"spec":{"syncPolicy
   restore it, put what should run in git, then `kubectl -n argocd delete application <name>`:
   it has no finalizer, so the app keeps running, and the ApplicationSet recreates the
   Application from git within seconds.
-- **A platform Application.** The root (`platform`) puts a child's spec back, so patch the
-  root first, then the child. To restore both: `scripts/cluster.sh up`, which applies the
-  root as git has it.
+- **A platform Application.** The root (`platform`) puts a child's spec back, and
+  `platform-bootstrap` puts the root's, so patch from the top: `platform-bootstrap`, then
+  `platform`, then the child. To restore them: `scripts/cluster.sh up`, which applies the
+  bootstrap as git has it; the bootstrap then restores the root, and the root the child.
 
 ### Argo CD broke itself
 
@@ -1139,7 +1140,9 @@ node died and prod is below its minimum). It needs cluster-admin. Say so in the 
 channel first:
 
 ```sh
-# 1. Stop Argo CD putting the policy back: auto-sync off on the root, then on the policies.
+# 1. Stop Argo CD putting the policy back: auto-sync off from the top, since each one
+#    restores the next: the bootstrap, the root, then the policies.
+kubectl -n argocd patch application platform-bootstrap --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
 kubectl -n argocd patch application platform --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
 kubectl -n argocd patch application kyverno-policies --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
 # 2. Remove the provenance policy (the webhook follows within seconds).
