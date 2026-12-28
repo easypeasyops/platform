@@ -25,7 +25,9 @@ read -rsp "$tool's OAuth app, client secret (not shown): " secret
 echo
 # One line each, as the store's dotenv takes them, and never the secret as the ID, which the
 # browser shows: GitHub's client IDs are 20 characters, its secrets 40.
-[[ $id =~ ^[A-Za-z0-9._-]{1,39}$ ]] || die "that isn't a client ID; Keychain is unchanged"
+# The number in the app's page address isn't one: GitHub answers the sign-in with a 404.
+[[ $id =~ ^[A-Za-z0-9._-]{1,39}$ && ! $id =~ ^[0-9]+$ ]] \
+  || die "that isn't a client ID (the app's page shows it, as Client ID; not the number in the page's address); Keychain is unchanged"
 [[ $secret =~ ^[A-Za-z0-9_-]{40,}$ ]] || die "that isn't a client secret; Keychain is unchanged"
 
 app_env_to_keychain "$tool-github-login" <(printf 'client-id=%s\nclient-secret=%s\n' "$id" "$secret")

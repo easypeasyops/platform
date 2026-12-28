@@ -300,6 +300,7 @@ def test_the_loader_keeps_the_keys_in_keychain_and_prints_neither(
     [
         ("dex", "Ov23liABCDEFGHIJKLMN", SECRET),
         ("argocd", "", SECRET),
+        ("argocd", "4154411", SECRET),  # the app's number, in its page's address
         ("argocd", "Ov23liABCDEFGHIJKLMN", ""),
         ("argocd", SECRET, "Ov23liABCDEFGHIJKLMN"),
         ("argocd", SECRET, SECRET),
