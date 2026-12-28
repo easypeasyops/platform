@@ -92,7 +92,8 @@ def test_git_s_bootstrap_can_still_take_the_next_change() -> None:
         "namespace": "argocd",
     }
     assert spec["syncPolicy"]["automated"] == {"prune": False, "selfHeal": True}
-    assert "ServerSideApply=true" in spec["syncPolicy"]["syncOptions"]
+    # Alone: Replace=true would write the object without the cluster's own values.
+    assert spec["syncPolicy"]["syncOptions"] == ["ServerSideApply=true"]
 
 
 def test_git_s_values_win_over_stale_ones_and_keep_their_place() -> None:
