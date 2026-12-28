@@ -1433,6 +1433,16 @@ def test_logs_are_kept_for_a_time_and_a_size_that_fit_the_volume() -> None:
     assert size(server["retentionDiskSpaceUsage"]) < size(server["persistentVolume"]["size"])
 
 
+def test_prometheus_keeps_the_slo_window_and_a_size_that_fits_the_volume() -> None:
+    """The SLO rules look back 30 days, so Prometheus keeps that long (PT-393); the size cap,
+    not the age, is what keeps the volume from filling."""
+    values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+    spec = values["prometheus"]["prometheusSpec"]
+    assert spec["retention"] == "30d"
+    claim = spec["storageSpec"]["volumeClaimTemplate"]["spec"]["resources"]["requests"]["storage"]
+    assert (spec["retentionSize"], claim) == ("12GB", "15Gi")  # 12e9 bytes under 15 * 2**30
+
+
 def test_the_project_is_kept_from_git() -> None:
     """The child that syncs the AppProject syncs the very file cluster.sh bootstraps with,
     into the namespace the project lives in."""

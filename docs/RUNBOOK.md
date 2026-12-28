@@ -2291,14 +2291,15 @@ coredns series at all it never fires.
 
 ## Prometheus data
 
-Prometheus keeps 10 days (`retention: 10d`, capped at 12 GB by `retentionSize`) on its own
+Prometheus keeps 30 days (`retention: 30d`, capped at 12 GB by `retentionSize`) on its own
 15Gi volume, `prometheus-kps-prometheus-db-prometheus-kps-prometheus-0` in `monitoring`
 (kind's local-path storage, under the node's disk), so restarts and upgrades keep it.
 Settings: `deploy/kind/monitoring-values.yaml`.
 
 - How far back it goes: `min(prometheus_tsdb_lowest_timestamp)` in Prometheus, in ms.
-- How much it holds: `prometheus_tsdb_storage_blocks_bytes`. About 0.5 GB a day at today's
-  load; past 12 GB the oldest blocks go first, whatever their age.
+- How much it holds: `prometheus_tsdb_storage_blocks_bytes`. About 0.14 GB a day as the
+  laptop is awake (0.24 GB if it never sleeps; 2026-12-28), so about 4 GB for 30 days; past
+  12 GB the oldest blocks go first, whatever their age.
 - Deleting the PVC (or the kind cluster) loses the history; Prometheus starts empty.
 - **Some API server histograms have no buckets.** The API server's scrape drops the
   `_bucket` series of ten histograms no rule or dashboard reads (`kubeApiServer` in the
@@ -2307,7 +2308,8 @@ Settings: `deploy/kind/monitoring-values.yaml`.
   quantile, take the histogram off the list.
 - **An error budget looks back only this far.** The SLO rules' 30-day window
   (`slo:sli_error:ratio_rate30d`, the SLO dashboard's "Error budget remaining") is a rate
-  over the data there is: today the last 10 days at most, less after a cap or a new volume.
+  over the data there is: 30 days once the volume holds them (2027-01-17; it kept 10 days
+  before PT-393), less after a cap or a new volume.
   An incident older than that no longer counts against the budget. The SLO dashboard
   shows how far back the data goes beside the budgets, "Budget looks back" (service chart
   1.3.1 on): `(time() - min(prometheus_tsdb_lowest_timestamp) / 1000) / 86400`, in days,

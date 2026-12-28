@@ -220,14 +220,16 @@ page on one slow request), as a values file the chart ships. A generator because
 are too repetitive to write by hand, and small enough to need no extra binary or CRD. Its
 output's bytes are in every app's goldens, so its dependencies are pinned in the script.
 The window is 30 days (the generator accepts no other: the burn-rate factors assume it),
-but a rule can only look back as far as Prometheus keeps: 10 days, or less once
-`retentionSize` or a fresh volume cuts it (RUNBOOK, Prometheus data). So
+and Prometheus keeps 30 days to match (PT-393). A rule can still only look back as far as
+the data goes: less than 30 days until 2027-01-17 (the retention was 10 days before), and
+again once `retentionSize` or a fresh volume cuts it (RUNBOOK, Prometheus data). Then
 `slo:sli_error:ratio_rate30d`, and the "Error budget remaining" built on it, is the error
 ratio of the days Prometheus has, not of 30: an incident older than that has left the
 budget, which shows it restored. The burn-rate alerts are unaffected (their longest window
-is 3 days). The retention stays at 10 days (PT-27: 30 days of today's series are 17 to
-39 GB on the laptop, by how long it is awake), so the dashboard says what it shows instead:
-"Budget looks back" is the days of data there are, beside the budgets.
+is 3 days). The retention was 10 days while 30 were 17 to 39 GB on the laptop (PT-27);
+after the unused API server histograms were dropped (PT-37) 30 days are about 4 GB, 7 GB
+if the laptop never sleeps. The dashboard still says what it shows: "Budget looks back" is
+the days of data there are, beside the budgets.
 
 On low traffic the budget is a ratio of a handful of requests. Nothing guards it the way
 the alerts' minimum of bad events guards them: aipostit's prod had 25 valid requests in
