@@ -868,7 +868,10 @@ def test_the_provenance_canary_only_asks_as_a_dry_run() -> None:
     assert pod["securityContext"]["runAsNonRoot"] is True
     (container,) = pod["containers"]
     assert re.fullmatch(r"registry\.k8s\.io/kubectl@sha256:[0-9a-f]{64}", container["image"])
-    assert container["args"] == ["create", "--dry-run=server", "-f", "/canary/pod.yaml"]
+    # Its kubeconfig, its timeout and the Job's deadline: tests/test_canary_wait.py (PT-357).
+    bounds = ("--kubeconfig=", "--request-timeout=")
+    asks = [a for a in container["args"] if not a.startswith(bounds)]
+    assert asks == ["create", "--dry-run=server", "-f", "/canary/pod.yaml"]
     assert container["securityContext"] == {
         "allowPrivilegeEscalation": False,
         "capabilities": {"drop": ["ALL"]},
@@ -880,7 +883,6 @@ def test_the_provenance_canary_only_asks_as_a_dry_run() -> None:
     (wait,) = pod["initContainers"]
     assert "@sha256:" in wait["image"]
     assert wait["securityContext"] == container["securityContext"]
-    assert job["activeDeadlineSeconds"] >= 60 + 30  # the wait, then the webhook's timeout
 
     # Its Application: only with the policies and the monitoring stack; the namespace it
     # asks in is "restricted" and labelled as the app whose image it asks for.

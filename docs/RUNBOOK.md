@@ -1176,8 +1176,17 @@ connection, so the run a laptop wake starts doesn't ask before the network is ba
 Kyverno serves again (PT-212: a run 5s before Kyverno was Ready got `failed calling webhook
 ... connect: connection refused`); still unreachable after 60s, the run fails with
 `ghcr.io:443 still unreachable after 60s` or `kyverno-svc.kyverno.svc:443 still unreachable
-after 60s` in that container's log. A run that fails has the API server's answer
-in its log; the Job is gone after 10 minutes, its log stays in the logs:
+after 60s` in that container's log. The ask has 45s a request (`--request-timeout`, which
+a pod's kubectl drops without the kubeconfig in the canary's ConfigMap), past the webhook's
+own 30s, so a webhook that never answers fails the run within about 2 minutes. Both bounds
+run on the monotonic clock, so a laptop sleep doesn't count toward them. The Job's
+`activeDeadlineSeconds` counts wall-clock time, sleeps included, so it is only a 12-hour
+backstop: at 120s, a run the laptop slept through failed on the wake with
+`DeadlineExceeded` (PT-357). A run that fails has the API server's answer in its log, or
+`Client.Timeout exceeded` when the API server itself didn't answer in 45s; the
+Job is gone after 10 minutes, its log stays in the logs. No log and a Job still active: its
+pod can't start (`describe` it), and it holds the next runs back until the backstop. After
+the fix is merged, propose deleting that Job, which keeps its old pod template:
 
 ```sh
 kubectl -n monitoring get cronjob provenance-canary     # LAST SCHEDULE, and jobs below
