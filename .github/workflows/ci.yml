@@ -55,8 +55,9 @@ jobs:
           # an empty stream.
           set -o pipefail
           kc() { scripts/validate-manifests.sh "$@"; }
-          # The secret store External Secrets reads, the restore drills' namespace and the backup copy.
-          kc deploy/secrets deploy/restore-drill deploy/backup-copy
+          # The secret store External Secrets reads, the restore drills' namespace, the backup copy
+          # and Argo CD's GitHub login.
+          kc deploy/secrets deploy/restore-drill deploy/backup-copy deploy/github-login
           # The Kyverno admission policies, a chart rendered with platform.yaml's org (PT-275).
           helm template policies deploy/policies --set "org=$(yq .github.org platform.yaml)" | kc -
           # The platform's root Application and its AppProject, as one document stream.
@@ -77,6 +78,7 @@ jobs:
           # (deploy/argocd/root/).
           helm lint deploy/argocd/platform --set arch=amd64 "${from_platform_yaml[@]}"
           for args in "--set arch=amd64 --set components.argocd=true --set components.apps=true" "--set arch=arm64" \
+            "--set arch=amd64 --set components.argocd=true --set components.githubLogin=true --set githubLogin.adminTeam=x" \
             "--set arch=amd64 --set components.monitoring=false --set components.policies=false --set components.backups=false --set components.metricsServer=false" \
             "--set arch=amd64 --set components.argocd=true --set profile=gke -f deploy/profiles/gke/platform.yaml"; do
             # shellcheck disable=SC2086 # word splitting intended

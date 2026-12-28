@@ -15,7 +15,8 @@ real peak (4875Mi), while summing each container's own peak would count spikes t
 coincide. LIMITS is 120% of the node's allocatable: the platform's limits, summed.
 
 The test renders what test_cpu_budget.py renders (Argo CD and every child Application,
-monitoring on) and sums the memory of the same long-running pods, counted the same way.
+monitoring on), with the GitHub login on for its Dex (PT-382), and sums the memory of the
+same long-running pods, counted the same way.
 
 Over budget? Don't raise it. Measure the new component the same way and size its request,
 or lower another to make room, and say which in the PR. A request below real use only hides
@@ -28,7 +29,7 @@ from typing import Any
 
 import pytest
 
-from tests.test_cpu_budget import _application, _argocd
+from tests.test_cpu_budget import _application
 from tests.test_platform import _render
 
 ALLOCATABLE = 11902
@@ -89,8 +90,9 @@ def _owners(docs: list[dict[str, Any]], kind: str) -> dict[str, float]:
 
 @pytest.mark.integration
 def test_the_platforms_memory_stays_inside_the_laptop_nodes_budget(tmp_path: Path) -> None:
-    docs = {"argocd": _argocd()}
-    for app in _render("components.slack=false"):  # skips without helm
+    docs = {}
+    login = ("components.githubLogin=true", "githubLogin.adminTeam=x")
+    for app in _render("components.slack=false", "components.argocd=true", *login):  # or skips
         docs[app["metadata"]["name"]] = _application(app, tmp_path)
     for kind, budget in (("requests", REQUESTS), ("limits", LIMITS)):
         owners = {f"{a}: {o}": m for a, d in docs.items() for o, m in _owners(d, kind).items()}

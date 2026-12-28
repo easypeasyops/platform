@@ -3,6 +3,8 @@
 {{- $_ := required "org: none set; scripts/cluster.sh passes platform.yaml's github.org" $v.org }}
 {{- $_ = required "repoURL: none set; scripts/cluster.sh passes this repo's URL from platform.yaml" $v.repoURL }}
 {{- $dest := "https://kubernetes.default.svc" }}
+{{- $login := $v.components.githubLogin }}
+{{- if $login }}{{ $_ = required "githubLogin.adminTeam: none set; the GitHub team that is admin in Argo CD and Grafana" $v.githubLogin.adminTeam }}{{ end }}
 
 # --------------------------------------------- wave -2: what the platform may deploy
 ---
@@ -207,9 +209,24 @@ spec:
 {{ include "platform.meta" (dict "name" "argocd" "wave" 0) }}
 spec:
   project: platform
-  {{- include "platform.chartSources" (dict "root" $ "chart" $v.charts.argocd "release" "argocd" "values" "deploy/kind/argocd-values.yaml") | nindent 2 }}
+  {{- include "platform.chartSources" (dict "root" $ "chart" $v.charts.argocd "release" "argocd" "values" "deploy/kind/argocd-values.yaml" "valuesObject" (ternary (include "platform.argocdLogin" $ | fromYaml) dict $login)) | nindent 2 }}
   destination: { server: {{ $dest }}, namespace: argocd }
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
+{{- if $login }}
+---
+# Argo CD's GitHub login's secret (deploy/github-login/, PT-382). Not a source of the argocd
+# Application, whose sync would then wait on it; in the last wave, so a missing secret holds
+# back nothing after it.
+{{ include "platform.meta" (dict "name" "github-login" "wave" 1) }}
+spec:
+  project: platform
+  source:
+    repoURL: {{ $v.repoURL }}
+    targetRevision: {{ $v.revision }}
+    path: deploy/github-login
+  destination: { server: {{ $dest }}, namespace: argocd }
+  {{- include "platform.syncPolicy" (dict) | nindent 2 }}
+{{- end }}
 {{- end }}
 {{- if $v.components.monitoring }}
 ---
@@ -224,6 +241,7 @@ ExternalSecret would wait for good on a password the store doesn't have. */}}
 {{- $secretFiles := list "monitoring.yaml" }}
 {{- if $v.components.slack }}{{ $secretFiles = append $secretFiles "alertmanager-slack.yaml" }}{{ end }}
 {{- if $v.components.grafanaViewer }}{{ $secretFiles = append $secretFiles "grafana-viewer.yaml" }}{{ end }}
+{{- if $login }}{{ $secretFiles = append $secretFiles "grafana-github-login.yaml" }}{{ end }}
 {{- $extra := ternary "deploy/secrets/monitoring.yaml" (printf "deploy/secrets/{%s}" (join "," $secretFiles)) (eq (len $secretFiles) 1) }}
 {{- $noSlack := ternary (dict) (dict "alertmanager" (dict "alertmanagerSpec" (dict "secrets" (list)))) $v.components.slack }}
 {{- /* With components.traces, Grafana's Tempo data source, as a datasources file of its own
@@ -250,6 +268,10 @@ Secret is optional, so a pod never waits on it; without it the container idles. 
 {{- $grafana := get $noSlack "grafana" | default (dict) }}
 {{- $_ := set $grafana "extraContainers" (toYaml (list $container)) }}
 {{- $_ := set $noSlack "grafana" $grafana }}
+{{- end }}
+{{- /* The GitHub login (PT-382): keys of its own, beside the two above. */}}
+{{- if $login }}
+{{- $_ := set $noSlack "grafana" (merge (get $noSlack "grafana" | default (dict)) (include "platform.grafanaLogin" $ | fromYaml)) }}
 {{- end }}
 {{ include "platform.meta" (dict "name" "monitoring" "wave" 0) }}
 spec:
