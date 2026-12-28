@@ -52,7 +52,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: bootstrap-check }
     spec:
-      backoffLimit: 0 # a difference stays until someone runs cluster.sh up: a retry finds it again
+      backoffLimit: 0 # a difference stays until someone fixes it: a retry finds it again
       # The run's real bound is check.py's wait for the API server (REACH_WITHIN, 5 minutes,
       # and one last request), on the monotonic clock, so a laptop sleep doesn't count. This
       # deadline counts wall-clock time, sleeps included: at 600s a run the laptop slept
