@@ -1237,6 +1237,14 @@ def test_no_rule_or_dashboard_reads_an_api_server_series_the_scrape_drops() -> N
     assert {name: m.group() for name, text in readers.items() if (m := dropped.search(text))} == {}
 
 
+def test_grafana_stops_its_old_pod_before_the_new_one_while_it_mounts_a_claim() -> None:
+    """The plugin claim attaches to one node at a time: a rolling update whose new pod lands on
+    another node waits for a volume the old pod still holds, for good (PT-391, on EKS)."""
+    grafana = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())["grafana"]
+    assert any("existingClaim" in v for v in grafana["extraVolumes"])
+    assert grafana["deploymentStrategy"] == {"type": "Recreate"}
+
+
 def test_grafana_reads_the_logs_from_the_store_that_admits_it() -> None:
     """Grafana's data source, the store's Service and the store's NetworkPolicy are three
     values files' worth of names: a rename on one side must fail here, not in Explore."""
