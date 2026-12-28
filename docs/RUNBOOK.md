@@ -1747,7 +1747,7 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | `grafana-admin` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-admin`), or new and saved there; immutable (PT-204) | `monitoring` (Grafana's admin login) |
 | `grafana-viewer` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-viewer`), or new and saved there; immutable (PT-345) | `monitoring` (Grafana's read-only login `viewer`), only where `up` or `install` found it in the store (`components.grafanaViewer`) |
 | `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store; the copy job's `backup-copy` in `backups`, through the `backup-copy` store |
-| `backup-copy` | `cluster.sh up`, from Keychain (`scripts/load-backup-copy.sh`; The backup copy, below) | `backups` (the copy job: the writer's key), through the `backup-copy` store, which no app's namespace may use |
+| `backup-copy` | `cluster.sh up`, from Keychain (`scripts/load-backup-copy.sh`; The backup copy, below) | `backups` (the copy job: the writer's key) and `restore-drill` (the drill from the copy: the reader's key), through the `backup-copy` store, which no app's namespace may use |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
 | `staging-status` | `scripts/load-staging-status-key.sh`, from Keychain or the App's `.pem` (Staging's deploy status, above) | `monitoring` (`staging-status-key`, which no pod mounts: External Secrets makes the token with it), only with `components.stagingStatus` |
 | `<app>` | `new-app.py staging <app> --env-file <dotenv file>`, once its platform PR (which adds the app's store) has merged; without `--env-file`, its last line gives the `scripts/load-app-env.sh <app> <dotenv file>` to run. Either saves the keys in Keychain too; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run `load-app-env.sh` again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
@@ -2632,7 +2632,8 @@ bucket's settings and its objects' names, never their content.
 Every hour, at :43, the CronJob `backups/backup-copy` (`deploy/backup-copy/copy.yaml`) copies
 what the local bucket holds and the copy doesn't yet, each database under the same
 `<ns>/<release>-db`. Folders moved aside (`<ns>-rebuilt-...`, `<ns>-lost-...`) are left out:
-they were copied under their first name. It runs only where the store has its keys
+they were copied under their first name, but for what was archived between the last run and the
+move. It runs only where the store has its keys
 (`components.backupCopy`); until then the backups are on the laptop only.
 
 **Turn it on** (the owner, once, after the foundation is applied: The GCP foundation):
@@ -2674,6 +2675,7 @@ gcloud iam service-accounts keys delete <key id> \
   --iam-account backup-copy-<writer|reader>@<project_id>.iam.gserviceaccount.com
 scripts/load-backup-copy.sh && scripts/cluster.sh up      # then delete the other account's old key too
 kubectl -n backups annotate externalsecret backup-copy force-sync=$(date +%s) --overwrite
+kubectl -n restore-drill annotate externalsecret backup-copy force-sync=$(date +%s) --overwrite
 ```
 
 The reader's key read every database's backups, prod's included. The writer's could read
@@ -2697,6 +2699,39 @@ FROM `<project_id>.billing_export.gcp_billing_export_resource_v1_*`, UNNEST(labe
 WHERE l.key = 'purpose' AND l.value = 'backup-copy'
 GROUP BY 1 ORDER BY 1
 ```
+
+**Restore onto a new laptop.** The laptop, or its disk, is gone. The copy holds everything up
+to its last run. It expires by age, so do this within 90 days of that run: nothing renews it
+once the laptop is gone. On the new laptop, as the owner, from a checkout of this repo with
+the tools (`scripts/install-prereqs.sh`, and `gcloud` and `jq`, which it doesn't install) and
+Docker Desktop running. If the laptop was stolen, first delete its two keys in GCP (the list
+and delete commands in A key leaked, above): nothing here needs them.
+
+```sh
+gcloud auth login && gcloud config set project <project_id>
+gcloud storage ls -l "gs://<project_id>-backup-copy/*/*/base/*/backup.info"   # the newest per database
+scripts/cluster.sh create                    # the cluster and an empty backup bucket
+scripts/fetch-backup-copy.sh                 # copies the copy into it, with your login
+```
+
+Then load what else was in the lost laptop's Keychain: the apps' keys
+(`scripts/load-app-env.sh`, Platform secrets) and the Slack bot token
+(`scripts/load-slack.sh`; without it `up` fails at its end, after the restore). And:
+
+```sh
+scripts/load-backup-copy.sh                  # new keys for the copy
+scripts/cluster.sh up                        # restores each database, as after a rebuild
+kubectl get clusters.postgresql.cnpg.io -A   # each "Cluster in healthy state"
+kubectl -n shortly-prod exec shortly-db-1 -c postgres -- psql -d shortly -tAc 'SELECT count(*) FROM links'
+```
+
+Then delete the lost laptop's keys if you haven't: the older of each account's two
+(`CREATED_AT` in the list). A fetch that was cut
+short: `scripts/fetch-backup-copy.sh --resume`, before `up`. If `up` says a database "has no
+backup", that "only the apps that rendered are restored" or that one was "skipped", that
+database starts empty and its backups stay in the bucket: The backup bucket, A lost database. This hasn't
+been run on a second laptop; the daily drill from the copy (Restore drills) proves the copy
+restores, and `scripts/rebuild-drill.sh` the `up` half.
 
 ## Restore an app database
 
@@ -2786,6 +2821,14 @@ next run; its log's last line says which step failed:
 | `forbidden` | The drill's RBAC (`deploy/restore-drill/restore-drill.yaml`) doesn't allow a step the script now takes | Change them together |
 | `the copy wasn't created`, with `failed calling webhook` | CloudNativePG's webhook didn't answer in 36 tries, about 3 minutes when it refuses and longer when it times out (on a wake the drill and the operator start at once, PT-368). No restore was tried: it says nothing about the backups | `kubectl -n cnpg-system get pods`; once the operator is Ready, run the drill by hand, below |
 | The Job never started a pod | Admission or the image volume (`kubectl -n restore-drill describe job <job>`) | The pod's events |
+
+**From the copy off the laptop** (PT-350). Where the copy is on, `drill-copy-shortly-prod`
+(`deploy/backup-copy/drill.yaml`) restores prod's database at 17:00 from the GCS bucket, with
+the reader's key in Secret `backup-copy`: no backup is read from the laptop's bucket. The
+image, the database's name and its owner still come from the live Cluster. When it fails,
+`DatabaseRestoreDrillFailed` names `copy-shortly-prod` as the database, and its log is read as
+above, with The backup copy in place of the bucket. Its log's last line, when it passes, ends
+`restored from gs://<project_id>-backup-copy/shortly-prod into ...`.
 
 A Cluster `drill-<ns>` left in `restore-drill` (the Job was killed mid-way) is removed by the
 next run; to remove it now, propose `kubectl -n restore-drill delete cluster/drill-<ns>

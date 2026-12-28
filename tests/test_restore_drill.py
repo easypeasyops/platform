@@ -153,3 +153,90 @@ def test_any_other_refusal_is_not_tried_again(tmp_path: Path) -> None:
     assert run.returncode == 1
     assert tries == 1
     assert "denied the request" in run.stderr
+
+
+def _copy_drill() -> dict[str, Any]:
+    docs = yaml.safe_load_all((ROOT / "deploy/backup-copy/drill.yaml").read_text())
+    (cronjob,) = [d for d in docs if d and d["kind"] == "CronJob"]
+    return dict(cronjob)
+
+
+def test_the_copys_drill_restores_prods_database_from_the_copy_alone(tmp_path: Path) -> None:
+    """PT-350: the drill's command, with a fake kubectl that keeps what it creates and a source
+    whose own bucket is the laptop's: nothing of that bucket is in the copy's ObjectStore."""
+    (container,) = _copy_drill()["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+    assert container["command"][:2] == ["bash", "/drill/restore-db.sh"]
+    (tmp_path / "kubectl").write_text(f"""#!/bin/bash
+echo "$*" >>"{tmp_path}/calls"
+case "$*" in
+  *" -f -") cat >"{tmp_path}/created" ;;
+  *destinationPath*) echo -n s3://cnpg-backups/shortly-prod ;;
+  *endpointURL*) echo -n http://seaweedfs.backups.svc:8333 ;;
+  *.spec.imageName*) echo -n postgres@sha256:0 ;;
+  *.status.phase*) echo -n "Cluster in healthy state" ;;
+  *.status.currentPrimary*) echo -n drill-1 ;;
+  *" exec "*) echo public.links ;;
+esac
+""")
+    (tmp_path / "kubectl").chmod(0o755)
+    run = subprocess.run(
+        ["bash", str(SCRIPT), *container["command"][2:]],
+        capture_output=True,
+        text=True,
+        env={"PATH": f"{tmp_path}:{os.environ['PATH']}", "BUCKET": "p-backup-copy"},
+        timeout=60,
+    )
+    assert run.returncode == 0, run.stderr
+    assert "shortly-prod/shortly-db restored from gs://p-backup-copy/shortly-prod" in run.stdout
+    store, cluster = yaml.safe_load_all((tmp_path / "created").read_text())
+    assert store["spec"]["configuration"] == {
+        "destinationPath": "gs://p-backup-copy/shortly-prod",
+        "googleCredentials": {
+            "applicationCredentials": {"name": "backup-copy", "key": "reader.json"}
+        },
+    }
+    (origin,) = cluster["spec"]["externalClusters"]
+    assert origin["plugin"]["parameters"] == {
+        "barmanObjectName": store["metadata"]["name"],
+        "serverName": "shortly-db",
+    }
+    # Not the 16:00 drill's names, whose cleanup would delete this copy and this one that.
+    assert cluster["metadata"]["name"] == "drill-copy-shortly-prod"
+    deletes = [c for c in (tmp_path / "calls").read_text().splitlines() if " delete " in c]
+    assert deletes
+    assert all(" drill-copy-shortly-prod" in c for c in deletes)
+
+
+def test_the_copys_drill_needs_the_bucket(tmp_path: Path) -> None:
+    run = subprocess.run(
+        ["bash", str(SCRIPT), "--drill", "shortly-prod/shortly-db", "--off-laptop"],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"], "KUBECONFIG": str(tmp_path / "none")},
+    )
+    assert run.returncode != 0
+    assert "BUCKET" in run.stderr
+
+
+def test_the_copys_drill_runs_as_the_daily_ones_do() -> None:
+    """The same pod but for its command and the bucket's name, and a name that
+    DatabaseRestoreDrillFailed matches (drill-.+): it has no alert of its own."""
+    copy, daily = _copy_drill(), _drill_cronjob()
+    assert copy["metadata"]["namespace"] == "restore-drill"
+    assert copy["metadata"]["name"] == "drill-copy-shortly-prod"
+    pods = []
+    for cronjob in (copy, daily):
+        spec = cronjob["spec"]
+        (container,) = spec["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+        del container["command"], spec["schedule"]
+        container["env"] = [e for e in container["env"] if e["name"] != "BUCKET"]
+        pods.append(spec)
+    assert pods[0] == pods[1]
+
+
+def test_the_drill_holds_the_readers_key_and_never_the_writers() -> None:
+    docs = yaml.safe_load_all((ROOT / "deploy/backup-copy/drill.yaml").read_text())
+    (es,) = [d for d in docs if d and d["kind"] == "ExternalSecret"]
+    assert es["metadata"]["namespace"] == "restore-drill"
+    assert es["spec"]["secretStoreRef"] == {"kind": "ClusterSecretStore", "name": "backup-copy"}
+    assert {d["remoteRef"]["property"] for d in es["spec"]["data"]} == {"bucket", "reader"}
