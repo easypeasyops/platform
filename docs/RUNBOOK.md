@@ -2496,6 +2496,31 @@ kubectl -n <app>-<env> delete cluster/<release>-db objectstore.barmancloud.cnpg.
   externalsecret/<release>-db-backup networkpolicy/<release>-db podmonitor/<release>-db --ignore-not-found
 ```
 
+## The backup copy
+
+Empty until the copy job runs (PT-350's next PRs): today the backups are on the laptop only.
+
+A second copy of the backups, off the laptop: the GCS bucket `<project_id>-backup-copy`
+(`infra/gcp/foundation/backup-copy.tf`, PT-350), private and encrypted by Google at rest. It
+holds prod's data. Two service accounts reach its objects: `backup-copy-writer` adds and lists
+them, and can't read, overwrite or delete one; `backup-copy-reader` reads them. CI sees the
+bucket's settings and its objects' names, never their content.
+
+A copy is deleted 90 days after it was made, whether or not newer ones arrive: once the
+laptop is lost, that is how long there is to restore from it. To keep the copies longer,
+propose removing the rule (it is back at the next apply of the foundation):
+`gcloud storage buckets update gs://<project_id>-backup-copy --clear-lifecycle`. A deleted
+object can be brought back for 7 days: `gcloud storage restore`.
+
+Its cost is in the billing export under the label `purpose: backup-copy`, a day late:
+
+```sql
+SELECT invoice.month, ROUND(SUM(cost), 4) AS cost
+FROM `<project_id>.billing_export.gcp_billing_export_resource_v1_*`, UNNEST(labels) AS l
+WHERE l.key = 'purpose' AND l.value = 'backup-copy'
+GROUP BY 1 ORDER BY 1
+```
+
 ## Restore an app database
 
 `scripts/restore-db.sh <app> <env>` restores the service chart's database `<app>-db` in
@@ -2799,8 +2824,8 @@ kubectl -n <ns> patch rollout <rollout> --subresource=status --type merge \
 
 `infra/gcp/foundation/` (PT-118) is the GCP project's Terraform: its APIs, the bucket that
 holds Terraform's state, the identity GitHub Actions acts as (Workload Identity Federation,
-no key), the GKE nodes' service account, a monthly budget and the dataset billing exports
-its costs to. Nothing in it touches the laptop cluster. It is
+no key), the GKE nodes' service account, a monthly budget, the dataset billing exports
+its costs to, and the bucket the databases' backups are copied to (The backup copy). Nothing in it touches the laptop cluster. It is
 applied from Emrah's laptop with his own credentials: CI checks the code offline (ci.yml,
 `terraform`) and, once bootstrapped, plans it on every merge to main and weekly
 (`terraform-plan.yml`, which fails on any change: The weekly foundation plan).
@@ -2909,7 +2934,7 @@ scripts/gke-run-cost.sh gh-<run id>-<attempt>   # or no ID: the latest run in th
 
 It also counts what carries no label in the hours the run's labelled usage spans (Cloud
 NAT, the load balancer Kubernetes made, the network): the project holds nothing but runs,
-one at a time. `gke-run-cost.yml` runs it on Wednesdays, for Monday's run, into its
+one at a time, and the databases' copy (The backup copy), a fraction of a cent an hour. `gke-run-cost.yml` runs it on Wednesdays, for Monday's run, into its
 summary. In the BigQuery console, the labelled part alone:
 
 ```sql
@@ -2933,6 +2958,7 @@ export TF_VAR_github_repository_id=$(gh api "repos/$TF_VAR_github_repository" --
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
 terraform init -migrate-state                # the bucket's state into ./terraform.tfstate
 gcloud storage rm --all-versions --recursive "gs://<project_id>-tfstate/**"
+gcloud storage rm --recursive "gs://<project_id>-backup-copy/**"   # the databases' only copy off the laptop
 terraform destroy                            # the budget too (the billing account's), and the billing export's dataset
 rm backend_override.tf terraform.tfstate*
 gcloud projects delete <project_id>          # what is left in it; undo within 30 days

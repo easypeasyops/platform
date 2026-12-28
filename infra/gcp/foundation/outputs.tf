@@ -42,3 +42,8 @@ output "ci_plan_service_account" {
   description = "The read-only account a pull request's plan acts as (repository variable GCP_CI_PLAN_SERVICE_ACCOUNT)."
   value       = google_service_account.ci_plan.email
 }
+
+output "backup_copy_bucket" {
+  description = "The bucket the databases' backups are copied to (RUNBOOK.md, The backup copy)."
+  value       = google_storage_bucket.backup_copy.name
+}

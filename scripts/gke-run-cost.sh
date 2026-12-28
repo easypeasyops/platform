@@ -7,8 +7,8 @@
 # The run's cost by service, before and after credits, in two parts: what carries its
 # run-id label (the cluster, its node and disks, the backup bucket, the secrets), and what
 # is billed with no label in the hours its labelled usage spans (Cloud NAT, the load
-# balancer Kubernetes made, the network): the project holds nothing but runs, one at a
-# time (DESIGN.md, The GKE run). The export lags about a day, so a run shows up the day
+# balancer Kubernetes made, the network): the project holds only runs, one at a
+# time, and the databases' copy (DESIGN.md, The GKE run). The export lags about a day, so a run shows up the day
 # after. Without the dataset, the export's table or the run in it yet, it says so and exits 0.
 set -euo pipefail
 

@@ -45,17 +45,21 @@ resource "google_project_iam_member" "ci" {
   member  = google_service_account.ci.member
 }
 
-# Buckets: the run's backup bucket, and its IAM for the backup pods. Every bucket but the
-# state bucket, whose objects (the state, its lock) CI reads and writes, but which it can't
-# delete or reconfigure.
+# Buckets: the run's backup bucket, and its IAM for the backup pods. Every bucket but two:
+# the state bucket, whose objects (the state, its lock) CI reads and writes, but which it
+# can't delete or reconfigure, and the databases' copy, whose content it can't reach
+# (backup-copy.tf).
 resource "google_project_iam_member" "ci_buckets" {
   project = var.project_id
   role    = "roles/storage.admin"
   member  = google_service_account.ci.member
 
   condition {
-    title      = "not-the-state-bucket"
-    expression = "!(resource.name == 'projects/_/buckets/${google_storage_bucket.state.name}' || resource.name.startsWith('projects/_/buckets/${google_storage_bucket.state.name}/'))"
+    title = "not-the-state-or-copy-bucket"
+    expression = join(" && ", [
+      for bucket in [google_storage_bucket.state.name, google_storage_bucket.backup_copy.name] :
+      "!(resource.name == 'projects/_/buckets/${bucket}' || resource.name.startsWith('projects/_/buckets/${bucket}/'))"
+    ])
   }
 }
 

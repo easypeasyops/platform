@@ -66,7 +66,7 @@ cloud_bucket_has() { [[ -n "$(gcloud storage ls "$1/" 2>/dev/null)" ]]; }
 # forwarding rules, buckets), and what Kubernetes made since <since> (RFC 3339), which
 # carries no label: forwarding rules and disks whose description names a Kubernetes object.
 # A refused list fails it (pipefail), rather than reading as
-# nothing left. The project holds nothing but runs (DESIGN.md, The GKE run), one at a time (the
+# nothing left. Besides the databases' copy, the project holds only runs, one at a time (the
 # workflow's concurrency group).
 # shellcheck disable=SC2034 # read by scripts/cloud-run.sh
 CLOUD_LEFTOVER_KINDS="cluster, disk, address, forwarding rule or bucket"
