@@ -710,6 +710,11 @@ jobs:
       - name: test infra/aws/foundation
         run: terraform -chdir=infra/aws/foundation test
 
+      # The GCP foundation's: who reaches the databases' copy, and how long it keeps them
+      # (tests/backup-copy.tftest.hcl). A root too.
+      - name: test infra/gcp/foundation
+        run: terraform -chdir=infra/gcp/foundation test
+
   # The one required status check (ruleset main-rules requires `ci` only). It passes when
   # every job above passed, so jobs can be split, renamed or added without a ruleset change.
   # Add a new job to `needs` or it isn't gating anything. Five jobs may be skipped:
