@@ -2668,7 +2668,7 @@ database's namespace and `cluster` its Cluster (`<release>-db`). Rules:
 | --- | --- | --- |
 | The operator's pod is there, not Ready or in a crash loop | Its logs say; OOMKilled shows in `kubectl -n cnpg-system describe pod` (its limit is in `deploy/kind/cloudnative-pg-values.yaml`) | Propose `kubectl -n cnpg-system rollout restart deploy/cloudnative-pg` |
 | No operator pod at all | The `cloudnative-pg` Application | `kubectl -n argocd get application cloudnative-pg`; An Application that won't sync, above |
-| No Backup objects since a certain time | The operator was down (a sleep alone raises no alert: the next backup comes within about an hour of the wake) | The ScheduledBackup catches up at its next run; the alert clears with the next backup |
+| No Backup objects since a certain time | The operator was down (a sleep alone raises no alert: an hourly backup comes within about an hour of the wake) | The ScheduledBackup catches up at its next run; the alert clears with the next backup |
 | Backups there, phase `failed` | The bucket, its keys, or the plugin: the Backup's description names it | The backup bucket, above; `kubectl -n cnpg-system logs deploy/plugin-barman-cloud --tail=50`; an expired certificate between the two is cert-manager alerts, above |
 | Backups `completed`, and the alert stays | The ObjectStore's status isn't updated, which is what the metric reads | `kubectl -n <ns> get objectstore <release>-db -o jsonpath='{.status}'`; the plugin's sidecar in the instance: `kubectl -n <ns> logs <release>-db-1 -c plugin-barman-cloud --tail=50` |
 
