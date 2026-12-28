@@ -1,24 +1,21 @@
-# Pinned versions only stay safe if something bumps them. Dependabot opens PRs; CI decides
-# whether they're safe to merge.
+# Off since PT-383: Renovate updates all of this (renovate.json5), so every
+# open-pull-requests-limit is 0 and no update gets two PRs. This file goes once Renovate has
+# opened a PR of each kind; until then, removing the limits is the way back.
 #
 # A release waits before its PR opens (cooldown, PT-190): minor and patch PRs merge on a
 # green ci with no review unless they add a package to a lockfile, the root uv.lock
 # included (PT-211, dependabot-auto-merge.yml), and a compromised release
-# (tj-actions/changed-files, March 2025) is usually found and pulled within days. Security
-# updates don't wait: cooldown doesn't apply to them.
+# (tj-actions/changed-files, March 2025) is usually found and pulled within days.
 #
 # The reusable workflows are what app repos call (pinned by this repo's commit SHA), so a
 # bump here reaches an app only when that app moves its pin.
-#
-# Not covered by Dependabot: the tool images ci.yml runs with `docker run` (kubeconform,
-# actionlint) and the upstream charts the platform chart pins by digest in
-# deploy/argocd/platform/values.yaml. Renovate bumps those (renovate.json5).
 version: 2
 updates:
   - package-ecosystem: github-actions # bumps the pinned SHAs (and their # vX comments)
     directories: [/, /.github/actions/*] # the workflows, and the local actions (setup-gke)
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
     groups:
@@ -35,6 +32,7 @@ updates:
     directories: [/, /tools/*]
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
     groups:
@@ -48,5 +46,6 @@ updates:
     directories: [/tools/*]
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7

@@ -1,9 +1,17 @@
-// Renovate bumps the pins Dependabot can't read (dependabot.yaml has the rest): it opens a PR
-// when one of them has a new release, and CI decides whether it's safe to merge.
+// Renovate alone bumps the platform's pins (PT-383): it opens a PR when one of them has a new
+// release, and CI decides whether it's safe to merge.
 //
-// Only the regex managers below and the Terraform ones (infra/: its providers with their
-// .terraform.lock.hcl, and tflint's plugins) run. Renovate's other managers stay off, so the
-// pinned GitHub Actions keep one bumper (Dependabot), not two.
+// Only these managers run: the regex ones below, the Terraform ones (infra/: its providers
+// with their .terraform.lock.hcl, and tflint's plugins), the pinned GitHub Actions, uv's
+// projects (pep621: the root's and tools/<tool>/'s) and the Dockerfiles' base images. Nothing
+// bumps the tool versions passed to an action (Helm's, gcloud's, Trivy's), ci.yml's registry
+// image or the scripts' inline dependencies.
+//
+// A minor or patch update of an action or a Python package, and a base image's new digest,
+// merge on a green ci with no review, unless they add a package to a lockfile. Renovate must
+// not merge them itself (no `automerge`): a merge by its token starts the workflows a push to
+// main starts, and for an action in gke-e2e.yml, eks-e2e.yml or cloud-run.yml that is a paid
+// cloud run. dependabot-auto-merge.yml merges them with GITHUB_TOKEN, which starts none.
 //
 // Upstream bumps never merge on their own: a chart bump reaches the cluster, prod included,
 // on merge, so a person reads the upstream release notes first. A chart's comment in
@@ -11,12 +19,12 @@
 // see that, so update it in the bump PR. Their minor and patch updates come in one PR a
 // week, together.
 //
-// A major update, upstream or an app's pin, opens no PR until a person ticks it on the
-// Dependency Dashboard: it can break things, so someone decides when to take it on.
+// A major update of anything opens no PR until a person ticks it on the Dependency
+// Dashboard: it can break things, so someone decides when to take it on.
 //
-// An upstream release is a week old before its PR opens (minimumReleaseAge, PT-190), as in
-// dependabot.yaml: a compromised release is usually found and pulled within days. Not the
-// apps' pins: the service chart is ours, released and signed here.
+// A release is a week old before its PR opens (minimumReleaseAge, PT-190): a compromised
+// release is usually found and pulled within days (tj-actions/changed-files, March 2025).
+// Not the apps' pins: the service chart is ours, released and signed here.
 //
 // The apps' service chart pins (apps/<app>/envs/<env>.yaml) move on their own, one PR per
 // env file, never grouped, so staging and prod stay apart. A new service/vX.Y.Z release
@@ -26,7 +34,7 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended", "schedule:weekly"],
-  enabledManagers: ["custom.regex", "terraform", "tflint-plugin"],
+  enabledManagers: ["custom.regex", "terraform", "tflint-plugin", "github-actions", "pep621", "dockerfile"],
   customManagers: [
     {
       // The upstream charts the platform chart pins: version and digest move together.
@@ -125,6 +133,7 @@
     {
       // The upstream charts, the tool images, and Terraform's providers and tools: minor and
       // patch updates in one PR.
+      matchManagers: ["custom.regex", "terraform", "tflint-plugin"], // not the workflows' actions
       matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", ".github/workflows/cloud-run.yml", "infra/**"],
       matchUpdateTypes: ["minor", "patch"],
       groupName: "upstream minor and patch",
@@ -134,13 +143,60 @@
       dependencyDashboardApproval: true,
     },
     {
-      // Upstream only (every file but the apps' pins). A release with no timestamp (some
-      // OCI charts give none) isn't held: the wait can't be measured, and holding it would
-      // hold that chart for good. "strict": no PR until the release is old enough.
+      // Upstream only. A release with no timestamp (some OCI charts give none) isn't held:
+      // the wait can't be measured, and holding it would hold that chart for good. "strict":
+      // no PR until the release is old enough.
+      matchManagers: ["custom.regex", "terraform", "tflint-plugin"], // not the workflows' actions
       matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", ".github/workflows/cloud-run.yml", "infra/**"],
       minimumReleaseAge: "7 days",
       minimumReleaseAgeBehaviour: "timestamp-optional",
       internalChecksFilter: "strict",
+    },
+    {
+      // Actions, Python packages and base images. These can merge with no review, so a release
+      // whose age nothing says is held on the Dependency Dashboard until a person ticks it:
+      // the uv image, as only Docker Hub dates its tags. A base image's digest is as old as
+      // the tag's last push.
+      matchManagers: ["github-actions", "pep621", "dockerfile"],
+      minimumReleaseAge: "7 days",
+      minimumReleaseAgeBehaviour: "timestamp-required",
+      internalChecksFilter: "strict",
+    },
+    // The three groups dependabot-auto-merge.yml merges, by the branch a group's name gives.
+    // What is in none of them waits for a person: an action's digest that moves under the same
+    // version (someone repointed the tag), a base image's new tag (another Python).
+    {
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "actions minor and patch",
+    },
+    {
+      matchManagers: ["pep621"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "python minor and patch",
+    },
+    {
+      matchManagers: ["dockerfile"],
+      matchUpdateTypes: ["digest"],
+      groupName: "base image digests",
+    },
+    {
+      // Locks the very release that was looked up and is a week old. With "bump", uv takes the
+      // newest one; with the default, an update inside a `>=` range never opens a PR.
+      matchManagers: ["pep621"],
+      rangeStrategy: "update-lockfile",
+    },
+    {
+      // The Python a project supports is a choice, not an update.
+      matchManagers: ["pep621"],
+      matchDepTypes: ["requires-python"],
+      enabled: false,
+    },
+    {
+      // The actions alone, not the tool versions passed to them or a job's service images.
+      matchManagers: ["github-actions"],
+      matchDepTypes: ["!action"],
+      enabled: false,
     },
     {
       // Envoy Gateway pushes every release under two tags (v1.9.2 and 1.9.2): stay on the v one.

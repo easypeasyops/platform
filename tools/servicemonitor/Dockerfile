@@ -5,7 +5,7 @@
 # it runs as UID 10001 (the chart's runAsUser), writes nothing to its filesystem (the chart
 # mounts the root read-only) and handles SIGTERM (exec-form CMD).
 #
-# Base images are pinned by digest (tags move); Dependabot bumps the digests. Keep the two
+# Base images are pinned by digest (tags move); Renovate bumps the digests. Keep the two
 # FROM lines identical so builder and runtime share one Python.
 
 # ---------------------------------------------------------------------------- builder
@@ -36,7 +36,7 @@ FROM python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3
 # Temporary: zlib1g, libzstd1, OpenSSL, glibc and shadow come up to Debian's security fixes
 # (CVE-2026-85091, CVE-2026-124851, CVE-2026-107494, CVE-2026-124709, CVE-2026-136270,
 # CVE-2026-150246) before apt goes, because the base image isn't rebuilt with them yet. Drop
-# each once Dependabot moves the digest to an image that has zlib1g
+# each once Renovate moves the digest to an image that has zlib1g
 # 1:1.3.dfsg+really1.3.1-1+deb13u1, libzstd1 1.5.7+dfsg-1+deb13u1, libssl3t64 3.5.10-1~deb13u1,
 # libc6 2.41-12+deb13u6 and login.defs/passwd 1:4.17.5-0+deb13u1.
 RUN groupadd --system --gid 10001 app \

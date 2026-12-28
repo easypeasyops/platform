@@ -1,24 +1,32 @@
 name: Dependabot auto-merge
 
-# Dependabot opens the PRs (dependabot.yaml) but has no auto-merge of its own: this turns on
-# squash auto-merge for its PRs, so they merge once `ci` passes. A major update (its inputs,
-# behaviour or API can change) stays for a person to merge. A base image digest bump has no
-# semver update type and merges like a patch.
+# Turns on squash auto-merge for the updates that need no review, so they merge once `ci`
+# passes: Renovate's minor and patch updates of actions and Python packages, and its base image
+# digests (renovate.json5, PT-383). Dependabot's go the same way until its config is deleted.
+# Everything else waits for a person, but the apps' chart pins, which Renovate merges itself.
+#
+# Renovate's PRs are told apart by their branch, whose name only renovate.json5 writes: a PR's
+# title and body carry text from the packages' release notes. A major is never on one of these.
 #
 # A bump can also pull in a package new to the tree, often a transitive one nobody chose
-# (PT-211). On a Dependabot or Renovate PR, scripts/dependency-diff.py lists what the change
-# adds, removes and changes in each lockfile (uv.lock, .terraform.lock.hcl) as a comment on
-# the PR. A Dependabot PR that adds a package isn't auto-merged: it waits for Emrah. Renovate
-# auto-merges only the apps' chart pins (renovate.json5), which touch no lockfile.
+# (PT-211). scripts/dependency-diff.py lists what the change adds, removes and changes in each
+# lockfile (uv.lock, .terraform.lock.hcl) as a comment on the PR. One that adds a package isn't
+# auto-merged: it waits for Emrah. Auto-merge goes off before each push is checked and on only
+# after, so a check that fails leaves it off.
 #
-# The merge is made with GITHUB_TOKEN, so it starts no workflow: ci.yml's run on main is
-# skipped for these merges. That run publishes nothing; the PR's own run is the gate.
+# The merge is made with GITHUB_TOKEN, so it starts no workflow: not ci.yml's run on main, which
+# publishes nothing (the PR's own run is the gate), and not a paid cloud run (gke-e2e.yml and
+# eks-e2e.yml start on a push that changes them). Never another token here.
 on:
   pull_request:
 
 permissions:
   contents: write # merge the PR
   pull-requests: write # turn on its auto-merge, and comment the dependency diff
+
+concurrency: # one push at a time: a newer one's check replaces an older one's
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   auto-merge:
@@ -27,7 +35,15 @@ jobs:
     env:
       PR_URL: ${{ github.event.pull_request.html_url }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The PRs this workflow merges: renovate.json5's three groups, and Dependabot's.
+      MERGES: ${{ github.event.pull_request.user.login == 'dependabot[bot]' || contains(fromJSON('["renovate/actions-minor-and-patch", "renovate/python-minor-and-patch", "renovate/base-image-digests"]'), github.event.pull_request.head.ref) }}
     steps:
+      - name: Turn off auto-merge until this push is checked
+        if: env.MERGES == 'true'
+        run: |
+          on=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')
+          if [ "$on" = true ]; then gh pr merge --disable-auto "$PR_URL"; fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2 # the merge commit and main as it was
@@ -59,16 +75,11 @@ jobs:
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
 
       - name: Turn on auto-merge
+        # On a Renovate PR `meta` is skipped and its output empty: its majors aren't in MERGES.
         if: >-
-          github.event.pull_request.user.login == 'dependabot[bot]'
+          env.MERGES == 'true'
           && steps.meta.outputs.update-type != 'version-update:semver-major'
           && steps.diff.outputs.added == '0'
-        run: gh pr merge --auto --squash "$PR_URL"
-
-      - name: Turn off auto-merge (a new package)
-        if: github.event.pull_request.user.login == 'dependabot[bot]' && steps.diff.outputs.added != '0'
-        run: |
-          # An earlier push to this PR may have turned it on.
-          if [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
-            gh pr merge --disable-auto "$PR_URL"
-          fi
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
