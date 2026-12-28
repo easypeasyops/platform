@@ -3452,11 +3452,23 @@ reaper deletes it after 3 hours: destroy it within that.
   `elbv2.k8s.aws/cluster=platform-<run>`) or `volume` (EBS CSI's, tag `run-id`).
   *Nothing left in the cloud*: everything tagged `run-id=<run>`, the controllers' resources
   and the backup bucket, by kind and ID. Anything left is costing money: clean up now.
-- **Clean up by hand**, with the run's ID from its log (`RUN_ID`), on the laptop's AWS
-  credentials (The AWS foundation, above):
+- **Clean up by hand**, on the laptop's AWS credentials (The AWS foundation, above). A
+  cluster a CI run made admits only CI's role, so the laptop's `kubectl` is refused ("the
+  server has asked for the client to provide credentials", 2026-12-27) and can't `drain` it
+  (PT-309). Let the reaper take the run: it needs the aws CLI only. It takes every run in the
+  account, so only with no other run up:
 
   ```sh
   export AWS_REGION=$(yq -r .aws.region platform.yaml)   # the project's one region (PT-276)
+  export STATE_BUCKET=<account_id>-tfstate REAP_AFTER_HOURS=0
+  scripts/cloud-run.sh eks reap --dry-run   # lists what it would delete
+  scripts/cloud-run.sh eks reap             # deletes it; red when it deleted something
+  scripts/cloud-run.sh eks leftovers $RUN - # RUN: the run's ID from its log (`RUN_ID`)
+  ```
+
+  A cluster made from the laptop admits it: drain and destroy that one.
+
+  ```sh
   aws eks update-kubeconfig --name platform-$RUN && scripts/cloud-run.sh eks drain $RUN
   cd infra/aws/eks
   terraform init -reconfigure -backend-config=bucket=<account_id>-tfstate \
@@ -3468,9 +3480,7 @@ reaper deletes it after 3 hours: destroy it within that.
   If the cluster is already gone, skip the drain. A security group or network interface the
   controller left blocks deleting the VPC: delete what `leftovers` names
   (`aws elbv2 delete-load-balancer`, `aws ec2 delete-security-group`, `aws ec2
-  delete-volume`), then `destroy` again. Or let the reaper take the whole run:
-  `STATE_BUCKET=<account_id>-tfstate REAP_AFTER_HOURS=0 scripts/cloud-run.sh eks reap
-  --dry-run` lists every run's, drop `--dry-run` to delete (only with no other run up).
+  delete-volume`), then `destroy` again.
 - **The reaper** (`eks-reaper.yml`) runs when an EKS run ends, every 3 hours at :53 as a
   backstop (GitHub drops most of those slots), and by hand (PT-203). It deletes, by the aws CLI alone,
   every run that began more than 3 hours ago, a run's age being its oldest cluster, NAT gateway, volume, secret,
