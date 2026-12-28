@@ -1440,7 +1440,7 @@ def test_prometheus_keeps_the_slo_window_and_a_size_that_fits_the_volume() -> No
     spec = values["prometheus"]["prometheusSpec"]
     assert spec["retention"] == "30d"
     claim = spec["storageSpec"]["volumeClaimTemplate"]["spec"]["resources"]["requests"]["storage"]
-    assert (spec["retentionSize"], claim) == ("12GB", "15Gi")  # 12e9 bytes under 15 * 2**30
+    assert (spec["retentionSize"], claim) == ("12GB", "15Gi")  # Prometheus reads GB as GiB
 
 
 def test_the_project_is_kept_from_git() -> None:
