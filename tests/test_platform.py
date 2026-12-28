@@ -1242,7 +1242,11 @@ def test_grafana_stops_its_old_pod_before_the_new_one_while_it_mounts_a_claim() 
     another node waits for a volume the old pod still holds, for good (PT-391, on EKS)."""
     grafana = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())["grafana"]
     assert any("existingClaim" in v for v in grafana["extraVolumes"])
-    assert grafana["deploymentStrategy"] == {"type": "Recreate"}
+    # Surge 0, not Recreate: an existing Deployment can't be switched to Recreate by an apply.
+    assert grafana["deploymentStrategy"] == {
+        "type": "RollingUpdate",
+        "rollingUpdate": {"maxSurge": 0, "maxUnavailable": 1},
+    }
 
 
 def test_grafana_reads_the_logs_from_the_store_that_admits_it() -> None:
