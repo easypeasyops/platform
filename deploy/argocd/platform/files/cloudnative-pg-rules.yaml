@@ -32,9 +32,16 @@ groups:
         # (kept as exported_namespace, since `namespace` is set for the route) and the pod's
         # name without the instance number. Every instance reports the same value; 0 means
         # no backup yet, which is as old as it gets.
-        # 24 hours: the service chart's default schedule is hourly, an app may choose up to
-        # daily, and a laptop that slept catches up at the next run. WAL is archived
-        # continuously, so until then a restore is slower, not impossible.
+        # 24 hours for every database, not a multiple of its own schedule (PT-337): the
+        # service chart's default is hourly, an app may choose up to daily, and PromQL can't
+        # turn a cron expression into an interval. WAL is archived continuously and backups
+        # are kept 7 days, so a day without a base backup makes a restore slower, not
+        # impossible; what would make it impossible warns within minutes (the operator, the
+        # plugin, archiving: the alerts beside this one).
+        # A backup late because the laptop slept is no news: the next one came up to 64
+        # minutes after the wake (2026-12-19), longer than the `for`, so the sleep signal
+        # holds the alert back (platform:slept_last_3h, PT-266). One that stopped warns
+        # about 3h15 after the wake, or in the first such stretch awake.
         expr: |-
           time() - max by (exported_namespace, cluster) (
             label_replace(
@@ -42,6 +49,8 @@ groups:
               "cluster", "$1", "pod", "(.+)-[0-9]+"
             )
           ) > 24 * 3600
+          unless on ()
+          platform:slept_last_3h == 1
         for: 1h
         labels:
           severity: warning
