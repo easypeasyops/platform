@@ -1772,13 +1772,36 @@ wait of hours that the laptop half-sleeps through can end past the 50-minute dea
 (PT-99: aipostit's daily purges, 2026-11-17 and 18). Run it by hand if it matters
 (`kubectl -n <ns> create job <name>-now --from=cronjob/<cronjob>`).
 
-**A run missed while the laptop slept** raises nothing (PT-266): the run after the wake
-clears it. The signal is `platform:slept_last_3h` (`deploy/argocd/platform/files/prometheus-rules.yaml`),
+### What a laptop sleep holds back
+
+A job that failed, ran late or didn't run because the laptop slept is no news: its next run
+says whether anything is wrong (PT-266, PT-354). Alertmanager's inhibit rules hold these alerts
+back, in one list (`inhibit_rules`, `deploy/kind/monitoring-values.yaml`):
+
+| Held back | For how long |
+| --- | --- |
+| `DatabaseBackupTooOld`, `KubeJobNotCompleted`, `ShortlyBackupNotRunning` | While the signal is 1 |
+| `KubeJobFailed`, `CronJobLastRunFailed`, `DatabaseRestoreDrillFailed` | While the signal is 1; and, for a Job that failed as the laptop slept or within 30 minutes of the wake, as long as that Job is kept |
+| `CronJobRunMissed`, shortly's `ShortlyCleanupNotRunning` | While the signal is 1, in their own expressions |
+
+The signal is `platform:slept_last_3h` (`deploy/argocd/platform/files/prometheus-rules.yaml`),
 1 when the laptop slept 45 minutes or more in the last 3 hours: a sleep leaves a hole in
-Prometheus's scrapes of itself. An app's own alert on a job that didn't run can use it too:
-add `unless on () platform:slept_last_3h == 1` to its expression. A Prometheus restart or a
-new cluster counts as a sleep for 2h15m. A CronJob stuck before the sleep resolves on the
-wake and fires again about 2.5 hours later.
+Prometheus's scrapes of itself. So it stays 1 for up to 2h15m after a wake, and longer if the
+laptop keeps dozing. A Prometheus restart or a new cluster counts as a sleep for 2h15m. The
+Jobs are `platform:job_failed_in_sleep`, where a sleep of 5 minutes is enough: a Job's deadline
+counts wall-clock time, so a short one can fail it. `LaptopSleptInhibitor` and
+`JobFailedInSleepInhibitor` (severity `none`, never sent) carry the two to Alertmanager.
+
+- **What it costs:** a real failure while the signal is 1 is reported once it clears, about 3
+  hours late. One within 30 minutes of a wake is never reported for that Job; the CronJob's
+  next run fails again and is. A Job run by hand has no next run: look at it yourself.
+- **Never held back:** a page or a critical alert, and an alert about something down now.
+  `ProvenanceCanaryFailing` counts as that (new pods may be refused); its next run, within 15
+  minutes of the wake, clears it.
+- **Is an alert held back now?** http://alertmanager.localhost:8090, Inhibited; or the two
+  helper alerts in Prometheus.
+- **A new alert on a job** goes on the list. An app's own rule can use the signal instead: add
+  `unless on () platform:slept_last_3h == 1` to its expression.
 
 ## External Secrets alerts
 

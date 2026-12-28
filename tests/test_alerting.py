@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -275,6 +276,11 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
             ["alertname=CronJobRunFailedInhibitor", "namespace=shortly-prod", "severity=none"],
             "null",
         ),
+        (["alertname=LaptopSleptInhibitor", "severity=none"], "null"),
+        (
+            ["alertname=JobFailedInSleepInhibitor", "namespace=shortly-prod", "severity=none"],
+            "null",
+        ),
         (["alertname=KubeJobFailed", "namespace=shortly-prod", "severity=warning"], "apps"),
         # An app not listed in the `apps` routes (no channels in Slack yet: PT-235) keeps
         # its alerts in Alertmanager, so no send fails.
@@ -447,6 +453,144 @@ def test_alerts_route_to_the_right_receiver(
         f"--verify.receivers={receiver}", *labels,
     )  # fmt: skip
     assert result.returncode == 0, f"{labels} -> {result.stdout.strip()}, want {receiver}"
+
+
+Labels = dict[str, str]
+SLEPT = {"alertname": "LaptopSleptInhibitor", "severity": "none"}
+# A Job that failed in a sleep, as JobFailedInSleepInhibitor names it (its own namespace).
+RUN = {"namespace": "shortly-prod", "job_name": "shortly-cleanup-1"}
+DRILL = {"namespace": "restore-drill", "job_name": "drill-shortly-prod-1"}
+RUN_FAILED = {"alertname": "JobFailedInSleepInhibitor", "severity": "none", **RUN}
+DRILL_FAILED = {"alertname": "JobFailedInSleepInhibitor", "severity": "none", **DRILL}
+
+
+def _alert(name: str, severity: str, **labels: str) -> Labels:
+    return {"alertname": name, "severity": severity, **labels}
+
+
+# Every alert that says a job failed, ran late or didn't run, with the labels it fires with:
+# what a sleep holds back (PT-354). CronJobRunMissed and shortly's ShortlyCleanupNotRunning
+# read platform:slept_last_3h in their own expressions.
+SLEEP_HOLDS_BACK = [
+    _alert("CronJobLastRunFailed", "ticket", cronjob="shortly-cleanup", **RUN),
+    _alert("DatabaseBackupTooOld", "warning", namespace="cnpg-system",
+           exported_namespace="shortly-prod", cluster="shortly-db"),
+    _alert("DatabaseRestoreDrillFailed", "warning", namespace="cnpg-system",
+           exported_namespace="shortly-prod", job_name=DRILL["job_name"]),
+    _alert("KubeJobFailed", "warning", namespace="monitoring", job_name="chaos-drill-1"),
+    _alert("KubeJobNotCompleted", "warning", namespace="monitoring", job_name="chaos-drill-1"),
+    _alert("ShortlyBackupNotRunning", "ticket", namespace="shortly-prod"),
+]  # fmt: skip
+HELD = [
+    *[([SLEPT], alert) for alert in SLEEP_HOLDS_BACK],
+    # The signal is 0 (a short sleep, or 2h15m after a long one): each failed Job's own.
+    ([RUN_FAILED], _alert("KubeJobFailed", "warning", **RUN)),
+    ([RUN_FAILED], _alert("CronJobLastRunFailed", "ticket", **RUN)),
+    ([DRILL_FAILED], _alert("DatabaseRestoreDrillFailed", "warning", namespace="cnpg-system",
+                            job_name=DRILL["job_name"])),
+]  # fmt: skip
+SENT = [
+    # Awake: nothing holds any of them back.
+    *[([], alert) for alert in SLEEP_HOLDS_BACK],
+    # Another Job than the one that failed in the sleep.
+    ([RUN_FAILED], _alert("KubeJobFailed", "warning", namespace="shortly-prod", job_name="x")),
+    (
+        [RUN_FAILED],
+        _alert("KubeJobFailed", "warning", namespace="shortly-staging", job_name=RUN["job_name"]),
+    ),
+    ([RUN_FAILED], _alert("DatabaseRestoreDrillFailed", "warning", job_name=RUN["job_name"])),
+    # Down now, or a page: said whatever the laptop did.
+    ([SLEPT], _alert("ShortlyBackupNotRunning", "page", namespace="shortly-prod")),
+    ([SLEPT], _alert("KubeJobFailed", "critical", namespace="monitoring", job_name="x")),
+    ([SLEPT], _alert("ShortlyDown", "page", namespace="shortly-prod")),
+    ([SLEPT], _alert("CloudNativePGOperatorDown", "warning", namespace="cnpg-system")),
+    ([SLEPT], _alert("DatabaseArchivingFailing", "warning", namespace="cnpg-system")),
+    ([SLEPT], _alert("ProvenanceCanaryFailing", "warning", namespace="kyverno")),
+]
+
+
+def _matches(matchers: list[str], labels: Labels) -> bool:
+    """Whether Alertmanager's matchers all match (its regexes are anchored)."""
+    for matcher in matchers:
+        found = re.fullmatch(r'(\w+)\s*(=~|!~|!=|=)\s*"(.*)"', matcher)
+        assert found, matcher
+        name, op, want = found.groups()
+        value = labels.get(name, "")
+        hit = bool(re.fullmatch(want, value)) if "~" in op else value == want
+        if hit == op.startswith("!"):
+            return False
+    return True
+
+
+@pytest.mark.parametrize(
+    ("others", "alert", "held"),
+    [*[(o, a, True) for o, a in HELD], *[(o, a, False) for o, a in SENT]],
+)
+def test_a_sleep_holds_back_the_job_alerts_only(
+    others: list[Labels], alert: Labels, held: bool
+) -> None:
+    """The inhibit rules read as Alertmanager reads them, without Docker; the test below asks
+    Alertmanager itself."""
+    values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+    assert held == any(
+        _matches(rule["source_matchers"], other)
+        and _matches(rule["target_matchers"], alert)
+        and all(other.get(k, "") == alert.get(k, "") for k in rule.get("equal", []))
+        for rule in values["alertmanager"]["config"]["inhibit_rules"]
+        for other in others
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "asleep", [pytest.param(True, id="held-by-signal"), pytest.param(False, id="held-by-job")]
+)
+def test_alertmanager_holds_back_the_job_alerts_after_a_sleep(
+    alertmanager_config: Path, asleep: bool
+) -> None:
+    """A running Alertmanager, with the alerts of one moment posted to it: which it inhibits."""
+    sources = [SLEPT] if asleep else [RUN_FAILED, DRILL_FAILED]
+    held = [a for o, a in HELD if (o == [SLEPT]) == asleep]
+    sent = [a for o, a in SENT if o and (o == [SLEPT]) == asleep]
+    name = f"test-alertmanager-{os.getpid()}-{asleep}".lower()
+    subprocess.run(
+        ["docker", "run", "-d", "--rm", "--name", name, "-v", f"{alertmanager_config.parent}:/c:ro",
+         ALERTMANAGER_IMAGE, f"--config.file=/c/{alertmanager_config.name}",
+         "--storage.path=/tmp", "--cluster.listen-address="],
+        check=True, capture_output=True,
+    )  # fmt: skip
+
+    def api(*args: str) -> str:
+        return subprocess.run(
+            ["docker", "exec", name, "wget", "-qO-", *args, "http://localhost:9093/api/v2/alerts"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+
+    try:
+        body = json.dumps([{"labels": a} for a in [*sources, *held, *sent]])
+        for attempt in range(30):  # until it listens
+            try:
+                api("--header=Content-Type: application/json", f"--post-data={body}")
+                break
+            except subprocess.CalledProcessError:
+                if attempt == 29:
+                    raise
+                time.sleep(1)
+        # Alertmanager may work out what is held back only at a group's first flush, 30s in.
+        for _ in range(60):
+            alerts = json.loads(api())
+            inhibited = [a["labels"] for a in alerts if a["status"]["inhibitedBy"]]
+            if len(inhibited) >= len(held):
+                break
+            time.sleep(1)
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+    assert len(alerts) == len(sources) + len(held) + len(sent)
+    assert sorted(map(str, map(sorted, (a.items() for a in inhibited)))) == sorted(
+        map(str, map(sorted, (a.items() for a in held)))
+    )
 
 
 def apps_routes_apps(values_text: str) -> list[str]:

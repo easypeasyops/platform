@@ -1,0 +1,141 @@
+# promtool unit tests for what a laptop sleep holds back (PT-354): the two helper alerts of
+# prometheus-rules.yaml that Alertmanager's inhibit rules read (deploy/kind/monitoring-values.yaml;
+# the rules themselves are tested in tests/test_alerting.py), and the job alerts beside them,
+# whose labels the inhibit rules match on. Run by tests/test_alerting.py with the others.
+# Samples are 15s apart: index 4 is one minute.
+rule_files:
+  - ../../argocd/platform/files/prometheus-rules.yaml
+  - ../../argocd/platform/files/app-workloads-rules.yaml
+  - ../../argocd/platform/files/cloudnative-pg-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # PT-347's kind of sleep: 11 minutes (180m to 191m), far too short for the 3-hour signal. A
+  # second one, 400m to 440m, doesn't reach it either.
+  - name: a Job that failed across a short sleep is held back for as long as it is kept
+    interval: 15s
+    input_series:
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x719 _x44 1x835 _x160 1x240'
+      # Started at 178m, failed on its deadline on the wake.
+      - series: 'kube_job_status_start_time{job="kube-state-metrics",namespace="dbcanary-ops",job_name="across"}'
+        values: '_x712 10680x7 _x44 10680x835 _x160 10680x240'
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="dbcanary-ops",job_name="across",condition="true"}'
+        values: '_x764 1x835 _x160 1x240'
+      # Failed at 100m, awake: the sleeps after it change nothing.
+      - series: 'kube_job_status_start_time{job="kube-state-metrics",namespace="monitoring",job_name="awake"}'
+        values: '_x396 5940x323 _x44 5940x835 _x160 5940x240'
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="monitoring",job_name="awake",condition="true"}'
+        values: '_x400 1x319 _x44 1x835 _x160 1x240'
+      # Failed across the sleep, deleted at 300m, made again with the same name at 330m, and
+      # failed at 331m, awake: a new Job.
+      - series: 'kube_job_status_start_time{job="kube-state-metrics",namespace="monitoring",job_name="again"}'
+        values: '_x712 10680x7 _x44 10680x436 _x119 19800x279 _x160 19800x240'
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="monitoring",job_name="again",condition="true"}'
+        values: '_x764 1x436 _x123 1x275 _x160 1x240'
+    promql_expr_test:
+      - expr: platform:slept_last_3h
+        eval_time: 210m
+        exp_samples: [{labels: 'platform:slept_last_3h', value: 0}]
+      - expr: platform:slept_last_3h
+        eval_time: 460m
+        exp_samples: [{labels: 'platform:slept_last_3h', value: 0}]
+      # All three would be sent without the inhibitor.
+      - expr: count by (namespace, job_name) (ALERTS{alertname="KubeJobFailed", alertstate="firing"})
+        eval_time: 460m
+        exp_samples:
+          - {labels: '{namespace="dbcanary-ops", job_name="across"}', value: 1}
+          - {labels: '{namespace="monitoring", job_name="awake"}', value: 1}
+          - {labels: '{namespace="monitoring", job_name="again"}', value: 1}
+    alert_rule_test:
+      - eval_time: 120m
+        alertname: JobFailedInSleepInhibitor
+        exp_alerts: []
+      - eval_time: 210m
+        alertname: JobFailedInSleepInhibitor
+        exp_alerts:
+          - exp_labels: {namespace: dbcanary-ops, job_name: across, severity: none}
+            exp_annotations: &across
+              summary: Holds back the alerts on dbcanary-ops/across, a Job that failed as the laptop slept or just after
+              runbook_url: docs/RUNBOOK.md#what-a-laptop-sleep-holds-back
+          - exp_labels: {namespace: monitoring, job_name: again, severity: none}
+            exp_annotations:
+              summary: Holds back the alerts on monitoring/again, a Job that failed as the laptop slept or just after
+              runbook_url: docs/RUNBOOK.md#what-a-laptop-sleep-holds-back
+      # The remade Job is no longer the one that failed in the sleep.
+      - eval_time: 380m
+        alertname: JobFailedInSleepInhibitor
+        exp_alerts:
+          - exp_labels: {namespace: dbcanary-ops, job_name: across, severity: none}
+            exp_annotations: *across
+      # Across the second sleep, whose hole is far longer than Prometheus looks back.
+      - eval_time: 460m
+        alertname: JobFailedInSleepInhibitor
+        exp_alerts:
+          - exp_labels: {namespace: dbcanary-ops, job_name: across, severity: none}
+            exp_annotations: *across
+
+  # An hour asleep, 180m to 240m: the signal is 1 until 375m. An app's CronJob run and a
+  # restore drill failed across it, and a Job failed 45 minutes after the wake.
+  - name: a run that failed across a long sleep stays held back once the signal clears
+    interval: 15s
+    input_series:
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x719 _x240 1x719'
+      - series: 'kube_job_status_start_time{job="kube-state-metrics",namespace="shortly-prod",job_name="shortly-cleanup-1"}'
+        values: '_x712 10680x7 _x240 10680x719'
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="shortly-prod",job_name="shortly-cleanup-1",condition="true"}'
+        values: '_x960 1x719'
+      - series: 'kube_job_owner{job="kube-state-metrics",namespace="shortly-prod",job_name="shortly-cleanup-1",owner_kind="CronJob",owner_name="shortly-cleanup"}'
+        values: '_x712 1x7 _x240 1x719'
+      - series: 'kube_cronjob_created{job="kube-state-metrics",namespace="shortly-prod",cronjob="shortly-cleanup"}'
+        values: '0x719 _x240 0x719'
+      - series: 'kube_job_status_start_time{job="kube-state-metrics",namespace="restore-drill",job_name="drill-shortly-prod-1"}'
+        values: '_x712 10680x7 _x240 10680x719'
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="restore-drill",job_name="drill-shortly-prod-1",condition="true"}'
+        values: '_x960 1x719'
+      - series: 'kube_job_owner{job="kube-state-metrics",namespace="restore-drill",job_name="drill-shortly-prod-1",owner_kind="CronJob",owner_name="drill-shortly-prod"}'
+        values: '_x712 1x7 _x240 1x719'
+      - series: 'kube_cronjob_created{job="kube-state-metrics",namespace="restore-drill",cronjob="drill-shortly-prod"}'
+        values: '0x719 _x240 0x719'
+      - series: 'kube_job_status_start_time{job="kube-state-metrics",namespace="monitoring",job_name="after"}'
+        values: '_x1136 17040x543'
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="monitoring",job_name="after",condition="true"}'
+        values: '_x1140 1x539'
+    promql_expr_test:
+      # The labels each inhibit rule matches on, after the signal has cleared.
+      - expr: count by (alertname, namespace, job_name) (ALERTS{alertname=~"CronJobLastRunFailed|DatabaseRestoreDrillFailed", alertstate="firing"})
+        eval_time: 400m
+        exp_samples:
+          - {labels: '{alertname="CronJobLastRunFailed", namespace="shortly-prod", job_name="shortly-cleanup-1"}', value: 1}
+          - {labels: '{alertname="DatabaseRestoreDrillFailed", namespace="cnpg-system", job_name="drill-shortly-prod-1"}', value: 1}
+    alert_rule_test:
+      - eval_time: 170m
+        alertname: LaptopSleptInhibitor
+        exp_alerts: []
+      - eval_time: 241m
+        alertname: LaptopSleptInhibitor
+        exp_alerts: &slept
+          - exp_labels: {severity: none}
+            exp_annotations:
+              summary: Holds back the alerts on jobs that failed, ran late or didn't run while the laptop slept
+              runbook_url: docs/RUNBOOK.md#what-a-laptop-sleep-holds-back
+      - eval_time: 365m
+        alertname: LaptopSleptInhibitor
+        exp_alerts: *slept
+      # `after` is reported now, late: only the signal held it back.
+      - eval_time: 400m
+        alertname: LaptopSleptInhibitor
+        exp_alerts: []
+      - eval_time: 400m
+        alertname: JobFailedInSleepInhibitor
+        exp_alerts:
+          - exp_labels: {namespace: shortly-prod, job_name: shortly-cleanup-1, severity: none}
+            exp_annotations:
+              summary: Holds back the alerts on shortly-prod/shortly-cleanup-1, a Job that failed as the laptop slept or just after
+              runbook_url: docs/RUNBOOK.md#what-a-laptop-sleep-holds-back
+          - exp_labels: {namespace: restore-drill, job_name: drill-shortly-prod-1, severity: none}
+            exp_annotations:
+              summary: Holds back the alerts on restore-drill/drill-shortly-prod-1, a Job that failed as the laptop slept or just after
+              runbook_url: docs/RUNBOOK.md#what-a-laptop-sleep-holds-back
