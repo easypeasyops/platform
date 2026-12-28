@@ -83,10 +83,14 @@ more than their live heap unless capped: Argo CD's controller has `GOMEMLIMIT=76
 (`deploy/kind/argocd-values.yaml`), Grafana `256MiB`
 (`deploy/kind/monitoring-values.yaml`). The biggest holder is the API server, so
 `deploy/kind/cluster.yaml` caps its Go heap with
-`GOMEMLIMIT=1280MiB` (it held 1.8 GiB for a 0.8 GiB live heap). That applies when the cluster
-is created. To give an older cluster the same, let the kubelet restart the API server from its
+`GOMEMLIMIT=1536MiB` (uncapped, it held 1.8 GiB for a 0.8 GiB live heap). Too tight a cap costs
+CPU instead: at 1280MiB, kube-prometheus-stack 96's CRDs took it over the cap on 2026-12-28, and
+collecting garbage held it at 4.5 cores, not 0.4, until the cap was raised. Sign:
+`rate(go_gc_duration_seconds_count{job="apiserver"}[3m])` above 1, with few requests. The cap
+applies when the cluster is created. To give an older cluster the same, let the kubelet restart the API server from its
 edited manifest (the API is away for under a minute):
-`docker exec shortly-control-plane sed -i '/^    image: registry.k8s.io\/kube-apiserver/i\    env:\n    - name: GOMEMLIMIT\n      value: 1280MiB' /etc/kubernetes/manifests/kube-apiserver.yaml`.
+`docker exec shortly-control-plane sed -i '/^    image: registry.k8s.io\/kube-apiserver/i\    env:\n    - name: GOMEMLIMIT\n      value: 1536MiB' /etc/kubernetes/manifests/kube-apiserver.yaml`
+(where it has a cap already, change its value there).
 How free the node is: `docker exec shortly-control-plane free -m` (`available`).
 
 `tests/test_memory_budget.py` (PT-107, PT-121) renders what the platform installs, as the CPU
