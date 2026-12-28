@@ -47,6 +47,8 @@ jobs:
         with:
           version: v4.3.1
 
+      - uses: ./.github/actions/schema-cache
+
       - name: Schema-validate the policies, Argo CD objects, chart and dev routes
         run: |
           # A render that fails (a `required` value, PT-281) must fail the step, not hand kc
@@ -130,6 +132,8 @@ jobs:
       - name: SLO rule generator
         run: scripts/test-slo-generator.sh
 
+      - uses: ./.github/actions/schema-cache
+
       - name: Schema-validate the golden renders
         run: scripts/validate-manifests.sh charts/service/tests/*/*.golden.yaml
 
@@ -197,6 +201,8 @@ jobs:
           GH_TOKEN: ${{ github.token }} # gh attestation verify
           VERIFY: "1"
         run: uv run --quiet --script scripts/check-apps.py --out "$RUNNER_TEMP/renders"
+
+      - uses: ./.github/actions/schema-cache
 
       - name: Schema-validate the renders and the apps objects
         run: |
@@ -355,6 +361,8 @@ jobs:
               --spec deploy/prometheus/slos.yaml \
               --values --out deploy/service/slo-rules.values.yaml)
           done
+
+      - uses: ./.github/actions/schema-cache
 
       - name: Render each environment and validate it
         working-directory: tools

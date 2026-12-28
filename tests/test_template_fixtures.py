@@ -7,10 +7,11 @@ When the template's deploy values change: move TEMPLATE_COMMIT, copy its files i
 regenerate the goldens (UPDATE=1 scripts/chart-golden.sh), in one PR here.
 """
 
-import urllib.request
 from pathlib import Path
 
 import pytest
+
+from tests.test_github_raw import github_raw
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_REPO = "easypeasyops/app-template"
@@ -35,6 +36,5 @@ def test_the_fixture_is_the_template_at_its_pinned_commit(app: str, fixture: str
         f"https://raw.githubusercontent.com/{TEMPLATE_REPO}/{TEMPLATE_COMMIT}"
         f"/apps/{app}/deploy/{FILES[fixture]}"
     )
-    with urllib.request.urlopen(url, timeout=30) as response:
-        template = response.read()
+    template = github_raw.read(url)
     assert (ROOT / "charts/service/tests" / app / fixture).read_bytes() == template, url

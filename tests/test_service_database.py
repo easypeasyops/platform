@@ -121,6 +121,27 @@ def test_with_workload_identity_the_backups_carry_no_keys() -> None:
     assert "s3Credentials" in keys["spec"]["configuration"]
 
 
+@pytest.mark.parametrize(("args", "cpu"), [([], "100m"), (["500m"], "500m")])
+def test_the_backup_sidecars_cpu_is_a_value(args: list[str], cpu: str) -> None:
+    """PT-348: a cloud profile raises it for one environment (the platform's appValues)."""
+    if shutil.which("helm") is None:
+        if os.environ.get("CI"):
+            pytest.fail("helm is required in CI")
+        pytest.skip("helm not installed")
+    app = ROOT / "charts/service/tests/backup-workload-identity"
+    out = subprocess.run(
+        ["helm", "template", "notes", str(ROOT / "charts/service"), "--set", "image.tag=ci"]
+        + ["--values", str(app / "values.yaml"), "--values", str(app / "staging-values.yaml")]
+        + [a for v in args for a in ("--set", f"database.cluster.backup.sidecarCpu={v}")],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    (store,) = [d for d in yaml.safe_load_all(out) if d and d["kind"] == "ObjectStore"]
+    sidecar = store["spec"]["instanceSidecarConfiguration"]
+    assert sidecar == {"resources": {"requests": {"cpu": cpu}}}
+
+
 def test_with_an_iam_role_the_backups_carry_no_keys() -> None:
     """credentials: inheritFromIAMRole (the EKS run, PT-157): the ObjectStore inherits the
     role the pods' service account is given (Pod Identity) for an s3:// path, no keys."""

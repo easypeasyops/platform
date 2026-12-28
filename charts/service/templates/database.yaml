@@ -79,7 +79,7 @@ spec:
   # pods start: PT-348).
   instanceSidecarConfiguration:
     resources:
-      requests: { cpu: 100m }
+      requests: { cpu: {{ .backup.sidecarCpu }} }
   configuration:
     {{- if $keys }}
     destinationPath: {{ .backup.destinationPath | default (printf "s3://cnpg-backups/%s" $.Release.Namespace) }}

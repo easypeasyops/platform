@@ -117,6 +117,9 @@ database:
       credentials: keys
       secretStore: backup-bucket
       remoteSecret: seaweedfs-s3
+      # The CPU the backup sidecar requests in each of the database's pods. A failover waits
+      # for it: the new primary looks files up in the bucket before it opens (PT-348).
+      sidecarCpu: 100m
 
 # A Redis for the app (templates/redis.yaml; platform plan 5.5): a broker or a session store
 # in the app's namespace, reachable only from the chart's own pods (part-of) and reaching
