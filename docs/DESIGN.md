@@ -91,10 +91,11 @@ provenance it attests, and the admission policy and the deploy gate identify a r
 its signer: the app repo's own `release.yml`. So each app repo keeps its release workflow.
 
 Actions are pinned by commit SHA, tokens are least-privilege (`permissions`,
-`persist-credentials: false`), and Renovate keeps every pin fresh (`renovate.json5`, PT-383;
+`persist-credentials: false`), and Renovate keeps the pins fresh (`renovate.json5`, PT-383;
 Dependabot is off, its config kept until Renovate has opened a PR of each kind). A release is
 at least a week old before its PR opens, so a compromised release is likely pulled before it
-can merge on a green `ci` (PT-190); the apps' own service chart pins don't wait. An action,
+can merge on a green `ci` (PT-190); the apps' own service chart pins don't wait. GitHub's
+security alerts are off on this repo, so neither bot opens security PRs. An action,
 Python package or base image whose release date nothing gives (the uv image) is held on the
 Dependency Dashboard until someone ticks it.
 

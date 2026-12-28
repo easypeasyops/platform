@@ -12,7 +12,7 @@ name: Dependabot auto-merge
 # (PT-211). scripts/dependency-diff.py lists what the change adds, removes and changes in each
 # lockfile (uv.lock, .terraform.lock.hcl) as a comment on the PR. One that adds a package isn't
 # auto-merged: it waits for Emrah. Auto-merge goes off before each push is checked and on only
-# after, so a step that fails leaves it off.
+# after, so a check that fails leaves it off.
 #
 # The merge is made with GITHUB_TOKEN, so it starts no workflow: not ci.yml's run on main, which
 # publishes nothing (the PR's own run is the gate), and not a paid cloud run (gke-e2e.yml and

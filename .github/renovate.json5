@@ -1,9 +1,11 @@
-// Renovate bumps every version the platform pins (PT-383): it opens a PR when one of them has
-// a new release, and CI decides whether it's safe to merge.
+// Renovate alone bumps the platform's pins (PT-383): it opens a PR when one of them has a new
+// release, and CI decides whether it's safe to merge.
 //
 // Only these managers run: the regex ones below, the Terraform ones (infra/: its providers
 // with their .terraform.lock.hcl, and tflint's plugins), the pinned GitHub Actions, uv's
-// projects (pep621: the root's and tools/<tool>/'s) and the Dockerfiles' base images.
+// projects (pep621: the root's and tools/<tool>/'s) and the Dockerfiles' base images. Nothing
+// bumps the tool versions passed to an action (Helm's, gcloud's, Trivy's), ci.yml's registry
+// image or the scripts' inline dependencies.
 //
 // A minor or patch update of an action or a Python package, and a base image's new digest,
 // merge on a green ci with no review, unless they add a package to a lockfile. Renovate must
