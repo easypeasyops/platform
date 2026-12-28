@@ -61,7 +61,8 @@ components:
   traces: false
   # Staging's deploy status posted from this cluster (PT-353; deploy/platform/staging-status/).
   # Off by default: it needs the GitHub App's key in the store, which a person loads
-  # (scripts/load-staging-status-key.sh). It runs in monitoring's namespace, so with it.
+  # (scripts/load-staging-status-key.sh); cluster.sh sets it only where the store has it. It
+  # runs in monitoring's namespace, so with it.
   stagingStatus: false
 # The GitHub App that posts staging's status (components.stagingStatus), from platform.yaml's
 # stagingStatus: its slug, App ID and installation ID, none a secret. No default (PT-281).

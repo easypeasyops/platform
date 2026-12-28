@@ -196,8 +196,8 @@ laptop still holds prod pins (out of scope). The check accepts the App alone: th
 longer counts.
 
 A cluster without a Mac can't run that job, so the same work is moving into the cluster
-(PT-353): the CronJob `staging-status` (`deploy/platform/staging-status/`), off until
-`components.stagingStatus`. External Secrets holds the App's key and trades it for the hour's
+(PT-353): the CronJob `staging-status` (`deploy/platform/staging-status/`), on where
+`cluster.sh` finds the App's key in the store (`components.stagingStatus`), beside the laptop's. External Secrets holds the App's key and trades it for the hour's
 token (its `GithubAccessToken` generator); the pod gets the token, never the key, may list
 Applications and nothing else, and reaches only DNS, the API server and GitHub's API. Not
 Argo CD's notifications controller: it posts on a commit an Application names, and a staging
