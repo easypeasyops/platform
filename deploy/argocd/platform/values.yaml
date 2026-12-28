@@ -131,7 +131,7 @@ charts:
     repo: oci://ghcr.io/prometheus-community/charts/prometheus-node-exporter
     version: 5.2.0
     digest: sha256:4422191e9ffe05a2181a5cf64f3f203baaa65a6898f87247d9d0e0bb2a331154
-  blackboxExporter: # blackbox exporter v0.29.1: probes each app through the front door, as a user would
+  blackboxExporter: # blackbox exporter v0.30.0: probes each app through the front door, as a user would
     repo: oci://ghcr.io/prometheus-community/charts/prometheus-blackbox-exporter
     version: 13.0.0
     digest: sha256:23f2c6ea47ac29fb77f771cf425de004df899d834fc3ad654d5816ce1a37fb32
