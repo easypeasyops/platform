@@ -3,7 +3,8 @@ and app/status.py answer, asked about then, and the page's view of it (`overview
 
 Prometheus answers its queries for any moment it has data of, but not its alerts and
 targets APIs. The alerts are its `ALERTS` series, and since when each fired
-`ALERTS_FOR_STATE`; no series has their summary or runbook. The targets are `up`: whether
+`ALERTS_FOR_STATE`; no series has their summary or runbook, or says which Alertmanager
+inhibited. The targets are `up`: whether
 each was scraped, not its last error. `up` doesn't say which monitor a target is of, so it
 goes to the monitor whose target has the same job, namespace, port, path and hostname today;
 one that matches none is `unclaimed`. A monitor with no target then had none only if it was
@@ -68,9 +69,8 @@ async def _alerts(at: datetime) -> list[dict[str, Any]]:
     def labels(series: dict[str, Any]) -> dict[str, str]:
         return {k: v for k, v in series["metric"].items() if k not in ("__name__", "alertstate")}
 
-    firing = f'ALERTS{{alertstate="firing", alertname!="{status.ALWAYS_FIRING}"}}'
     found, states = await asyncio.gather(
-        status.query(firing, at), status.query("ALERTS_FOR_STATE", at)
+        status.query(status.FIRING, at), status.query("ALERTS_FOR_STATE", at)
     )
     since = {tuple(sorted(labels(s).items())): float(s["value"][1]) for s in states["result"]}
     return [

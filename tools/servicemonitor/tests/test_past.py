@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 
-from app import components, environments, history, monitors, status
+from app import components, environments, history, monitors, past, status
 from tests import test_status
 from tests.conftest import GitHub, Prometheus
 from tests.test_status import Cluster
@@ -42,6 +42,22 @@ def test_every_instant_query_is_asked_at_the_moment(cluster: Cluster, source: st
     components._cache = None
     asyncio.run(READS[source](None))
     assert times(cluster) == {None}  # now
+
+
+def test_the_alerts_then_leave_out_the_helpers_and_ask_prometheus_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[httpx.URL] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(request.url)
+        return httpx.Response(200, json={"data": {"result": []}})
+
+    monkeypatch.setattr(monitors, "transport", httpx.MockTransport(answer))
+    assert asyncio.run(past._alerts(AT)) == []
+    assert {url.path for url in sent} == {"/api/v1/query"}
+    firing = 'ALERTS{alertstate="firing", alertname!="Watchdog", severity!="none"}'
+    assert firing in [url.params["query"] for url in sent]
 
 
 def test_the_environments_too(env_prometheus: Prometheus, monkeypatch: pytest.MonkeyPatch) -> None:

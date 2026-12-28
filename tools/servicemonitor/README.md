@@ -31,6 +31,7 @@ with the pod's ServiceAccount) and Prometheus (`PROMETHEUS_URL`, by default
 kubectl --context kind-shortly proxy &   # 127.0.0.1:8001, read with your own access
 KUBERNETES_URL=http://127.0.0.1:8001 \
 PROMETHEUS_URL=http://127.0.0.1:8001/api/v1/namespaces/monitoring/services/kps-prometheus:9090/proxy \
+ALERTMANAGER_URL=http://127.0.0.1:8001/api/v1/namespaces/monitoring/services/kps-alertmanager:9093/proxy \
   uv run uvicorn app.main:app --port 8000
 ```
 
@@ -43,7 +44,11 @@ alerts and its Argo CD Application, at `GRAFANA_LINK_URL`, `PROMETHEUS_LINK_URL`
 `/api/status` (`app/status.py`) adds, for each of those monitors, the alerts firing on it
 and the error budget its SLOs have left (the series the platform's SLO dashboard shows),
 and the summary line: monitors, targets up and down, alerts firing, lowest budget, and
-each namespace's replicas and containers. It reads Prometheus only (`/api/v1/alerts`, nine queries). The Monitors tab shows both on each
+each namespace's replicas and containers. It reads Prometheus (`/api/v1/alerts`, nine queries), and Alertmanager's
+`/api/v2/alerts` for which of those alerts it is inhibiting (PT-372). Left out everywhere: Watchdog,
+alerts with severity `none` (helpers, never sent) and the inhibited ones (held back because
+of another alert). A silenced alert is still listed. While Alertmanager doesn't answer, the
+inhibited ones are listed too: one too many beats a problem hidden. The Monitors tab shows both on each
 monitor's row: an alert on a job the monitor scrapes, and one that is only in a namespace
 it scrapes, dimmed; the lowest budget as a bar, below zero as its real number. A budget
 counted over fewer than 1000 requests (a rebuilt cluster's first hours) isn't shown: the
@@ -101,6 +106,7 @@ targets APIs have no past. What it can't show:
   Down only if it already existed and has one today, else Unknown;
 - which problems began together (`app/groups.py`): every item is on its own line;
 - an alert's summary and runbook link, and a target's error;
+- which alerts Alertmanager was inhibiting: they are listed, as in the last 24 hours' alerts;
 - what changed before a problem; its links open the pages as they are now;
 - a time Prometheus has no data for (asleep, or older than it keeps): Unknown, never Healthy.
 
@@ -293,7 +299,7 @@ curl -s http://servicemonitor.localhost:8090/api/problems
 | Field | What it is |
 |---|---|
 | `id` | 16 hex characters, the same on every call while the problem lasts: a hash of its kind and what it is about (an alert's labels; a target's monitor and endpoint; a namespace; a CronJob's namespace and name). |
-| `kind` | `alert` (firing, Watchdog left out), `target down` (a scrape target that isn't up), `replicas` (a namespace's pods: a workload short for over a minute, or with none ready), `CronJob` (late while the laptop didn't sleep, or its latest Job failed). |
+| `kind` | `alert` (firing; Watchdog, severity `none` and what Alertmanager inhibits left out, PT-372), `target down` (a scrape target that isn't up), `replicas` (a namespace's pods: a workload short for over a minute, or with none ready), `CronJob` (late while the laptop didn't sleep, or its latest Job failed). |
 | `namespace` | Where it is: an alert's `namespace` label (`null` without one); the namespace a target runs in, which can differ from its monitor's (a front-door probe's: `envoy-gateway-system`, where the front door runs; PT-361); the namespace of the pods or the CronJob. |
 | `name` | An alert's name, a target's monitor, `pods` for `replicas` (the read model counts a namespace's workloads, it doesn't name them), a CronJob's name. |
 | `application` | The Argo CD Application an alert is about (`<app>-<env>`): the `name` label of an `ArgoCD*` alert, which says where it is, as it has no `namespace`. `null` for every other alert (another alert's `name` label, a Certificate's or a Rollout's, isn't an Application) and for the other kinds (PT-242). |
@@ -332,7 +338,7 @@ Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
 own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the
 monitors and their targets), `alerts`, `slo`, `replicas`, `containers` and `cronjobs` (the
-status), `components`, `history`, `environments`, `radar`, `changes`, `sleeps`, `skills`, `graph` and `networkpolicies` (the
+status), `alertmanager` (what it inhibits, read with `alerts`), `components`, `history`, `environments`, `radar`, `changes`, `sleeps`, `skills`, `graph` and `networkpolicies` (the
 API's policies and Prometheus's pod labels, at once). A read answered from
 the cache isn't counted. The slowest sources of a page, over the last hour:
 

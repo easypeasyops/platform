@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -66,6 +67,43 @@ def test_the_recording_s_alerts_with_when_they_started() -> None:
     ]
     assert {p["kind"] for p in problems()} == {"alert"}
     assert "2 problems as JSON" in page()  # the Overview's list
+
+
+def test_helpers_and_inhibited_alerts_are_no_problems(cluster: Cluster) -> None:
+    muted = next(a for a in cluster.alerts if a["labels"]["alertname"] == "KubeJobFailed")
+    cluster.alertmanager.append(
+        test_status.alertmanagers(muted, inhibited_by=(test_status.INHIBITOR,))
+    )
+    cluster.alerts.append(
+        {
+            "labels": {"alertname": "CronJobRunFailedInhibitor", "severity": "none"},
+            "annotations": {},
+            "state": "firing",
+            "activeAt": "2026-12-12T20:00:00Z",
+        }
+    )
+    assert [p["name"] for p in problems()] == ["PrometheusDuplicateTimestamps"]
+
+
+@pytest.mark.parametrize("failure", ["connection refused", "503"])
+def test_alertmanager_not_answering_lists_the_alert_and_is_no_error(
+    cluster: Cluster, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    """It only says what to leave out: without it a muted alert shows, which beats a 503."""
+
+    def unavailable(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v2/alerts":
+            cluster.requests.append(request)
+            return httpx.Response(503)
+        return cluster(request)
+
+    if failure == "503":
+        monkeypatch.setattr(monitors, "transport", httpx.MockTransport(unavailable))
+    else:
+        cluster.down = {"alertmanager"}
+    assert "KubeJobFailed" in {p["name"] for p in problems()}
+    assert test_status.read()["sources"]["alerts"]["stale"] is False
+    assert test_status.asked_alertmanager(cluster)
 
 
 def test_an_alert_s_runbook_is_its_anchor_in_the_platform_s_runbook(cluster: Cluster) -> None:
