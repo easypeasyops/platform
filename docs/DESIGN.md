@@ -1064,8 +1064,8 @@ the $10 budget. Storage, Secret Manager and logging rounded to $0.
 
 With the drills and the second node, a green 51-minute run on 2026-12-22
 (`gh-51010103296-1`) cost $0.34: $0.20 labelled, $0.15 network. The Wednesday and Friday
-slots (PT-351, `gke-slots.yml`) add at most two runs a week, 9 in a month: at most $3 a
-month. The month is decided elsewhere: December 2026 to the 28th cost $17.55 before credits
+slots (PT-351, `gke-slots.yml`) add at most two runs a week, up to 10 in a month: about $3.40 a
+month at most. The month is decided elsewhere: December 2026 to the 28th cost $17.55 before credits
 (the billing export, 84 run IDs, $0.21 each), over the $10 budget, and of the 74 runs that
 ended green or red 52 were started by merges to the run's own files, 19 by hand and 3 by
 the schedule.
