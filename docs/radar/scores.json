@@ -1295,6 +1295,60 @@
       "evidence": "4.5 holds. No scheduled GKE or EKS run has happened since the red ones of 2026-12-21, so 5 waits for a green one; the next is Monday 2026-12-28. New: a restore drill that starts as the laptop wakes no longer fails because CloudNativePG isn't up yet (PT-368), and a drill's failed Job no longer keeps a second alert firing after a later drill passes (PT-369). CI no longer fails when GitHub's file downloads return a 503 (PT-370).",
       "gaps": "Partly fixed: the waiting foundation change is applied, but a foundation change is still applied by hand. Open: the Slack drill is not yet green on a scheduled run. Unchanged: a platform-bootstrap that differs from git's lands only at a cluster.sh up by hand (PT-352, not started). The platform and decoy drills run from launchd on the laptop, so on kind only. People still sign in to the tools with admin logins and no SSO.",
       "next": "Land a changed platform-bootstrap through Argo CD (PT-352), so the last hand step in the deploy path goes."
+    },
+    {
+      "week": "2026-12-28",
+      "commit": "2512fce",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "5 holds. New: Renovate alone now updates the actions, Python lockfiles and base images, and Dependabot opens no PRs (PT-383). The same rules hold and tests cover them: a release is a week old before its PR opens, and a major update, one that adds a package, an action's digest that moves under the same version, or a base image's new tag waits for review. The databases' copy in GCS has its whole IAM policy set, so a pull request's plan identity can't read prod's data (PT-350). The GitHub token that creates test repos never shares a job with a cloud's credentials (PT-341).",
+      "gaps": "New: DESIGN.md now says GitHub's security alerts are off on this repo, so no bot opens a security fix ahead of the week's wait. An update whose release date nothing gives waits for a tick on the Dependency Dashboard. Unchanged: a release that adds a clean new package still passes with no review. In kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. Version-only minor and patch bumps merge on a green ci with no review.",
+      "next": "Make an app release that adds any package wait for review, as a dependency PR that adds one already does."
+    },
+    {
+      "week": "2026-12-28",
+      "commit": "2512fce",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "4.5 holds. No scheduled GKE or EKS run had started by 12:06 on Monday 2026-12-28, six hours after its cron time, so 5 still waits for a green one. New: the cloud runs keep two CloudNativePG operators, one a node, and on GKE a drained node's pods fit on the other (PT-348, Done). The GKE node drill then passed in three push runs in a row on the evening of 2026-12-27, with 23, 17 and 16 seconds of outage against a limit of 30; EKS passed with 11. An hourly copy of the databases' backups to GCS and a daily restore of prod's database from it are merged, with alerts and tests (PT-350).",
+      "gaps": "Fixed: the GKE node drill is under 30 seconds on push runs; a scheduled run hasn't shown it yet. Partly fixed: the backup copy is merged but off. Its bucket waits for an apply by hand (issue 1151) and its keys are loaded by hand, so the backups are still only on the laptop's disk. Unchanged: Argo CD's application controller stays one replica. Every app's database shares one bucket identity; prod is one kind node.",
+      "next": "Get a green scheduled run on both clouds with the node drill, then turn the backup copy on and see its daily restore drill pass."
+    },
+    {
+      "week": "2026-12-28",
+      "commit": "2512fce",
+      "axis": "Observability",
+      "score": 4.5,
+      "evidence": "4.5 holds. No scheduled GKE or EKS run had started by 12:06 on Monday 2026-12-28, six hours after its cron time, so 5 still waits for a green one. New: one sleep signal holds back every alert on a job that failed, ran late or didn't run while the laptop slept, with rule tests (PT-354). A late backup after a sleep raises no alert (PT-337). The backup copy has its own alert on the job's last success (PT-350). check-apps.py fails an alert route for an app that is gone (PT-355). servicemonitor leaves out alerts nobody is sent (PT-372). The alert and refused-Slack-send steps passed on both clouds in the push runs on the evening of 2026-12-27.",
+      "gaps": "Open: the refused-Slack-send step still hasn't passed on a scheduled run. Unchanged: the 30-day error budget looks back at most 10 days, by choice on the laptop (PT-256). Traces are off on the laptop cluster.",
+      "next": "Get the refused-Slack-send step green on a scheduled run."
+    },
+    {
+      "week": "2026-12-28",
+      "commit": "2512fce",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "4.5 holds. No scheduled GKE or EKS run had started by 12:06 on Monday 2026-12-28, six hours after its cron time, so 5 still waits for a green one. New: a PR that changes a cloud run's alert, Slack, canary or new-app drill runs that drill on kind first, so a broken drill fails the PR (PT-349, Done). The cluster can post staging's deploy status itself, from a CronJob that gets an hour's token and never the key (PT-353). An infra PR shows Infracost's monthly cost change (PT-344). The 2026-12-27 on-call drill merged a bad release to oncall-drill's staging and its revert merged after it. The canary drill passed on both clouds in the push runs on the evening of 2026-12-27.",
+      "gaps": "Partly fixed: staging's status poster can run in the cluster, but it is off by default and on only where the App's key is loaded by hand; the laptop's launchd job still runs beside it (PT-353 In Progress). Partly fixed: a PR now runs four of a cloud run's drills on kind. Unchanged: a PR can't run the GKE or EKS run, so the node and upgrade drills are proven only after the merge.",
+      "next": "Finish PT-353: turn the in-cluster status poster on, and retire the launchd job once prod pins gate on it."
+    },
+    {
+      "week": "2026-12-28",
+      "commit": "2512fce",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "4.5 holds. No scheduled GKE or EKS run had started by 12:06 on Monday 2026-12-28, six hours after its cron time, so 5 still waits for a green one. New: the cloud runs onboard their new app through GitHub and Slack, by the onboarding run's path, and Argo CD deploys it from its own repo with its own release (PT-341). The Onboard and Remove jobs passed on both clouds in the push runs on the evening of 2026-12-27 on 52798ea. People can sign in to Argo CD and Grafana with their own GitHub accounts, off by default (PT-382).",
+      "gaps": "Fixed on push runs: the GitHub and Slack path is no longer proven on kind only. It hasn't run on a scheduled cloud run yet. New: the GitHub login is off until both OAuth apps are loaded by hand, and a cloud run has only the shared admin login.",
+      "next": "Get the GitHub and Slack onboarding green on a scheduled run on both clouds."
+    },
+    {
+      "week": "2026-12-28",
+      "commit": "2512fce",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "4.5 holds. No scheduled GKE or EKS run had started by 12:06 on Monday 2026-12-28, six hours after its cron time, so 5 still waits for a green one. New: the root chart can render platform-bootstrap itself, so a change to it would land on merge (PT-352, 1 of 2). Argo CD and Grafana can sign people in through GitHub, with the admin logins kept for break glass (PT-382). Two more false failures after a laptop sleep are gone: the bootstrap check's and the provenance canary's deadlines no longer count sleep (PT-374, PT-357). The ztest reaper and the on-call check have new tests, and a drill's ticket is labelled drill, not incident (PT-384).",
+      "gaps": "Partly fixed: platform-bootstrap through Argo CD is merged but off (selfManaged: false), so a changed one still lands at a cluster.sh up by hand. Partly fixed: the GitHub login is merged but off by default, so people still use the admin logins. Open: a foundation change is still applied by hand, and one waits now (issue 1151). The Slack drill is not yet green on a scheduled run. Unchanged: the platform and decoy drills run from launchd on the laptop, so on kind only.",
+      "next": "Switch platform-bootstrap to self-managed (PT-352, 2 of 2), so the last hand step in the deploy path goes."
     }
   ],
   "meta": [
