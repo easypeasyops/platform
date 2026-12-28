@@ -506,7 +506,9 @@ and the cluster's values) and run more than one front door proxy (`frontDoorRepl
 a PodDisruptionBudget): the gke and eks profiles give shortly-staging two pods and two
 database instances, and the front door two proxies, for the node drill (PT-301). They run
 two of CloudNativePG's operator, one a node: with one, a drained node's failover waited for
-a new operator to label the new primary (PT-348). A
+a new operator to label the new primary (PT-348). On GKE that spread counts each version's
+pods apart, or an upgrade could put both new ones on one node, and shortly-prod asks for
+100m a pod, not 500m, so that everything fits on one node during the drain. A
 dispatched cloud run's `staging_replicas` overrides shortly-staging's pods for that run
 only, as a root Helm parameter `cluster.sh` sets (`STAGING_REPLICAS`), which beats the
 profile's file: nothing is committed (PT-316). Their

@@ -12,3 +12,7 @@ topologySpreadConstraints:
       matchLabels:
         app.kubernetes.io/name: cloudnative-pg
         app.kubernetes.io/instance: cloudnative-pg
+    # Counts only pods of one version. With the old version's pod counted too, the upgrade
+    # from one operator to two put both new ones on one node, and its drain took both (GKE
+    # run 52207663173).
+    matchLabelKeys: [pod-template-hash]

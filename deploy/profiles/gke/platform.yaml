@@ -19,4 +19,8 @@ appValues:
     # The backup sidecar gets 500m, not the chart's 100m: its lookups in the bucket took most
     # of a GKE failover (PT-348). EKS's are quick enough at 100m.
     database: { cluster: { instances: 2, backup: { sidecarCpu: 500m } } }
+  # Prod's own 500m a pod is for real traffic, which a run has none of. At 1000m for the two,
+  # the drained node's database pod didn't fit on the other node (GKE run 52207663173).
+  shortly-prod:
+    resources: { requests: { cpu: 100m } }
 frontDoorReplicas: 2

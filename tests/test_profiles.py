@@ -69,7 +69,7 @@ def test_platform_yaml_sets_only_values_the_chart_has(profile: Path) -> None:
     assert _keys(own) <= _keys(CHART_VALUES), _keys(own) - _keys(CHART_VALUES)
 
 
-def _shortly_staging_values(*sets: str) -> dict[str, Any]:
+def _app_values(app_env: str, *sets: str) -> dict[str, Any]:
     """The platform chart rendered with the gke profile's platform.yaml (and `sets` over it),
     as `cluster.sh` renders the root: the valuesObject line the apps ApplicationSet's template
     patch has in its shortly-staging branch."""
@@ -95,11 +95,15 @@ def _shortly_staging_values(*sets: str) -> dict[str, Any]:
     ).stdout
     (appset,) = [d for d in yaml.safe_load_all(out) if d and d["kind"] == "ApplicationSet"]
     lines = appset["spec"]["templatePatch"].splitlines()
-    branch = next(i for i, ln in enumerate(lines) if '"shortly-staging"' in ln)
+    branch = next(i for i, ln in enumerate(lines) if f'"{app_env}"' in ln)
     line = lines[branch + 1].strip()
     assert line.startswith("valuesObject: "), line
     values: dict[str, Any] = json.loads(line.removeprefix("valuesObject: "))
     return values
+
+
+def _shortly_staging_values(*sets: str) -> dict[str, Any]:
+    return _app_values("shortly-staging", *sets)
 
 
 def test_the_gke_profile_runs_shortly_staging_with_two_replicas() -> None:
@@ -113,6 +117,14 @@ def test_the_gke_profile_gives_shortly_staging_s_backup_sidecar_half_a_cpu() -> 
     """PT-348: at the chart's 100m the sidecar's lookups took most of a GKE failover."""
     cluster = _shortly_staging_values()["database"]["cluster"]
     assert cluster["backup"]["sidecarCpu"] == "500m"
+
+
+def test_the_gke_profile_reserves_less_cpu_for_shortly_prod() -> None:
+    """PT-348: at prod's own 500m a pod, the drained node's database pod didn't fit on the
+    other (GKE run 52207663173), and the sync waited for it."""
+    values = _app_values("shortly-prod")
+    assert values["resources"] == {"requests": {"cpu": "100m"}}
+    assert "replicaCount" not in values
 
 
 def test_a_set_replica_count_wins_over_the_profile_s_and_keeps_its_database() -> None:
