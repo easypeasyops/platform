@@ -554,7 +554,7 @@ scripts/oncall-drill.py refused     # one drill by hand (about 45 minutes); or c
 scripts/oncall-drill.py platform    # merges to this repo's main (about an hour)
 scripts/oncall-drill.py decoy       # as platform, then the check's own revert
 scripts/oncall-drill.py slack       # by hand: refused Slack sends (about 30 minutes)
-scripts/oncall-drill.py install     # the weekly job: Saturdays 10:00, the next drill in turn
+scripts/oncall-drill.py install     # the weekly job: Saturdays 10:00 or the next chance after, the next drill in turn
 cat ~/.local/state/easypeasyops-oncall/drill-turn.json      # whose turn is next
 tail ~/.local/state/easypeasyops-oncall/drill.log          # one line per drill: verdict and why
 ls -t ~/.local/state/easypeasyops-oncall/drills | head -1  # the last drill's record
@@ -570,12 +570,33 @@ back**: a PR that restores `staging.yaml` as it was, then Synced and Healthy.
 **Which drill runs which week** (PT-295): the weekly job takes turns, an app drill, then
 `platform`, then `decoy`, then an app drill again; the app drills alternate `canary` and
 `refused`. `drill-turn.json` in the state folder records whose turn is next (`next`) and the
-last app fault (`app`). Only a drill that ran, green or red, moves it on: a skipped week, or a
-Saturday the laptop slept through, runs the same drill next week; three skips in a row open
-the drill's issue (below), since a guard that holds every week, such as a PR to `main` stuck
-with auto-merge on, would otherwise stop the drills quietly. To change the next one,
+last app fault (`app`). Only a drill that ran, green or red, moves it on: a skipped attempt
+leaves the same drill owed. To change the next one,
 edit `next` (`app`, `platform` or `decoy`). `slack` isn't a turn: the cloud runs drill it
 every Monday (PT-340).
+
+**A Saturday the laptop was off** (PT-385): the drill runs at the next chance instead, once.
+launchd makes up a calendar run missed in sleep but not one missed while the Mac was shut down
+(seen 2026-12-19 and 2026-12-26: no drill, and nothing said so), so the job also starts every
+30 minutes and returns at once unless the latest Saturday 10:00 has no drill yet
+(`drill-turn.json`'s `drilled` is the Saturday the last drill ran for). What is owed is one
+drill, however many Saturdays passed, and the next Saturday 10:00 owes the next one, even the
+day after a late one.
+
+- **Not straight after a start:** nothing runs until 30 minutes after the later of the Mac's
+  wake or boot and the kind node's Ready, and nothing while the cluster can't be reached. These
+  waits write nothing to `drill.log`; `drill-turn.json`'s `why` holds the last one.
+- **A skipped attempt** (the guards above), or one that couldn't read them, is tried again
+  3 hours later, so a guard that holds all week leaves at most 8 `skipped` lines a day in
+  `drill.log`.
+- **A week with no drill**, for whatever reason (the laptop off all week, the cluster down, a
+  guard that held, such as a PR to `main` stuck with auto-merge on): the first start after
+  the next Saturday 10:00 opens or comments on the drill's issue (below), once per missed
+  week, before it tries that week's drill. The comment names the Saturday and the last
+  reason. The next drill that runs green closes the issue.
+- **After a change to the job** (`StartInterval` came with PT-385), run
+  `scripts/oncall-drill.py install` again from the main checkout: the plist names the script's
+  path. With a Saturday owed, the first start after that runs a real drill.
 
 **Its ticket is labelled `drill`, not `incident`** (PT-384), which keeps
 rehearsals out of the incident list. The check decides when it starts a run, never the agent,

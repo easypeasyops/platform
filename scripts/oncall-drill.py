@@ -11,8 +11,9 @@ in its repo, and go red unless the agent responds within 15 minutes of the settl
     scripts/oncall-drill.py platform  # by hand, or its turn of the weekly job: a platform merge
     scripts/oncall-drill.py decoy     # by hand, or its turn: platform, and the release on main
     scripts/oncall-drill.py slack     # by hand: Alertmanager's sends refused (PT-288)
-    scripts/oncall-drill.py weekly    # what launchd runs: the next of TURNS (PT-295)
-    scripts/oncall-drill.py install   # (re)install the weekly launchd job (Saturdays 10:00)
+    scripts/oncall-drill.py weekly    # what launchd runs: the next of TURNS (PT-295), if owed
+    scripts/oncall-drill.py install   # (re)install the weekly launchd job (Saturdays 10:00,
+                                      # or the next chance after: PT-385)
 
 The two faults are PT-221's "Break it on purpose" exercises (docs/tapes/break-it/):
   refused  staging's digest becomes the linux/arm64 image inside the release it runs: the
@@ -39,7 +40,14 @@ The two faults are PT-221's "Break it on purpose" exercises (docs/tapes/break-it
 The weekly job takes TURNS (PT-295): an app drill (canary, then refused, then canary...),
 then platform, then decoy, then an app drill again. STATE/drill-turn.json records whose turn
 is next and the last app fault; only a drill that ran (green or red) moves it, so a skipped
-week, or one the laptop slept through, keeps the order; SKIPS skips in a row open the issue.
+attempt keeps the order.
+
+A Saturday 10:00 the laptop was off through gets no launchd run (PT-385), so the job also
+starts every EVERY seconds and `weekly` returns at once unless the latest Saturday 10:00 (its
+slot) has no drill yet: a missed slot runs at the next chance, once. Not before WAKE_SETTLE
+after the Mac's wake or boot and the node's Ready, and after an attempt that didn't drill not
+before RETRY. A slot that ended with no drill, whatever the reason, is reported once in the
+issue TITLE.
 
 It skips (exit 0, no issue) when another drill or staged failure may be under way: a lock
 file (LOCK), an open PR that changes the app's staging (its repo's staging.yaml, or this
@@ -76,7 +84,7 @@ import sys
 import time
 import urllib.request
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -114,7 +122,9 @@ FAILED_SEND = "AlertmanagerFailedToSendAlerts"
 CLEAR = timedelta(minutes=30)  # the rule's 15-minute rate window, then Prometheus and the monitor
 TURNS = ("app", "platform", "decoy")  # the weekly job's order (PT-295)
 APP_FAULTS = ("canary", "refused")  # an app turn takes these in turn
-SKIPS = 3  # weekly skips in a row that open the drill's issue
+EVERY = 1800  # seconds between the launchd job's starts (PT-385)
+WAKE_SETTLE = timedelta(minutes=30)  # no weekly drill this soon after a wake, boot or node Ready
+RETRY = timedelta(hours=3)  # after a weekly attempt that didn't drill (skipped, dead-drill)
 
 
 def now() -> datetime:
@@ -183,6 +193,25 @@ def why_skip() -> str | None:
     if (memory := node_memory()) >= MEMORY_SKIP:
         return f"node memory at {memory}% (skips at {MEMORY_SKIP}%)"
     return None
+
+
+def last_wake() -> datetime | None:
+    """The later of the Mac's wake or boot and the kind node's Ready time, read as
+    oncall-check.py does (its mac_wake, node_ready_since); None when the cluster can't be
+    reached."""
+    node = subprocess.run(
+        ["kubectl", "--context", CONTEXT, "get", "nodes", "--request-timeout=10s", "-o",
+         "jsonpath={.items[0].status.conditions[?(@.type=='Ready')].lastTransitionTime}"],
+        capture_output=True, text=True,
+    )  # fmt: skip
+    if node.returncode != 0 or not node.stdout.strip():
+        return None
+    # By path: launchd's PATH has no /usr/sbin. kern.waketime is 'sec = 0' until a first sleep.
+    mac = subprocess.run(["/usr/sbin/sysctl", "-n", "kern.waketime", "kern.boottime"],
+                         capture_output=True, text=True)  # fmt: skip
+    times = [int(sec) for sec in re.findall(r"sec = (\d+),", mac.stdout) if sec != "0"]
+    ready = datetime.fromisoformat(node.stdout.strip())
+    return max([ready, *(datetime.fromtimestamp(sec, UTC) for sec in times)])
 
 
 def merges_in_flight() -> list[str]:
@@ -559,12 +588,26 @@ def watch(
 # --- one drill -----------------------------------------------------------------------------
 
 
-def issue(colour: str, detail: str) -> str:
-    """Open or comment on (red) or close (green) the platform issue TITLE."""
+def run_issue(colour: str, detail: str) -> tuple[bool, str]:
+    """Open or comment on (red) or close (green) the platform issue TITLE: (it worked, what
+    run-issue.sh said)."""
     env = os.environ | {"GH_REPO": PLATFORM}
     done = subprocess.run([str(ROOT / "scripts/run-issue.sh"), colour, TITLE, detail],
                           capture_output=True, text=True, env=env)  # fmt: skip
-    return (done.stdout + done.stderr).strip() or f"run-issue.sh {colour}: exit {done.returncode}"
+    said = (done.stdout + done.stderr).strip() or f"run-issue.sh {colour}: exit {done.returncode}"
+    return done.returncode == 0, said
+
+
+def issue(colour: str, detail: str) -> str:
+    return run_issue(colour, detail)[1]
+
+
+def report_no_drill(detail: str) -> bool:
+    """A slot that ended with no drill, in the issue; False when that failed (no network
+    straight after a wake, say), so the next start reports it."""
+    worked, said = run_issue("red", detail)
+    say(f"no drill: {detail} {said}")
+    return worked
 
 
 def reverted_now() -> set[str]:
@@ -726,15 +769,41 @@ def run(fault: str) -> str:
     return colour
 
 
-def weekly() -> int:
-    """The launchd job: the drill whose turn it is. STATE/drill-turn.json moves on only once
-    one ran (green or red). SKIPS skips in a row open the drill's issue: a guard that holds
-    every week (a PR stuck with auto-merge on, say) would otherwise stop the drills quietly."""
+def slot(at: datetime) -> str:
+    """The weekly slot `at` is in: the date of the latest Saturday 10:00 local time, `at`
+    included."""
+    here = at.astimezone()
+    day = here.date() - timedelta(days=(here.weekday() - 5) % 7)
+    if day == here.date() and here.hour < 10:
+        day -= timedelta(days=7)
+    return day.isoformat()
+
+
+def weekly(at: datetime | None = None) -> int:
+    """The launchd job, every EVERY seconds: the drill whose turn it is, unless this slot has
+    had one. STATE/drill-turn.json moves on only once one ran (green or red): `next` and `app`
+    (PT-295), and `drilled`, the slot it ran for. A slot that ended with no drill is reported
+    once (`reported`), before anything that needs the cluster. `why` is the last reason
+    nothing ran; `tried` the last attempt that didn't drill."""
+    at = at or now()
     path = STATE / "drill-turn.json"
     turn: dict[str, Any] = {}
     with contextlib.suppress(OSError, ValueError):
         if isinstance(read := json.loads(path.read_text()), dict):
             turn = read
+    this = slot(at)
+    before = (date.fromisoformat(this) - timedelta(days=7)).isoformat()
+    drilled, reported = str(turn.get("drilled", "")), str(turn.get("reported", ""))
+    if drilled >= this:
+        return 0
+    missed = (
+        f"no weekly drill ran for the slot of Saturday {before} 10:00 (the last drill was for"
+        f" {drilled or 'none'}). The last reason recorded:"
+        f" {turn.get('why', 'none: the job never got as far as trying')}."
+    )
+    # New here (neither key): nothing to say about the weeks before.
+    if not (drilled or reported) or (max(drilled, reported) < before and report_no_drill(missed)):
+        turn["reported"] = before
     whose = turn.get("next") if turn.get("next") in TURNS else TURNS[0]
     fault = str(whose)
     if whose == "app":
@@ -744,19 +813,43 @@ def weekly() -> int:
             if last in APP_FAULTS
             else APP_FAULTS[0]
         )
-    colour = run(fault)
-    if colour in ("green", "red"):
-        turn.update(next=TURNS[(TURNS.index(str(whose)) + 1) % len(TURNS)], skips=0)
-        if whose == "app":
-            turn["app"] = fault
-    elif colour == "skipped":
-        turn["skips"] = int(turn.get("skips", 0)) + 1
-        if turn["skips"] >= SKIPS:
-            say(issue("red", f"the weekly {fault} drill skipped {turn['skips']} weeks in a row; "
-                             f"why: the last lines of {STATE / 'drill.log'}"))  # fmt: skip
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(turn) + "\n")
-    tmp.replace(path)
+
+    def save() -> None:
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(turn) + "\n")
+        tmp.replace(path)
+
+    colour = "waited"
+    retry = None
+    with contextlib.suppress(KeyError, ValueError, TypeError):
+        retry = datetime.fromisoformat(turn["tried"]) + RETRY
+    if retry and at < retry:
+        pass  # `why` already says what the last attempt met
+    elif (wake := last_wake()) is None:
+        turn["why"] = f"{local(at)}: the cluster couldn't be reached"
+    elif at < wake + WAKE_SETTLE:
+        turn["why"] = f"{local(at)}: the cluster hadn't settled, {WAKE_SETTLE} after its start" \
+                      f" or the Mac's wake ({local(wake)})"  # fmt: skip
+    else:
+        save()  # `reported`, before an hour's drill: a killed one mustn't report it again
+        try:
+            colour = run(fault)
+        except (subprocess.CalledProcessError, OSError, ValueError) as error:
+            colour = f"it couldn't start: {str(error)[:200]}"  # the guards' own reads failed
+            say(colour)
+        if colour in ("green", "red"):
+            turn.update(next=TURNS[(TURNS.index(str(whose)) + 1) % len(TURNS)], drilled=this)
+            turn.pop("tried", None)
+            turn.pop("why", None)
+            if whose == "app":
+                turn["app"] = fault
+        else:
+            turn["tried"] = at.isoformat()
+            turn["why"] = f"{local(at)}: the {fault} drill didn't run ({colour});" \
+                          f" {STATE / 'drill.log'} says why"  # fmt: skip
+    if colour == "waited":
+        say(f"weekly {fault} drill owed for {this}, not tried: {turn.get('why')}")
+    save()
     return 1 if colour in ("red", "dead-drill") else 0
 
 
@@ -781,6 +874,7 @@ def install() -> None:
   <key>ProgramArguments</key><array><string>{Path(__file__).resolve()}</string><string>weekly</string></array>
   <key>WorkingDirectory</key><string>{ROOT}</string>
   <key>StartCalendarInterval</key><dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StartInterval</key><integer>{EVERY}</integer>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string></dict>
   <key>StandardOutPath</key><string>{STATE / "drill-launchd.log"}</string>
   <key>StandardErrorPath</key><string>{STATE / "drill-launchd.log"}</string>
@@ -790,7 +884,10 @@ def install() -> None:
     domain = f"gui/{os.getuid()}"
     subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
     subprocess.run(["launchctl", "bootstrap", domain, str(target)], check=True)
-    print(f"installed {target}: Saturdays 10:00; log {STATE / 'drill.log'}")
+    print(
+        f"installed {target}: Saturdays 10:00 and every {EVERY // 60} minutes, for a "
+        f"Saturday that got no drill; log {STATE / 'drill.log'}"
+    )
 
 
 def main() -> None:
