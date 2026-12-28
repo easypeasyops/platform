@@ -1491,9 +1491,13 @@ def test_a_cloud_run_keeps_two_cloudnative_pg_operators_apart_and_kind_one() -> 
     label, and so for traffic, until another had started."""
     gke = yaml.safe_load((ROOT / "deploy/profiles/gke/cloudnative-pg-values.yaml").read_text())
     eks = yaml.safe_load((ROOT / "deploy/profiles/eks/cloudnative-pg-values.yaml").read_text())
+    (spread,) = gke["topologySpreadConstraints"]
+    # Counted per version: with the old one's pod counted too, an upgrade put both new pods on
+    # one node, and its drain took both (GKE run 52207663173). GKE's only, until an EKS run
+    # can prove it there.
+    assert spread.pop("matchLabelKeys") == ["pod-template-hash"]
     assert gke == eks
     assert gke["replicaCount"] == 2
-    (spread,) = gke["topologySpreadConstraints"]
     assert spread["topologyKey"] == "kubernetes.io/hostname"
     assert spread["whenUnsatisfiable"] == "DoNotSchedule"
     assert spread["labelSelector"]["matchLabels"] == {
