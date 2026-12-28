@@ -3,7 +3,8 @@
 An app whose namespace no route names has its alerts kept in Alertmanager, and nobody hears
 (the three routes of deploy/kind/monitoring-values.yaml, read as they are, so a route edit
 shows here). An app without its Slack channels yet says so in apps/unrouted-apps.yaml; one
-listed there that the routes name is stale; an ops environment is never routed.
+listed there that the routes name is stale; an ops environment is never routed. The other way
+round, a route naming an app that isn't under apps/ is an error (PT-355).
 
 PT-298's Done-when, "a complete app, one missing its route and one missing its probe", is
 covered across two files: the route cases are here, the probe case is test_front_door.py's
@@ -96,3 +97,28 @@ def test_an_unrouted_app_the_routes_name_is_stale(routes: list[dict[str, Any]]) 
         f"apps/unrouted-apps.yaml: unroutedApps has shortly, but the `apps` routes in {VALUES} "
         "name shortly-staging"
     ]
+
+
+GONE = [
+    'namespace =~ "(gone|shortly)-(prod|staging)"',
+    'name =~ "(gone|shortly)-(prod|staging)"',
+    'namespace = "gone-prod"',
+]
+
+
+@pytest.mark.parametrize("matcher", GONE)
+def test_a_route_for_an_app_that_is_gone_is_an_error(matcher: str) -> None:
+    routes = [{"receiver": "apps", "matchers": [matcher, 'severity =~ "page|ticket"']}]
+    assert _check(routes, {}, {}) == [
+        f"{VALUES}: an `apps` route names gone, which has no apps/gone/envs: take it out of every "
+        "`apps` route"
+    ]
+
+
+def test_an_app_gone_from_every_route_is_one_error() -> None:
+    routes = [{"receiver": "apps", "matchers": [matcher]} for matcher in GONE]
+    assert len(_check(routes, {}, {})) == 1
+
+
+def test_the_routes_name_only_apps_that_exist(routes: list[dict[str, Any]]) -> None:
+    assert _check(routes, {}, {}) == []

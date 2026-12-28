@@ -381,6 +381,10 @@ def _check_apps(world: World, branch: str, monkeypatch: pytest.MonkeyPatch) -> N
     checkout = world.root / f"checkout-{branch}"
     platform = world.bare(f"{ORG}/platform")
     _git("clone", "-q", "-b", branch, str(platform), str(checkout), cwd=world.root)
+    # The routes are the real ones, so the apps they already name exist (PT-355), with no env
+    # file: this check is about the new app's.
+    for app in apps_routes_apps((ROOT / "deploy/kind/monitoring-values.yaml").read_text()):
+        (checkout / "apps" / app / "envs").mkdir(parents=True, exist_ok=True)
     spec = importlib.util.spec_from_file_location("check_apps", checkout / "scripts/check-apps.py")
     assert spec
     assert spec.loader
