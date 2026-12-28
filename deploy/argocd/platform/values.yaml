@@ -117,8 +117,8 @@ charts:
     digest: sha256:38c92928df420d7c4a8aa9ca07eab5dba0b14225b32e72724770f1a5ccb27ea2
   kubePrometheusStack: # Prometheus Operator, Prometheus, Alertmanager, Grafana
     repo: oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
-    version: 93.11.1
-    digest: sha256:694f3e8ccc96d317eaca20b9718d971de52d9914d35970b2ba6d69ad8ea9bcd0
+    version: 96.11.0
+    digest: sha256:ffcc222ba0fb7e5a634475df6b6d4636dca8a4b69b3238a355e8a0ac5dce064a
   victoriaLogs: # VictoriaLogs v1.53.0 (single node): where the pods' logs are kept
     repo: oci://ghcr.io/victoriametrics/helm-charts/victoria-logs-single
     version: 0.13.15
@@ -129,8 +129,8 @@ charts:
     digest: sha256:ce1c7a6fadf9090dd658a7fc493509ebd8033017054e2ef9d9a2e75574569856
   nodeExporter: # node-exporter v1.12.1: the node's CPU, memory and disk, for Prometheus
     repo: oci://ghcr.io/prometheus-community/charts/prometheus-node-exporter
-    version: 5.2.0
-    digest: sha256:4422191e9ffe05a2181a5cf64f3f203baaa65a6898f87247d9d0e0bb2a331154
+    version: 6.0.1
+    digest: sha256:496fae772f3347e88cfbbf387f046865b79080e9ebd227abb355e2f797abfec1
   blackboxExporter: # blackbox exporter v0.30.0: probes each app through the front door, as a user would
     repo: oci://ghcr.io/prometheus-community/charts/prometheus-blackbox-exporter
     version: 13.0.0
