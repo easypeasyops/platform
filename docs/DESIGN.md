@@ -1042,6 +1042,9 @@ second cloud is a second hooks file and setup action, never an `if` in the steps
 | Dormant until the foundation exists, admitted only by name | Like `terraform-plan.yml`, it skips without the repository variables, and the provider admits it only from main and as listed in `ci_workflows` |
 | A run's cost by its label, from the billing export | The budget sees only the month. Cloud Billing's detailed usage cost export (a BigQuery dataset the foundation makes) has each resource's cost by hour with its labels, so `scripts/gke-run-cost.sh` sums a run's by `run-id` and service, and adds what carries no label (Cloud NAT, the load balancer Kubernetes made) in the run's hours: the project holds only runs, one at a time, and the databases' copy, a fraction of a cent an hour. `gke-run-cost.yml` writes it weekly into its summary, two days after the run, since the export lags a day. CI may read that dataset and no other |
 | Failures as an issue, and in Slack once there is a token | A red run opens "GKE e2e is red" (`scripts/run-issue.sh`). The bot token is in the laptop's Keychain and the cluster's store; once copied to the repository secret `SLACK_BOT_TOKEN`, `cloud-runs.yml` posts a red run to `#platform-alerts` too (PT-158, below) |
+| Slots, not more push paths (PT-351) | What the run installs changes almost daily (150 commits in the 30 days to 2026-12-21, 131 of them outside the push paths), so starting a run on each such merge would be a run a day or more. A slot asks once whether anything installed is new since the last run and starts one run for all of it: a merge is proven within 3 days, and the count of runs is bounded by the calendar, not by the merges |
+| A workflow of its own that dispatches the run, not more crons in `gke-e2e.yml` | A slot with nothing new must not look like a green scheduled run: the upgrade drill installs the last green scheduled run's commit first, `schedule-watch.py` reads the latest scheduled run, and EKS shares the Monday cron so both clouds run on one commit. A dispatch leaves all three reading Mondays only. `GITHUB_TOKEN` may start a `workflow_dispatch`, and the provider still sees `gke-e2e.yml` on main |
+| Any run on main, green or red, counts as having included a commit | A red run already opened the issue; a slot repeating it on the same commit buys nothing. A cancelled or skipped run made no cluster and doesn't count |
 
 **What a run costs**, measured from the billing export (`scripts/gke-run-cost.sh`, before
 credits; the free trial's credits brought each to $0), for three green runs on 2026-12-03:
@@ -1058,6 +1061,14 @@ bound: it is what carries no label in the run's hours, and the export counts by 
 so a run that shares an hour with another (all three did) is charged some of the other's
 NAT and load balancer too. About $0.20 to $0.40 a run, under $2 a month weekly, well inside
 the $10 budget. Storage, Secret Manager and logging rounded to $0.
+
+With the drills and the second node, a green 51-minute run on 2026-12-22
+(`gh-51010103296-1`) cost $0.34: $0.20 labelled, $0.15 network. The Wednesday and Friday
+slots (PT-351, `gke-slots.yml`) add at most two runs a week, up to 10 in a month: about $3.40 a
+month at most. The month is decided elsewhere: December 2026 to the 28th cost $17.55 before credits
+(the billing export, 84 run IDs, $0.21 each), over the $10 budget, and of the 74 runs that
+ended green or red 52 were started by merges to the run's own files, 19 by hand and 3 by
+the schedule.
 
 ## The EKS run
 
