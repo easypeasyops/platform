@@ -2451,8 +2451,8 @@ Without typing a query: the **Logs** dashboard (http://grafana.localhost:8090/d/
 `files/logs-dashboard.json` in `deploy/argocd/platform`). Type a namespace into
 **Namespace** (`shortly-prod`, or a regular expression such as `shortly-.*`; `.*` is every
 namespace), or open it for one with `?var-namespace=shortly-prod`. It shows the lines per
-level over time, the error lines counted per container and message, and those lines in
-full. A level is counted as the app spelled it (`ERROR` and `error` are two series), and the
+level over time, the error lines counted per namespace, container and message, and those
+lines in full. A level is counted as the app spelled it (`ERROR` and `error` are two series), and the
 lines that carry no level are a series with no name.
 
 The data source is provisioned (`grafana.additionalDataSources`,
