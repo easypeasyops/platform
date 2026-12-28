@@ -55,8 +55,8 @@ jobs:
           # an empty stream.
           set -o pipefail
           kc() { scripts/validate-manifests.sh "$@"; }
-          # The secret store External Secrets reads, and the restore drills' namespace.
-          kc deploy/secrets deploy/restore-drill
+          # The secret store External Secrets reads, the restore drills' namespace and the backup copy.
+          kc deploy/secrets deploy/restore-drill deploy/backup-copy
           # The Kyverno admission policies, a chart rendered with platform.yaml's org (PT-275).
           helm template policies deploy/policies --set "org=$(yq .github.org platform.yaml)" | kc -
           # The platform's root Application and its AppProject, as one document stream.

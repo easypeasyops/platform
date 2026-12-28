@@ -1,0 +1,109 @@
+# The databases' second copy, off the laptop (PT-350; docs/RUNBOOK.md, The backup copy): every
+# hour, what the backup bucket (scripts/lib/bucket.sh) holds and the GCS bucket
+# (infra/gcp/foundation/backup-copy.tf) doesn't yet. Applied by the platform's `backup-copy`
+# Application, only where the store has the keys (components.backupCopy).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: backup-copy
+  namespace: backups
+  annotations:
+    argocd.argoproj.io/sync-wave: "1" # after its store
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: backup-copy }
+  target:
+    name: backup-copy
+    template:
+      metadata: { annotations: {} } # not Argo CD's tracking annotation: the Secret isn't in git
+  data:
+    - secretKey: ACCESS_KEY_ID
+      remoteRef: { key: seaweedfs-s3, property: access-key }
+    - secretKey: ACCESS_SECRET_KEY
+      remoteRef: { key: seaweedfs-s3, property: secret-key }
+    - secretKey: BUCKET
+      remoteRef: { key: backup-copy, property: bucket }
+    - secretKey: writer.json
+      remoteRef: { key: backup-copy, property: writer }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup-copy
+  namespace: backups
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  schedule: "43 * * * *" # 20 minutes after the databases' hourly base backups
+  startingDeadlineSeconds: 3000
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      # A failed run is no news (the laptop offline): the next one copies what it didn't, and
+      # BackupCopyStale says when none does. Gone after 10 minutes, before KubeJobFailed's 15;
+      # its log stays in VictoriaLogs.
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 600
+      activeDeadlineSeconds: 21600 # the clock runs while the laptop sleeps (PT-250)
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: backup-copy
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: copy
+              image: docker.io/rclone/rclone@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134 # 1.76.1
+              # Two passes: a backup's data, then the backup.info that makes it one a restore
+              # picks, and only those from before the run began, whose data the first pass had
+              # to see. The writer can't overwrite, and --immutable fails the run where a file
+              # differs from its copy: a database that started over under the same name
+              # (RUNBOOK). A folder moved aside was copied under its old name.
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+                  copy() {
+                    rclone copy local:cnpg-backups "copy:$BUCKET" --checksum --immutable --fast-list \
+                      --transfers 2 --stats-one-line -v \
+                      --filter '- /*-rebuilt-*/**' --filter '- /*-lost-*/**' "$@"
+                  }
+                  copy --filter '- backup.info'
+                  copy --use-server-modtime --min-age "$start" --filter '+ backup.info' --filter '- *'
+              env:
+                - { name: RCLONE_CONFIG, value: /dev/null } # the remotes are the variables below
+                - { name: RCLONE_CONFIG_LOCAL_TYPE, value: s3 }
+                - { name: RCLONE_CONFIG_LOCAL_PROVIDER, value: SeaweedFS }
+                - { name: RCLONE_CONFIG_LOCAL_ENDPOINT, value: "http://seaweedfs.backups.svc:8333" }
+                - name: RCLONE_CONFIG_LOCAL_ACCESS_KEY_ID
+                  valueFrom: { secretKeyRef: { name: backup-copy, key: ACCESS_KEY_ID } }
+                - name: RCLONE_CONFIG_LOCAL_SECRET_ACCESS_KEY
+                  valueFrom: { secretKeyRef: { name: backup-copy, key: ACCESS_SECRET_KEY } }
+                - { name: RCLONE_CONFIG_COPY_TYPE, value: google cloud storage }
+                - { name: RCLONE_CONFIG_COPY_SERVICE_ACCOUNT_FILE, value: /key/writer.json }
+                - { name: RCLONE_CONFIG_COPY_BUCKET_POLICY_ONLY, value: "true" }
+                - { name: RCLONE_CONFIG_COPY_NO_CHECK_BUCKET, value: "true" }
+                - name: BUCKET
+                  valueFrom: { secretKeyRef: { name: backup-copy, key: BUCKET } }
+                - { name: GOMEMLIMIT, value: 160MiB }
+              resources:
+                requests: { cpu: 10m, memory: 64Mi }
+                limits: { memory: 192Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+                readOnlyRootFilesystem: true
+              volumeMounts:
+                - { name: key, mountPath: /key, readOnly: true }
+          volumes:
+            - name: key
+              secret:
+                secretName: backup-copy
+                items: [{ key: writer.json, path: writer.json }]

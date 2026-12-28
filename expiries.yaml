@@ -7,8 +7,8 @@
 #
 # No expiry (checked 2026-12-15): the GitHub App keys (easypeasyops-staging-status,
 # easypeasyops-release, easypeasyops-deploybot; rotate only if leaked), SLACK_BOT_TOKEN
-# (token rotation off), and cloud CI (GCP Workload Identity Federation and AWS OIDC roles
-# hold no long-lived key). The gcloud and aws sign-ins expire daily.
+# (token rotation off), the backup copy's two GCP service account keys (PT-350), and cloud CI
+# (GCP Workload Identity Federation and AWS OIDC roles hold no long-lived key). The gcloud and aws sign-ins expire daily.
 expiries:
   - name: ZTEST_GH_TOKEN
     expires: 2027-03-15

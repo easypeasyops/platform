@@ -1746,7 +1746,8 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | --- | --- | --- |
 | `grafana-admin` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-admin`), or new and saved there; immutable (PT-204) | `monitoring` (Grafana's admin login) |
 | `grafana-viewer` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-viewer`), or new and saved there; immutable (PT-345) | `monitoring` (Grafana's read-only login `viewer`), only where `up` or `install` found it in the store (`components.grafanaViewer`) |
-| `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store |
+| `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store; the copy job's `backup-copy` in `backups`, through the `backup-copy` store |
+| `backup-copy` | `cluster.sh up`, from Keychain (`scripts/load-backup-copy.sh`; The backup copy, below) | `backups` (the copy job: the writer's key), through the `backup-copy` store, which no app's namespace may use |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
 | `staging-status` | `scripts/load-staging-status-key.sh`, from Keychain or the App's `.pem` (Staging's deploy status, above) | `monitoring` (`staging-status-key`, which no pod mounts: External Secrets makes the token with it), only with `components.stagingStatus` |
 | `<app>` | `new-app.py staging <app> --env-file <dotenv file>`, once its platform PR (which adds the app's store) has merged; without `--env-file`, its last line gives the `scripts/load-app-env.sh <app> <dotenv file>` to run. Either saves the keys in Keychain too; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run `load-app-env.sh` again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
@@ -1786,6 +1787,7 @@ docker rm -f shortly-backups
 scripts/cluster.sh create
 kubectl -n <app ns> annotate externalsecret <release>-db-backup force-sync=$(date +%s) --overwrite   # each app database
 kubectl -n restore-drill annotate externalsecret drill-backup force-sync=$(date +%s) --overwrite
+kubectl -n backups annotate externalsecret backup-copy force-sync=$(date +%s) --overwrite   # where the copy is on
 ```
 
 **Replace an app's keys:** edit its dotenv file and run `scripts/load-app-env.sh` again
@@ -2621,19 +2623,71 @@ kubectl -n <app>-<env> delete cluster/<release>-db objectstore.barmancloud.cnpg.
 
 ## The backup copy
 
-Empty until the copy job runs (PT-350's next PRs): today the backups are on the laptop only.
-
 A second copy of the backups, off the laptop: the GCS bucket `<project_id>-backup-copy`
 (`infra/gcp/foundation/backup-copy.tf`, PT-350), private and encrypted by Google at rest. It
 holds prod's data. Two service accounts reach its objects: `backup-copy-writer` adds and lists
 them, and can't read, overwrite or delete one; `backup-copy-reader` reads them. CI sees the
 bucket's settings and its objects' names, never their content.
 
+Every hour, at :43, the CronJob `backups/backup-copy` (`deploy/backup-copy/copy.yaml`) copies
+what the local bucket holds and the copy doesn't yet, each database under the same
+`<ns>/<release>-db`. Folders moved aside (`<ns>-rebuilt-...`, `<ns>-lost-...`) are left out:
+they were copied under their first name. It runs only where the store has its keys
+(`components.backupCopy`); until then the backups are on the laptop only.
+
+**Turn it on** (the owner, once, after the foundation is applied: The GCP foundation):
+
+```sh
+gcloud auth login                            # if it has expired; the project is <project_id>
+scripts/load-backup-copy.sh                  # makes both keys, into Keychain; prints no value
+scripts/cluster.sh up                        # copies them into the store, turns the copy on
+kubectl -n backups create job --from=cronjob/backup-copy backup-copy-manual   # or wait for :43
+kubectl -n backups logs -f job/backup-copy-manual                             # "Copied (new)", no ERROR
+gcloud storage ls "gs://<project_id>-backup-copy/*/*/base/"                   # each database's backups
+```
+
+Then run it a second time, under another Job name: it must pass and copy only what is new since.
+`immutable file modified` right after a first copy means the two buckets' checksums don't
+agree, not a database that started over: stop, and don't move anything aside.
+
+The keys don't expire. A rebuilt cluster gets them from Keychain. `up` turns the copy off
+where the store has no keys, and its alert with it.
+
+**`BackupCopyStale`**: no run has passed for 6 hours, and the laptop hasn't just slept. A
+finished run's Job is gone after 10 minutes; its log stays. In Explore, the last day's:
+`_time:1d {kubernetes.pod_namespace="backups", kubernetes.container_name="copy"} ERROR`
+
+| Its log says | Cause | Fix |
+| --- | --- | --- |
+| `immutable file modified` | A database started over, empty, in the folder of one already copied: its new files have the old ones' names, and the writer can't overwrite. No later backup is copied until this is fixed | Restore what is needed from the old copy first. Then the owner moves it aside: `gcloud storage mv gs://<project_id>-backup-copy/<ns>/<release>-db gs://<project_id>-backup-copy/<ns>-lost-<yyyymmdd>/<release>-db` |
+| `invalid_grant`, `401` | The writer's key was deleted in GCP | `scripts/load-backup-copy.sh`, `scripts/cluster.sh up`, then the force-sync below (else up to an hour) |
+| `403` on `storage.googleapis.com` | The bucket's policy, or the foundation isn't applied | `terraform plan` in `infra/gcp/foundation` |
+| Errors on `seaweedfs.backups.svc` | The local bucket | The backup bucket, above |
+| No log at all | No Job started, or its Secret is missing | `kubectl -n backups get cronjob,events,externalsecret` |
+
+**A key leaked.** Delete it in GCP, and make new ones:
+
+```sh
+gcloud iam service-accounts keys list --managed-by=user \
+  --iam-account backup-copy-<writer|reader>@<project_id>.iam.gserviceaccount.com
+gcloud iam service-accounts keys delete <key id> \
+  --iam-account backup-copy-<writer|reader>@<project_id>.iam.gserviceaccount.com
+scripts/load-backup-copy.sh && scripts/cluster.sh up      # then delete the other account's old key too
+kubectl -n backups annotate externalsecret backup-copy force-sync=$(date +%s) --overwrite
+```
+
+The reader's key read every database's backups, prod's included. The writer's could read
+nothing, but may have added files, such as a false newer backup: compare the copy's
+`base/` folders with the local bucket's, and until they agree restore only to a time before
+the leak (`--target-time`).
+
 A copy is deleted 90 days after it was made, whether or not newer ones arrive: once the
 laptop is lost, that is how long there is to restore from it. To keep the copies longer,
 propose removing the rule (it is back at the next apply of the foundation):
 `gcloud storage buckets update gs://<project_id>-backup-copy --clear-lifecycle`. A deleted
-object can be brought back for 7 days: `gcloud storage restore`.
+object can be brought back for 7 days: `gcloud storage restore`. A removed app's copies go the
+same way, by age; to delete them at once, the owner runs
+`gcloud storage rm --recursive gs://<project_id>-backup-copy/<app>-<env>`.
 
 Its cost is in the billing export under the label `purpose: backup-copy`, a day late:
 

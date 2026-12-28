@@ -379,6 +379,20 @@ spec:
   destination: { server: {{ $dest }}, namespace: backups }
   {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "restricted")) | nindent 2 }}
 {{- end }}
+{{- if $v.components.backupCopy }}
+---
+# The databases' copy off the laptop: the hourly job in `backups` that copies the bucket to
+# GCS, and the store that hands out its keys (deploy/backup-copy/, PT-350).
+{{ include "platform.meta" (dict "name" "backup-copy" "wave" 1) }}
+spec:
+  project: platform
+  source:
+    repoURL: {{ $v.repoURL }}
+    targetRevision: {{ $v.revision }}
+    path: deploy/backup-copy
+  destination: { server: {{ $dest }}, namespace: backups }
+  {{- include "platform.syncPolicy" (dict) | nindent 2 }}
+{{- end }}
 ---
 # The restore drills' namespace, what the drills run as, and the bucket's keys for their
 # scratch Clusters (deploy/restore-drill/; the CronJobs come from Kyverno, PT-44). A
