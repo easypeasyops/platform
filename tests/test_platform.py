@@ -1036,15 +1036,15 @@ def test_node_exporter_gets_less_than_its_namespace_allows() -> None:
     assert daemonset["spec"]["template"]["metadata"]["labels"][job_label] == "node-exporter"
     # Our filesystem arguments, in place of the chart's (not beside them).
     exclude = [a for a in container["args"] if a.startswith("--collector.filesystem.")]
-    assert exclude == NODE_EXPORTER["extraArgs"]
+    assert exclude == NODE_EXPORTER["defaultArgs"]
 
 
 def test_node_exporter_reports_the_nodes_disk_once() -> None:
     """The kind node's disk is /var, and Docker binds /etc/hostname, /etc/hosts and
     /etc/resolv.conf into the node from the same disk: reported, each disk alert fires four
     times (docs/RUNBOOK.md, The node's disk is filling up). Our list replaces the chart's,
-    so it keeps the chart's own exclusions (chart 5.1.0) and adds the three files."""
-    args = dict(a.split("=", 1) for a in NODE_EXPORTER["extraArgs"])
+    so it keeps the chart's own exclusions (chart 6.0.1) and adds the three files."""
+    args = dict(a.split("=", 1) for a in NODE_EXPORTER["defaultArgs"])
     assert set(args) == {
         "--collector.filesystem.mount-points-exclude",
         "--collector.filesystem.fs-types-exclude",
