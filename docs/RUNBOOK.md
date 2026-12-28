@@ -2447,6 +2447,14 @@ pipes.
 _time:1h | stats by (kubernetes.pod_namespace) count() lines
 ```
 
+Without typing a query: the **Logs** dashboard (http://grafana.localhost:8090/d/logs,
+`files/logs-dashboard.json` in `deploy/argocd/platform`). Type a namespace into
+**Namespace** (`shortly-prod`, or a regular expression such as `shortly-.*`; `.*` is every
+namespace), or open it for one with `?var-namespace=shortly-prod`. It shows the lines per
+level over time, the error lines counted per container and message, and those lines in
+full. A level is counted as the app spelled it (`ERROR` and `error` are two series), and the
+lines that carry no level are a series with no name.
+
 The data source is provisioned (`grafana.additionalDataSources`,
 `deploy/kind/monitoring-values.yaml`), so it can't be edited in the UI. Is it healthy:
 Connections, Data sources, VictoriaLogs, **Test**. If Test fails, the store is down or its
