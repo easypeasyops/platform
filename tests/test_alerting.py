@@ -499,6 +499,7 @@ SENT = [
         _alert("KubeJobFailed", "warning", namespace="shortly-staging", job_name=RUN["job_name"]),
     ),
     ([RUN_FAILED], _alert("DatabaseRestoreDrillFailed", "warning", job_name=RUN["job_name"])),
+    ([RUN_FAILED], _alert("KubeJobFailed", "page", **RUN)),
     # Down now, or a page: said whatever the laptop did.
     ([SLEPT], _alert("ShortlyBackupNotRunning", "page", namespace="shortly-prod")),
     ([SLEPT], _alert("KubeJobFailed", "critical", namespace="monitoring", job_name="x")),

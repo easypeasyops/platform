@@ -491,10 +491,10 @@ alertmanager:
       # alerts outlive the signal, and a short sleep doesn't set it. DatabaseRestoreDrillFailed
       # has its own namespace label, not its Job's.
       - source_matchers: ['alertname = "JobFailedInSleepInhibitor"']
-        target_matchers: ['alertname =~ "CronJobLastRunFailed|KubeJobFailed"']
+        target_matchers: ['alertname =~ "CronJobLastRunFailed|KubeJobFailed"', 'severity !~ "page|critical"']
         equal: [namespace, job_name]
       - source_matchers: ['alertname = "JobFailedInSleepInhibitor"', 'namespace = "restore-drill"']
-        target_matchers: ['alertname = "DatabaseRestoreDrillFailed"']
+        target_matchers: ['alertname = "DatabaseRestoreDrillFailed"', 'severity !~ "page|critical"']
         equal: [job_name]
       # The front door down: every hostname's probe fails with it, one incident, not a
       # ticket per hostname (deploy/argocd/platform/files/front-door-probes-rules.yaml).
