@@ -53,8 +53,12 @@ values in a repo of the org other than this one), or an Argo CD alert on its App
 gives its run the `app:` rules of allowed-tools.txt for that repo only: find, open, comment
 on or reopen one issue there, read its PRs (PT-242), no PR of its own. The check keeps the
 issue the run names, and closes it once its problem has left /api/problems.
+
+The ticket's label (PT-384): the check, not the agent, writes `drill` in the brief for a
+problem a running drill caused (ticket_label), else `incident`.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -109,6 +113,10 @@ JIRA_CLOUD = ATLASSIAN["cloudId"]
 JIRA_TOOLS = ("mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment",
               "mcp__claude_ai_Atlassian_MCP__transitionJiraIssue")  # fmt: skip
 TICKET_TIMEOUT = timedelta(minutes=5)
+# PT-384: the faults of scripts/oncall-drill.py that break staging, and where. Its `slack`
+# fault isn't one: its alert (in `monitoring`) reads the same as a real failed send.
+DRILL_FAULTS = ("refused", "canary", "platform", "decoy")
+DRILL_PLACE = "oncall-drill-staging"
 
 Problem = dict[str, Any]
 
@@ -328,6 +336,21 @@ def claude_command(alone: bool = False, repo: str | None = None) -> list[str]:
     ]  # fmt: skip
 
 
+def ticket_label(problem: Problem) -> str:
+    """PT-384: `drill` for a problem in the namespace (or Argo CD Application) a running drill
+    broke, by the drill's own lock; `incident` for any other, and whenever the lock is missing,
+    can't be read or is left by a drill that died (its pid gone, or now another program's)."""
+    if (problem.get("namespace") or problem.get("application")) != DRILL_PLACE:
+        return "incident"
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+        lock = json.loads((STATE / "drill.lock").read_text())
+        ps = subprocess.run(["/bin/ps", "-ww", "-p", str(int(lock["pid"])), "-o", "command="],
+                            capture_output=True, text=True)  # fmt: skip
+        if lock["fault"] in DRILL_FAULTS and "oncall-drill.py" in ps.stdout:
+            return "drill"
+    return "incident"
+
+
 def prompt(problem: Problem, only_ticket: str | None = None) -> str:
     allowlist = ONCALL / "allowlist.yaml"
     only_ticket = only_ticket or alone(problem)[0]  # the class decides, never the agent (PT-323)
@@ -357,7 +380,7 @@ def prompt(problem: Problem, only_ticket: str | None = None) -> str:
         else f"This problem is no app's in the {ORG} org: the platform's, PT only."
     )
     return (
-        (ONCALL / "brief.md").read_text()
+        (ONCALL / "brief.md").read_text().replace("{label}", ticket_label(problem))
         + f"\n## This run\n\n{mode}\n\n{slack}\n\n{app}\n\n"
         + f"Jira: project {ATLASSIAN['project']}, cloudId {JIRA_CLOUD}.\n\n"
         + f"The owner: {OWNER['name']}, Jira accountId {OWNER['jiraAccountId']}.\n\n"

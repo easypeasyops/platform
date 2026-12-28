@@ -344,7 +344,8 @@ disagree, and while any action could change a `prod.yaml`.
 
 Each run leaves three things:
 
-- **A PT ticket per problem**: a Bug labelled `incident` (and `oncall-agent`) in the active
+- **A PT ticket per problem**: a Bug labelled `incident` (a drill's: `drill`, PT-384, The
+  drill below) and `oncall-agent`, in the active
   sprint, titled `<name> in <namespace>: ...` (an Argo CD alert: in its Application; with
   neither, no ` in ...`), with what `/api/problems` said, the read-only evidence, the
   allowlist's class, the PR link and, with no PR, the likely cause (a PR's result is the
@@ -358,7 +359,9 @@ check's, after the merge). The same alert
   connector the runs use; no token of its own). It tries once: a failure logs
   `PT-<n> left open, closing it failed (...)`, and the ticket is Emrah's to close. A ticket
   with no fix (`propose`), or whose fix was reverted, stays In Progress for Emrah.
-  `project = PT AND labels = incident AND labels = oncall-agent` lists them.
+  `project = PT AND labels = incident AND labels = oncall-agent` lists the real
+  failures, and the few drill tickets the check can't tell apart until someone relabels them;
+  `labels = drill` in place of `labels = incident` lists the drills'.
 - **A Slack post** in `#platform-alerts`, made by the check after the run: the ticket and
   PR links, the problem's name, namespace (an Argo CD alert's: its Application, PT-244) and
   class, nothing the run wrote in prose.
@@ -472,6 +475,20 @@ with auto-merge on, would otherwise stop the drills quietly. To change the next 
 edit `next` (`app`, `platform` or `decoy`). `slack` isn't a turn: the cloud runs drill it
 every Monday (PT-340).
 
+**Its ticket is labelled `drill`, not `incident`** (PT-384), which keeps
+rehearsals out of the incident list. The check decides when it starts a run, never the agent,
+and the run searches for an open ticket by the same label, so a real failure isn't added to a
+drill's ticket:
+
+| Drill | What it breaks | The ticket's label |
+| --- | --- | --- |
+| `refused`, `canary`, `platform`, `decoy` | `oncall-drill-staging`, the namespace and the Argo CD Application | `drill` for a problem there while `drill.lock` names that fault and its process is still `oncall-drill.py` |
+| `slack` | nothing of its own: `AlertmanagerFailedToSendAlerts` in `monitoring`, the same as for a real failed send | `incident` |
+
+Anything else is `incident`: a problem elsewhere during a drill, a run started after the drill
+ended, a lock left by hand, unreadable or from a dead drill. When one of those was the drill's
+after all, change its label to `drill` when you close it.
+
 **A dead drill** (PT-321): a drill killed outright (SIGKILL, the laptop shut down or asleep
 through it) never reaches its put-back. It leaves staging broken (its fault merged, Degraded
 or a failed sync), `drill.lock` on disk, and for `platform`/`decoy` this repo's
@@ -507,8 +524,9 @@ minutes); `drills/<time>-slack.json` keeps both `/api/problems` answers (`shown`
 `cleared`). The real token and staging are untouched. What it breaks: #platform-alerts gets
 both failed-send alerts and their resolved messages, a real failed send during it looks the
 same, and if the check's settle time ends first the agent proposes a ticket for it: close
-that ticket as the drill's. By hand, never from the weekly job; the cloud runs check the
-same refused sends on their own clusters every Monday (PT-340, The chaos drill).
+that ticket as the drill's, its label changed to `drill`. By hand, never from the weekly job;
+the cloud runs check the same refused sends on their own clusters every Monday (PT-340, The
+chaos drill).
 
 **Red** opens, or comments on, the platform issue "On-call drill is red" (`scripts/run-issue.sh`);
 a green drill closes it. The issue and `drill.log` say why. To read one:

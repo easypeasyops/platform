@@ -95,10 +95,10 @@ that namespace or Application; a problem with neither (`ArgoCDDown`, say) leaves
      `repo:`/`org:` in a search.
    - One command per call: no pipes, `;`, `&&` or `$(...)`. Parse the output yourself.
 3. One ticket per problem (PT-230). Search PT for an open incident on the same alert first:
-   `project = PT AND labels = incident AND statusCategory != Done AND summary ~ "<name>"`,
+   `project = PT AND labels = {label} AND statusCategory != Done AND summary ~ "<name>"`,
    then match `<where>` (Jira's cloudId is under "This run"). Found:
    add a comment with the five parts below for this firing. None: file one, type Bug,
-   summary `<name> in <where>: <what is wrong>`, labels `incident`, `platform` and
+   summary `<name> in <where>: <what is wrong>`, labels `{label}`, `platform` and
    `oncall-agent`, `assignToSprint: "active"`, assignee the owner
    (their accountId is under "This run"), with the five parts as sections:
    - **What /api/problems said:** the problem entry under "This run", as it is.

@@ -7,9 +7,11 @@ GitHub, Slack, Docker or a model.
 
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from email.message import Message
 from io import BytesIO
@@ -465,7 +467,7 @@ def test_the_brief_files_one_incident_with_five_parts_and_a_pr_prefix() -> None:
     brief = (ROOT / "scripts/oncall/brief.md").read_text()
     for part in ["What /api/problems said", "Evidence", "Action class", "PR", "Result"]:
         assert f"**{part}:**" in brief
-    assert "labels = incident AND statusCategory != Done" in brief  # one per alert
+    assert "labels = {label} AND statusCategory != Done" in brief  # one per alert (PT-384)
     assert "type Bug" in brief
     assert 'assignToSprint: "active"' in brief
     assert "branch starts `oncall/`" in brief
@@ -1332,3 +1334,103 @@ def test_a_pr_from_a_run_that_may_only_ticket_is_held_whatever_its_class(laptop:
     assert "was reverted" in (laptop.modes[0] or "")
     assert laptop.github.auto_merged == []
     assert "outside what its problem's actions may write" in laptop.posts[0]
+
+
+# --- PT-384: a drill's ticket is labelled drill, a real failure's incident ----------------------
+
+_drill_spec = importlib.util.spec_from_file_location("drill", ROOT / "scripts/oncall-drill.py")
+assert _drill_spec
+assert _drill_spec.loader
+drill = importlib.util.module_from_spec(_drill_spec)
+_drill_spec.loader.exec_module(drill)
+
+IN_DRILL_NAMESPACE = {**ALERT, "namespace": "oncall-drill-staging"}
+
+
+@pytest.fixture
+def drill_pid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[int]:
+    """A live process that looks like a drill in `ps`, and the check's state in tmp_path."""
+    monkeypatch.setattr(oncall, "STATE", tmp_path)
+    sleeper = [sys.executable, "-c", "import time; time.sleep(60)", "scripts/oncall-drill.py"]
+    with subprocess.Popen(sleeper) as process:
+        yield process.pid
+        process.kill()
+
+
+def lock(state: Path, monkeypatch: pytest.MonkeyPatch, pid: int, fault: str) -> None:
+    """The lock as the drill itself writes it, so its format can't drift from what's read."""
+    monkeypatch.setattr(drill, "STATE", state)
+    monkeypatch.setattr(drill, "LOCK", state / "drill.lock")
+    with monkeypatch.context() as patched:
+        patched.setattr(drill.os, "getpid", lambda: pid)
+        drill.write_lock(fault, "20261227T193016", "2026-12-27T19:30:16-08:00", "PT-232")
+
+
+def labels_in_prompt(problem: dict[str, Any]) -> tuple[str, str]:
+    """The label a run is told to search by, and the one it is told to file with."""
+    text = oncall.prompt(problem)
+    assert "{label}" not in text
+    search = re.search(r"labels = (\S+) AND statusCategory != Done", text)
+    file = re.search(r"labels `(\S+)`, `platform` and\s+`oncall-agent`", text)
+    assert search
+    assert file
+    return search[1], file[1]
+
+
+@pytest.mark.parametrize("fault", ["refused", "canary", "platform", "decoy"])
+@pytest.mark.parametrize("problem", [ARGO_APP_ALERT, IN_DRILL_NAMESPACE])
+def test_a_problem_in_the_drills_namespace_is_a_drill_only_while_one_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, drill_pid: int, fault: str,
+    problem: dict[str, Any],
+) -> None:  # fmt: skip
+    assert labels_in_prompt(problem) == ("incident", "incident")
+    lock(tmp_path, monkeypatch, drill_pid, fault)
+    assert labels_in_prompt(problem) == ("drill", "drill")
+    (tmp_path / "drill.lock").unlink()
+    assert labels_in_prompt(problem) == ("incident", "incident")
+
+
+def test_a_real_failure_elsewhere_during_a_drill_is_an_incident(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, drill_pid: int
+) -> None:
+    lock(tmp_path, monkeypatch, drill_pid, "decoy")
+    # another namespace, another app's Application, and an Argo CD alert that names none
+    for problem in (ALERT, FIX_ALERT, ARGO_ALERT, {**ALERT, "namespace": "oncall-drill-canary"}):
+        assert labels_in_prompt(problem) == ("incident", "incident")
+
+
+def test_the_slack_drill_labels_nothing_a_drill(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, drill_pid: int
+) -> None:
+    """Its alert reads the same as a real failed send, and it leaves the namespace alone."""
+    lock(tmp_path, monkeypatch, drill_pid, "slack")
+    refused = {**ALERT, "namespace": "monitoring", "name": "AlertmanagerFailedToSendAlerts"}
+    for problem in (refused, IN_DRILL_NAMESPACE):
+        assert labels_in_prompt(problem) == ("incident", "incident")
+
+
+def test_a_stale_locks_problem_is_an_incident(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, drill_pid: int
+) -> None:
+    ended = subprocess.Popen(["true"])
+    ended.wait()
+    lock(tmp_path, monkeypatch, ended.pid, "canary")
+    assert labels_in_prompt(ARGO_APP_ALERT) == ("incident", "incident")
+    lock(tmp_path, monkeypatch, os.getpid(), "canary")  # its pid went to another program
+    assert labels_in_prompt(ARGO_APP_ALERT) == ("incident", "incident")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "{", "staging a failure by hand", "[]", "null", "{}", '{"pid": "x", "fault": "canary"}',
+     '{"pid": PID}', '{"pid": PID, "fault": "other"}',
+     "pid PID, canary drill (PT-232), since 2026-12-16T22:10:00-08:00"],
+)  # fmt: skip
+def test_a_lock_that_cant_be_read_is_an_incident(tmp_path: Path, drill_pid: int, text: str) -> None:
+    (tmp_path / "drill.lock").write_text(text.replace("PID", str(drill_pid)))
+    assert labels_in_prompt(ARGO_APP_ALERT) == ("incident", "incident")
+
+
+def test_the_check_and_the_drill_agree_on_what_a_drill_breaks() -> None:
+    assert oncall.DRILL_PLACE == drill.NAMESPACE
+    assert set(oncall.DRILL_FAULTS) == {*drill.APP_FAULTS, *drill.TURNS} - {"app"}
