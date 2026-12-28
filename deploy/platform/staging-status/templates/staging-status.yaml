@@ -7,8 +7,8 @@
 # check: the one namespace the platform's store hands secrets to. A failed run is
 # servicemonitor's CronJob problem.
 #
-# The GitHub App's key goes from the store to the Secret staging-status-key, which only the
-# GithubAccessToken below reads. External Secrets trades it for a token (an hour's, for commit
+# The GitHub App's key goes from the store to the Secret staging-status-key, for the
+# GithubAccessToken below; no pod mounts it. External Secrets trades it for a token (an hour's, for commit
 # statuses on this repo) every 10 minutes, and the pod gets that token alone.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret

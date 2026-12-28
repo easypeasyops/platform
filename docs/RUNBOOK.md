@@ -1695,7 +1695,7 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | `grafana-viewer` | `cluster.sh create`, from Keychain (`easypeasyops-grafana-viewer`), or new and saved there; immutable (PT-345) | `monitoring` (Grafana's read-only login `viewer`), only where `up` or `install` found it in the store (`components.grafanaViewer`) |
 | `seaweedfs-s3` | `cluster.sh create`, from the bucket's volume (The backup bucket, below) | Each app database's `<release>-db-backup` and the drills' `drill-backup`, through the `backup-bucket` store |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
-| `staging-status` | `scripts/load-staging-status-key.sh`, from Keychain or the App's `.pem` (Staging's deploy status, above) | `monitoring` (`staging-status-key`, which only External Secrets reads), only with `components.stagingStatus` |
+| `staging-status` | `scripts/load-staging-status-key.sh`, from Keychain or the App's `.pem` (Staging's deploy status, above) | `monitoring` (`staging-status-key`, which no pod mounts: External Secrets makes the token with it), only with `components.stagingStatus` |
 | `<app>` | `new-app.py staging <app> --env-file <dotenv file>`, once its platform PR (which adds the app's store) has merged; without `--env-file`, its last line gives the `scripts/load-app-env.sh <app> <dotenv file>` to run. Either saves the keys in Keychain too; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run `load-app-env.sh` again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
 
 **Rotate a generated secret** (it leaked). Its source is immutable, so deleting it is the
