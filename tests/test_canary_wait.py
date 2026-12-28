@@ -9,14 +9,21 @@ The dbcanary writer's bounds must not count a laptop sleep (PT-347): its wait an
 run under `timeout` (a monotonic timer), not `date`, and the Job's activeDeadlineSeconds
 (wall clock) is only a far-off backstop. The stubs keep two clocks: the one `sleep` moves
 (monotonic) and the one `date` reads, which a test can make jump ahead (a sleep).
+
+So must the provenance canary's (PT-357): its wait counts on `time.monotonic()`, and its ask
+runs under kubectl's --request-timeout, tested with the real kubectl against a stub API server.
 """
 
+import json
 import os
 import re
+import shutil
 import socket
 import stat
 import subprocess
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -27,10 +34,15 @@ ROOT = Path(__file__).resolve().parent.parent
 BOUND = 60
 
 
-def _provenance_wait() -> str:
+def _provenance_job() -> dict[str, Any]:
     docs = yaml.safe_load_all((ROOT / "deploy/kind/provenance-canary.yaml").read_text())
     (cron,) = [d for d in docs if d["kind"] == "CronJob"]
-    (init,) = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["initContainers"]
+    job: dict[str, Any] = cron["spec"]["jobTemplate"]["spec"]
+    return job
+
+
+def _provenance_wait() -> str:
+    (init,) = _provenance_job()["template"]["spec"]["initContainers"]
     assert init["command"][:2] == ["python", "-c"]
     return str(init["command"][2])
 
@@ -73,6 +85,126 @@ def test_the_provenance_canary_fails_within_the_bound(
     with pytest.raises(SystemExit, match=rf"{re.escape(down)}:443 still unreachable after 60s"):
         _run_provenance_wait(monkeypatch, answers_after, clock)
     assert BOUND <= clock[0] <= BOUND + 2
+
+
+def test_the_provenance_canary_wait_does_not_count_a_laptop_sleep(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock, wall_calls = [0.0], [0]
+
+    def wall() -> float:  # 16 minutes ahead from its second call on: the laptop slept
+        wall_calls[0] += 1
+        return clock[0] + (16 * 60 if wall_calls[0] > 1 else 0)
+
+    monkeypatch.setattr(time, "time", wall)
+    _run_provenance_wait(monkeypatch, {GHCR: 20, KYVERNO: 40}, clock)
+    assert clock[0] == 40
+
+
+def _ask_args() -> tuple[list[str], int]:
+    """The canary's kubectl args without --request-timeout, and its seconds."""
+    (container,) = _provenance_job()["template"]["spec"]["containers"]
+    args: list[str] = container["args"]
+    budgets = [m[1] for a in args if (m := re.fullmatch(r"--request-timeout=(\d+)s", a))]
+    assert len(budgets) == 1, "the ask has no --request-timeout"
+    return [a for a in args if not a.startswith("--request-timeout")], int(budgets[0])
+
+
+def test_the_provenance_canary_is_bounded_and_its_job_deadline_is_a_backstop() -> None:
+    _, ask = _ask_args()
+    # Past the webhook's own 30s, so the log has the API server's answer when it runs out.
+    assert ask > 30
+    # The wait, its last connect, then the ask: a webhook that never answers, in 2 minutes.
+    assert BOUND + 5 + ask <= 120
+    assert _provenance_job()["activeDeadlineSeconds"] >= 12 * 3600
+
+
+class _HangingWebhookAPI(BaseHTTPRequestHandler):
+    """An API server that serves what kubectl reads first and never answers the create."""
+
+    asked: list[str]
+    done: threading.Event
+    pod_patch = {  # noqa: RUF012 - what says the server validates fields itself
+        "parameters": [{"name": "fieldValidation", "in": "query"}],
+        "x-kubernetes-group-version-kind": {"group": "", "version": "v1", "kind": "Pod"},
+    }
+    answers = {  # noqa: RUF012
+        "/openapi/v3": {"paths": {"api/v1": {"serverRelativeURL": "/openapi/v3/api/v1"}}},
+        "/openapi/v3/api/v1": {
+            "openapi": "3.0.0",
+            "paths": {"/api/v1/namespaces/{namespace}/pods/{name}": {"patch": pod_patch}},
+        },
+        "/api": {"kind": "APIVersions", "versions": ["v1"]},
+        "/apis": {"kind": "APIGroupList", "apiVersion": "v1", "groups": []},
+        "/api/v1": {
+            "kind": "APIResourceList",
+            "groupVersion": "v1",
+            "resources": [{"name": "pods", "namespaced": True, "kind": "Pod", "verbs": ["create"]}],
+        },
+    }
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+    def do_GET(self) -> None:
+        body = json.dumps(self.answers[self.path.split("?")[0]]).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self) -> None:
+        self.asked.append(self.path)
+        self.done.wait(30)
+
+
+def test_a_webhook_that_never_answers_fails_the_provenance_canary(tmp_path: Path) -> None:
+    """The manifest's own kubectl args and kubeconfig, pointed at the stub (never at the cluster
+    this machine is signed in to), with the timeout cut to 1s to keep the test short. The
+    kubeconfig is what makes the timeout count: without one, a pod's kubectl uses its
+    in-cluster config, which drops --request-timeout."""
+    if shutil.which("kubectl") is None:
+        pytest.skip("kubectl not installed")
+    args, _ = _ask_args()
+    assert "--kubeconfig=/canary/kubeconfig" in args
+    docs = yaml.safe_load_all((ROOT / "deploy/kind/provenance-canary.yaml").read_text())
+    (config,) = [d for d in docs if d["kind"] == "ConfigMap"]
+    kubeconfig = yaml.safe_load(config["data"]["kubeconfig"])
+    (cluster,), (user,) = kubeconfig["clusters"], kubeconfig["users"]
+    account = "/var/run/secrets/kubernetes.io/serviceaccount"
+    assert cluster["cluster"] == {
+        "server": "https://kubernetes.default.svc",
+        "certificate-authority": f"{account}/ca.crt",
+    }
+    assert user["user"] == {"tokenFile": f"{account}/token"}
+
+    asked: list[str] = []
+    done = threading.Event()
+    handler = type("Handler", (_HangingWebhookAPI,), {"asked": asked, "done": done})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    cluster["cluster"] = {"server": f"http://127.0.0.1:{server.server_port}"}
+    user["user"] = {}
+    (tmp_path / "kubeconfig").write_text(yaml.safe_dump(kubeconfig))
+    (tmp_path / "pod.yaml").write_text(config["data"]["pod.yaml"])
+    args = [a.replace("/canary/", f"{tmp_path}/") for a in args]
+    try:
+        run = subprocess.run(
+            ["kubectl", *args, "--request-timeout=1s"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            env={"PATH": os.environ["PATH"], "HOME": str(tmp_path)},
+        )
+    finally:
+        done.set()
+        server.shutdown()
+        server.server_close()
+    assert run.returncode == 1, run.stderr
+    assert "Client.Timeout exceeded" in run.stderr
+    (path,) = asked  # one ask, a dry-run
+    assert path.startswith("/api/v1/namespaces/provenance-canary/pods?dryRun=All")
 
 
 def _stub(bin_dir: Path, name: str, body: str) -> None:
