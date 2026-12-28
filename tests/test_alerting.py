@@ -258,21 +258,24 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         # Any other app's rules: its environment's channel, #<app>-alerts-<env> (PT-99).
         (["namespace=shortly-staging", "severity=page"], "apps"),
         (["namespace=shortly-prod", "severity=page"], "apps"),
-        (["namespace=java-hello-prod", "severity=ticket"], "apps"),
-        (["namespace=rust-hello-staging", "severity=ticket"], "apps"),
+        (["namespace=shortly-prod", "severity=ticket"], "apps"),
+        (["namespace=oncall-drill-staging", "severity=ticket"], "apps"),
         # A CronJob's run missed (files/app-workloads-rules.yaml), and the stack's failed
         # Job: to the app's channel.
-        (["alertname=CronJobRunMissed", "namespace=java-hello-staging", "severity=ticket"], "apps"),
         (
-            ["alertname=CronJobLastRunFailed", "namespace=java-hello-prod", "severity=ticket"],
+            ["alertname=CronJobRunMissed", "namespace=oncall-drill-staging", "severity=ticket"],
+            "apps",
+        ),
+        (
+            ["alertname=CronJobLastRunFailed", "namespace=shortly-prod", "severity=ticket"],
             "apps",
         ),
         # Only an inhibit rule's source: never sent.
         (
-            ["alertname=CronJobRunFailedInhibitor", "namespace=java-hello-prod", "severity=none"],
+            ["alertname=CronJobRunFailedInhibitor", "namespace=shortly-prod", "severity=none"],
             "null",
         ),
-        (["alertname=KubeJobFailed", "namespace=java-hello-prod", "severity=warning"], "apps"),
+        (["alertname=KubeJobFailed", "namespace=shortly-prod", "severity=warning"], "apps"),
         # An app not listed in the `apps` routes (no channels in Slack yet: PT-235) keeps
         # its alerts in Alertmanager, so no send fails.
         (["namespace=onboard-demo-staging", "severity=ticket"], "staging"),
@@ -321,7 +324,7 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         ),
         (["namespace=monitoring", "severity=info"], "null"),
         (["alertname=InfoInhibitor", "severity=none"], "null"),
-        (["namespace=aipostit-prod", "severity=critical"], "null"),
+        (["namespace=shortly-prod", "severity=critical"], "null"),
         (["namespace=shortly-prod", "severity=warning"], "null"),
         (["project=shortly", "name=shortly-prod", "severity=ticket"], "tickets"),
         # The front door's, whichever app's route: the platform's. The route's namespace is
@@ -329,8 +332,8 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         (
             [
                 "alertname=FrontDoorRouteWithoutBackend",
-                "route_namespace=aipostit-staging",
-                "route=aipostit",
+                "route_namespace=shortly-staging",
+                "route=shortly",
                 "severity=ticket",
             ],
             "platform",
@@ -354,7 +357,7 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
             [
                 "alertname=CanaryAnalysisErrored",
                 "namespace=argo-rollouts",
-                "exported_namespace=aipostit-prod",
+                "exported_namespace=shortly-prod",
                 "severity=warning",
             ],
             "platform",
@@ -363,7 +366,7 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
             [
                 "alertname=CanaryPausedTooLong",
                 "namespace=argo-rollouts",
-                "exported_namespace=aipostit-prod",
+                "exported_namespace=shortly-prod",
                 "severity=warning",
             ],
             "platform",
@@ -372,7 +375,7 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
             [
                 "alertname=ArgoRolloutsReconcileFailing",
                 "namespace=argo-rollouts",
-                "exported_namespace=aipostit-prod",
+                "exported_namespace=shortly-prod",
                 "kind=Rollout",
                 "severity=warning",
             ],
@@ -382,7 +385,7 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         (
             [
                 "alertname=FrontDoorProbeFailing",
-                "hostname=aipostit.localhost",
+                "hostname=shortly.localhost",
                 "listener=http",
                 "severity=ticket",
             ],
@@ -418,8 +421,8 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         (
             [
                 "alertname=ArgoCDAppUnhealthy",
-                "project=java-hello",
-                "name=java-hello-staging",
+                "project=oncall-drill",
+                "name=oncall-drill-staging",
                 "severity=ticket",
             ],
             "apps",

@@ -1491,7 +1491,9 @@ both channels, then, in one PR, add the app to the three routes by hand and take
 list. **An app added by hand can't skip its routes** (PT-298): CI's `apps` job
 (`scripts/check-apps.py`) fails every `<app>-<env>` that the three `apps` routes don't name,
 unless the app is in `unroutedApps`, and fails a listed app the routes do name; an ops
-environment (`<app>-ops`) is the platform's and is never routed. A Slack refusal
+environment (`<app>-ops`) is the platform's and is never routed. **A removed app leaves the
+routes too** (PT-355): the PR that deletes `apps/<app>/` takes the app out of all three, or
+the same job fails and names it. A Slack refusal
 (`missing_scope`: the scopes above) stops it before anything else. A name Slack has taken
 by an archived or private channel stops it too: unarchive it or make it public, then rerun,
 or every send to it fails. Any other new

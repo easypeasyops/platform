@@ -32,7 +32,8 @@ servicemonitor's, deploy/argocd/platform/values.yaml). An environment that is of
 nothing: its hostnames are probed by nobody, or the probe would alert. 8. Each app
 environment's namespace is in every one of Alertmanager's `apps` routes, which send its
 alerts to #<app>-alerts-<env> (deploy/kind/monitoring-values.yaml), unless its app is in
-unroutedApps (apps/unrouted-apps.yaml), which says why; an ops environment's needn't be.
+unroutedApps (apps/unrouted-apps.yaml), which says why; an ops environment's needn't be. And
+those routes name no app without apps/<app>/envs: a removed app leaves them too (PT-355).
 9. Every selector in an app's PrometheusRules has a `namespace` matcher that limits it to the
 app's own namespaces (PT-336): `=` one of them, or `=~` a regex starting `<app>-` that matches
 one of them and no other app's. Without it a rule reads every app's series of that name, and
@@ -76,6 +77,8 @@ UNROUTED = "apps/unrouted-apps.yaml"
 # tools, whose alerts go to the platform's receivers by severity, not to an app channel.
 UNROUTED_ENVS = frozenset({"ops"})
 MATCHER = re.compile(r'(\w+)\s*(=~|=)\s*"(.*)"')
+# The apps in such a matcher's value: `(a|b)-(prod|staging)`, or one <app>-<env>.
+ROUTED_APPS = re.compile(r"\(?([a-z0-9|-]+?)\)?-(?:\(prod\|staging\)|prod|staging)")
 # 9. PromQL, as far as finding its selectors needs: strings whole (a value can hold braces),
 # names (colons included), numbers and durations, the matchers' operators, anything else.
 PROMQL_TOKEN = re.compile(
@@ -360,8 +363,23 @@ def check_routes(routes: list[dict[str, Any]], unrouted: dict[str, str]) -> None
     route, as its namespace and as its Application's name. One that doesn't keeps its alerts
     in Alertmanager or the stack's default receivers, and nobody hears. An app without its
     channels yet is in unroutedApps, with why (PT-235: a send to a missing channel fails); one
-    listed there that the routes name is stale."""
+    listed there that the routes name is stale. So is an app the routes name that has no
+    apps/<app>/envs (PT-355)."""
     apps_routes = [r for r in routes if r["receiver"] == "apps"]
+    named = {
+        app
+        for route in apps_routes
+        for m in map(MATCHER.fullmatch, route["matchers"])
+        if m and m[1] in ("namespace", "name") and (found := ROUTED_APPS.fullmatch(m[3]))
+        for app in found[1].split("|")
+    }
+    for app in sorted(named):
+        if not (ROOT / "apps" / app / "envs").is_dir():
+            fail(
+                ROUTES,
+                f"an `apps` route names {app}, which has no apps/{app}/envs: take it out of "
+                "every `apps` route",
+            )
     for app, why in sorted(unrouted.items()):
         if not isinstance(why, str) or not why.strip():
             fail(UNROUTED, f"unroutedApps has {app} without why")
