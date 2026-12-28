@@ -202,7 +202,8 @@ def test_a_webhook_that_never_answers_fails_the_provenance_canary(tmp_path: Path
         server.shutdown()
         server.server_close()
     assert run.returncode == 1, run.stderr
-    assert "Client.Timeout exceeded" in run.stderr
+    # Go's client names its own timeout either way, depending on which timer it sees first.
+    assert re.search("Client.Timeout exceeded|context deadline exceeded", run.stderr), run.stderr
     (path,) = asked  # one ask, a dry-run
     assert path.startswith("/api/v1/namespaces/provenance-canary/pods?dryRun=All")
 
