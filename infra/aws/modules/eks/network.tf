@@ -56,6 +56,15 @@ resource "aws_nat_gateway" "this" {
   depends_on = [aws_internet_gateway.this]
 }
 
+# PT-344's demo: a second NAT gateway, to see Infracost price it. Never merged.
+resource "aws_nat_gateway" "demo" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.public[0].id
+  tags          = { Name = local.name }
+
+  depends_on = [aws_internet_gateway.this]
+}
+
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.this.id
   tags   = { Name = "${local.name}-public" }
