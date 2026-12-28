@@ -1,0 +1,95 @@
+# The restore drill from the copy off the laptop (PT-350; docs/RUNBOOK.md, Restore drills):
+# every day, shortly-prod's database restored with the GCS bucket's data alone. The same pod
+# as the daily drills Kyverno makes (deploy/policies/restore-drill.yaml;
+# tests/test_restore_drill.py keeps them the same), with --off-laptop. One database: the daily
+# drills prove each one's backups, this one the copy and its key. DatabaseRestoreDrillFailed
+# covers it, as the database of `copy-shortly-prod`.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: backup-copy
+  namespace: restore-drill
+  annotations:
+    argocd.argoproj.io/sync-wave: "1" # after its store
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: backup-copy }
+  target:
+    name: backup-copy
+    template:
+      metadata: { annotations: {} } # not Argo CD's tracking annotation: the Secret isn't in git
+  data:
+    - secretKey: BUCKET
+      remoteRef: { key: backup-copy, property: bucket }
+    - secretKey: reader.json
+      remoteRef: { key: backup-copy, property: reader }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: drill-copy-shortly-prod
+  namespace: restore-drill
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  labels:
+    app.kubernetes.io/name: restore-drill
+spec:
+  schedule: "0 17 * * *" # an hour after the daily drills
+  timeZone: America/Los_Angeles
+  startingDeadlineSeconds: 21600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0 # a failed drill is a finding, not something to retry
+      # As long as the start deadline: the clock runs while the laptop sleeps, and
+      # 900 killed drills that slept mid-run (PT-250). The script bounds itself:
+      # its healthy wait counts tries, and its cleanup's delete doesn't fail it.
+      activeDeadlineSeconds: 21600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: restore-drill
+        spec:
+          serviceAccountName: restore-drill
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 26
+            runAsGroup: 26
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: drill
+              image: ghcr.io/cloudnative-pg/postgresql:17.11-minimal-trixie@sha256:87f97b9a922e469b91faaaa36ced7c2092cf890efd3622f29095d252b70b9718
+              command:
+                - bash
+                - /drill/restore-db.sh
+                - --drill
+                - shortly-prod/shortly-db
+                - --off-laptop
+              env:
+                - { name: PATH, value: /kubectl/bin:/usr/local/bin:/usr/bin:/bin }
+                - { name: HOME, value: /tmp } # kubectl's cache
+                - name: BUCKET
+                  valueFrom: { secretKeyRef: { name: backup-copy, key: BUCKET } }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 128Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+                readOnlyRootFilesystem: true
+              volumeMounts:
+                - { name: script, mountPath: /drill, readOnly: true }
+                - { name: kubectl, mountPath: /kubectl, readOnly: true }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: script
+              configMap: { name: restore-db }
+            - name: kubectl
+              image:
+                reference: registry.k8s.io/kubectl@sha256:5ed410ebac5dc976cc717098994dcdb29bbbd38f6bd65f582311f5be4ba719cf # v1.37.0
+                pullPolicy: IfNotPresent
+            - name: tmp
+              emptyDir: { sizeLimit: 16Mi }

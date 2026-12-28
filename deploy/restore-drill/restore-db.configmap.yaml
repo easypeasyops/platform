@@ -16,6 +16,7 @@ data:
     #   scripts/restore-db.sh <app> <env> --check-sql "SELECT count(*) FROM links"   # print it
     #   scripts/restore-db.sh <app> <env> --from s3://cnpg-backups/<ns>-lost-<yyyymmdd>   # moved aside
     #   scripts/restore-db.sh --drill <namespace>/<cluster>      # the daily drill, in the cluster
+    #   BUCKET=<name> scripts/restore-db.sh --drill <namespace>/<cluster> --off-laptop   # from the copy
     #
     # The source is the service chart's database (`database.cluster`): the Cluster `<app>-db` in
     # namespace `<app>-<env>` (SOURCE_NAMESPACE overrides it), and its ObjectStore. In namespace
@@ -36,6 +37,11 @@ data:
     # Secret `drill-backup` already there. It only reads the source's Cluster and ObjectStore:
     # no Secret is copied, the tables aren't compared, and it doesn't create the namespace.
     #
+    # --off-laptop, with --drill, reads the backups from the copy off the laptop instead (PT-350,
+    # deploy/backup-copy/): the GCS bucket $BUCKET, with the reader's key in Secret `backup-copy`,
+    # into a copy named `drill-copy-<namespace>`. No data comes from the source's own bucket; its
+    # Cluster still gives the image, the database and the owner.
+    #
     # A source that reaches its bucket by GKE's workload identity (its ObjectStore's
     # googleCredentials, a cluster with its own bucket: DESIGN.md, The GKE run) has no keys: the
     # copy reads the same way, as its own service account, which the bucket admits for the
@@ -48,7 +54,7 @@ data:
     set -euo pipefail
 
     die() { echo "restore-db: $*" >&2; exit 1; }
-    usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+    usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
     DRILL=0
     if [[ ${1:-} == --drill ]]; then
@@ -62,13 +68,14 @@ data:
       SOURCE=${SOURCE_NAMESPACE:-$APP-$ENV} CLUSTER=$APP-db
       shift 2
     fi
-    TARGET_TIME="" KEEP=0 CHECK_SQL="" FROM=""
+    TARGET_TIME="" KEEP=0 CHECK_SQL="" FROM="" OFF_LAPTOP=0
     while [[ $# -gt 0 ]]; do
       case $1 in
         --target-time) TARGET_TIME=${2:?--target-time needs a time}; shift 2 ;;
         --keep) KEEP=1; shift ;;
         --check-sql) CHECK_SQL=${2:?--check-sql needs a query}; shift 2 ;;
         --from) FROM=${2:?--from needs an s3:// folder}; shift 2 ;;
+        --off-laptop) OFF_LAPTOP=1; shift ;;
         *) usage ;;
       esac
     done
@@ -76,6 +83,11 @@ data:
     NS=restore-drill
     COPY=$CLUSTER-restore KEYS=$CLUSTER-restore-backup
     [[ $DRILL == 1 ]] && COPY=drill-$SOURCE KEYS=drill-backup
+    if [[ $OFF_LAPTOP == 1 ]]; then
+      [[ $DRILL == 1 ]] || usage
+      FROM=gs://${BUCKET:?--off-laptop needs the bucket in BUCKET}/$SOURCE
+      COPY=drill-copy-$SOURCE KEYS=backup-copy
+    fi
     PLUGIN=barman-cloud.cloudnative-pg.io
 
     kubectl -n "$SOURCE" get cluster "$CLUSTER" >/dev/null 2>&1 \
@@ -140,7 +152,9 @@ data:
     # stays the source's Cluster.
     dest=${FROM:-$dest}
     dest=${dest%/}
-    if [[ $gke == true ]]; then
+    if [[ $OFF_LAPTOP == 1 ]]; then
+      creds="googleCredentials: { applicationCredentials: { name: $KEYS, key: reader.json } }"
+    elif [[ $gke == true ]]; then
       creds="googleCredentials: { gkeEnvironment: true }"
     elif [[ $iam == true ]]; then
       creds="s3Credentials: { inheritFromIAMRole: true }"

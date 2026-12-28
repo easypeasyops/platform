@@ -207,3 +207,51 @@ def test_the_keys_reach_the_store_from_keychain_and_never_the_screen(tmp_path: P
     assert "SECRET" not in said + (tmp_path / "args").read_text()
     assert list((tmp_path / "tmp").iterdir()) == []
     assert "secret-store/backup-copy" in said
+
+
+DOCKER = r"""#!/bin/bash
+echo "$*" >>"$STUBS/args"
+case "$*" in
+  exec*) cat "$STUBS/listing" ;;
+  *"cat /data/identity/keys"*) echo "AK SECRET-local" ;;
+  *rclone*) env | grep ^RCLONE_CONFIG_ >"$STUBS/env" ;;
+esac
+"""
+
+
+def _fetch(tmp_path: Path, listing: str) -> subprocess.CompletedProcess[str]:
+    gcloud = '#!/bin/sh\ncase "$*" in *token*) echo SECRET-token ;; *) echo pt-test ;; esac\n'
+    for name, body in (("gcloud", gcloud), ("docker", DOCKER)):
+        (tmp_path / name).write_text(body)
+        (tmp_path / name).chmod(0o755)
+    (tmp_path / "listing").write_text(listing)
+    return subprocess.run(
+        [str(ROOT / "scripts/fetch-backup-copy.sh")],
+        env={"PATH": f"{tmp_path}:{os.environ['PATH']}", "STUBS": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_a_new_laptops_bucket_is_filled_from_the_copy_with_the_owners_login(
+    tmp_path: Path,
+) -> None:
+    run = _fetch(tmp_path, listing="")
+    assert run.returncode == 0, run.stderr
+    args = (tmp_path / "args").read_text()
+    # The same rclone as the copy job's.
+    assert f"{_container()['image']} copy copy:pt-test-backup-copy local:cnpg-backups" in args
+    assert "SECRET-" not in args + run.stdout + run.stderr
+    env = dict(ln.split("=", 1) for ln in (tmp_path / "env").read_text().splitlines())
+    assert {"SECRET-token", "SECRET-local"} <= set(env.values())
+    # Every variable set reaches the container, by name.
+    for name in env:
+        assert f"-e {name} " in args
+
+
+def test_a_bucket_that_holds_backups_is_never_filled_from_the_copy(tmp_path: Path) -> None:
+    run = _fetch(tmp_path, listing="shortly-prod\n")
+    assert run.returncode != 0
+    assert "already holds" in run.stderr
+    assert "rclone" not in (tmp_path / "args").read_text()
