@@ -16,11 +16,6 @@ markers:
   gke: [cloud.google.com, googleapis.com]
   eks: [amazonaws.com]
 items:
-  # The operator's spread counts one version's pods (PT-348). To go once the eks profile has it
-  # too: its merge starts a paid EKS run.
-  - item: c-nodes
-    paths:
-      - "Application/cloudnative-pg.spec.sources[[]0].helm.values.topologySpreadConstraints[[]0].matchLabelKeys[[]0]"
   - item: c-storage
     paths:
       - "Application/monitoring.spec.sources[[]0].helm.values.prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName"
