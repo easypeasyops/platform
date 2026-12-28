@@ -1,0 +1,26 @@
+{{- if .Values.selfManaged }}
+{{- $app := include "root.bootstrap" . | fromYaml }}
+{{- $source := omit $app.spec.source "targetRevision" }}
+{{- $helm := omit $source.helm "valuesObject" }}
+{{- $source = omit $source "helm" }}
+{{- with $helm }}{{ $_ := set $source "helm" . }}{{ end }}
+# platform-bootstrap itself, the Application that renders this chart (PT-352): a merged change
+# to deploy/argocd/platform-bootstrap.yaml reaches the cluster like any other. Left out: what
+# belongs to the cluster (source.targetRevision and helm.valuesObject, from cluster.sh).
+# Server-side apply leaves a field it isn't sent as it is, so git can't undo them, nor a
+# revision the upgrade drill moved. Argo CD leaves an Application's own health and changes
+# out of that Application's (controller/health.go, isSelfReferencedApp).
+apiVersion: {{ $app.apiVersion }}
+kind: {{ $app.kind }}
+metadata:
+  name: {{ $app.metadata.name }}
+  namespace: {{ $app.metadata.namespace }}
+  annotations:
+    # The diff the API server makes, which knows who owns each field.
+    # IgnoreExtraneous and Prune=false: if git stops rendering this object, it stays, as it
+    # last was, and Synced: turning selfManaged off is a safe way back.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true,IgnoreExtraneous
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  {{- toYaml (set $app.spec "source" $source) | nindent 2 }}
+{{- end }}

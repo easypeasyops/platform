@@ -445,6 +445,9 @@ nothing else is put in the cluster by hand. From then on Argo CD manages its own
 architecture, the revision, the components, a profile, the create step's outputs) set by
 `cluster.sh` (PT-188). A change to the root lands on merge; the bootstrap never needs to
 change, and never prunes the root, which would take every child with it.
+The root chart can also render `platform-bootstrap` itself, less what belongs to the cluster
+(its revision and its values), so that a change to it lands on merge too (PT-352). That is
+off (`selfManaged: false` in the chart's values) until the switch.
 
 `up` is two steps, split where a cluster stops being kind's (PT-116). `cluster.sh create`
 makes what only kind needs: the cluster, a LoadBalancer implementation (cloud-provider-kind,

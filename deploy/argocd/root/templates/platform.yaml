@@ -13,11 +13,11 @@ metadata:
 spec:
   project: platform
   source:
-    repoURL: {{ required "repoURL: none set; scripts/cluster.sh passes this repo's URL from platform.yaml" .Values.repoURL }}
+    repoURL: {{ include "root.repoURL" . }}
     targetRevision: {{ .Values.revision }}
     path: deploy/argocd/platform
     helm:
-      parameters: {{- toYaml .Values.parameters | nindent 8 }}
+      parameters: {{- (include "root.parameters" . | fromYaml).parameters | toYaml | nindent 8 }}
       # The apps' front-door probes, outside the chart's directory: registering an app
       # touches only apps/, so its PR doesn't run the app e2e (PT-93). Relative to `path`.
       valueFiles:
