@@ -2425,7 +2425,8 @@ or nothing at the receiver within 7 minutes (the step prints Alertmanager's Slac
 
 The Application `argocd/platform-bootstrap` manages itself from git (PT-352; DESIGN, The
 platform chart): a merged change to `deploy/argocd/platform-bootstrap.yaml`, or to the root
-chart's `fixedParameters`, reaches the cluster within a minute or two, with nothing to run.
+chart's `fixedParameters`, reaches the cluster within a minute or two, with nothing to run
+(but a field removed from that file waits for the next `up`: `cluster.sh` still owns it).
 What stays the cluster's own is what `scripts/cluster.sh up` wrote: the revision, and in
 `valuesObject` the architecture, the components, a profile and a create step's outputs.
 

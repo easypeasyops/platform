@@ -495,7 +495,7 @@ architecture, the revision, the components, a profile, the create step's outputs
 `cluster.sh` (PT-188). A change to the root lands on merge, and the bootstrap never prunes
 the root, which would take every child with it. It manages itself too (PT-352): the root
 chart renders `deploy/argocd/platform-bootstrap.yaml` beside the root, so a change to that
-file lands on merge.
+file lands on merge (a field removed from it, at the next `up`: `cluster.sh` still owns it).
 
 - **What is git's, what is the cluster's.** The rendered bootstrap leaves out
   `targetRevision` and `valuesObject`, which `cluster.sh` writes. Server-side apply leaves a

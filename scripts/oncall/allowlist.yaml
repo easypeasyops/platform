@@ -51,6 +51,7 @@ actions:
       - apps/*/envs/prod.yaml # the owner merges these (CLAUDE.md)
       - deploy/policies/* # a policy PR says which images it admits or refuses
       - deploy/argocd/platform-bootstrap.yaml # what every other Application hangs from: a person reverts it
+      - deploy/argocd/root/* # renders that and the root (PT-352)
       - charts/* # the service chart is the app contract
       - .github/workflows/reusable-* # the app contract too
   rollback-staging:

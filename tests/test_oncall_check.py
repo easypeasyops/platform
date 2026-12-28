@@ -706,6 +706,7 @@ def test_the_check_turns_on_auto_merge_for_the_runs_clean_pr(laptop: Laptop) -> 
         "apps/shortly/envs/prod.yaml",
         "deploy/policies/x.yaml",
         "deploy/argocd/platform-bootstrap.yaml",
+        "deploy/argocd/root/values.yaml",
         "charts/service/values.yaml",
         ".github/workflows/reusable-build.yml",
     ],

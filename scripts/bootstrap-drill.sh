@@ -63,7 +63,8 @@ own() { boot '.spec.source | {targetRevision, values: .helm.valuesObject}' | jq 
 at_head() { # <application>: Synced at the last commit
   [[ "$(app "$1" | jq -r '.status.sync | "\(.status) \(.revision)"')" == "Synced $(head_sha)" ]]
 }
-bootstrap_at_head() { at_head platform-bootstrap; }
+# Healthy too: scripts/platform-status.py, which the upgrade drill waits on, asks for both.
+bootstrap_at_head() { at_head platform-bootstrap && [[ "$(boot .status.health.status)" == Healthy ]]; }
 # The root and every child Synced and Healthy, the root at the last commit.
 platform_good() {
   at_head platform || return 1
