@@ -91,6 +91,23 @@ def test_the_workflow_check_notices_a_missing_or_misplaced_step() -> None:
     assert _problems(ungated) == ["not gated on the apps and the steps before it"]
 
 
+def test_the_step_is_handed_the_ztest_run_without_a_secret_and_has_time_for_its_waits() -> None:
+    """PT-341: the ztest- app's run number comes in as an input, so cloud-run.yml needs no
+    secret and no `ztest` environment (drill-e2e.yml, with neither, keeps the --local path),
+    and the step outlasts the script's waits: the branch 300 s, the sync 480 s, the front
+    door 120 s."""
+    text = (ROOT / ".github/workflows/cloud-run.yml").read_text()
+    workflow = yaml.safe_load(text)
+    declared = workflow[True]["workflow_call"]["inputs"].get("ztest-run", {})
+    assert (declared.get("type"), declared.get("default")) == ("string", "")
+    (step,) = [s for s in _run_steps() if s.get("name") == STEP]
+    assert step["env"].get("ZTEST_RUN") == "${{ inputs.ztest-run }}"
+    assert step["timeout-minutes"] * 60 >= 300 + 480 + 120
+    assert not [ln for ln in text.splitlines() if "secrets." in ln.split("#")[0]]
+    assert not [j for j in workflow["jobs"].values() if "environment" in j]
+    assert "ZTEST_RUN" not in (ROOT / ".github/workflows/drill-e2e.yml").read_text()
+
+
 def test_the_cloud_workflows_run_on_a_change_to_the_script() -> None:
     for name in ("gke-e2e.yml", "eks-e2e.yml"):
         workflow = yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
@@ -202,6 +219,7 @@ echo "$*" >>{tmp_path}/kubectl-calls
 case "$*" in
   *"get applicationset apps"*) cat {tmp_path}/appset.json ;;
   "apply -f -") cat >{tmp_path}/application.json ;;
+  *"-n app-template-staging get httproute"*hostnames*) echo app-template.example.test ;;
   *"get application "*jsonpath*) echo {state} ;;
   *"get gateway front-door"*) echo 203.0.113.1 ;;
 esac
@@ -265,7 +283,7 @@ def test_the_script_applies_the_apps_application_for_the_throwaway_app(tmp_path:
     assert "uv run --script" in calls
     assert " create app-template --lang python --local" in calls
     assert "ok   Application app-template-staging: Synced, Healthy" in run.stdout
-    assert "200" in run.stdout
+    assert "ok   http://app-template.example.test/ through the front door" in run.stdout
 
 
 @needs_jq
@@ -338,6 +356,161 @@ def _conditional(named: str) -> str:
         '            valuesObject: {"otel":{"endpoint":"http://else"}}\n'
         "            {{- end }}\n"
     )
+
+
+RUN_NUMBER = "522144594671"  # ZTEST_RUN: the run's id and attempt
+ZTEST = f"ztest-20261228-{RUN_NUMBER}"
+ZBRANCH = f"apps-{ZTEST}-staging"
+ZHOST = f"{ZTEST}.example.test"
+
+
+def _ztest_run(
+    tmp_path: Path, state: str = "Synced/Healthy", *, onboarded: bool = True, late: int = 0
+) -> subprocess.CompletedProcess[str]:
+    """The script with ZTEST_RUN set, as a cloud run with onboarding on. The fake origin has
+    other runs' branches and, when `onboarded`, this run's, listed from the `late`+1st
+    ls-remote on. git's fetch and checkout bring apps/<app> into the script's checkout, and
+    the fake cluster's apps ApplicationSet has what a live one has besides its spec."""
+    env = _setup(tmp_path, state)
+    repo = tmp_path / "repo"
+    refs = [
+        "refs/heads/apps-ztest-20261228-99999999991-staging",
+        f"refs/heads/apps-{ZTEST}-prod",
+    ]
+    if onboarded:
+        refs.append(f"refs/heads/{ZBRANCH}")
+    (tmp_path / "refs").write_text("".join(f"{r}\n" for r in refs))
+    live = json.loads((tmp_path / "appset.json").read_text())
+    live["metadata"] |= {
+        "uid": "u-1",
+        "resourceVersion": "42",
+        "annotations": {"argocd.argoproj.io/sync-wave": "2"},
+    }
+    live["status"] = {"conditions": []}
+    (tmp_path / "appset.json").write_text(json.dumps(live))
+    app_dir = repo / "apps" / ZTEST
+    fakes = {
+        "git": f"""#!/usr/bin/env bash
+echo "$*" >>{tmp_path}/git-calls
+case " $* " in
+  *" ls-remote "*)
+    n=$(cat {tmp_path}/polls 2>/dev/null || echo 0); echo $((n + 1)) >{tmp_path}/polls
+    found="" pattern=${{!#}}
+    if ((n >= {late})); then
+      while read -r ref; do
+        [[ $ref == $pattern ]] && {{ printf '%s\\t%s\\n' {SHA} "$ref"; found=1; }}
+      done <{tmp_path}/refs
+    fi
+    [[ -n $found || " $* " != *" --exit-code "* ]] || exit 2 ;;
+  *" fetch "*) echo "${{!#}}" >{tmp_path}/fetched ;;
+  *" checkout "*)
+    [[ "$*" == *"checkout FETCH_HEAD -- apps/{ZTEST}" ]] || exit 1
+    grep -q "{ZBRANCH}" {tmp_path}/fetched || exit 1
+    mkdir -p {app_dir}/envs
+    echo "kind: AppProject" >{app_dir}/project.yaml
+    printf 'app: {ZTEST}\\nenv: staging\\n' >{app_dir}/envs/staging.yaml ;;
+  *) echo {SHA} ;;
+esac
+""",
+        "kubectl": f"""#!/usr/bin/env bash
+echo "$*" >>{tmp_path}/kubectl-calls
+case "$*" in
+  *"get applicationset apps"*) cat {tmp_path}/appset.json ;;
+  *"apply -f -"*) cat >{tmp_path}/application.json ;;
+  *"get application "*jsonpath*) echo {state} ;;
+  *"get gateway front-door"*) echo 203.0.113.1 ;;
+  *"get httproute"*jsonpath*hostnames*) [[ "$*" != *"-n {ZTEST}-staging "* ]] || echo {ZHOST} ;;
+esac
+""",
+        "curl": (
+            f'#!/usr/bin/env bash\necho "$*" >>{tmp_path}/curl-calls\n'
+            '[[ "$*" == *http_code* ]] && printf 200 || echo hello\n'
+        ),
+    }
+    for name, fake in fakes.items():
+        (tmp_path / "bin" / name).write_text(fake)
+    (tmp_path / "bashenv").write_text("sleep() { SECONDS=$((SECONDS + $1)); }\n")
+    return subprocess.run(
+        [repo / SCRIPT],
+        cwd=repo,
+        env={**os.environ, **env, "ZTEST_RUN": RUN_NUMBER},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@needs_jq
+def test_a_ztest_run_gives_argo_cd_the_apps_branch_to_render(tmp_path: Path) -> None:
+    """PT-341: with ZTEST_RUN the app is the onboard job's, found by its platform branch (here
+    listed only on the third look). Argo CD itself makes the Application, from the app's repo:
+    an ApplicationSet of the run's, the cluster's `apps` one reading that branch's env files
+    of this app alone. Nothing is made here: no new-app.py, no gh."""
+    run = _ztest_run(tmp_path, late=2)
+    output = run.stderr + run.stdout
+    assert run.returncode == 0, output
+    assert not (tmp_path / "calls").exists(), (tmp_path / "calls").read_text()
+    git = (tmp_path / "git-calls").read_text().splitlines()
+    looks = [c for c in git if "ls-remote" in c.split()]
+    assert len(looks) >= 3
+    assert looks[0].split()[-2:] == ["origin", f"refs/heads/apps-ztest-*-{RUN_NUMBER}-staging"]
+    kubectl = _kubectl_calls(tmp_path)
+    applies = [c for c in kubectl if "apply" in c.split()]
+    assert len(applies) == 2, applies
+    assert applies[0].endswith(f"apps/{ZTEST}/project.yaml")
+    assert applies[1].endswith("apply -f -")
+    applied = yaml.safe_load((tmp_path / "application.json").read_text())
+    cluster = json.loads((tmp_path / "appset.json").read_text())
+    spec = copy.deepcopy(cluster["spec"])
+    spec["generators"][0]["git"]["revision"] = ZBRANCH
+    spec["generators"][0]["git"]["files"] = [{"path": f"apps/{ZTEST}/envs/*.yaml"}]
+    assert applied == {
+        "apiVersion": "argoproj.io/v1alpha1",
+        "kind": "ApplicationSet",
+        "metadata": {"name": f"{ZTEST}-staging", "namespace": "argocd"},
+        "spec": spec,
+    }
+    assert f"ok   Application {ZTEST}-staging: Synced, Healthy" in run.stdout
+    curls = (tmp_path / "curl-calls").read_text()
+    assert f"Host: {ZHOST}" in curls
+    assert "http://203.0.113.1/" in curls
+
+
+@needs_jq
+def test_a_ztest_run_without_the_apps_branch_fails_having_touched_nothing(
+    tmp_path: Path,
+) -> None:
+    """PT-341: onboarding failed or is stuck: after 300 s of looking every 10 s the step
+    fails, naming the run and the job to read."""
+    run = _ztest_run(tmp_path, onboarded=False)
+    output = run.stderr + run.stdout
+    assert run.returncode == 1, output
+    fail = [ln for ln in run.stderr.splitlines() if ln.startswith("FAIL: ")]
+    assert fail, output
+    assert RUN_NUMBER in fail[0]
+    assert "Onboard a ztest- app" in fail[0]
+    looks = int((tmp_path / "polls").read_text())
+    assert 30 <= looks <= 32
+    assert not [c for c in _kubectl_calls(tmp_path) if {"apply", "delete"} & set(c.split())]
+    assert not (tmp_path / "calls").exists()
+
+
+@needs_jq
+def test_a_failed_ztest_deploy_deletes_its_applicationset_application_and_namespace(
+    tmp_path: Path,
+) -> None:
+    """PT-341: as PT-316, and the ApplicationSet first, or it makes the Application again."""
+    run = _ztest_run(tmp_path, "OutOfSync/Healthy")
+    output = run.stderr + run.stdout
+    assert run.returncode == 1, output
+    assert f"FAIL: {ZTEST}-staging isn't Synced and Healthy" in run.stderr, output
+    deletes = [c.split() for c in _kubectl_calls(tmp_path) if "delete" in c.split()]
+    kinds = [w[w.index("delete") + 1] for w in deletes]
+    assert kinds == ["applicationset", "application", "namespace"]
+    for words in deletes:
+        assert f"{ZTEST}-staging" in words
+        assert "--wait=false" in words
+    assert all("argocd" in words for words in deletes[:2])
 
 
 @needs_jq

@@ -64,9 +64,17 @@ def test_gcp_workflows_sleep_until_the_foundation_is_bootstrapped(name: str) -> 
     """A job that authenticates to GCP is gated; its report job (scripts/run-issue.sh) runs
     only after it ran, so a skipped one reports nothing. One that assumes the AWS CI role
     sleeps until the AWS foundation is bootstrapped. Anything after the gate only narrows it
-    (terraform-plan.yml's pull-request plan, PT-342)."""
-    for job in _workflow(name)["jobs"].values():
-        if _acts_in_gcp(job):
+    (terraform-plan.yml's pull-request plan, PT-342). A cloud run's ztest jobs (PT-341) act
+    in no cloud: `onboard` sleeps behind the same vars gate, `remove` runs only after it."""
+    for job_id, job in _workflow(name)["jobs"].items():
+        if job.get("environment") == "ztest" and job_id == "remove":
+            assert job["if"] == "always() && needs.onboard.result != 'skipped'"
+            assert "onboard" in job["needs"]
+        elif job.get("environment") == "ztest" and job_id == "onboard":
+            assert job["if"].startswith(
+                "vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.ZTEST_ONBOARDING == 'on' && "
+            )
+        elif _acts_in_gcp(job):
             assert re.fullmatch(
                 r"vars\.GCP_WORKLOAD_IDENTITY_PROVIDER != ''( && \(.*\))?", job["if"]
             )
@@ -1014,6 +1022,22 @@ def test_both_callers_pass_the_upgrade_commit_and_a_run_with_one_reports_nothing
     ]
     assert "inputs.upgrade_from == ''" in report["if"]
     assert "inputs.staging_replicas == ''" in report["if"]
+
+
+@pytest.mark.parametrize(("caller", "job"), [("gke-e2e.yml", "gke"), ("eks-e2e.yml", "eks")])
+def test_both_callers_hand_the_cloud_run_the_ztest_run_and_never_wait_on_onboarding(
+    caller: str, job: str
+) -> None:
+    """PT-341: with ZTEST_ONBOARDING on, cloud-run.yml gets the run's id and attempt, which
+    end the ztest- app's name; off, nothing. The cloud run needs no job (a red onboarding
+    must never skip it) and gets no secret."""
+    called = _workflow(caller)["jobs"][job]
+    assert called["with"].get("ztest-run") == (
+        "${{ vars.ZTEST_ONBOARDING == 'on' && format('{0}{1}', github.run_id,"
+        " github.run_attempt) || '' }}"
+    )
+    assert "needs" not in called
+    assert "secrets" not in called
 
 
 def _base(

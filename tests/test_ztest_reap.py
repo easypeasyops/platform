@@ -4,6 +4,7 @@ The script runs from a temporary platform copy whose platform.yaml names a fake 
 remove what the script deletes, so its second look comes back clean. No network, no Docker.
 """
 
+import copy
 import json
 import re
 import shutil
@@ -211,6 +212,39 @@ def test_app_removes_all_its_things_and_only_its_own(world: World) -> None:
     assert ("conversations.join", {"channel": "C1"}) in world.slack_calls  # prod: not a member
 
 
+def test_run_removes_every_attempts_app_and_no_other_runs(world: World) -> None:
+    """PT-341: a cloud run's teardown, green however much it removed. Attempt 1's repo is gone,
+    its channel isn't: a cleanup that failed halfway, run again."""
+    run = "52214459467"
+    standing(world, f"ztest-20261228-{run}2", 0.1)
+    world.channel(f"ztest-20261227-{run}1-alerts-prod", 0.1)
+    standing(world, "ztest-20261228-522144594681", 0.1, pr=21)  # the other cloud's, still live
+    standing(world, "ztest-20261228-8", 0.1, pr=31)  # the onboarding run's
+    done = world.run("--run", run)
+    assert done.returncode == 0, done.stderr
+    assert {r["name"] for r in world.state["repos"]} == {
+        "ztest-20261228-522144594681",
+        "ztest-20261228-8",
+    }
+    assert {p["number"] for p in world.state["prs"]} == {21, 31}
+    assert world.archived() == {
+        f"ztest-20261228-{run}2-alerts-staging",
+        f"ztest-20261228-{run}2-alerts-prod",
+        f"ztest-20261227-{run}1-alerts-prod",
+    }
+    again = world.run("--run", run)
+    assert again.returncode == 0, again.stderr
+
+
+@pytest.mark.parametrize("run", ["", "8", "shop"])
+def test_run_refuses_what_is_not_a_run_id(world: World, run: str) -> None:
+    """An empty one must not turn the teardown into the reaper."""
+    done = world.run("--run", run)
+    assert done.returncode != 0
+    assert "not a run's ID" in done.stderr
+    assert world.gh_calls() == []
+
+
 def test_app_refuses_a_name_that_is_not_ztest(world: World) -> None:
     done = world.run("--app", "shop")
     assert done.returncode != 0
@@ -328,6 +362,132 @@ def test_reaper_ignores_an_old_archived_channel_and_exits_0(world: World) -> Non
     done = world.run()
     assert done.returncode == 0, done.stderr
     assert not [m for m, _ in world.slack_calls if m != "conversations.list"]
+
+
+CLOUDS = [("gke-e2e.yml", "gke"), ("eks-e2e.yml", "eks")]
+
+
+def _cloud(name: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+    return loaded
+
+
+def _named_by(step: dict[str, Any], tmp_path: Path) -> str:
+    """The APP a step writes to $GITHUB_ENV or $GITHUB_OUTPUT, run as the runner runs it for
+    run 5221445946, attempt 71, with fake gh and uv."""
+    values = {"github.run_id": "5221445946", "github.run_attempt": "71"}
+
+    def filled(text: str) -> str:
+        return re.sub(r"\$\{\{\s*([\w.]+)\s*\}\}", lambda m: values.get(m[1], "x"), text)
+
+    for tool in ("gh", "uv"):
+        (tmp_path / tool).write_text("#!/usr/bin/env bash\n")
+        (tmp_path / tool).chmod(0o755)
+    written = tmp_path / "written"
+    written.write_text("")
+    done = subprocess.run(
+        ["bash", "-e", "-o", "pipefail", "-c", filled(step["run"])],
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "GITHUB_RUN_ID": values["github.run_id"],
+            "GITHUB_RUN_ATTEMPT": values["github.run_attempt"],
+            "GITHUB_ENV": str(written),
+            "GITHUB_OUTPUT": str(written),
+            "RUNNER_TEMP": str(tmp_path),
+        }
+        | {k: filled(str(v)) for k, v in step.get("env", {}).items()},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    names = re.findall(r"^(?:APP|app)=(.*)$", written.read_text(), re.MULTILINE)
+    assert len(names) == 1, written.read_text()
+    return str(names[0])
+
+
+@pytest.mark.parametrize(("name", "caller"), CLOUDS)
+def test_a_cloud_run_onboards_a_ztest_app_beside_it(name: str, caller: str, tmp_path: Path) -> None:
+    """PT-341: a job beside the cloud run, behind the run's own vars gate and
+    ZTEST_ONBOARDING (and not on an apps-less dispatch), makes ztest-<date>-<run id><attempt>,
+    the name cloud-new-app.sh and the reaper look for, and leaves its platform PR unmerged.
+    It has no id-token, and the secrets are its steps' alone."""
+    workflow = _cloud(name)
+    jobs = workflow["jobs"]
+    assert "onboard" in jobs
+    job = jobs["onboard"]
+    assert job["if"] == (
+        f"{jobs[caller]['if']} && vars.ZTEST_ONBOARDING == 'on'"
+        " && (github.event_name != 'workflow_dispatch' || inputs.apps)"
+    )
+    assert "needs" not in job
+    assert job["environment"] == "ztest"
+    assert job["permissions"] == {"contents": "read"}
+    runs = [s.get("run", "").replace("\\\n", " ") for s in job["steps"]]
+    assert any(re.search(r"new-app\.py create ", r) for r in runs)
+    assert any(re.search(r"new-app\.py staging .*--no-merge", r) for r in runs)
+    (naming,) = [s for s in job["steps"] if "ztest-$" in s.get("run", "")]
+    app = _named_by(naming, tmp_path)
+    assert re.fullmatch(r"ztest-\d{8}-522144594671", app), app
+    script = (ROOT / "scripts/ztest-reap.py").read_text()
+    pattern = re.search(r'^APP = r"(.+?)"', script, re.MULTILINE)
+    assert pattern
+    assert re.fullmatch(pattern[1], app)
+    handed = str([s.get("env", {}) for s in job["steps"]])
+    assert "secrets.ZTEST_GH_TOKEN" in handed
+    assert "secrets.SLACK_BOT_TOKEN" in handed
+    rest = copy.deepcopy(workflow)
+    for other in rest["jobs"].values():
+        for step in other.get("steps", []):
+            step.pop("env", None)
+    assert "secrets." not in str(rest)
+
+
+@pytest.mark.parametrize(("name", "caller"), CLOUDS)
+def test_a_cloud_run_removes_its_ztest_app_whatever_happened(name: str, caller: str) -> None:
+    """PT-341: after the onboarding and the cloud run (teardown included), whatever they did,
+    unless there was no onboarding. By the run's ID, not a name `onboard` hands over: one that
+    died hands over none, and a rerun of this job alone finds an earlier attempt's."""
+    jobs = _cloud(name)["jobs"]
+    assert "remove" in jobs
+    job = jobs["remove"]
+    assert job["needs"] == ["onboard", caller]
+    assert job["if"] == "always() && needs.onboard.result != 'skipped'"
+    assert job["environment"] == "ztest"
+    assert job["permissions"] == {"contents": "read"}
+    last = job["steps"][-1]
+    assert last["run"] == 'uv run --script scripts/ztest-reap.py --run "$GITHUB_RUN_ID"'
+    assert last["env"]["GH_TOKEN"] == "${{ secrets.ZTEST_GH_TOKEN }}"  # noqa: S105 (an expression)
+    assert last["env"]["SLACK_BOT_TOKEN"] == "${{ secrets.SLACK_BOT_TOKEN }}"  # noqa: S105
+
+
+def test_the_two_clouds_onboard_and_remove_alike() -> None:
+    """PT-341: two copies of the jobs, differing only in the cloud's gate and caller job."""
+    gke, eks = (_cloud(name)["jobs"] for name, _ in CLOUDS)
+    for job, differs in (("onboard", "if"), ("remove", "needs")):
+        assert job in gke
+        assert job in eks
+        assert {k: v for k, v in gke[job].items() if k != differs} == {
+            k: v for k, v in eks[job].items() if k != differs
+        }
+
+
+def test_a_live_cloud_runs_app_is_never_old_enough_to_reap() -> None:
+    """PT-341: the app lives while the cloud run does, its run and teardown jobs, which stay
+    under the reaper's age limit; onboarding, beside them, ends before the run job would."""
+    cloud = _cloud("cloud-run.yml")["jobs"]
+    reap = _cloud("ztest-reaper.yml")["jobs"]["reap"]["steps"]
+    run = next(s["run"] for s in reap if "ztest-reap.py" in s.get("run", ""))
+    hours = re.search(r"--hours (\d+)", run)
+    assert hours
+    assert cloud["run"]["timeout-minutes"] + cloud["teardown"]["timeout-minutes"] < (
+        int(hours[1]) * 60
+    )
+    for name, _ in CLOUDS:
+        onboard = _cloud(name)["jobs"].get("onboard", {})
+        assert "timeout-minutes" in onboard, name
+        assert onboard["timeout-minutes"] < cloud["run"]["timeout-minutes"], name
 
 
 def test_the_workflows_are_dormant_scoped_and_clean_up_after_themselves() -> None:

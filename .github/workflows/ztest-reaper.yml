@@ -1,9 +1,10 @@
 name: ztest reaper
 
-# What an onboarding run left (PT-291): a run that died before its own `Remove the app`
-# step (killed, its runner lost) leaves a ztest- repo, an open platform PR or unarchived
-# Slack channels. This removes every ztest- app with anything older than 3 hours
-# (scripts/ztest-reap.py); a run's job times out after 2.5, so a live run is never touched.
+# What an onboarding run (PT-291), or a GKE or EKS run (PT-341), left: a run that died before
+# its own `Remove the app` step (killed, its runner lost) leaves a ztest- repo, an open
+# platform PR or unarchived Slack channels. This removes every ztest- app with anything older
+# than 3 hours (scripts/ztest-reap.py). An onboarding run ends within 2.5 and a cloud run
+# within 2 h 50, so a live one is never touched.
 # It fails when it removed anything: a red run, through the issue "ztest reaper is red",
 # says a run's teardown didn't happen (RUNBOOK, Onboarding e2e).
 #

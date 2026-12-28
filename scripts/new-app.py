@@ -41,7 +41,8 @@ origin/main, so the checkout you run it from is left alone.
            keys into the store (scripts/load-app-env.sh, which also saves them in Keychain);
            without, its last line is the load-app-env.sh command to run once it has merged.
            With --no-merge, the platform PR is opened without auto-merge: the weekly
-           onboarding run (PT-291) waits for its `ci`, then closes it.
+           onboarding run (PT-291) waits for its `ci`, then closes it; a GKE or EKS run
+           (PT-341) deploys the app from its branch, then closes it.
   prod     promotes the digest staging runs to deploy/envs/prod.yaml (a PR that
            auto-merges). Then it opens the platform PR that adds prod, at the chart version
            staging pins. That PR changes apps/<app>/envs/prod.yaml, so it doesn't
@@ -523,8 +524,8 @@ def platform_pr(
                 body += f"\n\nChanges an `envs/prod.yaml`: no auto-merge, {OWNER} merges it."
             if not merge:
                 body += (
-                    "\n\nOpened with `--no-merge` (PT-291's onboarding run): it closes unmerged, "
-                    "so none of this reaches the cluster."
+                    "\n\nOpened with `--no-merge` (a ztest- app, the onboarding run's or a cloud "
+                    "run's): it closes unmerged, so none of this reaches prod's cluster."
                 )
             pr = open_pr(SLUG, wt, branch, title, body, auto=env != "prod" and merge)
             if env_file:

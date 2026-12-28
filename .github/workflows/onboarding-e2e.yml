@@ -16,7 +16,7 @@ name: Onboarding e2e
 # ZTEST_ONBOARDING set to `on`. It runs in the environment `ztest`, whose secret
 # ZTEST_GH_TOKEN can create and delete the org's repos, so the environment admits main
 # alone. Creating and deleting ztest- repos is the owner's standing permission for this
-# workflow and its reaper only (RUNBOOK, Onboarding e2e).
+# workflow, its reaper and the GKE and EKS runs (PT-341) only (RUNBOOK, Onboarding e2e).
 on:
   schedule:
     # Wednesdays 15:29 UTC: 07:29 in Los Angeles in winter, 08:29 in summer. Off the hour,
