@@ -2,11 +2,18 @@
 # A new app's first deploy on a cloud run (PT-305): new-app.py makes a throwaway app as a
 # new app's first two steps do (create, staging), Argo CD deploys it from the env file
 # new-app.py wrote, and it must be Synced, Healthy and answering through the front door.
-# The nightly's new-app job does the same on kind (PT-209); the onboarding e2e proves the
-# GitHub and Slack side (PT-291). On the current kube context, from the run's checkout:
+# On the current kube context, from the run's checkout, one of:
 #
-#   GH_TOKEN=<a read token> scripts/cloud-new-app.sh
+#   ZTEST_RUN=<run ID><attempt> scripts/cloud-new-app.sh   # the ztest- app the run onboarded
+#   GH_TOKEN=<a read token> scripts/cloud-new-app.sh       # new-app.py --local's
 #
+# With ZTEST_RUN (PT-341), the run's job `onboard` (gke-e2e.yml, eks-e2e.yml) takes
+# ztest-<yyyymmdd>-<ZTEST_RUN> through GitHub and Slack, up to a platform PR that never
+# merges. Nothing here needs that job's token: Argo CD gets the app's project from the PR's
+# branch, and a copy of the cluster's apps ApplicationSet that reads that branch, so it
+# renders the app as it would after the merge, from its own repo and with its own release.
+#
+# Without it (a PR's drill on kind, which has no ztest secrets, or ZTEST_ONBOARDING off),
 # --local, so nothing on GitHub changes: no repo, push, tag or PR. Without a repo of its
 # own, two things can't be the app's own:
 #   - its image. A cloud node can't be handed a local build, and the admission policies
@@ -36,16 +43,22 @@ diagnostics() {
   echo "--- argocd/$NS ---"
   kubectl -n argocd get application "$NS" -o json | jq '.status | {sync: .sync.status,
     health: .health.status, conditions, operation: .operationState.message}' || true
+  if [[ -n ${ZTEST_RUN:-} ]]; then # why Argo CD made no Application
+    kubectl -n argocd get applicationset "$NS" -o json | jq .status.conditions || true
+  fi
   e2e_diagnostics "$NS" "$APP" || true
   # A failed app goes, its Application first (no finalizer: its objects stay, and Argo CD
   # can't sync them back into a namespace being deleted), so it can't hold up a later drill
-  # (PT-316).
+  # (PT-316). Before it a ztest- app's ApplicationSet, which would make it again.
   if [[ -n $APPLIED ]]; then
+    if [[ -n ${ZTEST_RUN:-} ]]; then
+      kubectl -n argocd delete applicationset "$NS" --ignore-not-found --wait=false >/dev/null || true
+    fi
     kubectl -n argocd delete application "$NS" --ignore-not-found --wait=false >/dev/null || true
     kubectl delete namespace "$NS" --ignore-not-found --wait=false >/dev/null || true
   fi
 }
-APPLIED="" # its Application, once applied
+APPLIED="" # its Application (or ApplicationSet), once applied
 trap diagnostics EXIT
 
 # until_ok <seconds> <what> <command...>: the command, every 10 s until it succeeds.
@@ -58,7 +71,47 @@ until_ok() {
   done
 }
 
-# ------------------------------------------------------------------ new-app.py
+# ------------------------------------------------------------------ the checks
+synced_healthy() {
+  [[ "$(kube -n argocd get application "$NS" \
+    -o jsonpath='{.status.sync.status}/{.status.health.status}')" == Synced/Healthy ]]
+}
+answers() { [[ "$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H "Host: $host" "http://$ip/")" == 200 ]]; }
+
+# deployed: $NS is Synced and Healthy, and answers through the front door.
+deployed() {
+  until_ok 480 "$NS isn't Synced and Healthy after 480s" synced_healthy
+  pass "Application $NS: Synced, Healthy"
+  ip=$(kube -n gateway get gateway front-door -o jsonpath='{.status.addresses[0].value}')
+  host=$(kube -n "$NS" get httproute -o jsonpath='{.items[0].spec.hostnames[0]}')
+  until_ok 120 "http://$host/ through the front door at $ip: no 200 after 120s" answers
+  pass "http://$host/ through the front door at $ip: 200 $(curl -s -m 10 -H "Host: $host" "http://$ip/" | head -c 200)"
+}
+
+# ------------------------------------------------------------------ the run's ztest- app
+platform_branch() {
+  branch=$(git -C "$ROOT" ls-remote origin "refs/heads/apps-ztest-*-$ZTEST_RUN-$ENV" | sed -n '1s|.*refs/heads/||p')
+  [[ -n $branch ]]
+}
+
+if [[ -n ${ZTEST_RUN:-} ]]; then
+  # `onboard` starts with the run and takes about 6 minutes; this step comes after about 30.
+  until_ok 300 "no platform branch apps-ztest-*-$ZTEST_RUN-$ENV after 300s: read the job \"Onboard a ztest- app\" (a rerun of the failed jobs alone has no app: rerun them all)" platform_branch
+  NS=${branch#apps-} APP=${NS%-"$ENV"}
+  git -C "$ROOT" fetch -q --depth=1 origin "refs/heads/$branch"
+  git -C "$ROOT" checkout FETCH_HEAD -- "apps/$APP"
+  appset=$(kube -n argocd get applicationset apps -o json | jq --arg app "$APP" --arg ns "$NS" --arg branch "$branch" '
+    {apiVersion, kind, metadata: {name: $ns, namespace: "argocd"}, spec}
+    | .spec.generators[0].git += {revision: $branch, files: [{path: "apps/\($app)/envs/*.yaml"}]}')
+  kube apply -f "$ROOT/apps/$APP/project.yaml" >/dev/null
+  APPLIED=1
+  kube apply -f - <<<"$appset" >/dev/null
+  echo "ApplicationSet $NS: the apps ApplicationSet's, reading $branch"
+  deployed
+  exit 0
+fi
+
+# ------------------------------------------------------------------ new-app.py --local
 [[ ! -e "$ENV_FILE" ]] || die "apps/$APP/envs/$ENV.yaml exists: the platform runs $APP, no throwaway"
 uv run --script "$ROOT/scripts/new-app.py" create "$APP" --lang python --local --dir "$CHECKOUT"
 uv run --script "$ROOT/scripts/new-app.py" staging "$APP" --local --dir "$CHECKOUT"
@@ -107,16 +160,4 @@ kube apply -f - <<<"$application" >/dev/null
 APPLIED=1
 echo "Application $NS: service chart $(yq -r .chart.version "$ENV_FILE"), image $tag ($digest)"
 
-# ------------------------------------------------------------------ the checks
-synced_healthy() {
-  [[ "$(kube -n argocd get application "$NS" \
-    -o jsonpath='{.status.sync.status}/{.status.health.status}')" == Synced/Healthy ]]
-}
-until_ok 480 "$NS isn't Synced and Healthy after 480s" synced_healthy
-pass "Application $NS: Synced, Healthy"
-
-ip=$(kube -n gateway get gateway front-door -o jsonpath='{.status.addresses[0].value}')
-host=$(yq -r '.gateway.hostnames[0]' "$CHECKOUT/apps/$APP/deploy/envs/$ENV.yaml")
-answers() { [[ "$(curl -s -o /dev/null -m 10 -w '%{http_code}' -H "Host: $host" "http://$ip/")" == 200 ]]; }
-until_ok 120 "http://$host/ through the front door at $ip: no 200 after 120s" answers
-pass "http://$host/ through the front door at $ip: 200 $(curl -s -m 10 -H "Host: $host" "http://$ip/" | head -c 200)"
+deployed

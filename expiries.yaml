@@ -14,7 +14,7 @@ expiries:
     expires: 2027-03-15
     what: Fine-grained PAT ztest-onboarding-e2e, owner easypeasyops, made 2026-12-15
     where: Secret ZTEST_GH_TOKEN, environment ztest, easypeasyops/platform
-    used_by: onboarding-e2e.yml, ztest-reaper.yml (PT-291)
+    used_by: onboarding-e2e.yml, ztest-reaper.yml (PT-291); gke-e2e.yml, eks-e2e.yml (PT-341)
     renew: >-
       github.com/settings/personal-access-tokens, Regenerate, then
       gh secret set ZTEST_GH_TOKEN --env ztest -R easypeasyops/platform

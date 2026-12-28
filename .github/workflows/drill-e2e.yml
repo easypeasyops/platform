@@ -110,7 +110,7 @@ jobs:
       - name: A new app's first deploy (new-app.py)
         if: "!cancelled() && steps.appset.outcome == 'success'"
         timeout-minutes: 12
-        run: scripts/cloud-new-app.sh
+        run: scripts/cloud-new-app.sh # --local: a PR has no ztest secrets
         env:
           GH_TOKEN: ${{ github.token }} # gh repo clone and release list, read only
           GIT_AUTHOR_NAME: drill-e2e # create commits the renamed app locally

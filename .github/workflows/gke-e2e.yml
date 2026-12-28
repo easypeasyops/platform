@@ -75,6 +75,57 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A new app through GitHub and Slack (PT-341), by onboarding-e2e.yml's path, for the run's
+  # new-app step to deploy on its cluster (scripts/cloud-new-app.sh). A job beside the run, so
+  # its token (the environment `ztest`'s) is never on a runner with a cloud's credentials: no
+  # id-token here, and no secret for cloud-run.yml. The app's name ends in the run's ID and
+  # attempt, by which that step and `remove` find it: no two runs share one. A red onboarding
+  # doesn't stop the run; its new-app step fails.
+  onboard:
+    name: Onboard a ztest- app
+    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.ZTEST_ONBOARDING == 'on' && (github.event_name != 'workflow_dispatch' || inputs.apps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50 # about 6; the steps' own limits stop it sooner
+    environment: ztest
+    permissions:
+      contents: read
+    env:
+      GIT_AUTHOR_NAME: cloud-run # create commits the renamed app, staging the platform side
+      GIT_AUTHOR_EMAIL: cloud-run@users.noreply.github.com
+      GIT_COMMITTER_NAME: cloud-run
+      GIT_COMMITTER_EMAIL: cloud-run@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # new-app.py cuts its platform PR from origin/main and pushes it
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - name: The app's name, and git pushing as the token
+        run: |
+          echo "APP=ztest-$(date -u +%Y%m%d)-$GITHUB_RUN_ID$GITHUB_RUN_ATTEMPT" >>"$GITHUB_ENV"
+          gh auth setup-git
+        env:
+          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+
+      - name: new-app.py create
+        timeout-minutes: 10
+        run: uv run --script scripts/new-app.py create "$APP" --lang python --dir "$RUNNER_TEMP/$APP"
+        env:
+          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+
+      - name: new-app.py staging, its platform PR left unmerged
+        timeout-minutes: 35 # the release, then up to 30 minutes for the digest PR to merge
+        run: uv run --script scripts/new-app.py staging "$APP" --no-merge --dir "$RUNNER_TEMP/$APP"
+        env:
+          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+
   gke:
     name: GKE e2e
     if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
@@ -89,6 +140,34 @@ jobs:
       auth-identity: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
       staging-replicas: ${{ inputs.staging_replicas }}
       upgrade-from: ${{ inputs.upgrade_from }}
+      # The app `onboard` makes; empty (the switch is off): new-app.py --local.
+      ztest-run: ${{ vars.ZTEST_ONBOARDING == 'on' && format('{0}{1}', github.run_id, github.run_attempt) || '' }}
+
+  # The ztest- app gone, whatever happened above, cancelled too: its PR closed, its repo
+  # deleted, its channels archived. Found by the run's ID, any attempt's, so a run whose
+  # `onboard` died is cleaned up too. ztest-reaper.yml is the backstop, at 3 hours: longer
+  # than the run and its teardown can take.
+  remove:
+    name: Remove the ztest- app
+    needs: [onboard, gke]
+    if: always() && needs.onboard.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ztest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Remove the app
+        run: uv run --script scripts/ztest-reap.py --run "$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ secrets.ZTEST_GH_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
 
   # A red run opens the issue "GKE e2e is red", or comments on it while it's open, with the
   # run's first red step; a green run that checked the apps closes it (PT-140,

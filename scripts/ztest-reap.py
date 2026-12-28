@@ -6,16 +6,17 @@
 """Remove what the onboarding run's throwaway apps, ztest-*, left on GitHub and Slack (PT-291).
 
     scripts/ztest-reap.py --app ztest-20261220-7   # one app's: the run's own teardown
+    scripts/ztest-reap.py --run 52214459467        # a GKE or EKS run's, any attempt's (PT-341)
     scripts/ztest-reap.py [--hours 3] [--dry-run]  # the reaper: ztest- apps with anything older
 
 An app's things: its repo <org>/<app>, the platform's open PRs and branches apps-<app>-*, and
 its unarchived channels #<app>-alerts-staging and #<app>-alerts-prod (archived: a Slack bot
 can't delete a channel). Then it looks again, and anything still there is an error. As the
 reaper, it exits 1 when it removed anything: a run's teardown didn't happen, so its run goes
-red. It touches only the workflow's names, ztest-<yyyymmdd>-<run number>, and leaves an
-app whose repo wasn't made from app-template alone: the standing permission RUNBOOK names
-(Onboarding e2e). GH_TOKEN: one that can delete the org's repos; SLACK_BOT_TOKEN: the
-alerts bot's.
+red. It touches only the workflows' names, ztest-<yyyymmdd>-<run number> (a cloud run's ends
+in its run ID and attempt instead, PT-341), and leaves an app whose repo wasn't made from
+app-template alone: the standing permission RUNBOOK names (Onboarding e2e). GH_TOKEN: one
+that can delete the org's repos; SLACK_BOT_TOKEN: the alerts bot's.
 """
 
 import argparse
@@ -37,7 +38,7 @@ CONFIG = yaml.safe_load((Path(__file__).resolve().parent.parent / "platform.yaml
 ORG = CONFIG["github"]["org"]
 SLUG = f"{ORG}/{CONFIG['github']['repo']}"
 TEMPLATE = f"{ORG}/app-template"  # new-app.py's default: what a ztest- repo is made from
-APP = r"ztest-\d{8}-\d+"  # onboarding-e2e.yml's ztest-<yyyymmdd>-<run number>, no other
+APP = r"ztest-\d{8}-\d+"  # onboarding-e2e.yml's and the cloud runs', no other
 BRANCH = re.compile(rf"apps-({APP})-(?:staging|prod)")
 CHANNEL = re.compile(rf"({APP})-alerts-(?:staging|prod)")
 SLACK_API = os.environ.get("SLACK_API", "https://slack.com/api")  # the tests' is a fake
@@ -130,14 +131,19 @@ def remove(kind: str, name: str) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--app", help="this ztest- app's things, whatever their age")
+    p.add_argument("--run", help="a cloud run's ztest- apps: its GitHub run ID, any attempt")
     p.add_argument("--hours", type=float, default=3, help="the reaper: apps with anything older")
     p.add_argument("--dry-run", action="store_true", help="say what it would remove")
     a = p.parse_args()
     if a.app and not re.fullmatch(APP, a.app):
         sys.exit(f"--app {a.app}: only a ztest- app")
+    if a.run is not None and not re.fullmatch(r"\d{9,}", a.run):
+        sys.exit(f"--run {a.run}: not a run's ID")
     things = found()
     if a.app:
         apps = [a.app]
+    elif a.run:  # ztest-<yyyymmdd>-<run ID><attempt>
+        apps = sorted(app for app in things if re.fullmatch(rf"ztest-\d{{8}}-{a.run}\d+", app))
     else:
         cutoff = time.time() - a.hours * 3600
         apps = sorted(  # a stray branch alone has no age: a run always has a repo first
@@ -175,7 +181,7 @@ def main() -> None:
     print(f"nothing of {', '.join(apps) or 'any ztest- app'} left")
     if kept:
         sys.exit(f"{', '.join(kept)} wasn't made from {TEMPLATE}: remove it by hand, or rename it")
-    if removed and not a.app:
+    if removed and not (a.app or a.run):
         sys.exit(f"removed {len(removed)} things a run left: its teardown didn't happen")
 
 

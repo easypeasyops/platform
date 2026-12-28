@@ -858,7 +858,7 @@ CI run runs all four.
 |---|---|---|
 | A real fault's alert, a refused Slack send (The chaos drill) | yes, both | `scripts/lib/alert-drill.sh`, `scripts/cloud-run.sh`, `scripts/cloud/kind.sh` |
 | The canary drill | yes | `scripts/canary-drill.sh` |
-| A new app's first deploy | yes | `scripts/cloud-new-app.sh` |
+| A new app's first deploy | yes, with `new-app.py --local` | `scripts/cloud-new-app.sh` |
 | All four | yes | `scripts/lib/e2e-checks.sh`, `scripts/changed-drills.sh`, `drill-e2e.yml` |
 | The restore drill | no: the nightly runs it on kind (below) | |
 | The node drill (`scripts/node-drill.sh`) | no: only on a cloud | |
@@ -872,6 +872,8 @@ CI run runs all four.
   change to it still proves itself on the cloud run its merge starts.
 - **Why not the upgrade drill:** it probes shortly through an upgrade from the last green
   cloud run's commit, so it needs the apps and that history.
+- **Why the new app is `--local` here:** a PR has no ztest secrets (they are main's alone), so
+  a cloud run's onboarding through GitHub and Slack (PT-341) first runs after the merge.
 - **What kind can't show:** what is a cloud's own, such as its load balancer, its workload
   identity or a control plane that refuses calls while it resizes.
 - **Red:** the failing step's `FAIL:` line, read as the cloud run's step of the same name (The
@@ -968,19 +970,24 @@ the laptop cluster.
   its branch, deletes the repo and archives both channels. A Slack bot can archive a channel
   but not delete it. Then it looks again and goes red if anything is left. The app's ghcr
   package stays: the token can't delete packages.
+- **The GKE and EKS runs onboard one too** (PT-341), `ztest-<yyyymmdd>-<run id><attempt>`,
+  and deploy it on their cluster (The weekly GKE run, below). Their job *Remove the ztest-
+  app* (`scripts/ztest-reap.py --run <run id>`) removes it once the cluster is gone,
+  whatever the outcome, cancelled too.
 - **The reaper**, `ztest-reaper.yml`, runs after each onboarding run and every 6 hours. It
   removes every `ztest-` app with anything older than 3 hours (`scripts/ztest-reap.py
-  --hours 3`). A run's job times out after 2.5 hours, so a live run is never touched. A reap
-  that removed something is red: a run's teardown didn't happen. Look at that run's `Remove
-  the app` step. To see what it would remove: `gh workflow run ztest-reaper.yml -f
+  --hours 3`). An onboarding run's job times out after 2.5 hours, and a cloud run with its
+  teardown after 2 hours 50, so a live run is never touched. A reap that removed something is
+  red: a run's teardown didn't happen. Look at that run's `Remove the app` step. To see what it would remove: `gh workflow run ztest-reaper.yml -f
   dry-run=true`.
 - **Standing permission** (Emrah, 2026-12-15): this workflow and its reaper may create and
-  delete `ztest-` repos in the org. That covers only the repos the workflow makes, and the
+  delete `ztest-` repos in the org; so may the GKE and EKS runs, from the merge of PT-341's
+  PR. That covers only the repos those workflows make, and the
   reaper deletes a `ztest-` repo only if it was made from app-template. It covers nothing
   done by hand: a session or agent still needs Emrah's go-ahead for each repo it creates or
   deletes. Never give a real repo or channel a `ztest-` name.
 - **Dormant until turned on.** Both workflows are skipped until the repository variable
-  `ZTEST_ONBOARDING` is `on`. Their jobs run in the environment `ztest`. Its deployment
+  `ZTEST_ONBOARDING` is `on`; without it a cloud run's new app is `new-app.py --local`. Their jobs run in the environment `ztest`. Its deployment
   branches are main only, so no branch or PR run can read its secret `ZTEST_GH_TOKEN`. That
   secret is a fine-grained PAT, or a token with the same rights, owned by the org. It needs
   All repositories with:
@@ -3471,7 +3478,7 @@ Alertmanager delivering the Watchdog (as kind's e2e, PT-287), the chaos drill's 
 `oncall-drill-canary`, then v0.2.0, whose `/` answers 500; red unless its AnalysisRun is
 `Failed`, the Rollout aborted, the front door answers 20 of 20 after it and a k6 Job's probes
 of `oncall-drill-stable` all succeed; its log quotes each), a new app's first deploy
-(`scripts/cloud-new-app.sh`, PT-305: below), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
+(`scripts/cloud-new-app.sh`, PT-305, PT-341: below), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
 the node drill (`scripts/node-drill.sh`, PT-301: the node holding shortly-staging's database
 primary drained while shortly's `/readyz` is asked through the front door every second;
 then a sync of shortly-staging with the node still cordoned, PT-302; its last line quotes
@@ -3555,14 +3562,17 @@ It is dormant until the foundation is bootstrapped: it skips without
     by <policy>` quotes the refusal it got (Admission policy refuses pods, above).
   - *Alertmanager delivers the Watchdog*: as in kind's e2e (A platform PR's app e2e).
   - *A real fault's alert reaches the receiver*: The chaos drill, In the cloud runs.
-  - *A new app's first deploy (new-app.py)* (PT-305): `new-app.py create` and `staging
-    --local` make a throwaway app, `app-template`, as the nightly's new-app job does (The
-    nightly app e2e), and its Application `app-template-staging` must be Synced and Healthy
-    within 8 minutes, then answer 200 through the front door within 2. Nothing on GitHub
-    changes. With no repo of its own, it runs the template's newest `app-template/v*`
-    release (the one image the admission policies admit for that name), and its values
-    files go into its Application inline. A `new-app.py` error is above the step's
-    `FAIL:` line: the same failure as the nightly's new-app job, so read that job too.
+  - *Onboard a ztest- app* (a job, PT-341): `new-app.py create` and `staging --no-merge`, as
+    the onboarding e2e runs them, so read a red one there (Onboarding e2e). The cloud run goes
+    on without it; only its new-app step turns red too.
+  - *A new app's first deploy (new-app.py)* (PT-305, PT-341): that app's Application,
+    `ztest-…-staging`, must be Synced and Healthy within 8 minutes, then answer 200 through
+    the front door within 2. `no platform branch`: the job above made none, or this is a
+    rerun of the failed jobs alone, whose app is gone: rerun all jobs. With
+    `ZTEST_ONBOARDING` not `on`, and on a PR's kind drill, the app is `app-template` from
+    `new-app.py --local`, as in the nightly's new-app job, and nothing on GitHub changes: it
+    runs the template's newest `app-template/v*` release, and its values files go into its
+    Application inline. A `new-app.py` error is then above the step's `FAIL:` line.
     `isn't Synced and Healthy`: its Application's status and the namespace's state follow,
     as for any app (Argo CD alerts; Admission policy refuses pods for a refused image).
     `no 200`: the front door (The front door). `isn't one JSON object`: the cluster's
@@ -3570,6 +3580,11 @@ It is dormant until the foundation is bootstrapped: it skips without
     (`deploy/argocd/platform/templates/apps.yaml`) don't parse; read them with `kubectl -n
     argocd get applicationset apps -o jsonpath='{.spec.templatePatch}'`. The drain deletes
     its namespace with the apps', so it leaves nothing of its own for `leftovers`.
+  - *Remove the ztest- app* (a job, PT-341): after the teardown, whatever happened. Red: rerun
+    that job alone, which starts no cluster (`gh run rerun <run id> --failed`), or leave it to
+    the reaper, within about 9 hours. The run's issue follows the cloud run alone, so it can
+    close as green while Slack says the run is red; and the next run's upgrade starts from
+    an older green run, as this one isn't.
   - *The restore drill*: the `FAIL:` line names the database (`dbcanary-ops/dbcanary-db`)
     and the step. No completed base backup or `ContinuousArchiving` not True: the database
     can't write to the bucket (its workload identity grant, `backup_principals` in

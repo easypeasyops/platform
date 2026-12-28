@@ -38,6 +38,10 @@ on:
         description: "Who CI acts as there (GKE: CI's service account)"
         type: string
         required: true
+      ztest-run:
+        description: "The ztest- app the caller onboards: the run ID and attempt its name ends in (empty: new-app.py --local)"
+        type: string
+        default: ""
       staging-replicas:
         description: "shortly-staging's app replicas for this run only (empty: the profile's)"
         type: string
@@ -271,17 +275,19 @@ jobs:
         timeout-minutes: 15
         run: scripts/canary-drill.sh
 
-      # Onboarding on the cloud (PT-305): new-app.py --local makes a throwaway app (nothing
-      # on GitHub changes), Argo CD deploys it, and it must be Synced, Healthy and answer
-      # through the front door. scripts/cloud-new-app.sh says what differs from a real app.
+      # Onboarding on the cloud (PT-305): the ztest- app the caller's other job takes through
+      # GitHub and Slack (PT-341), or without one new-app.py --local's. Argo CD deploys it, and
+      # it must be Synced, Healthy and answer through the front door
+      # (scripts/cloud-new-app.sh). No ztest token here, beside the cloud's credentials.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: '!cancelled() && inputs.apps && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && steps.apps.outcome == ''success'''
       - name: A new app's first deploy (new-app.py)
         if: '!cancelled() && inputs.apps && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && steps.apps.outcome == ''success'''
-        timeout-minutes: 12
+        timeout-minutes: 17 # the script's own waits: 5 (its branch), 8 (the sync), 2
         run: scripts/cloud-new-app.sh
         env:
-          GH_TOKEN: ${{ github.token }} # gh repo clone and release list, read only
+          ZTEST_RUN: ${{ inputs.ztest-run }}
+          GH_TOKEN: ${{ github.token }} # --local's gh repo clone and release list, read only
           GIT_AUTHOR_NAME: cloud-run # create commits the renamed app locally
           GIT_AUTHOR_EMAIL: cloud-run@users.noreply.github.com
           GIT_COMMITTER_NAME: cloud-run
