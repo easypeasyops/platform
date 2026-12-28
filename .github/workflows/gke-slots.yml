@@ -1,0 +1,44 @@
+name: GKE slots
+
+# A merge that changes what the GKE run installs has a run within 3 days, not only on Monday
+# (PT-351). Most such merges start no run: gke-e2e.yml's push paths are the run's own files,
+# not deploy/ or the service chart, which change almost daily. On Wednesdays and Fridays this
+# asks whether anything installed is new on main since the last run (scripts/gke-slot.sh)
+# and, if so, starts gke-e2e.yml once, as a dispatch: one run for every merge since. Nothing
+# new: no run, no cluster.
+#
+# A workflow of its own, not more crons in gke-e2e.yml: a slot that starts nothing must not
+# be a green scheduled run of it, which the upgrade drill's base (cloud-run.yml),
+# schedule-watch.py and the Monday pair with EKS all read. GKE only: an EKS run costs more.
+# Dormant where gke-e2e.yml is. A dispatch of this file only says what a slot would do.
+on:
+  schedule:
+    # Wednesdays and Fridays at Monday's minute (gke-e2e.yml): no gap over 3 days.
+    - cron: "41 13 * * 3,5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # read gke-e2e.yml's runs, and start one
+
+jobs:
+  slot:
+    name: Anything new for GKE
+    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the last run's commit, to compare with
+
+      - name: Start the GKE run if what it installs changed since the last one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          START: ${{ github.event_name == 'schedule' && '--start' || '' }}
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2086 # empty: no argument
+          scripts/gke-slot.sh $START | tee -a "$GITHUB_STEP_SUMMARY"

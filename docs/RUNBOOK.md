@@ -3626,8 +3626,21 @@ It is dormant until the foundation is bootstrapped: it skips without
   `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/upgrade-drill.sh`, `scripts/cloud/gke.sh`,
   `scripts/lib/e2e-checks.sh`, `scripts/lib/alert-drill.sh`, `.github/actions/setup-gke/**`,
   `.github/workflows/cloud-run.yml` or `.github/workflows/gke-e2e.yml`, apps on. Everything else
-  on main waits for Monday. One run at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
+  on main waits for a slot (next) or Monday. One run at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
   newest.
+- **The Wednesday and Friday slots** (PT-351): `gke-slots.yml`, at Monday's time, starts this
+  run (`gh workflow run gke-e2e.yml --ref main`, apps on, as itself: a dispatch, not a
+  scheduled run) only when main holds something the run installs that no run has included
+  (`scripts/gke-slot.sh`): a difference under `deploy/` (not the EKS profile),
+  `charts/service/`, `scripts/cluster.sh` or `scripts/lib/` since the newest run on main
+  that is going on or ended green or red, whatever started it. So such a merge has a run
+  within 3 days, and a week of them costs at most two runs, however many merged. Nothing
+  new: its log says `nothing new` and no cluster is made. With a run going on and another
+  waiting it starts none (a third would cancel the one waiting); the next slot looks again.
+  `apps/` is not in the list: the apps' own pins change daily and are the apps' to prove.
+  What a slot would do now, starting nothing: `gh workflow run gke-slots.yml`, then its
+  summary. GitHub starts schedules hours late here (Schedule watch, above), so 3 days can
+  be 3 days and some hours. EKS has no slots: its run costs more.
 - **Run it on demand:** `gh workflow run gke-e2e.yml` (main only: the provider refuses any
   other ref). `-f apps=false` installs and checks the platform without the apps.
 - **The node drill at one replica** (PT-301, PT-316): `gh workflow run gke-e2e.yml -R
