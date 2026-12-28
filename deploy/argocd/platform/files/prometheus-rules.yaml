@@ -1,7 +1,8 @@
 # Alerts that replace the stack's where the stack's is wrong for this platform (the stack's copy is turned off in deploy/kind/monitoring-values.yaml,
-# defaultRules.disabled), and the laptop's sleep signal other alerts use (PT-266). Shipped
-# as a PrometheusRule by the platform chart (templates/monitoring.yaml); tested by
-# deploy/prometheus/tests/prometheus_test.yaml.
+# defaultRules.disabled), and the laptop's sleep signal other alerts use (PT-266), with what
+# it holds back (PT-354). Shipped as a PrometheusRule by the platform chart
+# (templates/monitoring.yaml); tested by deploy/prometheus/tests/prometheus_test.yaml and
+# sleep_test.yaml.
 groups:
   - name: platform-prometheus
     rules:
@@ -64,3 +65,43 @@ groups:
       # pod is a new series.
       - record: platform:slept_last_3h
         expr: sum(count_over_time(up{job="kps-prometheus",container="prometheus"}[3h])) < bool 540
+      # Neither alert below is a message: they are the sources of the inhibit rules in
+      # deploy/kind/monitoring-values.yaml, which list the alerts a sleep holds back (PT-354).
+      # severity none: no route sends them anywhere.
+      - alert: LaptopSleptInhibitor
+        expr: platform:slept_last_3h == 1
+        labels:
+          severity: none
+        annotations:
+          summary: Holds back the alerts on jobs that failed, ran late or didn't run while the laptop slept
+          runbook_url: docs/RUNBOOK.md#what-a-laptop-sleep-holds-back
+      # The Jobs that failed as the laptop slept or within 25 minutes of its wake: a failed
+      # Job is kept for hours or days, long after the signal above is 0 again, and a sleep far
+      # under its 45 minutes is enough to pass a Job's deadline (PT-347: 11 minutes). A Job is
+      # one of them when its failure is new (8 scrapes, two minutes) and Prometheus lost 5
+      # minutes or more of the last 30 (120 scrapes); it stays one while it is kept. The value
+      # is the Job's start time, so a new Job of the same name doesn't take the mark over. 7 days: how long a
+      # sleep may last before an old failure looks new.
+      - record: platform:job_failed_in_sleep
+        expr: |
+          max by (namespace, job_name) (kube_job_status_start_time{job="kube-state-metrics"})
+          and on (namespace, job_name)
+          max by (namespace, job_name) (kube_job_failed{job="kube-state-metrics", condition="true"}) == 1
+          and on (namespace, job_name) (
+            (
+              sum by (namespace, job_name) (count_over_time(kube_job_failed{job="kube-state-metrics", condition="true"}[7d])) <= 8
+              and on ()
+              sum(count_over_time(up{job="kps-prometheus",container="prometheus"}[30m])) < 100
+            )
+            or
+            max by (namespace, job_name) (last_over_time(platform:job_failed_in_sleep[7d]))
+            == on (namespace, job_name)
+            max by (namespace, job_name) (kube_job_status_start_time{job="kube-state-metrics"})
+          )
+      - alert: JobFailedInSleepInhibitor
+        expr: platform:job_failed_in_sleep
+        labels:
+          severity: none
+        annotations:
+          summary: Holds back the alerts on {{ $labels.namespace }}/{{ $labels.job_name }}, a Job that failed as the laptop slept or just after
+          runbook_url: docs/RUNBOOK.md#what-a-laptop-sleep-holds-back

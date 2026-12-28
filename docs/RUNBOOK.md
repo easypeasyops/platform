@@ -1804,8 +1804,8 @@ stack's (`prometheus-rules.yaml`), which leaves out a restore drill's Job (PT-36
 | Alert | Means | First look |
 | --- | --- | --- |
 | `CronJobRunMissed` (ticket) | A scheduled run was never started, and its starting deadline (the service chart's: 50 minutes) has passed: the controller skipped it for good. Resolves when a run starts again. Quiet while the laptop slept 45 minutes or more in the last 3 hours (below): a CronJob still stuck fires about 2.5 hours after the wake | `kubectl -n <ns> get cronjob <name>` (LAST SCHEDULE); its events in the logs (Logs, Kubernetes events: a `FailedCreate` is a refused Job); none at all is a laptop that slept, or a long wait the controller overslept (below) |
-| `CronJobLastRunFailed` (ticket) | A CronJob's latest run failed: no run of it has succeeded since that one started. Resolves when a later run succeeds, or when the failed Job is gone (the chart keeps it a day) | `kubectl -n <ns> logs job/<job_name>` while its pod is kept; after, its lines in the logs (Logs) and its events (Logs, Kubernetes events: `DeadlineExceeded` is a run longer than the job's `activeDeadlineSeconds`) |
-| `KubeJobFailed` (warning) | A Job failed that no app CronJob owns: one made by hand, or a run of an ops-namespace CronJob (`monitoring/chaos-drill`, `monitoring/provenance-canary`, `monitoring/bootstrap-check`), which the inhibit rule below doesn't cover. Fires until the Job is gone | `kubectl -n <ns> logs job/<name>`; once understood, `kubectl -n <ns> delete job <name>` clears it |
+| `CronJobLastRunFailed` (ticket) | A CronJob's latest run failed: no run of it has succeeded since that one started. Resolves when a later run succeeds, or when the failed Job is gone (the chart keeps it a day). Not sent while [a laptop sleep holds it back](#what-a-laptop-sleep-holds-back) | `kubectl -n <ns> logs job/<job_name>` while its pod is kept; after, its lines in the logs (Logs) and its events (Logs, Kubernetes events: `DeadlineExceeded` is a run longer than the job's `activeDeadlineSeconds`) |
+| `KubeJobFailed` (warning) | A Job failed that no app CronJob owns: one made by hand, or a run of an ops-namespace CronJob (`monitoring/chaos-drill`, `monitoring/provenance-canary`, `monitoring/bootstrap-check`), which the inhibit rule below doesn't cover. Fires until the Job is gone. Not sent while [a laptop sleep holds it back](#what-a-laptop-sleep-holds-back) | `kubectl -n <ns> logs job/<name>`; once understood, `kubectl -n <ns> delete job <name>` clears it |
 
 On a run of a CronJob in `<app>-prod` or `<app>-staging` `KubeJobFailed` is held back (an inhibit rule, source
 `CronJobRunFailedInhibitor`, which is never sent): it would fire for the day the failed Job
@@ -1815,13 +1815,41 @@ wait of hours that the laptop half-sleeps through can end past the 50-minute dea
 (PT-99: aipostit's daily purges, 2026-11-17 and 18). Run it by hand if it matters
 (`kubectl -n <ns> create job <name>-now --from=cronjob/<cronjob>`).
 
-**A run missed while the laptop slept** raises nothing (PT-266): the run after the wake
-clears it. The signal is `platform:slept_last_3h` (`deploy/argocd/platform/files/prometheus-rules.yaml`),
+### What a laptop sleep holds back
+
+A job that failed, ran late or didn't run because the laptop slept is no news: its next run
+says whether anything is wrong (PT-266, PT-354). These alerts are held
+back, all but the last row's in one list, Alertmanager's `inhibit_rules`
+(`deploy/kind/monitoring-values.yaml`):
+
+| Held back | For how long |
+| --- | --- |
+| `KubeJobNotCompleted`, `ShortlyBackupNotRunning` | While the signal is 1 |
+| `KubeJobFailed`, `CronJobLastRunFailed`, `DatabaseRestoreDrillFailed` | While the signal is 1; and, for a Job that failed as the laptop slept or within 25 minutes of the wake, as long as that Job is kept |
+| `CronJobRunMissed`, `DatabaseBackupTooOld`, shortly's `ShortlyCleanupNotRunning` | While the signal is 1, in their own expressions |
+
+The signal is `platform:slept_last_3h` (`deploy/argocd/platform/files/prometheus-rules.yaml`),
 1 when the laptop slept 45 minutes or more in the last 3 hours: a sleep leaves a hole in
-Prometheus's scrapes of itself. An app's own alert on a job that didn't run can use it too:
-add `unless on () platform:slept_last_3h == 1` to its expression. A Prometheus restart or a
-new cluster counts as a sleep for 2h15m. A CronJob stuck before the sleep resolves on the
-wake and fires again about 2.5 hours later.
+Prometheus's scrapes of itself. So it stays 1 for up to 2h15m after a wake, and longer if the
+laptop keeps dozing. A Prometheus restart or a new cluster counts as a sleep for 2h15m. The
+Jobs are `platform:job_failed_in_sleep`, where a sleep of 5 minutes is enough: a Job's deadline
+counts wall-clock time, so a short one can fail it. A Prometheus outage marks the Jobs that
+fail then too, and one that starts with no data marks every failed Job there is. `LaptopSleptInhibitor` and
+`JobFailedInSleepInhibitor` (severity `none`, never sent) carry the two to Alertmanager.
+
+- **What it costs:** a real failure while the signal is 1 is reported once it clears: up
+  to 2h15m after the wake, later if the laptop dozes again. One within 25 minutes of a wake is
+  never reported for that Job, only for a later run that fails awake. That is a day away for
+  `bootstrap-check` and a week for `chaos-drill`, and both start a missed run on the wake;
+  servicemonitor's own CronJob problem still shows them. A Job run by hand has no later run:
+  look at it yourself.
+- **Never held back:** a page or a critical alert, and an alert about something down now.
+  `ProvenanceCanaryFailing` counts as that (new pods may be refused); its next run, within 15
+  minutes of the wake, clears it.
+- **Is an alert held back now?** http://alertmanager.localhost:8090, Inhibited; or the two
+  helper alerts in Prometheus.
+- **A new alert on a job** goes on the list. An app's own rule can use the signal instead: add
+  `unless on () platform:slept_last_3h == 1` to its expression.
 
 ## External Secrets alerts
 
@@ -1872,7 +1900,8 @@ touches nothing and fails if they still don't (PT-272).
 A run that passes shows in #platform-alerts as `ExternalSecretsDown` firing, then resolved,
 and the stack's `TargetDown` on `external-secrets-metrics` with it (the scrape times out).
 A run that fails is a failed Job: `KubeJobFailed` (warning) in #platform-alerts
-15 minutes later, for as long as the Job is kept (6 days).
+15 minutes later, for as long as the Job is kept (6 days), unless
+[a laptop sleep holds it back](#what-a-laptop-sleep-holds-back).
 
 **A policy left behind.** The drill removes the policy whenever it stops, a deleted Job or
 its deadline included. Only a drill killed outright (the node, an OOM kill) leaves it:
@@ -1969,7 +1998,8 @@ only a 12-hour backstop: at 600s, a run the laptop slept through failed on the w
 `DeadlineExceeded`, having compared nothing (PT-374).
 
 **The problem:** a failed run is servicemonitor's CronJob problem `bootstrap-check` in
-`monitoring` (`/api/problems`) and `KubeJobFailed`. Its log names each
+`monitoring` (`/api/problems`) and `KubeJobFailed`, unless
+[a laptop sleep holds it back](#what-a-laptop-sleep-holds-back). Its log names each
 difference (`parameter org: missing`, `spec.syncPolicy: live ..., git ...`). The fix is a
 person's: the on-call agent proposes it and never runs it.
 
@@ -2652,7 +2682,8 @@ kubectl -n restore-drill logs -f job/drill-<ns>-manual-<...>
 hour: `kubectl get generatingpolicy restore-drill` and `kubectl -n kyverno get pods` (its
 background controller does the generating). No alert counts days since the last pass
 (PT-269): a drill the laptop slept through, a weekend included, is no alert. A drill that
-ran and failed is `DatabaseRestoreDrillFailed`; CronJobs not starting at all show as
+ran and failed is `DatabaseRestoreDrillFailed`, unless
+[a laptop sleep holds it back](#what-a-laptop-sleep-holds-back); CronJobs not starting at all show as
 `ProvenanceCanaryFailing`.
 
 ## The database canary

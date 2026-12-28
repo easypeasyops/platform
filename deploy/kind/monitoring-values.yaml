@@ -477,6 +477,26 @@ alertmanager:
       - source_matchers: ['alertname = "CronJobRunFailedInhibitor"']
         target_matchers: ['alertname = "KubeJobFailed"']
         equal: [namespace, job_name]
+      # What a laptop sleep holds back (PT-354; RUNBOOK, What a laptop sleep holds back): the
+      # alerts that say a job failed, ran late or didn't run. While the
+      # signal is 1 (the laptop slept 45 minutes or more in the last 3 hours), every one. Never
+      # a page or a critical alert, nor one about something down now (ProvenanceCanaryFailing
+      # is one: new pods may be refused). A new alert on a job goes on this list;
+      # CronJobRunMissed, DatabaseBackupTooOld and ShortlyCleanupNotRunning read the signal in
+      # their expressions.
+      - source_matchers: ['alertname = "LaptopSleptInhibitor"']
+        target_matchers:
+          - 'alertname =~ "CronJobLastRunFailed|DatabaseRestoreDrillFailed|KubeJobFailed|KubeJobNotCompleted|ShortlyBackupNotRunning"'
+          - 'severity !~ "page|critical"'
+      # And a Job that failed as the laptop slept or just after, for as long as it is kept: its
+      # alerts outlive the signal, and a short sleep doesn't set it. DatabaseRestoreDrillFailed
+      # has its own namespace label, not its Job's.
+      - source_matchers: ['alertname = "JobFailedInSleepInhibitor"']
+        target_matchers: ['alertname =~ "CronJobLastRunFailed|KubeJobFailed"', 'severity !~ "page|critical"']
+        equal: [namespace, job_name]
+      - source_matchers: ['alertname = "JobFailedInSleepInhibitor"', 'namespace = "restore-drill"']
+        target_matchers: ['alertname = "DatabaseRestoreDrillFailed"', 'severity !~ "page|critical"']
+        equal: [job_name]
       # The front door down: every hostname's probe fails with it, one incident, not a
       # ticket per hostname (deploy/argocd/platform/files/front-door-probes-rules.yaml).
       - source_matchers: ['alertname = "FrontDoorDown"']
