@@ -44,6 +44,11 @@ components:
   grafanaViewer: false
   policies: true
   backups: true
+  # The databases' copy off the laptop (PT-350; deploy/backup-copy/): needs its keys in the
+  # store, from Keychain (scripts/load-backup-copy.sh). Off by default; cluster.sh sets it
+  # only where the store has them (without, its Application would wait on them for good).
+  # Only with the backups.
+  backupCopy: false
   # The resource metrics API (cluster contract, resource metrics): off where the cluster
   # serves its own, as GKE does (modules/gke's cluster_components).
   metricsServer: true

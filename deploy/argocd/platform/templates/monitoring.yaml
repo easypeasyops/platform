@@ -399,6 +399,21 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
 spec:
   {{- include "platform.file" (dict "root" $ "name" "files/cloudnative-pg-rules.yaml") | fromYaml | toYaml | nindent 2 }}
+{{- if and .Values.components.backups .Values.components.backupCopy }}
+---
+# The alert on the databases' copy off the laptop (files/backup-copy-rules.yaml), only where
+# the copy is on: a copy job that isn't there never succeeds.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: backup-copy
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true # as above
+spec:
+  {{- include "platform.file" (dict "root" $ "name" "files/backup-copy-rules.yaml") | fromYaml | toYaml | nindent 2 }}
+{{- end }}
 ---
 # The Argo Rollouts controller scraped: its Rollouts' and AnalysisRuns' phases, for the
 # alerts on prod's canaries. The ServiceMonitor is the platform's, not the chart's

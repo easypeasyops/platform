@@ -1,0 +1,47 @@
+# The keys of the databases' copy off the laptop (PT-350), for the platform's namespaces that
+# write and read it. A store of its own: `backup-bucket` admits every app's namespace, and the
+# copy's reader key opens every database's backups from anywhere. Its reader may get two
+# Secrets: the copy's keys (scripts/load-backup-copy.sh) and the local bucket's, which the copy
+# job reads from.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backup-copy-keys
+  namespace: secret-store
+automountServiceAccountToken: false # no pod runs as it: External Secrets requests a token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: backup-copy-keys
+  namespace: secret-store
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [seaweedfs-s3, backup-copy]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backup-copy-keys
+  namespace: secret-store
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: backup-copy-keys }
+subjects:
+  - { kind: ServiceAccount, name: backup-copy-keys, namespace: secret-store }
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: backup-copy
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: secret-store
+      server:
+        url: https://kubernetes.default.svc
+        caProvider: { type: ConfigMap, name: kube-root-ca.crt, key: ca.crt, namespace: secret-store }
+      auth:
+        serviceAccount: { name: backup-copy-keys, namespace: secret-store }
+  conditions:
+    - namespaces: [backups, restore-drill]

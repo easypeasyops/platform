@@ -1,0 +1,33 @@
+# The alert on the databases' second copy, off the laptop (PT-350): the CronJob
+# backups/backup-copy (deploy/backup-copy/) copies the backups to GCS every hour. Nothing
+# that runs breaks when it stops, and the day the laptop is lost is too late to notice.
+# Shipped as a PrometheusRule by the platform chart (templates/monitoring.yaml), only where
+# the copy is on (components.backupCopy); tested by
+# deploy/prometheus/tests/backup_copy_test.yaml (promtool). Severity warning, namespace
+# cnpg-system: the platform's channel, as the databases' other alerts (cloudnative-pg-rules.yaml).
+groups:
+  - name: backup-copy
+    rules:
+      - alert: BackupCopyStale
+        # The job copies everything not copied yet and fails if any of it didn't go, so its
+        # last success is the copy's age; one that never succeeded counts from its creation.
+        # 6 hours: five missed runs, not one lost connection. A sleep stops the runs too: the
+        # first one after the wake catches up within about 1h20, and the signal holds the
+        # alert back until 2h15m after it (platform:slept_last_3h, PT-266). max(): two
+        # kube-state-metrics pods during its rollout are one CronJob.
+        expr: |-
+          time() - max(
+            kube_cronjob_status_last_successful_time{namespace="backups",cronjob="backup-copy"}
+            or
+            kube_cronjob_created{namespace="backups",cronjob="backup-copy"}
+          ) > 6 * 3600
+          unless on ()
+          platform:slept_last_3h == 1
+        for: 30m
+        labels:
+          severity: warning
+          namespace: cnpg-system
+        annotations:
+          summary: The databases' copy off the laptop is over 6 hours old
+          description: "The backups haven't been copied off the laptop for over 6 hours: no run of CronJob backups/backup-copy has succeeded. The local backups may be fine, but losing the laptop's disk now would lose everything the databases wrote since the last copy. The last run's log says why."
+          runbook_url: docs/RUNBOOK.md#the-backup-copy

@@ -1,0 +1,94 @@
+# promtool unit tests for the alert on the databases' copy off the laptop (PT-350): synthetic
+# series in, expected alerts out, with the labels kube-state-metrics gives them. Run by
+# tests/test_alerting.py with the others. The sleep signal (PT-266) comes from
+# prometheus-rules.yaml; with no `up` series it is absent and holds nothing back.
+rule_files:
+  - ../../argocd/platform/files/backup-copy-rules.yaml
+  - ../../argocd/platform/files/prometheus-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # The copy job passes at 0m and every hour.
+  - name: a fresh copy is quiet
+    interval: 1h
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",namespace="backups",cronjob="backup-copy"}'
+        values: '0+3600x24'
+      - series: 'kube_cronjob_created{job="kube-state-metrics",namespace="backups",cronjob="backup-copy"}'
+        values: '0x24'
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: BackupCopyStale
+        exp_alerts: []
+
+  # Its last success stays at 0m: over 6 hours old from 6h, and the alert 30 minutes later.
+  - name: a stale copy warns, and a new one clears it
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",namespace="backups",cronjob="backup-copy"}'
+        values: '0x419 25200x60'
+    alert_rule_test:
+      - eval_time: 385m
+        alertname: BackupCopyStale
+        exp_alerts: []
+      - eval_time: 395m
+        alertname: BackupCopyStale
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: cnpg-system}
+            exp_annotations: &stale
+              summary: The databases' copy off the laptop is over 6 hours old
+              description: "The backups haven't been copied off the laptop for over 6 hours: no run of CronJob backups/backup-copy has succeeded. The local backups may be fine, but losing the laptop's disk now would lose everything the databases wrote since the last copy. The last run's log says why."
+              runbook_url: docs/RUNBOOK.md#the-backup-copy
+      - eval_time: 425m
+        alertname: BackupCopyStale
+        exp_alerts: []
+
+  # Turned on, and no run ever passes (a wrong key, say): it counts from the CronJob's creation.
+  - name: a copy that never succeeded warns too
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{job="kube-state-metrics",namespace="backups",cronjob="backup-copy"}'
+        values: '0x420'
+    alert_rule_test:
+      - eval_time: 395m
+        alertname: BackupCopyStale
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: cnpg-system}
+            exp_annotations: *stale
+
+  # The laptop asleep from 30m to 510m (8 hours), the cluster frozen with it: no scrapes.
+  # The run after the wake passes at 570m. Without the sleep signal it would fire from 540m.
+  - name: a copy the laptop slept through stays quiet
+    interval: 15s
+    input_series:
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x119 _x1920 1x1319'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",namespace="backups",cronjob="backup-copy"}'
+        values: '0x119 _x1920 0x239 34200x1079'
+    alert_rule_test:
+      - eval_time: 565m
+        alertname: BackupCopyStale
+        exp_alerts: []
+      - eval_time: 700m
+        alertname: BackupCopyStale
+        exp_alerts: []
+
+  # The same sleep, and no run passes after it: the signal drops 2h15m after the wake
+  # (645m), and the alert fires 30 minutes later.
+  - name: a copy still stale 3 hours after the wake warns
+    interval: 15s
+    input_series:
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x119 _x1920 1x1319'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",namespace="backups",cronjob="backup-copy"}'
+        values: '0x119 _x1920 0x1319'
+    alert_rule_test:
+      - eval_time: 640m
+        alertname: BackupCopyStale
+        exp_alerts: []
+      - eval_time: 690m
+        alertname: BackupCopyStale
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: cnpg-system}
+            exp_annotations: *stale
