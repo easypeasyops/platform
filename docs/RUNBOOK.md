@@ -268,7 +268,8 @@ agent, the brief `scripts/oncall/brief.md`, the tools in `scripts/oncall/allowed
 kubeconfig `~/.kube/agent.yaml`) only for a problem id it hasn't handled that has lasted
 its settle time since the later of its first sighting and the last wake (macOS's
 `kern.waketime` or, after a restart, `kern.boottime`, or the kind node's Ready transition). One run at a time, the oldest
-problem first; a problem that resolves is forgotten, so if it comes back it is new.
+problem first; a problem that resolves is forgotten, so if it comes back it is new. An alert
+that Alertmanager starts inhibiting leaves the list too (from servicemonitor 0.20.2 on), so the check takes it as resolved.
 The settle time is 15 minutes, or an alert's own `settle` (minutes) in
 `scripts/oncall/allowlist.yaml`: 5 for `ArgoCDSyncFailed`, which clears about 15 minutes
 after one failed sync and so could clear before a 15-minute settle (PT-243). CronJob problems
@@ -1176,8 +1177,17 @@ connection, so the run a laptop wake starts doesn't ask before the network is ba
 Kyverno serves again (PT-212: a run 5s before Kyverno was Ready got `failed calling webhook
 ... connect: connection refused`); still unreachable after 60s, the run fails with
 `ghcr.io:443 still unreachable after 60s` or `kyverno-svc.kyverno.svc:443 still unreachable
-after 60s` in that container's log. A run that fails has the API server's answer
-in its log; the Job is gone after 10 minutes, its log stays in the logs:
+after 60s` in that container's log. The ask has 45s a request (`--request-timeout`, which
+a pod's kubectl drops without the kubeconfig in the canary's ConfigMap), past the webhook's
+own 30s, so a webhook that never answers fails the run within about 2 minutes. Both bounds
+run on the monotonic clock, so a laptop sleep doesn't count toward them. The Job's
+`activeDeadlineSeconds` counts wall-clock time, sleeps included, so it is only a 12-hour
+backstop: at 120s, a run the laptop slept through failed on the wake with
+`DeadlineExceeded` (PT-357). A run that fails has the API server's answer in its log, or
+`Client.Timeout exceeded` when the API server itself didn't answer in 45s; the
+Job is gone after 10 minutes, its log stays in the logs. No log and a Job still active: its
+pod can't start (`describe` it), and it holds the next runs back until the backstop. After
+the fix is merged, propose deleting that Job, which keeps its old pod template:
 
 ```sh
 kubectl -n monitoring get cronjob provenance-canary     # LAST SCHEDULE, and jobs below
@@ -1531,8 +1541,8 @@ those alerts can't tell an app's missing channel from the platform's. The ops na
 (`pager`, `tickets`).
 
 **When Slack refuses Alertmanager's posts**, the stack's own alerts say so. They go to
-#platform-alerts too, which is no help when the token is broken. Like every firing alert,
-they are also listed in `/api/problems`, so the on-call check sees them (PT-258).
+#platform-alerts too, which is no help when the token is broken. They
+are also listed in `/api/problems`, so the on-call check sees them (PT-258).
 `tests/test_alerting.py` checks that `defaultRules` keeps them on.
 
 | Alert | Means | First look |
@@ -1775,14 +1785,15 @@ wait of hours that the laptop half-sleeps through can end past the 50-minute dea
 ### What a laptop sleep holds back
 
 A job that failed, ran late or didn't run because the laptop slept is no news: its next run
-says whether anything is wrong (PT-266, PT-354). Alertmanager's inhibit rules hold these alerts
-back, in one list (`inhibit_rules`, `deploy/kind/monitoring-values.yaml`):
+says whether anything is wrong (PT-266, PT-354). These alerts are held
+back, all but the last row's in one list, Alertmanager's `inhibit_rules`
+(`deploy/kind/monitoring-values.yaml`):
 
 | Held back | For how long |
 | --- | --- |
-| `DatabaseBackupTooOld`, `KubeJobNotCompleted`, `ShortlyBackupNotRunning` | While the signal is 1 |
+| `KubeJobNotCompleted`, `ShortlyBackupNotRunning` | While the signal is 1 |
 | `KubeJobFailed`, `CronJobLastRunFailed`, `DatabaseRestoreDrillFailed` | While the signal is 1; and, for a Job that failed as the laptop slept or within 25 minutes of the wake, as long as that Job is kept |
-| `CronJobRunMissed`, shortly's `ShortlyCleanupNotRunning` | While the signal is 1, in their own expressions |
+| `CronJobRunMissed`, `DatabaseBackupTooOld`, shortly's `ShortlyCleanupNotRunning` | While the signal is 1, in their own expressions |
 
 The signal is `platform:slept_last_3h` (`deploy/argocd/platform/files/prometheus-rules.yaml`),
 1 when the laptop slept 45 minutes or more in the last 3 hours: a sleep leaves a hole in
@@ -1947,7 +1958,11 @@ Application with git's: its spec, less what `cluster.sh` sets per cluster (the r
 its values), the repo URL, every parameter `root_params` always passes (with its value where
 git fixes it: `org`, `repoURL`, `components.argocd`) and no parameter it no longer passes.
 What git says is `expected.json` beside it, which `scripts/gen_bootstrap_expected.py` writes
-(CI fails on a stale one). The check reads that one object and changes nothing.
+(CI fails on a stale one). The check reads that one object and changes nothing. It waits up
+to 5 minutes for the API server to answer, on the monotonic clock, so a laptop sleep doesn't
+count. The Job's `activeDeadlineSeconds` counts wall-clock time, sleeps included, so it is
+only a 12-hour backstop: at 600s, a run the laptop slept through failed on the wake with
+`DeadlineExceeded`, having compared nothing (PT-374).
 
 **The problem:** a failed run is servicemonitor's CronJob problem `bootstrap-check` in
 `monitoring` (`/api/problems`) and `KubeJobFailed`, unless
@@ -1965,7 +1980,9 @@ kubectl -n monitoring create job bootstrap-check-$(date +%s) --from=cronjob/boot
 A passing run clears the CronJob problem; `KubeJobFailed` stops when the failed Job is gone
 (23 hours, before the next run), or at once with `kubectl -n monitoring delete job <name>`.
 While the drift stays, the problem goes for about an hour each day (the failed Job gone at
-08:00, the next run at 09:00) and comes back with a new `since`.
+08:00, the next run at 09:00) and comes back with a new `since`. The 23 hours count from
+the failure: a run that failed hours after 09:00 (the laptop slept) can keep `KubeJobFailed`
+firing after the next run passed, until its Job is gone or deleted.
 
 ## cert-manager alerts
 
@@ -2689,7 +2706,7 @@ database's namespace and `cluster` its Cluster (`<release>-db`). Rules:
 | Alert | Means | First look |
 | --- | --- | --- |
 | `CloudNativePGOperatorDown` | The operator hasn't been scraped for 10 minutes: no failover, no scheduled backup, no change to a Cluster | `kubectl -n cnpg-system get pods`; `kubectl -n cnpg-system logs deploy/cloudnative-pg --tail=50` (add `--previous` after a crash) |
-| `DatabaseBackupTooOld` | A database's last successful base backup is more than 24 hours old, or it never had one | `kubectl -n <ns> get backups.postgresql.cnpg.io --sort-by=.metadata.creationTimestamp \| tail -5` (the last ones' phase); `kubectl -n <ns> describe backups.postgresql.cnpg.io <name>` (why it failed); `kubectl -n <ns> get scheduledbackup,objectstore` |
+| `DatabaseBackupTooOld` | A database's last successful base backup is more than 24 hours old, or it never had one. The same 24 hours whatever its schedule. Held back while the laptop slept 45 minutes or more in the last 3 hours, so a backup that stopped warns about 3h15 after a wake | `kubectl -n <ns> get backups.postgresql.cnpg.io --sort-by=.metadata.creationTimestamp \| tail -5` (the last ones' phase); `kubectl -n <ns> describe backups.postgresql.cnpg.io <name>` (why it failed); `kubectl -n <ns> get scheduledbackup,objectstore` |
 | `DatabaseBackupNotWatched` | A database has backups on (a ScheduledBackup) and Prometheus has had no backup metric from it for 30 minutes, so `DatabaseBackupTooOld` can't see it | Prometheus's Targets page (http://prometheus.localhost:8090/targets), `<ns>/<release>-db`: missing means the app's `monitoring.enabled` is off (turn it on in the app's values); down means the scrape fails (`kubectl -n <ns> get pods -l cnpg.io/cluster=<release>-db`, the NetworkPolicy on port 9187) |
 | `BarmanCloudPluginDown` | The plugin's Deployment has had no available replica for 10 minutes: no database archives WAL or takes a base backup | `kubectl -n cnpg-system get deploy,pods`; `kubectl -n cnpg-system logs deploy/plugin-barman-cloud --tail=50` (add `--previous` after a crash); `kubectl -n cnpg-system describe pod -l app.kubernetes.io/name=plugin-barman-cloud` (OOMKilled, image pull, certificate volume) |
 | `DatabaseArchivingFailing` | A database's last failed WAL archive has been newer than its last successful one for 15 minutes: nothing since can be restored, and no base backup is taken | `kubectl -n <ns> get cluster <release>-db -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")]}'`; `kubectl -n <ns> logs <release>-db-1 -c plugin-barman-cloud --tail=20`. "Expected empty archive" (or "WAL archive not empty"): the folder holds another Cluster's WAL, The backup bucket, A lost database; errors on access: the bucket's keys, the table there |
@@ -2700,7 +2717,7 @@ database's namespace and `cluster` its Cluster (`<release>-db`). Rules:
 | --- | --- | --- |
 | The operator's pod is there, not Ready or in a crash loop | Its logs say; OOMKilled shows in `kubectl -n cnpg-system describe pod` (its limit is in `deploy/kind/cloudnative-pg-values.yaml`) | Propose `kubectl -n cnpg-system rollout restart deploy/cloudnative-pg` |
 | No operator pod at all | The `cloudnative-pg` Application | `kubectl -n argocd get application cloudnative-pg`; An Application that won't sync, above |
-| No Backup objects since a certain time | The operator was down, or the laptop slept | The ScheduledBackup catches up at its next run; the alert clears with the next backup |
+| No Backup objects since a certain time | The operator was down (a sleep alone raises no alert: an hourly backup comes within about an hour of the wake) | The ScheduledBackup catches up at its next run; the alert clears with the next backup |
 | Backups there, phase `failed` | The bucket, its keys, or the plugin: the Backup's description names it | The backup bucket, above; `kubectl -n cnpg-system logs deploy/plugin-barman-cloud --tail=50`; an expired certificate between the two is cert-manager alerts, above |
 | Backups `completed`, and the alert stays | The ObjectStore's status isn't updated, which is what the metric reads | `kubectl -n <ns> get objectstore <release>-db -o jsonpath='{.status}'`; the plugin's sidecar in the instance: `kubectl -n <ns> logs <release>-db-1 -c plugin-barman-cloud --tail=50` |
 
@@ -3468,11 +3485,23 @@ reaper deletes it after 3 hours: destroy it within that.
   `elbv2.k8s.aws/cluster=platform-<run>`) or `volume` (EBS CSI's, tag `run-id`).
   *Nothing left in the cloud*: everything tagged `run-id=<run>`, the controllers' resources
   and the backup bucket, by kind and ID. Anything left is costing money: clean up now.
-- **Clean up by hand**, with the run's ID from its log (`RUN_ID`), on the laptop's AWS
-  credentials (The AWS foundation, above):
+- **Clean up by hand**, on the laptop's AWS credentials (The AWS foundation, above). A
+  cluster a CI run made admits only CI's role, so the laptop's `kubectl` is refused ("the
+  server has asked for the client to provide credentials", 2026-12-27) and can't `drain` it
+  (PT-309). Let the reaper take the run: it needs the aws CLI only. It takes every run in the
+  account, so only with no other run up:
 
   ```sh
   export AWS_REGION=$(yq -r .aws.region platform.yaml)   # the project's one region (PT-276)
+  export STATE_BUCKET=<account_id>-tfstate REAP_AFTER_HOURS=0
+  scripts/cloud-run.sh eks reap --dry-run   # lists what it would delete
+  scripts/cloud-run.sh eks reap             # deletes it; red when it deleted something
+  scripts/cloud-run.sh eks leftovers $RUN - # RUN: the run's ID from its log (`RUN_ID`)
+  ```
+
+  A cluster made from the laptop admits it: drain and destroy that one.
+
+  ```sh
   aws eks update-kubeconfig --name platform-$RUN && scripts/cloud-run.sh eks drain $RUN
   cd infra/aws/eks
   terraform init -reconfigure -backend-config=bucket=<account_id>-tfstate \
@@ -3484,9 +3513,7 @@ reaper deletes it after 3 hours: destroy it within that.
   If the cluster is already gone, skip the drain. A security group or network interface the
   controller left blocks deleting the VPC: delete what `leftovers` names
   (`aws elbv2 delete-load-balancer`, `aws ec2 delete-security-group`, `aws ec2
-  delete-volume`), then `destroy` again. Or let the reaper take the whole run:
-  `STATE_BUCKET=<account_id>-tfstate REAP_AFTER_HOURS=0 scripts/cloud-run.sh eks reap
-  --dry-run` lists every run's, drop `--dry-run` to delete (only with no other run up).
+  delete-volume`), then `destroy` again.
 - **The reaper** (`eks-reaper.yml`) runs when an EKS run ends, every 3 hours at :53 as a
   backstop (GitHub drops most of those slots), and by hand (PT-203). It deletes, by the aws CLI alone,
   every run that began more than 3 hours ago, a run's age being its oldest cluster, NAT gateway, volume, secret,

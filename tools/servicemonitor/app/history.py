@@ -9,7 +9,8 @@ is in its hour's cell.
 `count()` of nothing is nothing, not 0: an hour without a point could be "none down" or
 "Prometheus wasn't running" (the laptop asleep, the cluster stopped). `or count(up) * 0`
 makes it 0 while anything was scraped in that hour; an hour still without a point is
-"no data". The alerts row counts every firing alert but Watchdog, like the summary line.
+"no data". The alerts row leaves out Watchdog and severity `none`, like the summary line, but
+counts the alerts Alertmanager inhibited: Prometheus doesn't know which those were.
 
 Deploys are Argo CD's syncs, from `argocd_app_sync_total` by `name` and `phase` (it has
 no `dest_namespace`). Only syncs that changed something, as far as Prometheus can tell:
@@ -51,7 +52,7 @@ ROWS = {
     "alerts": (
         "Alerts firing",
         ("alert firing", "alerts firing"),
-        f'count(ALERTS{{alertstate="firing", alertname!="{status.ALWAYS_FIRING}"}})',
+        f"count({status.FIRING})",
     ),
 }
 QUERIES = {key: f"max_over_time(({count} or {SCRAPING})[1h:])" for key, (*_, count) in ROWS.items()}

@@ -478,14 +478,15 @@ alertmanager:
         target_matchers: ['alertname = "KubeJobFailed"']
         equal: [namespace, job_name]
       # What a laptop sleep holds back (PT-354; RUNBOOK, What a laptop sleep holds back): the
-      # alerts that say a job failed, ran late or didn't run, all of them here. While the
+      # alerts that say a job failed, ran late or didn't run. While the
       # signal is 1 (the laptop slept 45 minutes or more in the last 3 hours), every one. Never
       # a page or a critical alert, nor one about something down now (ProvenanceCanaryFailing
       # is one: new pods may be refused). A new alert on a job goes on this list;
-      # CronJobRunMissed and ShortlyCleanupNotRunning read the signal in their expressions.
+      # CronJobRunMissed, DatabaseBackupTooOld and ShortlyCleanupNotRunning read the signal in
+      # their expressions.
       - source_matchers: ['alertname = "LaptopSleptInhibitor"']
         target_matchers:
-          - 'alertname =~ "CronJobLastRunFailed|DatabaseBackupTooOld|DatabaseRestoreDrillFailed|KubeJobFailed|KubeJobNotCompleted|ShortlyBackupNotRunning"'
+          - 'alertname =~ "CronJobLastRunFailed|DatabaseRestoreDrillFailed|KubeJobFailed|KubeJobNotCompleted|ShortlyBackupNotRunning"'
           - 'severity !~ "page|critical"'
       # And a Job that failed as the laptop slept or just after, for as long as it is kept: its
       # alerts outlive the signal, and a short sleep doesn't set it. DatabaseRestoreDrillFailed

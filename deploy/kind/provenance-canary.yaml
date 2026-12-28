@@ -101,6 +101,23 @@ data:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
+  # The ServiceAccount's own credentials, by path. Without a kubeconfig, a pod's kubectl
+  # uses its in-cluster config, which silently drops --request-timeout.
+  kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: cluster
+        cluster:
+          server: https://kubernetes.default.svc
+          certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    users:
+      - name: provenance-canary
+        user: { tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token }
+    contexts:
+      - name: canary
+        context: { cluster: cluster, user: provenance-canary }
+    current-context: canary
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -128,7 +145,11 @@ spec:
       labels: { app.kubernetes.io/name: provenance-canary }
     spec:
       backoffLimit: 0 # one try a run: the next run is the retry
-      activeDeadlineSeconds: 120 # the wait's 60s (65 with its last connect), then the webhook's timeout of 30s at most
+      # The run's real bounds are the wait's 60s (65 with its last connect) and the ask's
+      # --request-timeout below. Both run on the monotonic clock, so a laptop sleep doesn't
+      # count. This deadline counts wall-clock time, sleeps included: at 120s a run the laptop
+      # slept through failed on the wake (PT-357). Now it is only a backstop, 12 hours.
+      activeDeadlineSeconds: 43200
       # A failed Job is gone before KubeJobFailed (15 minutes) speaks for it:
       # the canary's own alert does, and its log stays in VictoriaLogs.
       ttlSecondsAfterFinished: 600
@@ -181,7 +202,15 @@ spec:
           containers:
             - name: kubectl
               image: registry.k8s.io/kubectl@sha256:5ed410ebac5dc976cc717098994dcdb29bbbd38f6bd65f582311f5be4ba719cf # v1.37.0
-              args: [create, --dry-run=server, -f, /canary/pod.yaml]
+              # 45s for each request: past the webhook's own 30s, so a webhook that hangs is
+              # the API server's answer in the log.
+              args:
+                - create
+                - --kubeconfig=/canary/kubeconfig
+                - --request-timeout=45s
+                - --dry-run=server
+                - -f
+                - /canary/pod.yaml
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities: { drop: [ALL] }

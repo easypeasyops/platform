@@ -1,9 +1,11 @@
 # promtool unit tests for the alerts on CloudNativePG: synthetic series in, expected alerts
 # out, with the labels the scrape gives them (the plugin's metric has none of its own:
 # namespace and pod are the database instance's). Run by tests/test_alerting.py with the
-# others.
+# others. The sleep signal (PT-266) comes from prometheus-rules.yaml; with no `up` series of
+# Prometheus's own, as in most scenarios here, it is absent and holds nothing back.
 rule_files:
   - ../../argocd/platform/files/cloudnative-pg-rules.yaml
+  - ../../argocd/platform/files/prometheus-rules.yaml
 
 evaluation_interval: 1m
 
@@ -82,6 +84,36 @@ tests:
         alertname: DatabaseBackupTooOld
         exp_alerts: []
       - eval_time: 25h5m
+        alertname: DatabaseBackupTooOld
+        exp_alerts:
+          - exp_labels: {namespace: cnpg-system, exported_namespace: shortly-prod, cluster: shortly-db, severity: warning}
+            exp_annotations:
+              summary: Database shortly-prod/shortly-db has no base backup from the last 24 hours
+              description: "Database shortly-prod/shortly-db has no successful base backup from the last 24 hours (or none at all). A restore would have to replay every WAL file since the last one, and can't reach any moment once that backup passes its retention."
+              runbook_url: docs/RUNBOOK.md#cloudnativepg-alerts
+
+  # PT-337: the laptop asleep from 1h to 31h, the cluster frozen with it: no scrapes at all.
+  # Both databases' last backup was 10 minutes before the start. Staging's next one comes 70
+  # minutes after the wake (64 seen, 2026-12-19): quiet, though its backup was over a day old
+  # for more than an hour. Prod's never comes: it stopped, and warns an hour after the sleep
+  # signal drops, 2h15m after the wake.
+  - name: a backup late from a sleep stays quiet, one that never comes warns
+    interval: 15s
+    input_series:
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x239 _x7200 1x960'
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="shortly-staging",pod="shortly-db-1"}'
+        values: '-600x239 _x7200 -600x279 115800x680'
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="shortly-prod",pod="shortly-db-1"}'
+        values: '-600x239 _x7200 -600x960'
+    alert_rule_test:
+      - eval_time: 32h5m
+        alertname: DatabaseBackupTooOld
+        exp_alerts: []
+      - eval_time: 34h10m
+        alertname: DatabaseBackupTooOld
+        exp_alerts: []
+      - eval_time: 34h25m
         alertname: DatabaseBackupTooOld
         exp_alerts:
           - exp_labels: {namespace: cnpg-system, exported_namespace: shortly-prod, cluster: shortly-db, severity: warning}

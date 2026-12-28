@@ -28,6 +28,15 @@ networkPolicy:
             matchLabels: { app.kubernetes.io/name: prometheus }
       ports:
         - { protocol: TCP, port: 9090 }
+    # Alertmanager, for which alerts it is inhibiting (app/status.py). Unreachable, the page
+    # lists those too.
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: alertmanager }
+      ports:
+        - { protocol: TCP, port: 9093 }
     # GitHub, for the Overview's Platform Radar: docs/radar/scores.json from
     # raw.githubusercontent.com (app/radar.py). A policy can't name a host, so this is the
     # address block that host answers from, which GitHub publishes (api.github.com/meta,

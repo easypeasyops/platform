@@ -190,7 +190,7 @@ def test_the_policy_alert_reads_the_reports_kube_state_metrics_exports() -> None
 
 def test_the_stacks_failed_send_alerts_stay_on() -> None:
     """PT-258: a refused Slack token is caught by the stack's own rules, listed in
-    /api/problems like every firing alert. Our values must keep them and their group on."""
+    /api/problems. Our values must keep them and their group on."""
     values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
     # The rule group needs Alertmanager, and the metric needs it scraping itself.
     alertmanager = values["alertmanager"]
@@ -469,12 +469,10 @@ def _alert(name: str, severity: str, **labels: str) -> Labels:
 
 
 # Every alert that says a job failed, ran late or didn't run, with the labels it fires with:
-# what a sleep holds back (PT-354). CronJobRunMissed and shortly's ShortlyCleanupNotRunning
-# read platform:slept_last_3h in their own expressions.
+# what a sleep holds back (PT-354). CronJobRunMissed, DatabaseBackupTooOld and shortly's
+# ShortlyCleanupNotRunning read platform:slept_last_3h in their own expressions.
 SLEEP_HOLDS_BACK = [
     _alert("CronJobLastRunFailed", "ticket", cronjob="shortly-cleanup", **RUN),
-    _alert("DatabaseBackupTooOld", "warning", namespace="cnpg-system",
-           exported_namespace="shortly-prod", cluster="shortly-db"),
     _alert("DatabaseRestoreDrillFailed", "warning", namespace="cnpg-system",
            exported_namespace="shortly-prod", job_name=DRILL["job_name"]),
     _alert("KubeJobFailed", "warning", namespace="monitoring", job_name="chaos-drill-1"),

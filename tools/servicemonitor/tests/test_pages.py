@@ -31,6 +31,8 @@ def quiet(cluster: Cluster, monkeypatch: pytest.MonkeyPatch) -> None:
     """Prometheus, while it answers, has no alert and no budget series."""
 
     def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v2/alerts":  # Alertmanager inhibits none
+            return httpx.Response(200, json=[])
         if request.url.path not in QUIET:
             return cluster(request)
         if "prometheus" in cluster.down:

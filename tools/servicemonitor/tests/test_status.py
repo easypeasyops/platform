@@ -30,7 +30,9 @@ PATHS = {
     "/api/v1/alerts": "alerts",
     "/api/v1/query": "slo_budget",
     "/api/v1/query_range": "history",  # one recording per query: tests/test_history.py
+    "/api/v2/alerts": "alertmanager",  # no recording: it has nothing unless a test says
 }
+INHIBITOR = "e3bc4798df0efdb2"  # the fingerprint of the alert that mutes another
 DEPLOY = Path(__file__).parents[1] / "deploy"
 GENERATOR = Path(__file__).parents[3] / "scripts/gen_slo_rules.py"
 
@@ -56,7 +58,9 @@ class Cluster:
         self.bodies: dict[str, Any] = {
             name: json.loads((FIXTURES / f"{name}.json").read_text())
             for name in [*PATHS.values(), "replicas"]
+            if name != "alertmanager"
         }
+        self.bodies["alertmanager"] = []
         deploys = json.loads((FIXTURES / "deploys.json").read_text())  # tests/test_history.py
         self.bodies["history"]["deploys"] = deploys
         # No CronJob, unless a test loads tests/test_cronjobs.py's recording.
@@ -111,6 +115,11 @@ class Cluster:
     @property
     def alerts(self) -> list[dict[str, Any]]:
         alerts: list[dict[str, Any]] = self.bodies["alerts"]["data"]["alerts"]
+        return alerts
+
+    @property
+    def alertmanager(self) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = self.bodies["alertmanager"]
         return alerts
 
     @property
@@ -277,6 +286,98 @@ def test_a_pending_alert_is_not_firing(cluster: Cluster) -> None:
     assert model["summary"]["alerts_firing"] == 1
 
 
+def alertmanagers(
+    alert: dict[str, Any], inhibited_by: tuple[str, ...] = (), silenced_by: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    """Alertmanager's copy of a Prometheus alert: with Prometheus's external label."""
+    return {
+        "annotations": alert["annotations"],
+        "fingerprint": "7888f998b5c455cd",
+        "receivers": [{"name": "apps"}],
+        "labels": {**alert["labels"], "prometheus": "monitoring/kps-prometheus"},
+        "status": {
+            "inhibitedBy": list(inhibited_by),
+            "mutedBy": [],
+            "silencedBy": list(silenced_by),
+            "state": "suppressed" if inhibited_by or silenced_by else "active",
+        },
+    }
+
+
+def asked_alertmanager(cluster: Cluster) -> bool:
+    return "/api/v2/alerts" in [r.url.path for r in cluster.requests]
+
+
+def shown(model: dict[str, Any]) -> set[str]:
+    """Every alert the model has, wherever it put it."""
+    rows = [m for ns in model["namespaces"] for m in ns["monitors"]]
+    return {a["name"] for row in rows for a in row["alerts"]} | {
+        a["name"] for a in model["unattached"]
+    }
+
+
+def test_a_severity_none_alert_is_a_helper_nobody_is_sent(cluster: Cluster) -> None:
+    cluster.alerts.append(
+        {
+            "labels": {
+                "alertname": "CronJobRunFailedInhibitor",
+                "namespace": "aipostit-prod",
+                "severity": "none",
+            },
+            "annotations": {},
+            "state": "firing",
+            "activeAt": "2026-11-16T21:35:28Z",
+        }
+    )
+    model = read()
+    assert shown(model) == {"KubeJobFailed", "PrometheusDuplicateTimestamps"}
+    assert model["summary"]["alerts_firing"] == 2
+
+
+def test_an_inhibited_alert_is_left_out_and_its_neighbour_stays(cluster: Cluster) -> None:
+    muted = cluster.alerts[0]
+    other = {**muted, "labels": {**muted["labels"], "job_name": "aipostit-sync-buffer-29913450"}}
+    cluster.alerts.append(other)
+    cluster.alertmanager[:] = [
+        alertmanagers(muted, inhibited_by=(INHIBITOR,)),
+        alertmanagers(other),
+    ]
+    model = read()
+    row = monitor(model, "aipostit-prod", "aipostit")
+    assert [a["labels"]["job_name"] for a in row["alerts"]] == ["aipostit-sync-buffer-29913450"]
+    assert model["unattached"] == []
+    assert model["summary"]["alerts_firing"] == 2
+    (request,) = [r for r in cluster.requests if r.url.path == "/api/v2/alerts"]
+    assert request.url.netloc == b"kps-alertmanager.monitoring.svc:9093"
+
+
+def test_a_silenced_alert_stays_listed(cluster: Cluster) -> None:
+    cluster.alertmanager.append(alertmanagers(cluster.alerts[0], silenced_by=("a-silence",)))
+    assert matches(read(), "aipostit-prod", "aipostit") == [("KubeJobFailed", "namespace")]
+    assert asked_alertmanager(cluster)
+
+
+@pytest.mark.parametrize("difference", ["a label more", "a label less"])
+def test_only_the_same_labels_are_the_same_alert(cluster: Cluster, difference: str) -> None:
+    muted = alertmanagers(cluster.alerts[0], inhibited_by=(INHIBITOR,))
+    if difference == "a label more":
+        muted["labels"]["pod"] = "aipostit-sync-buffer-29913435-x"
+    else:
+        del muted["labels"]["job_name"]
+    cluster.alertmanager.append(muted)
+    assert matches(read(), "aipostit-prod", "aipostit") == [("KubeJobFailed", "namespace")]
+    assert asked_alertmanager(cluster)
+
+
+def test_alertmanager_s_last_answer_is_not_reused_once_it_fails(
+    cluster: Cluster, uncached: None
+) -> None:
+    cluster.alertmanager.append(alertmanagers(cluster.alerts[0], inhibited_by=(INHIBITOR,)))
+    assert matches(read(), "aipostit-prod", "aipostit") == []
+    cluster.down = {"alertmanager"}
+    assert matches(read(), "aipostit-prod", "aipostit") == [("KubeJobFailed", "namespace")]
+
+
 def test_the_budget_left_per_slo_and_the_lowest() -> None:
     slo = monitor(read(), "aipostit-prod", "aipostit")["slo"]
     assert [(b["slo"], b["remaining"]) for b in slo["budgets"]] == [
@@ -391,7 +492,7 @@ def test_the_queries_are_cached(cluster: Cluster) -> None:
     read()
     read()
     paths = [r.url.path for r in cluster.requests]
-    assert len(paths) == 22
+    assert len(paths) == 23
     queries = [r.url.params["query"] for r in cluster.requests if r.url.path == "/api/v1/query"]
     assert sorted(queries) == sorted(  # each once; read at once, so in no set order
         [

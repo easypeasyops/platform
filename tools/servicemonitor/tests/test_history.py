@@ -61,8 +61,8 @@ def test_three_range_queries_of_24_hours_ending_with_the_hour_in_progress(
     syncs = 'argocd_app_sync_total{dry_run="false"}'
     assert [p["query"] for p in sent] == [
         "max_over_time((count(up == 0) or count(up) * 0)[1h:])",
-        'max_over_time((count(ALERTS{alertstate="firing", alertname!="Watchdog"}) or count(up) * 0)'
-        "[1h:])",
+        'max_over_time((count(ALERTS{alertstate="firing", alertname!="Watchdog", severity!="none"})'
+        " or count(up) * 0)[1h:])",
         f"sum by (name, phase) (clamp_min(max_over_time({syncs}[1h]) - last_over_time({syncs}[1d]"
         f" offset 1h), 0) or max_over_time({syncs}[1h])) or count(count_over_time(up[1h])) * 0",
     ]
@@ -85,8 +85,9 @@ def test_an_hour_with_a_target_down_is_its_worst_moment_and_the_last_is_now() ->
     assert cells[15]["text"] == "up to 1 target down"
     assert (cells[-1]["start"], cells[-1]["end"]) == ("2026-11-17T04:00:00+00:00", None)
     assert (cells[-1]["text"], cells[-1]["level"]) == ("no target down", "0")
-    # The alerts row leaves out Watchdog, which always fires.
+    # The alerts row leaves out Watchdog, which always fires, and the helpers nobody is sent.
     assert 'alertname!="Watchdog"' in history.QUERIES["alerts"]
+    assert 'severity!="none"' in history.QUERIES["alerts"]
     assert min(c["value"] for c in read()["alerts"]["cells"] if c["value"] is not None) == 2
 
 
