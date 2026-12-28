@@ -1,0 +1,210 @@
+{
+  "uid": "logs",
+  "title": "Logs",
+  "tags": [
+    "platform",
+    "logs"
+  ],
+  "timezone": "browser",
+  "description": "One namespace's log lines by level over time, and its error lines grouped by container and message, read from VictoriaLogs (docs/RUNBOOK.md, Logs).",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "namespace",
+        "type": "textbox",
+        "label": "Namespace",
+        "query": ".*",
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "description": "A namespace's whole name (shortly-prod), or a regular expression for several (shortly-.*); .* for every namespace."
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Runbook",
+      "type": "link",
+      "icon": "doc",
+      "targetBlank": true,
+      "url": "docs/RUNBOOK.md#logs"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Lines by level",
+      "description": "Log lines per level over the picked time range. A level is shown as the app spelled it (ERROR and error are two series); the series with no name is the lines that carry no level.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "{kubernetes.pod_namespace=~\"$namespace\"} | stats by (level) count() lines",
+          "queryType": "statsRange",
+          "legendFormat": "{{level}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Error lines by message",
+      "description": "Lines at level error, err, critical or fatal in the picked time range, counted per namespace, container and message, most first (200 groups at most).",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "{kubernetes.pod_namespace=~\"$namespace\"} level:~\"(?i)^(error|err|critical|fatal)$\" | stats by (kubernetes.pod_namespace, kubernetes.container_name, _msg) count() lines | sort by (lines desc) | limit 200",
+          "queryType": "instant",
+          "maxLines": 200,
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": false,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "labels": true,
+              "id": true,
+              "Time": true
+            },
+            "renameByName": {
+              "Line": "message",
+              "kubernetes.pod_namespace": "namespace",
+              "kubernetes.container_name": "container"
+            },
+            "indexByName": {
+              "lines": 0,
+              "kubernetes.pod_namespace": 1,
+              "kubernetes.container_name": 2,
+              "Line": 3
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 3,
+      "type": "logs",
+      "title": "The error lines, in full",
+      "description": "The same lines with every field, newest first (200 at most): open one for its pod, logger or stack trace.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "{kubernetes.pod_namespace=~\"$namespace\"} level:~\"(?i)^(error|err|critical|fatal)$\"",
+          "queryType": "instant",
+          "maxLines": 200,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none"
+      }
+    }
+  ]
+}

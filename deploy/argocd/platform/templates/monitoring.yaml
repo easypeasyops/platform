@@ -182,6 +182,20 @@ data:
   request-trace.json: |-
     {{- include "platform.file" (dict "root" $ "name" "files/request-trace-dashboard.json") | trim | nindent 4 }}
 ---
+# A namespace's log lines (files/logs-dashboard.json, uid logs): how many per level over
+# time, and its error lines grouped by container and message, read from VictoriaLogs
+# (docs/RUNBOOK.md, Logs).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: logs-dashboard
+  namespace: argocd
+  labels:
+    grafana_dashboard: "1"
+data:
+  logs.json: |-
+    {{- include "platform.file" (dict "root" $ "name" "files/logs-dashboard.json") | trim | nindent 4 }}
+---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

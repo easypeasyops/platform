@@ -268,7 +268,7 @@ def test_the_dashboard_ships_with_monitoring_and_the_runbook_links_it() -> None:
         ]
 
     shipped = {c["metadata"]["name"]: c for c in dashboards()}
-    assert set(shipped) == {"front-door-dashboard", "request-trace-dashboard"}
+    assert set(shipped) == {"front-door-dashboard", "request-trace-dashboard", "logs-dashboard"}
     values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
     for name, config_map in shipped.items():
         (text,) = config_map["data"].values()
@@ -311,6 +311,34 @@ def test_the_request_trace_dashboard_reads_what_the_access_log_writes() -> None:
         # `request_id:*`: an emptied box must not match every line that has no request_id.
         assert target["expr"].startswith('request_id:="$request_id" request_id:*'), panel["title"]
         assert "{" not in target["expr"], panel["title"]
+
+
+def test_the_logs_dashboard_reads_one_namespace_from_the_log_store() -> None:
+    """Every panel reads VictoriaLogs and only the namespaces picked, by the stream label the
+    collector writes; the errors are the same lines in the table and in full (PT-392)."""
+    dashboard = json.loads((CHART / "files/logs-dashboard.json").read_text())
+    values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+    (source,) = (
+        s
+        for s in values["grafana"]["datasources"]["datasources.yaml"]["datasources"]
+        if s["name"] == "VictoriaLogs"
+    )
+    assert dashboard["uid"] == "logs"
+    (variable,) = dashboard["templating"]["list"]
+    assert (variable["name"], variable["current"]["value"]) == ("namespace", ".*")
+    levels, grouped, lines = dashboard["panels"]
+    stream = '{kubernetes.pod_namespace=~"$namespace"}'
+    errors = stream + ' level:~"(?i)^(error|err|critical|fatal)$"'
+    for panel in dashboard["panels"]:
+        assert panel["datasource"] == {"type": source["type"], "uid": source["uid"]}
+        (target,) = panel["targets"]
+        assert target["datasource"] == panel["datasource"]
+        assert target["expr"].startswith(stream + " "), panel["title"]
+    assert levels["targets"][0]["expr"] == stream + " | stats by (level) count() lines"
+    assert levels["targets"][0]["queryType"] == "statsRange"
+    by = "kubernetes.pod_namespace, kubernetes.container_name, _msg"
+    assert grouped["targets"][0]["expr"].startswith(f"{errors} | stats by ({by}) count() lines |")
+    assert lines["targets"][0]["expr"] == errors
 
 
 def test_the_dashboard_reads_the_series_the_monitors_make() -> None:
