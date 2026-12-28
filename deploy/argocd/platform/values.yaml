@@ -126,10 +126,10 @@ charts:
     repo: oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
     version: 96.11.0
     digest: sha256:ffcc222ba0fb7e5a634475df6b6d4636dca8a4b69b3238a355e8a0ac5dce064a
-  victoriaLogs: # VictoriaLogs v1.53.0 (single node): where the pods' logs are kept
+  victoriaLogs: # VictoriaLogs v1.57.0 (single node): where the pods' logs are kept
     repo: oci://ghcr.io/victoriametrics/helm-charts/victoria-logs-single
-    version: 0.13.15
-    digest: sha256:d594335b1378e99cf773c84412dccc55e0cf1754fe2846d2ec85030f31721670
+    version: 0.13.16
+    digest: sha256:b22e241629afb5d0040092c27b1cae6ded47a30570a7087307f56b30c9ceff8f
   logCollector: # vlagent v1.53.0: sends every pod's log lines to VictoriaLogs
     repo: oci://ghcr.io/victoriametrics/helm-charts/victoria-logs-collector
     version: 0.3.11
