@@ -1530,8 +1530,8 @@ those alerts can't tell an app's missing channel from the platform's. The ops na
 (`pager`, `tickets`).
 
 **When Slack refuses Alertmanager's posts**, the stack's own alerts say so. They go to
-#platform-alerts too, which is no help when the token is broken. Like every firing alert,
-they are also listed in `/api/problems`, so the on-call check sees them (PT-258).
+#platform-alerts too, which is no help when the token is broken. They
+are also listed in `/api/problems`, so the on-call check sees them (PT-258).
 `tests/test_alerting.py` checks that `defaultRules` keeps them on.
 
 | Alert | Means | First look |

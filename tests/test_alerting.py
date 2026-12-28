@@ -189,7 +189,7 @@ def test_the_policy_alert_reads_the_reports_kube_state_metrics_exports() -> None
 
 def test_the_stacks_failed_send_alerts_stay_on() -> None:
     """PT-258: a refused Slack token is caught by the stack's own rules, listed in
-    /api/problems like every firing alert. Our values must keep them and their group on."""
+    /api/problems. Our values must keep them and their group on."""
     values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
     # The rule group needs Alertmanager, and the metric needs it scraping itself.
     alertmanager = values["alertmanager"]
