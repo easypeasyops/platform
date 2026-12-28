@@ -69,6 +69,13 @@ components:
   # (scripts/load-staging-status-key.sh); cluster.sh sets it only where the store has it. It
   # runs in monitoring's namespace, so with it.
   stagingStatus: false
+  # People sign in to Argo CD and Grafana through GitHub (PT-382; DESIGN, Signing in to the
+  # tools). Off by default: it needs two OAuth apps' secrets in the store, which a person
+  # loads. Off, there is no Dex and no GitHub button, and the admin logins work as ever.
+  githubLogin: false
+# With components.githubLogin, the slug of the org's GitHub team that is admin in both tools;
+# everyone else in the org may only read. No default (PT-281).
+githubLogin: { adminTeam: "" }
 # The GitHub App that posts staging's status (components.stagingStatus), from platform.yaml's
 # stagingStatus: its slug, App ID and installation ID, none a secret. No default (PT-281).
 stagingStatus: { app: "", appId: "", installationId: "" }

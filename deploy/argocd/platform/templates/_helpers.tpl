@@ -103,3 +103,71 @@ org), and the on-call opens it on this repo's main, from repoURL (platform.yaml'
 {{- $runbook := printf "%s/blob/main/docs/RUNBOOK.md#" (trimSuffix ".git" .root.Values.repoURL) -}}
 {{- .root.Files.Get .name | replace ": docs/RUNBOOK.md#" (printf ": %s" $runbook) | replace "\"docs/RUNBOOK.md#" (printf "\"%s" $runbook) -}}
 {{- end }}
+
+{{/*
+Signing in through GitHub (components.githubLogin, PT-382; docs/DESIGN.md, Signing in to the
+tools): Argo CD's values over deploy/kind/argocd-values.yaml. Both the client ID and the secret
+come from the Secret argocd-github-login (deploy/github-login/); Argo CD fills in `$...`.
+Everyone Dex lets in is in the org and gets the default role; the admin team, role:admin.
+The default role is not the built-in role:readonly: that one also reads every pod's logs.
+*/}}
+{{- define "platform.argocdLogin" -}}
+dex:
+  enabled: true
+  # Not measured yet (RUNBOOK, Node memory, says how): argocd-server, the same binary, plus
+  # Dex. Its init container only copies a file.
+  resources:
+    requests: { cpu: 5m, memory: 96Mi }
+    limits: { memory: 256Mi }
+configs:
+  cm:
+    # The chart's preset is https; the front door serves plain HTTP on 127.0.0.1. GitHub's
+    # callback and the session cookie's Secure flag follow it.
+    url: http://{{ "{{ .Values.global.domain }}" }}
+    dex.config: |
+      connectors:
+        - type: github
+          id: github
+          name: GitHub
+          config:
+            clientID: $argocd-github-login:client-id
+            clientSecret: $argocd-github-login:client-secret
+            teamNameField: slug
+            orgs:
+              - name: {{ .Values.org }}
+      # GitHub is asked at sign-in only, so this is how long someone taken out of the org or
+      # the team keeps what they had (Grafana: login_maximum_lifetime_duration, below).
+      expiry: { idTokens: 24h }
+  rbac:
+    policy.default: role:org-reader
+    policy.csv: |
+      p, role:org-reader, applications, get, */*, allow
+      p, role:org-reader, applicationsets, get, */*, allow
+      p, role:org-reader, projects, get, *, allow
+      p, role:org-reader, repositories, get, *, allow
+      p, role:org-reader, clusters, get, *, allow
+      g, {{ .Values.org }}:{{ .Values.githubLogin.adminTeam }}, role:admin
+{{- end }}
+
+{{/*
+Grafana's values for the same. Its client ID and secret come from the environment: Grafana
+starts without them (`optional`), where a file it can't read would stop it.
+The team gets the org role Admin, not server admin: that would add managing users and the
+login itself, which git and GitHub decide here. The break glass login has it.
+*/}}
+{{- define "platform.grafanaLogin" -}}
+grafana.ini:
+  auth:
+    # As Argo CD's `expiry` above. It holds for every login, the admin's too.
+    login_maximum_lifetime_duration: 1d
+  auth.github:
+    enabled: true
+    allowed_organizations: {{ .Values.org }}
+    role_attribute_path: "contains(groups[*], '@{{ .Values.org }}/{{ .Values.githubLogin.adminTeam }}') && 'Admin' || 'Viewer'"
+    allow_assign_grafana_admin: false
+envValueFrom:
+  GF_AUTH_GITHUB_CLIENT_ID:
+    secretKeyRef: { name: grafana-github-login, key: client-id, optional: true }
+  GF_AUTH_GITHUB_CLIENT_SECRET:
+    secretKeyRef: { name: grafana-github-login, key: client-secret, optional: true }
+{{- end }}

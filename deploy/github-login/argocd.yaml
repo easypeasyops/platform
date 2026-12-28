@@ -1,0 +1,76 @@
+# Argo CD's GitHub login (PT-382): its OAuth app's client ID and secret, from the platform's
+# store to the Secret Argo CD's settings name (`$argocd-github-login:<key>`; the values are the
+# chart's, "platform.argocdLogin" in deploy/argocd/platform/templates/_helpers.tpl). Applied by
+# the platform's `github-login` Application, only with components.githubLogin.
+#
+# An Application of its own, not Argo CD's: a missing secret or an External Secrets that is
+# down leaves this one Degraded, and Argo CD still syncs its own changes. Dex starts without
+# the Secret, and Argo CD reads it when it comes or changes, with no restart.
+#
+# A store of its own, not `platform`: its reader may get this one Secret, so Argo CD's
+# namespace can't read the rest of the store, Grafana's login included.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argocd-github-login
+  namespace: secret-store
+automountServiceAccountToken: false # no pod runs as it: External Secrets requests a token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argocd-github-login
+  namespace: secret-store
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [argocd-github-login]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-github-login
+  namespace: secret-store
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: argocd-github-login }
+subjects:
+  - { kind: ServiceAccount, name: argocd-github-login, namespace: secret-store }
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: argocd-github-login
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: secret-store
+      server:
+        url: https://kubernetes.default.svc
+        caProvider: { type: ConfigMap, name: kube-root-ca.crt, key: ca.crt, namespace: secret-store }
+      auth:
+        serviceAccount: { name: argocd-github-login, namespace: secret-store }
+  conditions:
+    - namespaces: [argocd]
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: argocd-github-login
+  namespace: argocd
+spec:
+  secretStoreRef: { kind: ClusterSecretStore, name: argocd-github-login }
+  refreshInterval: 1h
+  target:
+    name: argocd-github-login
+    template:
+      metadata:
+        annotations: {}
+        labels: { app.kubernetes.io/part-of: argocd } # Argo CD reads no other Secret
+      data:
+        client-id: "{{ .clientId }}"
+        client-secret: "{{ .clientSecret }}"
+  data:
+    - secretKey: clientId
+      remoteRef: { key: argocd-github-login, property: client-id }
+    - secretKey: clientSecret
+      remoteRef: { key: argocd-github-login, property: client-secret }
