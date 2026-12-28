@@ -16,5 +16,7 @@ suspendedApps: [deploybot-ops, oncall-drill-staging]
 appValues:
   shortly-staging:
     replicaCount: 2
-    database: { cluster: { instances: 2 } }
+    # The backup sidecar gets 500m, not the chart's 100m: its lookups in the bucket took most
+    # of a GKE failover (PT-348). EKS's are quick enough at 100m.
+    database: { cluster: { instances: 2, backup: { sidecarCpu: 500m } } }
 frontDoorReplicas: 2
