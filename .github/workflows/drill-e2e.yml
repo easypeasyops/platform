@@ -1,0 +1,132 @@
+name: Drill e2e
+
+# A cloud run's drills on kind, before they merge (PT-349): a cloud run takes main only, so a
+# broken drill used to show up after its merge, on a paid cluster. ci.yml's drills-e2e calls
+# this on a PR that changes a drill, with the drills to run (scripts/changed-drills.sh), each
+# with the command cloud-run.yml gives it. One kind cluster for all of them; about 25 minutes
+# for the four. Which drills run here and which only on a cloud: RUNBOOK, A platform PR's
+# drills on kind.
+on:
+  workflow_call:
+    inputs:
+      drills:
+        description: "The drills to run, a JSON list: alert, slack, canary, new-app"
+        type: string
+        required: true
+      platform-ref:
+        description: "The commit to test: the drills and the platform they run on"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  drills:
+    name: drills on kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 90 # the steps' own limits stop a drill sooner
+    env:
+      PLATFORM_REVISION: ${{ inputs.platform-ref }}
+      ARGOCD_APPS: "0" # the drills bring their own apps
+      BACKUPS: "0" # no drill here has a database
+      SLACK: "0" # no bot token in CI, as on a cloud run
+    steps:
+      # The commit itself, not the PR's merge commit: cloud-new-app.sh gives Argo CD its HEAD.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.platform-ref }}
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: contains(fromJSON(inputs.drills), 'new-app')
+
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: shortly
+          config: deploy/kind/cluster.yaml
+
+      # As the app e2e: start-up flaked once in four runs (PT-81), so one more try.
+      - name: Platform through Argo CD
+        id: up
+        continue-on-error: true
+        timeout-minutes: 18
+        run: scripts/cluster.sh up
+
+      - name: Platform through Argo CD (retry, the first try failed)
+        if: steps.up.outcome == 'failure'
+        timeout-minutes: 18
+        run: |
+          echo "::warning::platform start-up failed on its first try; retrying it once"
+          kubectl -n argocd get applications || true
+          scripts/cluster.sh up
+
+      # As in a cloud run, each drill runs whatever the ones before it did.
+      - name: The platform is up
+        id: platform
+        run: kubectl -n argocd get applications
+
+      # The alert and Slack drills read this check's receiver.
+      - name: Alertmanager delivers the Watchdog
+        if: contains(fromJSON(inputs.drills), 'alert') || contains(fromJSON(inputs.drills), 'slack')
+        timeout-minutes: 10
+        run: |
+          . scripts/lib/e2e-checks.sh
+          watchdog_check
+
+      - name: A real fault's alert reaches the receiver
+        if: "!cancelled() && steps.platform.outcome == 'success' && contains(fromJSON(inputs.drills), 'alert')"
+        timeout-minutes: 20
+        run: scripts/cloud-run.sh kind alert-drill
+
+      - name: A refused Slack send's alert reaches the receiver
+        if: "!cancelled() && steps.platform.outcome == 'success' && contains(fromJSON(inputs.drills), 'slack')"
+        timeout-minutes: 12
+        run: scripts/cloud-run.sh kind slack-drill
+
+      - name: The canary drill
+        if: "!cancelled() && steps.platform.outcome == 'success' && contains(fromJSON(inputs.drills), 'canary')"
+        timeout-minutes: 15
+        run: scripts/canary-drill.sh
+
+      # The drill reads the cluster's apps ApplicationSet. The one a cloud gets: the platform
+      # chart's, with a cloud profile and a create step's values, whose template patch broke
+      # the drill once (#983); the list generator makes no Application, so no app deploys.
+      - name: The apps ApplicationSet as on a cloud, deploying nothing
+        id: appset
+        if: "!cancelled() && steps.platform.outcome == 'success' && contains(fromJSON(inputs.drills), 'new-app')"
+        run: |
+          org=$(yq -e .github.org platform.yaml)
+          helm template platform deploy/argocd/platform --show-only templates/apps.yaml \
+            -f deploy/profiles/gke/platform.yaml --set components.apps=true \
+            --set "org=$org" --set "repoURL=https://github.com/$org/$(yq -e .github.repo platform.yaml).git" \
+            --set-json 'cluster={"api_server":{"cidrs":["0.0.0.0/0"],"port":6443}}' \
+            | yq '.spec.generators = [{"list": {"elements": []}}]' | kubectl apply -f -
+
+      - name: A new app's first deploy (new-app.py)
+        if: "!cancelled() && steps.appset.outcome == 'success'"
+        timeout-minutes: 12
+        run: scripts/cloud-new-app.sh
+        env:
+          GH_TOKEN: ${{ github.token }} # gh repo clone and release list, read only
+          GIT_AUTHOR_NAME: drill-e2e # create commits the renamed app locally
+          GIT_AUTHOR_EMAIL: drill-e2e@users.noreply.github.com
+          GIT_COMMITTER_NAME: drill-e2e
+          GIT_COMMITTER_EMAIL: drill-e2e@users.noreply.github.com
+
+      - name: What the node and the runner had left
+        if: "!cancelled()"
+        run: |
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' || true
+          kubectl describe nodes | sed -n '/^Allocated resources:/,/^Events:/p' || true
+
+      - name: Argo CD state (on failure)
+        if: failure() || cancelled()
+        run: |
+          kubectl -n argocd get applications -o wide || true
+          kubectl get pods -A | grep -vE "Running|Completed" || true
+          kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -30 || true

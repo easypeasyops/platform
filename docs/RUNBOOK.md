@@ -805,6 +805,38 @@ the PR, app-template at the commit `app-ref` pins, its values files from there
   (`ci` counts that as passed). **Red:** as `app-e2e`; a red app whose repo's main changed,
   not the PR, is that repo's to fix.
 
+## A platform PR's drills on kind
+
+A cloud run takes main only, so a drill changed by a PR used to run for the first time after
+the merge, on a paid cluster. `ci.yml`'s `drills-e2e` (PT-349, `drill-e2e.yml`) brings the
+platform up on a kind cluster of its own at the PR's head commit and runs the drills the PR
+changes, with the commands the cloud runs use. `scripts/changed-drills.sh` picks them from the
+changed paths; a PR that changes none skips the job (`ci` counts that as passed), and a manual
+CI run runs all four.
+
+| Drill | On kind before the merge | When the PR changes |
+|---|---|---|
+| A real fault's alert, a refused Slack send (The chaos drill) | yes, both | `scripts/lib/alert-drill.sh`, `scripts/cloud-run.sh`, `scripts/cloud/kind.sh` |
+| The canary drill | yes | `scripts/canary-drill.sh` |
+| A new app's first deploy | yes | `scripts/cloud-new-app.sh` |
+| All four | yes | `scripts/lib/e2e-checks.sh`, `scripts/changed-drills.sh`, `drill-e2e.yml` |
+| The restore drill | no: the nightly runs it on kind (below) | |
+| The node drill (`scripts/node-drill.sh`) | no: only on a cloud | |
+| The upgrade drill (`scripts/upgrade-drill.sh`) | no: only on a cloud | |
+
+- **Why not the node drill:** it judges times (a database failover, at most 30 s
+  unanswered). A two-node kind cluster would fit the runner's memory (the one node holds about
+  5 of its 16 GB), but both nodes would share its 4 CPUs and one disk, so a drain that restarts
+  half the platform would time the runner, not the platform. It also needs shortly's second pod
+  and database instance and a second front door proxy, which only the cloud profiles set. A
+  change to it still proves itself on the cloud run its merge starts.
+- **Why not the upgrade drill:** it probes shortly through an upgrade from the last green
+  cloud run's commit, so it needs the apps and that history.
+- **What kind can't show:** what is a cloud's own, such as its load balancer, its workload
+  identity or a control plane that refuses calls while it resizes.
+- **Red:** the failing step's `FAIL:` line, read as the cloud run's step of the same name (The
+  weekly GKE run, Read a failure). A red drill doesn't stop the ones after it.
+
 ## The nightly app e2e
 
 `nightly-app-e2e.yml` runs every app's kind e2e on main's head, one job per app and

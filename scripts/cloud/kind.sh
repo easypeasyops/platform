@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # kind's hooks (PT-170): only what `scripts/cloud-run.sh kind drill s3://cnpg-backups` needs,
-# for the nightly's restore drill against SeaweedFS. A kind cluster is made and deleted by
+# for the nightly's restore drill against SeaweedFS (its alert-drill and slack-drill, a PR's
+# on kind, need none: PT-349). A kind cluster is made and deleted by
 # scripts/cluster.sh, not by Terraform, so the other steps have nothing to do here.
 
 # shellcheck disable=SC2034 # read by scripts/cloud-run.sh
