@@ -252,9 +252,11 @@ def test_the_details_parts_stay_where_they_are_whichever_tile_is_picked(
         name = (tile.get_attribute("href") or "")[1:]
         tile.click()
         expect(page.locator(".detail:visible")).to_have_id(name)
-        top = (page.locator(".detail:visible").bounding_box() or {})["y"]
-        boxes = [part.bounding_box() or {} for part in page.locator(".detail:visible .part").all()]
-        seen[name] = [(b["x"], b["y"] - top, b["width"], b["height"]) for b in boxes]
+        panel = page.locator(".detail:visible").bounding_box()
+        assert panel
+        top = panel["y"]
+        boxes = [part.bounding_box() for part in page.locator(".detail:visible .part").all()]
+        seen[name] = [(b["x"], b["y"] - top, b["width"], b["height"]) for b in boxes if b]
     first = seen["d-aipostit-prod"]
     assert len(seen) == 16 and len(first) == 6
     assert len({x for x, *_ in first}) == 3 and len({y for _, y, *_ in first}) == 2
