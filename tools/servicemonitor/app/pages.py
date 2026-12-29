@@ -17,6 +17,7 @@ platform components' lines, over their monitors' rows and their own alerts.
 import hashlib
 import json
 import os
+from collections.abc import Callable
 from datetime import datetime
 from fnmatch import fnmatchcase
 from typing import Any
@@ -748,11 +749,14 @@ def overview(
     now: datetime,
     past: bool = False,
     requests: dict[str, Any] | None = None,
+    profiles: dict[str, Any] | None = None,
+    labels: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """The Overview tab: every namespace as a tile that opens its details, and each
     platform component as a line. `past`: `now` is a past moment, whose problems aren't
     `/api/problems`' (and would change when those were first seen). `requests`: app/failed.py's
-    answer, None: unknown."""
+    answer, None: unknown. `profiles`: app/profile.py's, the same.
+    `labels`: each namespace's, None: the Kubernetes API never answered."""
     namespaces = _namespaces(model, status, now, placed=True)
     every = [row for _, rows in _namespaces(model, status, now) for row in rows]
     firing = _firing(status)
@@ -763,6 +767,14 @@ def overview(
                 monitor["slowest"] = None
     for tile in tiles:
         _failed(tile["detail"], tile["name"], requests)
+    for (ns, _), tile in zip(namespaces, tiles, strict=True):
+        _profile(
+            tile["detail"],
+            ns,
+            None if labels is None else labels.get(ns["name"], {}),
+            profiles,
+            now,
+        )
     lines = [_component(c, every, firing) for c in components]
     return {
         **_shell(model, status, every),
@@ -783,6 +795,161 @@ def _failed(detail: dict[str, Any], name: str, requests: dict[str, Any] | None) 
     for budget in detail["budgets"] or []:
         objective = requests and requests["objectives"].get(budget["name"])
         budget["objective"] = objective and f"{objective * 100:g}%"
+
+
+PSA_LABEL = "pod-security.kubernetes.io/enforce"
+DAY = 86400
+LINE_BOX = (240, 34)  # the day's line, in its drawing's own units
+LINE_GAP = 2700  # seconds: steps further apart weren't scraped between, and aren't joined
+
+
+def _number(n: float) -> str:
+    return f"{n:.1f}" if 0 < n < 10 else f"{n:.0f}"
+
+
+def _duration(seconds: float) -> str:
+    return f"{seconds:.1f} s" if seconds >= 1 else f"{max(round(seconds * 1000), 1)} ms"
+
+
+def _line(points: list[list[float]], now: datetime) -> list[str]:
+    """The day's requests a minute as polylines' points, a polyline for each run of steps
+    Prometheus has: left is 24 hours before `now`, the top the day's most."""
+    width, height = LINE_BOX
+    top = max(n for _, n in points) or 1
+    runs: list[list[str]] = []
+    last = None
+    for when, n in points:
+        if last is None or when - last > LINE_GAP:
+            runs.append([])
+        x = width * (1 - (now.timestamp() - when) / DAY)
+        runs[-1].append(f"{min(max(x, 0), width):.0f},{height - 2 - (height - 4) * n / top:.1f}")
+        last = when
+    # A run of one step has no segment to draw: said twice, its round ends make it a dot.
+    return [" ".join(run * 2 if len(run) == 1 else run) for run in runs]
+
+
+def _profile(
+    detail: dict[str, Any],
+    ns: dict[str, Any],
+    labels: dict[str, str] | None,
+    found: dict[str, Any] | None,
+    now: datetime,
+) -> None:
+    """Adds to a namespace's details what app/profile.py knows of it (PT-401): `facts`, the
+    strip that says what the namespace is, three groups of the same three rows whichever
+    namespace is open; `requests` (None: unknown, False: it exports no request metrics);
+    and its work's CPU, scaling and database. `found` None: Prometheus didn't answer, and
+    what it would have said is unknown; `labels` None: the Kubernetes API never did.
+
+    Prometheus answering without a source's series is unknown too, never "none":
+    kube-state-metrics has every namespace's creation, so a namespace without it has none of
+    what else it says (policies, budgets, images, requested CPU); and with no Argo CD
+    Application in any namespace, its metrics aren't there."""
+    mine = None if found is None else found["namespaces"].get(ns["name"], {})
+    unknown = "unknown"
+    counted = mine is not None and "created" in mine  # kube-state-metrics knows of it
+    argo = found is not None and any("applications" in n for n in found["namespaces"].values())
+
+    def fact(key: str, text: Callable[[float], str], none: str) -> str:
+        if mine is None or not counted:
+            return unknown
+        return text(mine[key]) if key in mine else none
+
+    applications = mine.get("applications", []) if mine is not None and argo else None
+    if applications is None:
+        project = state = source = unknown
+    elif not applications:
+        project = state = source = "none"
+    else:
+        projects = sorted({a["project"] for a in applications})
+        project = ", ".join(projects) + (
+            "" if len(applications) == 1 else f" ({len(applications)} Applications)"
+        )
+        off = [a for a in applications if (a["sync"], a["health"]) != ("Synced", "Healthy")]
+        state = (
+            "Synced and Healthy"
+            if not off
+            else ", ".join(f"{a['name']} {a['sync']} {a['health']}" for a in off)
+        )
+        sources = sorted({a["repo"].split("://", 1)[-1].removesuffix(".git") for a in applications})
+        source = sources[0] + ("" if len(sources) == 1 else f" and {len(sources) - 1} more")
+    env = (labels or {}).get(status.ENV_LABEL)
+    detail["facts"] = [
+        {
+            "title": "What it is",
+            "rows": {
+                "kind": f"App {ns['app']}{', ' + env if env else ''}"
+                if ns["app"]
+                else "Platform component",
+                "age": fact(
+                    "created", lambda t: _count(int((now.timestamp() - t) // DAY), "day"), unknown
+                ),
+                "image": ", ".join(mine.get("images", [])) or "none of its own"
+                if mine is not None and counted
+                else unknown,
+            },
+        },
+        {
+            "title": "Where it comes from",
+            "rows": {"Argo CD": project, "state": state, "source": source},
+        },
+        {
+            "title": "Guardrails",
+            "rows": {
+                "pods run": unknown if labels is None else labels.get(PSA_LABEL, "no level set"),
+                "network": fact(
+                    "policies", lambda n: f"{n:.0f} {'policy' if n == 1 else 'policies'}", "none"
+                ),
+                "disruption": fact(
+                    "disruptions", lambda n: f"{_count(int(n), 'pod')} may go down", "no budget"
+                ),
+            },
+        },
+    ]
+    if mine is None:
+        detail["requests"] = None
+    elif not {"rate", "half", "line"} & set(mine):
+        detail["requests"] = False
+    else:
+        timed = "half" in mine and "most" in mine
+        detail["requests"] = {
+            # None: its pods weren't scraped in the 5 minutes the rate is counted over.
+            "rate": _number(mine["rate"]) if "rate" in mine else None,
+            "half": timed and _duration(mine["half"]),
+            "most": timed and _duration(mine["most"]),
+            # Why there is no speed: no request in its hour, or the app doesn't time them.
+            # Never 0 ms.
+            "quiet": mine.get("rate") == 0,
+            "lines": _line(mine["line"], now) if mine.get("line") else [],
+            "box": "0 0 {} {}".format(*LINE_BOX),
+        }
+    work = detail["work"]
+    work["cpu"] = None
+    if mine is None:
+        work["cpu"] = unknown
+    elif "cpu" in mine:
+        requested = mine.get("cpu_requested")
+        work["cpu"] = {
+            "used": f"{mine['cpu']:.2f} cores",
+            "width": round(min(mine["cpu"] / requested, 1) * 100) if requested else None,
+            "note": f"of {requested:.2f} requested"
+            if requested
+            else "nothing requested"
+            if counted
+            else "requested unknown",
+        }
+    work["scale"] = (
+        mine
+        and "scale_min" in mine
+        and "scale_max" in mine
+        and f"{mine['scale_min']:.0f} to {mine['scale_max']:.0f} pods"
+    ) or None
+    work["database"] = (
+        mine
+        and "connections" in mine
+        and f"{_count(int(mine['connections']), 'connection')}"
+        + (f", lag {mine['lag']:.0f} s" if "lag" in mine else "")
+    ) or None
 
 
 def _count(n: int, what: str) -> str:

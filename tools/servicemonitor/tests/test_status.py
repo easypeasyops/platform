@@ -17,7 +17,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import components, containers, cronjobs, failed, history, monitors, status
+from app import components, containers, cronjobs, failed, history, monitors, profile, status
 from app.main import app
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -41,6 +41,14 @@ NO_SERIES = {"status": "success", "data": {"resultType": "vector", "result": []}
 FAILED = {
     *(q.format(window) for q in (failed.FAILED, failed.ALL) for window in failed.WINDOWS.values()),
     failed.OBJECTIVES,
+}
+# Every query of app/profile.py: no series, unless a test gives `bodies["profile"]` some.
+PROFILE = {
+    *profile.NUMBERS.values(),
+    profile.LINE,
+    profile.APPLICATIONS,
+    profile.IMAGES,  # also app/environments.py's, which asks through its own stand-in
+    *profile.CLUSTER.values(),
 }
 
 
@@ -73,6 +81,7 @@ class Cluster:
         self.bodies["namespaces"]["items"] += more["namespaces"]
         self.bodies["servicemonitors"]["items"] += more["servicemonitors"]
         self.targets += more["targets"]
+        self.bodies["profile"] = {}  # by query: app/profile.py's answers, NO_SERIES without
         self.bodies["failed"] = NO_SERIES  # every query of app/failed.py; tests/test_failed.py
         self.bodies["containers"] = dict.fromkeys(
             ("uptime", "restarts", "oom", "memory"), NO_SERIES
@@ -93,6 +102,10 @@ class Cluster:
             return httpx.Response(200, json=self.bodies["containers"][key])
         if name == "slo_budget" and request.url.params["query"] in FAILED:
             name = "failed"
+        if name == "slo_budget" and (query := request.url.params["query"]) in PROFILE:
+            if "profile" in self.down:
+                raise httpx.ConnectError("connection refused")
+            return httpx.Response(200, json=self.bodies["profile"].get(query, NO_SERIES))
         if name == "slo_budget" and request.url.params["query"] in crons:
             name = "cronjobs"  # tests/test_cronjobs.py
         if name in self.down:
@@ -144,6 +157,7 @@ def cluster(monkeypatch: pytest.MonkeyPatch) -> Iterator[Cluster]:
         monkeypatch.setattr(module, "_last_good", {})
     monkeypatch.setattr(history, "_cache", None)
     monkeypatch.setattr(failed, "_cache", None)
+    monkeypatch.setattr(profile, "_cache", None)
     yield cluster
 
 

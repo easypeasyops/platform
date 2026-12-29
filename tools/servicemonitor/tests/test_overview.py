@@ -223,7 +223,7 @@ def parts(detail: str) -> list[tuple[str, str]]:
     ]
 
 
-PARTS = ["Alerts firing", "Workload", "Error budget left", "5xx answers", "CronJobs", "Monitors"]
+PARTS = ["Alerts firing", "Workload", "Error budget left", "Requests", "CronJobs", "Monitors"]
 
 
 def test_every_namespace_s_details_have_the_same_six_parts_in_the_same_order() -> None:
@@ -240,17 +240,20 @@ def test_a_part_with_nothing_says_so_and_is_still_there() -> None:
         ("Alerts firing 0", "none"),
         ("Workload", "pods 5/5 ready"),
         ("Error budget left last 30 days", "no SLO here"),
-        ("5xx answers by route", "no request metrics here"),
+        ("Requests without probes and scrapes", "no request metrics here"),
         ("CronJobs", "none"),
     ]
 
 
 def test_a_part_whose_source_never_answered_says_unknown_not_none(cluster: Cluster) -> None:
-    cluster.down = {"alerts", "slo_budget", "cronjobs", "failed"}
+    cluster.down = {"alerts", "slo_budget", "cronjobs", "failed", "profile"}
     said = dict(parts(rows(page())["aipostit-prod"]))
     assert said["Alerts firing unknown"].startswith("unknown")
     assert said["Error budget left last 30 days"].startswith("unknown")
-    assert said["5xx answers by route"].startswith("unknown")
+    assert said["Requests without probes and scrapes"] == (
+        "rate and speed unknown: Prometheus has not answered "
+        "5xx unknown: Prometheus has not answered"
+    )
     assert said["CronJobs"].startswith("unknown")
 
 
@@ -276,8 +279,8 @@ def test_the_details_list_the_failed_requests_by_route_with_every_window(
         "status": "success",
         "data": {"resultType": "vector", "result": [{"metric": code, "value": [0, "3"]}]},
     }
-    assert dict(parts(rows(page())["aipostit-prod"]))["5xx answers by route"] == (
-        "in the last 5 min 15 min 1 h 24 h 500 /{code} 3 3 3 3 all requests 3 3 3 3"
+    assert dict(parts(rows(page())["aipostit-prod"]))["Requests without probes and scrapes"] == (
+        "5xx in the last 5 min 15 min 1 h 24 h 500 /{code} 3 3 3 3 all requests 3 3 3 3"
     )
 
 
@@ -567,3 +570,34 @@ def test_a_runbook_that_is_not_a_web_address_is_not_a_link(cluster: Cluster) -> 
     text = page()
     assert "javascript:" not in text
     assert "Runbook</a>" not in rows(text)["aipostit-prod"]
+
+
+def test_every_namespace_s_details_open_with_the_same_three_groups_of_its_profile() -> None:
+    """PT-401. The recording's Prometheus has no profile series: what it would say is
+    unknown, and what the Kubernetes API said of the namespace is there."""
+    found = rows(page())
+    for row in found.values():
+        assert re.findall(r'<div class="fact">\n<h4>(.*?)</h4>', row) == [
+            "What it is",
+            "Where it comes from",
+            "Guardrails",
+        ]
+    profile = re.findall(
+        r'<div class="profile">(.*?)<div class="dgrid">', found["aipostit-prod"], re.S
+    )
+    assert text_of(profile[0]) == (
+        "What it is kind App aipostit, prod age unknown image unknown "
+        "Where it comes from Argo CD unknown state unknown source unknown "
+        "Guardrails pods run restricted network unknown disruption unknown"
+    )
+
+
+def test_the_day_s_requests_are_a_drawing_a_screen_reader_gets_as_words(cluster: Cluster) -> None:
+    from tests import test_details
+
+    test_details.profiled(cluster)
+    part = rows(page())["aipostit-prod"]
+    assert 'role="img" aria-label="Requests a minute over 24 hours, the latest 4.2"' in part
+    assert dict(parts(part))["Requests without probes and scrapes"] == (
+        "4.2 a minute 38 ms half within 1.2 s 99% within"
+    )

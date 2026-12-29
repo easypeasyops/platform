@@ -2,9 +2,10 @@
 namespace is and how it is doing beyond its problems. Its requests a minute now and over the
 last day and how fast half and 99% of them were answered; the CPU its containers use beside
 what they request; how far it scales and how many pods may be disrupted; its database's
-connections and replication lag; when it was created; the Argo CD Applications that deploy
-into it; and the image digests its `app` containers run. Beside them two facts about the
-whole cluster: when the first certificate expires and how full the fullest node's memory is.
+connections and replication lag; when it was created and how many NetworkPolicies it has;
+the Argo CD Applications that deploy into it; and the image digests its `app` containers
+run. Beside them two facts about the whole cluster: when the first certificate expires and
+how full the fullest node's memory is.
 
 The requests are app/failed.py's: the apps' own, without the probes and the scrape. The
 rate is the last 5 minutes', the speed the last hour's, so a namespace quiet for a while has
@@ -15,7 +16,7 @@ must not draw the rest as one unbroken day. A fact a namespace has no series for
 left out, which the page says as nothing there, not as zero.
 
 Read like app/failed.py: every TTL at most while Prometheus answers and an Overview is open;
-a load after a failed read, and every `?at=` load, asks again. 16 instant queries, each
+a load after a failed read, and every `?at=` load, asks again. 17 instant queries, each
 answering for every namespace at once; the day's line is one of them (a subquery of 48
 half-hour steps). Every series is one Prometheus already scrapes: no rule and no scrape is added.
 """
@@ -53,6 +54,7 @@ NUMBERS = {  # each answers one number per namespace
     "connections": "sum by (namespace) (cnpg_backends_total)",
     "lag": "max by (namespace) (cnpg_pg_replication_lag)",
     "created": "max by (namespace) (kube_namespace_created)",
+    "policies": "count by (namespace) (kube_networkpolicy_created)",
 }
 LINE = f"(sum by (namespace) (rate({_REQUESTS}[30m])) * 60)[24h:30m]"  # requests a minute
 APPLICATIONS = (
