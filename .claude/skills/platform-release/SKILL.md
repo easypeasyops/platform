@@ -106,3 +106,15 @@ is a new patch.
    delete both branches.
 
 Report the version, digest, release link, verify result, both PRs and when ops rolled.
+
+## servicemonitor in one run
+
+Once the owner's go-ahead names the tag, `scripts/release-servicemonitor.sh <v> <notes file>
+[--after <pr>]` does steps 1 to 4 up to the rollout: run it in the background from your own
+worktree (it switches branches), with the commit trailer the session uses in
+`COMMIT_TRAILER`. The notes file's first line is what the release ships, for both PR
+titles; the rest is the description's list. Each line it prints is a step that finished,
+and `STOPPED: ...` names the one that didn't: carry on from there by hand with the steps
+above. What it doesn't do is yours: propose the version (step 1.1), name the open PRs it
+won't wait for, say when a newer chart is needed, check the live page and each "Done
+when", close the tickets and delete both branches.

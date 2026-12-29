@@ -126,6 +126,13 @@ def _check_command(command: str) -> tuple[str, str] | None:
                 "CLAUDE.md: never run scripts/cluster.sh against the live cluster to try "
                 "something; one cluster-loading step at a time across all sessions."
             )
+        if words[0].endswith("scripts/release-servicemonitor.sh") or (
+            name == "bash" and any(a.endswith("scripts/release-servicemonitor.sh") for a in args)
+        ):
+            return "ask", (
+                f"scripts/release-servicemonitor.sh pushes a tag: every tag needs {OWNER}'s "
+                "go-ahead naming that tag (/platform-release)."
+            )
         if name == "git" and args[:1] == ["push"]:
             push = args[1:]
             force = any(
