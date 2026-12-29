@@ -101,6 +101,10 @@ def add_aipostit_staging(cluster: Cluster) -> None:
 def test_monitors_are_grouped_by_namespace_apps_first() -> None:
     text = page("/monitors")
     assert groups(text) == ["aipostit-prod", "argocd", "monitoring"]
+    # Each card's heading leads to what the Overview says of the namespace (PT-404).
+    assert re.findall(r'<a href="/#d-([\w-]+)">\d+ monitors?, namespace on Overview</a>', text) == (
+        groups(text)
+    )
     assert re.findall(r'<span class="tag (\w+)">(\w+)</span>', text) == [
         ("app", "App"),
         ("platform", "Platform"),

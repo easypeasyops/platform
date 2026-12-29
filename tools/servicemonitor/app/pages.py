@@ -343,7 +343,7 @@ def view(
 def _mark(
     down: bool, alerting: bool, known: bool, pods: dict[str, int] | None = NO_PODS
 ) -> tuple[str, str]:
-    """A tile's, a component's or a namespace's pods' word and tone: Down wins over Alert,
+    """A tile's or a component's word and tone: Down wins over Alert,
     Alert over Unknown, and Healthy only when everything is known. `pods` (app/status.py's
     replicas; None: unknown) are Down with a workload none ready, Alert with one short for
     over a minute."""
@@ -356,18 +356,9 @@ def _mark(
     return "Healthy", "ok"
 
 
-def _pods(replicas: dict[str, dict[str, int]] | None, namespace: str) -> dict[str, Any]:
-    """A namespace's pods: their counts (None: unknown), what its tile and its group say
-    (None: it has no workload) and their tone, by _mark."""
-    counts = None if replicas is None else replicas.get(namespace, NO_PODS)
-    text = "pods unknown" if counts is None else f"pods {counts['ready']}/{counts['desired']} ready"
-    word, tone = _mark(False, False, True, counts)
-    return {
-        "counts": counts,
-        "text": None if counts == NO_PODS else text,
-        "word": word,
-        "tone": tone,
-    }
+def _pods(replicas: dict[str, dict[str, int]] | None, namespace: str) -> dict[str, int] | None:
+    """A namespace's pods' counts; None: unknown."""
+    return None if replicas is None else replicas.get(namespace, NO_PODS)
 
 
 def _cron(crons: dict[str, list[dict[str, Any]]] | None, namespace: str) -> dict[str, Any]:
@@ -418,13 +409,13 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         and budgets_known
         and mine["tone"] != "unknown"
         and cron["known"],
-        pods["counts"],
+        pods,
     )
 
     # What the Overview's tile and details say, None where there is nothing to say.
     targets = [t for row in rows for t in row["targets"]]
     empty = sum(row["tone"] == "warn" for row in rows)
-    counts = pods["counts"]
+    counts = pods
     cells = {
         # An app without a monitor is said, not marked: no problem by itself (PT-360).
         "targets": (ns["owner"] == "app" and "no monitor")
@@ -693,7 +684,7 @@ def _problems(
                 for t in row["targets"]
                 if t["health"] != "up"
             ]
-        pods = _pods(status["replicas"], ns["name"])["counts"]
+        pods = _pods(status["replicas"], ns["name"])
         if pods and (pods["none"] or pods["short"]):
             severity = "critical" if pods["none"] else "warning"
             seen.append((("replicas", ns["name"]), ns["name"], "pods", severity))

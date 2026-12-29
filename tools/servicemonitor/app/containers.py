@@ -70,12 +70,11 @@ async def read(query: Callable[[str], Awaitable[list[dict[str, Any]]]]) -> dict[
 
 
 def facts(containers: dict[str, Any] | None, name: str) -> dict[str, Any]:
-    """What a namespace's tile and group say about its containers (`text`, None: nothing to
-    say, no container), whether that makes it Alert, and its tone. `containers` is read()'s
-    answer, None: unknown."""
+    """What a namespace's details say about its containers (`restarts` and `memory`, None:
+    nothing to say, no container), whether that makes it Alert, and its tone. `containers` is
+    read()'s answer, None: unknown."""
     if containers is None:
         return {
-            "text": "restarts unknown",
             "alerting": False,
             "tone": "unknown",
             "restarts": "unknown",
@@ -83,7 +82,7 @@ def facts(containers: dict[str, Any] | None, name: str) -> dict[str, Any]:
         }
     mine = containers["namespaces"].get(name)
     if mine is None:
-        return {"text": None, "alerting": False, "tone": "ok", "restarts": None, "memory": None}
+        return {"alerting": False, "tone": "ok", "restarts": None, "memory": None}
     window = containers["window"]
     # The Overview says each on its own: the restarts and the memory alone.
     restarts = "not counted yet: the node has just booted"
@@ -95,10 +94,8 @@ def facts(containers: dict[str, Any] | None, name: str) -> dict[str, Any]:
     if mine["memory"]:
         used = mine["memory"]["used"]
         memory = f"{round(used * 100)}% of limit{' (near it)' if used >= HIGH else ''}"
-    said = [f"restarts {restarts}"] + ([f"memory {memory}"] if memory else [])
     alerting = bool(mine["restarts"] or mine["oom"])
     return {
-        "text": " · ".join(said),
         "alerting": alerting,
         "tone": "warn" if alerting else "ok",
         "restarts": restarts,

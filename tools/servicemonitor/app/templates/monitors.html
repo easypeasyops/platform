@@ -105,7 +105,7 @@ An app with no ServiceMonitor isn't scraped at all: the service chart creates on
 <p class="hint">Pick a monitor to see its targets, how it scrapes, its alerts and its error budget here.</p>
 </aside>
 </div>
-{% if bare %}<p class="note legend">No monitor of its own, so Prometheus scrapes nothing there: {% for name in bare %}<a class="mono" href="/#d-{{ name }}">{{ name }}</a>{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}
+{% if bare %}<p class="bare">No monitor of its own: {% for name in bare %}<a class="mono" href="/#d-{{ name }}">{{ name }}</a>{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}
 <p class="note legend">A square is a target: outlined is up, filled with a × is down. SM is a ServiceMonitor, PM a PodMonitor. A namespace's pods, memory, cron jobs, alerts and error budgets are in its details on the Overview.</p>
 {% endif %}
 {% endblock %}

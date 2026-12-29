@@ -169,10 +169,10 @@ it restores: the drill's CronJob says whether it worked). A workload with none r
 last minute makes it Alert (`min_over_time` over a 1m subquery, in PromQL), so a rollout's
 brief dip shows in the count only.
 
-They also say "restarts N in 1 h", "OOM killed" when a container's last end was an OOM kill
+Its details also say "restarts N in 1 h", "OOM killed" when a container's last end was an OOM kill
 in the hour, and "memory P% of limit": the container closest to its memory limit
 (`app/containers.py`: kube-state-metrics and cAdvisor in Prometheus, four queries). A
-restart or an OOM kill in the hour makes them Alert; memory near the limit (90%) is shown,
+restart or an OOM kill in the hour makes its tile Alert; memory near the limit (90%) is shown,
 not alerted on. The laptop's node reboots after a night asleep and every pod restarts with
 it, so restarts are counted from 10 minutes after the node's boot (node-exporter's
 `node_boot_time_seconds`), over at most the last hour.
