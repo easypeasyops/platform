@@ -207,6 +207,26 @@ def test_on_a_phone_the_tiles_are_two_across_problems_first_in_their_group(
     ]
 
 
+@pytest.mark.parametrize("width", WIDTHS)
+def test_an_slo_s_name_is_on_one_line_in_the_details(
+    page: Page, cluster: Cluster, width: str
+) -> None:
+    """Seen live (PT-400): "redirect-availability" broken into five lines of a few letters."""
+    for budget in cluster.budgets:
+        budget["metric"]["slo"] = budget["metric"]["slo"].replace(
+            "aipostit", "redirect-to-the-long"
+        )
+    page.set_viewport_size(WIDTHS[width])
+    page.goto(ORIGIN)
+    page.locator('a.tile[href="#d-aipostit-prod"]').click()
+    names = page.locator("#d-aipostit-prod .budget .mono")
+    expect(names.first).to_be_visible()
+    assert names.count() == 2
+    for name in names.all():
+        box = name.bounding_box()
+        assert box and box["height"] < 20 and box["width"] > 100, name.inner_text()
+
+
 def test_an_address_that_names_a_tile_opens_its_details(page: Page, cluster: Cluster) -> None:
     page.goto(f"{ORIGIN}/#d-argocd")
     expect(page.locator(".detail:visible")).to_have_id("d-argocd")
