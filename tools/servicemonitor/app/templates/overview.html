@@ -30,15 +30,15 @@
 <section class="proj{{ ' wide' if n > 4 }}" style="--n: {{ n }}" aria-label="{{ group.title }}">
 <h3 class="owner"><span{% if group.name %} class="mono"{% endif %}>{{ group.title }}</span>{% if projects.known and group.owner %} <span class="tag {{ group.owner }}">{{ group.owner | capitalize }}</span>{% endif %}{% if n > 1 %} <span class="sub">{{ n }} namespaces</span>{% endif %}<span class="spacer"></span>{% if group.link %}<a href="{{ group.link }}" aria-label="Project {{ group.name }} in Argo CD">Argo CD</a>{% endif %}</h3>
 <ul class="nstiles">
-{% for ns in group.namespaces %}{% set c = ns.cells %}{% set memory = ns.detail.work.memory %}
+{% for ns in group.namespaces %}{% set c = ns.cells %}{% set says = ns.says %}{% set memory = says.memory %}
 <li><a class="tile {{ ns.tone }}" href="#d-{{ ns.name }}">
 <span class="thead"><span class="mono">{{ ns.name }}</span> <span class="pill {{ ns.tone }}">{{ ns.word }}</span></span>
 <span class="facts">
 {% if c.alerts != "0" %}<span{% if c.alerts != "unknown" %} class="loud"{% endif %}>{{ "alerts unknown" if c.alerts == "unknown" else c.alerts ~ (" alert" if c.alerts == "1" else " alerts") }}</span>{% endif %}
-{% if c.pods %}<span>pods {{ c.pods }}</span>{% endif %}
-{% if c.targets %}<span>{{ c.targets if c.targets == "no monitor" else "targets " ~ c.targets }}</span>{% endif %}
+{% if says.pods %}<span>pods {{ says.pods }}</span>{% endif %}
+{% if says.targets %}<span>targets {{ says.targets }}</span>{% endif %}
 {% if c.empty %}<span class="error">{{ c.empty }}</span>{% endif %}
-{% if c.cron %}<span>cron {{ c.cron }}</span>{% endif %}
+{% if says.cron %}<span>cron {{ says.cron }}</span>{% endif %}
 {% for b in ns.near %}<span class="near{{ ' loud' if b.spent }}">{{ b.name }} budget {{ "spent" if b.spent else b.left ~ " left" }}</span>{% endfor %}
 </span>
 {% if memory is not none %}<span class="tmem">{% if memory == "unknown" %}memory unknown{% else %}<span>memory {{ memory }}%</span><span class="bar" aria-hidden="true"><span style="width: {{ [memory, 100] | min }}%"></span></span>{% endif %}</span>{% endif %}
@@ -51,7 +51,7 @@
 <span><span class="tile swatch warn" aria-hidden="true"></span>Alert</span>
 <span><span class="tile swatch down" aria-hidden="true"></span>Down</span>
 <span><span class="tile swatch unknown" aria-hidden="true"></span>Unknown</span>
-<span>A tile with no mark has nothing wrong. A budget is named at {{ near }}% left or less. Memory is the container closest to its limit. A namespace opens its details below.</span>
+<span>A tile with no mark has nothing wrong, and says its pods, targets, CronJobs and memory only when one isn't normal: its details say the rest. A budget is named at {{ near }}% left or less, and memory, the container closest to its limit, at {{ high }}% or more. A namespace opens its details below.</span>
 </div>
 {% for ns in namespaces %}{% include "_detail.html" %}{% endfor %}
 </section>

@@ -53,18 +53,19 @@ MONITORED = ["aipostit-prod", "aipostit-staging", "argocd", "monitoring"]
 def tiles(text: str) -> dict[str, tuple[str, str, str]]:
     """Each namespace: its tile's class, where its details' monitors link goes, and what
     its tile and details say, one fact after another and one left out when it has nothing
-    to say: "argocd Platform · Healthy · 4/4 up · pods 5/5 · alerts 0". The targets, pods
-    and CronJobs are the tile's; the restarts, memory, alerts and lowest budget (SLO) its
-    details'."""
+    to say: "argocd Platform · Healthy · 4/4 up · pods 5/5 · alerts 0". Its word is the tile's;
+    the rest are its details', where they are said whether normal or not (what the tile
+    alone says is `tile_says`, PT-409)."""
     found = {}
     for name, row in rows(text).items():
         tile, detail = row.split("</a></li>")
 
-        def fact(start: str, tile: str = tile) -> str | None:
-            facts = re.findall(
-                r"<span(?: class=\"[\w ]+\")?>([^<]*)</span>", tile.split("facts")[1]
-            )
-            return next((f for f in facts if f.startswith(start)), None)
+        def head(part: str, detail: str = detail) -> str | None:
+            """A part's heading's note, or "unknown" when the part says so."""
+            note, body = re.findall(
+                rf"<h4>{part}(?: <span class=\"sub\">(.*?)</span>)?</h4>\n(.*)", detail
+            )[0]
+            return "unknown" if re.match(r'<p class="none">(targets )?unknown', body) else note
 
         def said(part: str, detail: str = detail) -> str | None:
             found = re.findall(
@@ -73,8 +74,15 @@ def tiles(text: str) -> dict[str, tuple[str, str, str]]:
             return f"{part} {found[0]}" if found else None
 
         owner = re.findall(r'<h3 class="owner"><span>(\w+?)s?</span>', text[: text.index(tile)])[-1]
-        empty = re.findall(r'<span class="error">(.*?)</span>', tile)
-        targets = fact("targets ") or fact("no monitor")
+        empty = re.findall(r'<p class="error">(.*?)</p>', detail)
+        up = head("Monitors") or ""
+        targets = (
+            up.removesuffix("a square each target").removesuffix(", ")
+            or ('<p class="none">no monitor' in detail and "no monitor")
+            or ('<p class="none">targets unknown' in detail and "unknown")
+        )
+        pods = said("pods")
+        cron = head("CronJobs")
         budgets = [int(left) for left in re.findall(r"<b>(-?\d+)%</b>", detail)]
         slo = (
             "SLO unknown"
@@ -87,11 +95,11 @@ def tiles(text: str) -> dict[str, tuple[str, str, str]]:
         facts = [
             f"{name} {owner}",
             text_of(re.findall(r'<span class="pill \w+">(.*?)</span>', tile)[0]),
-            targets and " ".join([targets.removeprefix("targets "), *empty]),
-            fact("pods "),
+            targets and " ".join([targets, *empty]),
+            pods and pods.removesuffix(" ready"),
             said("restarts"),
             said("memory"),
-            fact("cron "),
+            cron and f"cron {cron}",
             "alerts " + re.findall(r'<h4>Alerts firing <span class="sub">(.*?)</span>', detail)[0],
             slo,
         ]
@@ -395,7 +403,7 @@ def test_every_row_says_its_state_and_every_square_is_a_link_that_does(cluster: 
     # A tile is one link that says its namespace and then its state, Healthy too.
     said = {name: text_of(row.split("</a></li>")[0]) for name, row in rows(text).items()}
     assert said["aipostit-prod"].startswith("aipostit-prod Down ")
-    assert said["argocd"].startswith("argocd Healthy ")
+    assert said["argocd"] == "argocd Healthy"  # and nothing else: nothing is wrong (PT-409)
     shown = tiles(text)
     assert [shown[ns][2].split(" · ")[1] for ns in (*MONITORED, "kyverno")] == [
         "Down",
@@ -429,6 +437,7 @@ def test_prometheus_never_answering_shows_nothing_as_healthy(
         )
     }
     assert {tone for tone, _, _ in tiles(text).values()} == {"unknown"}
+    assert facts(text, "kyverno") == ["alerts unknown", "pods unknown", "targets unknown"]
     assert "Healthy" not in text
     assert '<a class="square' not in text
     assert tiles(text)["kyverno"][2].split(" · ")[2] == "unknown"  # its targets
@@ -538,26 +547,35 @@ def test_the_pages_use_four_text_sizes_and_none_under_12px() -> None:
 
 
 def facts(text: str, namespace: str) -> list[str]:
-    """What a namespace's tile itself says under its name, a fact each."""
+    """What a namespace's tile itself says under its name, a fact each, its memory last."""
     tile = rows(text)[namespace].split("</a></li>")[0]
     said = re.findall(r"<span(?: class=\"[\w ]+\")?>([^<]+)</span>", tile.split('class="facts"')[1])
-    return [fact.strip() for fact in said]
+    return [fact.strip() for fact in said if fact.strip()]
 
 
-def test_a_tile_says_its_alerts_only_when_some_fire_and_its_memory(cluster: Cluster) -> None:
+def test_a_tile_says_only_what_is_not_normal_and_its_details_say_the_rest(
+    cluster: Cluster,
+) -> None:
     cluster.bodies["containers"] = json.loads(
         (test_status.FIXTURES / "containers.json").read_text()
     )
     text = page()
     assert facts(text, "aipostit-prod") == [
         "1 alert",
-        "pods 4/4",
-        "targets 2/2 up",
         "aipostit-latency budget spent",
-        "memory 33%",
     ]
-    assert facts(text, "argocd") == ["pods 5/5", "memory 49%"]  # no "0 alerts"
+    # PT-409: no "0 alerts", and no pods ready, targets up or memory while they are normal.
+    assert facts(text, "argocd") == []
+    assert 'class="tmem"' not in rows(text)["argocd"]
+    assert "pods 5/5 · restarts 0 in 1 h · memory 49% of limit" in tiles(text)["argocd"][2]
     assert '<span class="loud">1 alert</span>' in rows(text)["aipostit-prod"]
+
+
+def test_a_tile_says_its_targets_only_when_one_is_not_up(cluster: Cluster) -> None:
+    next(t for t in cluster.targets if t["labels"]["job"] == "aipostit")["health"] = "down"
+    text = page()
+    assert "targets 1/2 up" in facts(text, "aipostit-prod")
+    assert "targets 5/5 up" not in facts(text, "monitoring")  # its details say so (PT-409)
 
 
 def test_a_tile_whose_alerts_are_unknown_says_so_without_alarm(cluster: Cluster) -> None:

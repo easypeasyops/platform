@@ -11,7 +11,7 @@ import pytest
 
 from app import containers
 from tests import test_status
-from tests.test_overview import page, tiles
+from tests.test_overview import page, rows, text_of, tiles
 from tests.test_status import FIXTURES, Cluster, read
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
@@ -93,6 +93,17 @@ def test_high_memory_is_shown_not_alerted_on(cluster: Cluster) -> None:
     )
 
 
+def tile(namespace: str) -> str:
+    """What a namespace's tile says, its name and word first."""
+    return text_of(rows(page())[namespace].split("</a></li>")[0])
+
+
+def test_a_tile_says_its_memory_only_near_its_limit(cluster: Cluster) -> None:
+    answer(cluster, "memory", [argocd(0.95, pod="argocd-redis-0", container="redis")])
+    assert tile("argocd") == "argocd Healthy memory 95%"
+    assert "memory" not in tile("monitoring")  # under 90%: its details say so (PT-409)
+
+
 def test_restarts_right_after_the_node_s_boot_are_not_counted(cluster: Cluster) -> None:
     """Waking the laptop after a night: the node booted 5 min ago, and every pod restarted."""
     answer(cluster, "restarts", [argocd(6)])
@@ -133,6 +144,7 @@ def test_the_queries_never_answering_leave_the_tile_unknown_never_healthy(
         "unknown",
         ARGOCD.format("restarts unknown · memory unknown").replace("Healthy", "Unknown"),
     )
+    assert tile("argocd") == "argocd Unknown memory unknown"
 
 
 def test_the_queries_failing_keep_the_last_answer_and_say_since_when(
