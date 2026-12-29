@@ -126,6 +126,10 @@ range queries, cached a minute), an hour Prometheus has no data for marked as su
 search API; egress to api.github.com in `deploy/envs/ops.yaml`), and an hour the on-call
 agent merged in is ringed: its PR titles start `oncall: ` (PT-230), a person's don't. What the page doesn't
 know is Unknown, never Healthy.
+Four of its rows are links where the address can be worked out, and plain text where it can't
+(PT-406): the Argo CD project opens that project in Argo CD, the state opens its Application
+(with several, the project's list), and the source and the image open GitHub's page for the
+repository or the `ghcr.io` package. Another registry's page isn't guessed.
 
 `/?at=2026-12-21T18:20:00-08:00` is the Overview as it was then, for reading back an incident
 from a link (`app/past.py`, PT-365): a past time with its offset, else a 400. It says which

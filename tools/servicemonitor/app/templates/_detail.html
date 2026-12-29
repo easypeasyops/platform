@@ -14,7 +14,7 @@
 <div class="profile">
 {% for group in d.facts %}<div class="fact">
 <h4>{{ group.title }}</h4>
-<dl>{% for name, value in group.rows.items() %}<div><dt>{{ name }}</dt><dd{% if value == "unknown" %} class="none"{% endif %} title="{{ value }}">{{ value }}</dd></div>{% endfor %}</dl>
+<dl>{% for name, value in group.rows.items() %}<div><dt>{{ name }}</dt><dd{% if value == "unknown" %} class="none"{% endif %} title="{{ value }}">{% if group.links.get(name) %}<a href="{{ group.links[name] }}">{{ value }}</a>{% else %}{{ value }}{% endif %}</dd></div>{% endfor %}</dl>
 </div>
 {% endfor %}</div>
 <div class="dgrid">

@@ -844,6 +844,22 @@ def _line(points: list[list[float]], now: datetime) -> list[str]:
     return [" ".join(run * 2 if len(run) == 1 else run) for run in runs]
 
 
+def _published(where: str) -> str | None:
+    """The page for a repository or a published image or chart, named without its scheme:
+    GitHub's own for `github.com/<owner>/<repo>`, and the package's for `ghcr.io/<owner>/<name>`
+    (GitHub sends that address on to the repository the package belongs to). None for
+    any other registry: its page isn't guessed."""
+    host, _, rest = where.partition("/")
+    owner, _, name = rest.partition("/")
+    if not name:
+        return None
+    if host == "github.com":
+        return f"https://{where}"
+    if host == "ghcr.io":
+        return f"https://github.com/orgs/{owner}/packages/container/package/{quote(name, safe='')}"
+    return None
+
+
 def _profile(
     detail: dict[str, Any],
     ns: dict[str, Any],
@@ -872,6 +888,8 @@ def _profile(
         return text(mine[key]) if key in mine else none
 
     applications = mine.get("applications", []) if mine is not None and argo else None
+    # Where a row's value leads (PT-406). One that can't be worked out has none: never a guess.
+    links: dict[str, str | None] = {}
     if applications is None:
         project = state = source = unknown
     elif not applications:
@@ -889,10 +907,23 @@ def _profile(
         )
         sources = sorted({a["repo"].split("://", 1)[-1].removesuffix(".git") for a in applications})
         source = sources[0] + ("" if len(sources) == 1 else f" and {len(sources) - 1} more")
+        its = quote(projects[0])
+        links = {
+            "Argo CD": f"{ARGOCD}/settings/projects/{its}" if len(projects) == 1 else None,
+            "state": f"{ARGOCD}/applications/argocd/{quote(applications[0]['name'])}"
+            if len(applications) == 1
+            else f"{ARGOCD}/applications?proj={its}"
+            if len(projects) == 1
+            else None,
+            "source": _published(sources[0]) if len(sources) == 1 else None,
+        }
+    repositories = sorted(set((mine or {}).get("repositories", [])))
+    links["image"] = _published(repositories[0]) if len(repositories) == 1 and counted else None
     env = (labels or {}).get(status.ENV_LABEL)
     detail["facts"] = [
         {
             "title": "What it is",
+            "links": links,
             "rows": {
                 "app": ns["app"] or "none: a platform namespace",
                 "environment": env or "none",
@@ -906,10 +937,12 @@ def _profile(
         },
         {
             "title": "Where it comes from",
+            "links": links,
             "rows": {"Argo CD": project, "state": state, "source": source},
         },
         {
             "title": "Guardrails",
+            "links": {},
             "rows": {
                 "pods run": unknown if labels is None else labels.get(PSA_LABEL, "no level set"),
                 "network": fact(

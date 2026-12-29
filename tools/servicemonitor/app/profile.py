@@ -115,11 +115,14 @@ def shape(
             }
         )
     for series in images["result"]:
-        digest = "sha256:" + series["metric"]["image_id"].rsplit("sha256:", 1)[-1][:12]
-        namespace(series).setdefault("images", []).append(digest)
+        name, _, digest = series["metric"]["image_id"].rpartition("sha256:")
+        namespace(series).setdefault("images", []).append("sha256:" + digest[:12])
+        if name.endswith("@"):  # registry/path@sha256:…; a bare digest names no registry
+            namespace(series).setdefault("repositories", []).append(name[:-1])
     for mine in found.values():  # Prometheus answers in no order
         mine.get("applications", []).sort(key=lambda application: application["name"])
         mine.get("images", []).sort()
+        mine.get("repositories", []).sort()
     return {
         "namespaces": {name: mine for name, mine in found.items() if name is not None},
         "cluster": {

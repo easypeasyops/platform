@@ -112,6 +112,7 @@ def test_a_namespace_s_profile_has_what_prometheus_knows_of_it() -> None:
             }
         ],
         "images": ["sha256:1d973866f3bf"],
+        "repositories": ["ghcr.io/easypeasyops/links"],
     }
 
 
