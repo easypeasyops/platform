@@ -2091,7 +2091,8 @@ fail then too, and one that starts with no data marks every failed Job there is.
   to 2h15m after the wake, later if the laptop dozes again. One within 25 minutes of a wake is
   never reported for that Job, only for a later run that fails awake. That is a day away for
   `bootstrap-check` and a week for `chaos-drill`, and both start a missed run on the wake;
-  servicemonitor's own CronJob problem still shows them. A Job run by hand has no later run:
+  servicemonitor's own CronJob problem still shows them, and `ChaosDrillMissed` says a week
+  went without a chaos drill (The chaos drill). A Job run by hand has no later run:
   look at it yourself.
 - **Never held back:** a page or a critical alert, and an alert about something down now.
   `ProvenanceCanaryFailing` counts as that (new pods may be refused); its next run, within 15
@@ -2147,6 +2148,21 @@ server and Alertmanager to take a connection (DNS comes back after the wake), an
 server to answer its first request (it can refuse one seconds after a connect, PT-346), then
 touches nothing and fails if they still don't (PT-272).
 
+**A drill missed while the cluster is down** (the laptop off or asleep over Monday 10:00;
+PT-390) is made up when the cluster is back: the CronJob starts the missed run within a
+minute or two of the start, whatever the day. That soon the controller is often not Ready
+yet, so the drill waits, up to 15 minutes, for it to be Ready and `ExternalSecretsDown`
+quiet, then drills as usual: the Job ends Complete, about 12 minutes after the wait. Still
+not settled after 15 minutes, it touches nothing and fails (`not starting: ... after 900s`):
+a failed Job as any other failed run, and that week has no drill unless one is run by hand
+(below). Nothing retries it before the next Monday.
+
+**A week with no drill** is reported once, in #platform-alerts: `ChaosDrillMissed`.
+
+| Alert | Means | First look |
+| --- | --- | --- |
+| `ChaosDrillMissed` (warning) | No chaos drill has completed for a week and a day: Monday's run failed, declined to start, or was deleted, and none has been made up since. `KubeJobFailed` may never have said so: it is held back for a run that failed just after a wake, and gone with the Job. Quiet while [a laptop sleep holds it back](#what-a-laptop-sleep-holds-back) (the wake starts the made-up run). Fires until a drill completes; servicemonitor shows the CronJob late for as long | `kubectl -n monitoring get cronjob chaos-drill` (LAST SCHEDULE) and `kubectl -n monitoring get jobs`; the failed Job's log if it is kept (the table below); then run the drill by hand (below): a hand run that passes resolves it |
+
 A run that passes shows in #platform-alerts as `ExternalSecretsDown` firing, then resolved,
 and the stack's `TargetDown` on `external-secrets-metrics` with it (the scrape times out).
 A run that fails is a failed Job: `KubeJobFailed` (warning) in #platform-alerts
@@ -2157,7 +2173,7 @@ A run that fails is a failed Job: `KubeJobFailed` (warning) in #platform-alerts
 its deadline included. Only a drill killed outright (the node, an OOM kill) leaves it:
 `ExternalSecretsDown` then fires and stays (2026-11-30: 12 hours, the laptop asleep), and
 `kubectl -n external-secrets get networkpolicy chaos-drill` shows it. The next drill removes
-a policy older than the Job's deadline (40 minutes), which no live drill can own, waits for
+a policy older than the Job's deadline (55 minutes), which no live drill can own, waits for
 the alert to resolve, then drills (PT-127). Not to wait for Monday, delete it
 (`kubectl -n external-secrets delete networkpolicy chaos-drill`); nothing else holds it.
 
@@ -2180,7 +2196,7 @@ PASS
 | The log says | Means | First look |
 | --- | --- | --- |
 | `not starting: ...:443 still unreachable after 120s: ...` (or `:9093`) | The cluster's DNS, the API server or Alertmanager wasn't back (or the API server still refused requests) 2 minutes into the run, mostly a laptop wake: the drill touched nothing | `kubectl -n kube-system get pods -l k8s-app=kube-dns`, `kubectl -n monitoring get pods`; once they're up, run the drill by hand (above) |
-| `not starting: ... isn't Ready` or `... is already active` | The component was already down: the drill left it alone | External Secrets alerts, above |
+| `not starting: ... isn't Ready after 900s` or `... is still active after 900s` | The component was down, and stayed down for the 15 minutes the drill waits for it (a run made up after a cluster start waits for the controller): the drill left it alone | External Secrets alerts, above; once it is back, run the drill by hand (above) |
 | `removing NetworkPolicy ..., left ...s ago by a dead drill` | A policy left behind (above), removed; the drill goes on | Why the last drill died: its Job, if still kept |
 | `not starting: NetworkPolicy ... is ...s old: a drill may run` | A policy younger than the deadline: another drill, likely one started by hand | `kubectl -n monitoring get jobs`; let it finish |
 | `not starting: ExternalSecretsDown didn't resolve within 300s of the removal` | The left policy is gone, but the controller is still unscraped | External Secrets alerts, above |

@@ -104,7 +104,8 @@ metadata:
     argocd.argoproj.io/ignore-healthcheck: "true"
 spec:
   # Mondays at 10:00 in the laptop's time zone: awake, and the week's first look at the
-  # channel sees it. A missed run (the laptop asleep) starts on wake.
+  # channel sees it. A missed run (the laptop asleep or off) starts on wake, and waits for
+  # the cluster to settle (drill.py). A week with no completed run: ChaosDrillMissed.
   schedule: "0 10 * * 1"
   timeZone: America/Los_Angeles
   concurrencyPolicy: Forbid
@@ -115,7 +116,7 @@ spec:
       labels: { app.kubernetes.io/name: chaos-drill }
     spec:
       backoffLimit: 0 # one try a week: a second outage straight after the first proves nothing new
-      activeDeadlineSeconds: 2400 # the wait for the cluster, a left policy's removal and the three deadlines (33 minutes), and room; SIGTERM removes the policy
+      activeDeadlineSeconds: 3300 # the waits for the cluster and for the controller to settle, a left policy's removal and the three deadlines (48 minutes), and room; SIGTERM removes the policy
       # Kept for six days: KubeJobFailed speaks for a failed run until it is gone, or
       # until it is deleted by hand once understood (RUNBOOK).
       ttlSecondsAfterFinished: 518400

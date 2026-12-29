@@ -141,6 +141,9 @@ alerts:
   KubeJobFailed:
     class: propose
     reason: A Job made by hand (or the chaos drill's); clearing it is a hand-run delete
+  ChaosDrillMissed:
+    class: propose
+    reason: Why the last run didn't complete is in its Job, if kept; a run by hand is a hand-run command that causes an outage
 
   # External Secrets alerts
   ExternalSecretNotSyncing:

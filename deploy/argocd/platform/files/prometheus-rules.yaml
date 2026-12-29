@@ -51,6 +51,27 @@ groups:
           summary: Job failed to complete.
           description: "Job {{ $labels.namespace }}/{{ $labels.job_name }} failed to complete. Removing failed job after investigation should clear this alert."
           runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
+      # A week with no completed chaos drill (PT-390): the CronJob's last success is older
+      # than a week and a day. The drill runs Mondays at 10:00 and a missed run is made up
+      # on wake, so one that completes by Tuesday morning is in time. A failed run is
+      # KubeJobFailed's, but that is held back when the run failed just after a wake, and
+      # gone once the Job is deleted, while the week still has no drill. Quiet while the
+      # laptop slept (PT-266): the wake starts the made-up run, which takes up to 48
+      # minutes. A cluster whose drill never succeeded has no such series: nothing to say.
+      # It resolves when a drill completes, a hand run from the CronJob included.
+      - alert: ChaosDrillMissed
+        expr: |
+          time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{job="kube-state-metrics", namespace="monitoring", cronjob="chaos-drill"})
+          > 8 * 86400
+          unless on ()
+          platform:slept_last_3h == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: No chaos drill has completed for over a week
+          description: "The last chaos drill ({{ $labels.namespace }}/{{ $labels.cronjob }}) to complete did so {{ $value | humanizeDuration }} ago: nothing has shown since that ExternalSecretsDown still fires and resolves."
+          runbook_url: docs/RUNBOOK.md#the-chaos-drill
   - name: platform-sleep
     rules:
       # 1 when the laptop slept 45 minutes or more in the last 3 hours, else 0 (PT-266): for

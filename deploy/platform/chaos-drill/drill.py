@@ -25,6 +25,13 @@ do (PT-212), and for the API server to answer its first request: on 2026-12-21 i
 connection, then refused the first GET (`[Errno 111] Connection refused`, PT-346). After that
 a DNS or API failure fails the drill (PT-272).
 
+A run made up right after the cluster starts finds the controller not Ready yet: the
+2026-12-28 run, made a minute after the node came back, exited on its first look, and the
+week had no drill (PT-390). So the drill waits, up to SETTLE_WITHIN, for the controller to
+be Ready and its alert quiet, then drills. Still not so at the limit, it touches nothing and
+fails: the component is down, which is a finding, and the week counts as one with no drill
+(ChaosDrillMissed, deploy/argocd/platform/files/prometheus-rules.yaml).
+
 Runs in the cluster (the CronJob beside this file), with the standard library only.
 """
 
@@ -63,9 +70,10 @@ RESOLVE_WITHIN = 300  # scraped again (30 s), evaluated (15 s), resolved in Aler
 # resolved before the group's first flush and nothing reached Slack (2026-11-24).
 NOTIFY_HOLD = 60
 REACH_WITHIN = 120  # DNS and the API server back after a wake (CoreDNS restarts first)
+SETTLE_WITHIN = 900  # the controller Ready and its alert quiet after a cluster start (PT-390)
 # The Job's activeDeadlineSeconds: a drill this old has been stopped, its policy with it, so
 # a policy older than this was left by one that died.
-STALE_AFTER = 2400
+STALE_AFTER = 3300
 
 
 @dataclass
@@ -191,6 +199,15 @@ def kill_pods() -> None:
         _kube("DELETE", f"/api/v1/namespaces/{NAMESPACE}/pods/{pod['metadata']['name']}")
 
 
+def unsettled() -> str | None:
+    """Why the drill can't start yet; None when the controller is Ready and its alert quiet."""
+    if not ready():
+        return f"{NAMESPACE}/{DEPLOYMENT} isn't Ready"
+    if alert_active():
+        return f"{ALERT} is still active"
+    return None
+
+
 def wait_for(check: Callable[[], bool], within: int, start: float) -> float | None:
     deadline = time.monotonic() + within
     while time.monotonic() < deadline:
@@ -252,12 +269,12 @@ def main() -> int:
         if wait_for(lambda: not alert_active(), RESOLVE_WITHIN, time.monotonic()) is None:
             print(f"not starting: {ALERT} didn't resolve within {RESOLVE_WITHIN}s of the removal")
             return 1
-    if not ready():
-        print(f"not starting: {NAMESPACE}/{DEPLOYMENT} isn't Ready")
-        return 1
-    if alert_active():
-        print(f"not starting: {ALERT} is already active")
-        return 1
+    settle = time.monotonic() + SETTLE_WITHIN
+    while (problem := unsettled()) is not None:
+        if time.monotonic() >= settle:
+            print(f"not starting: {problem} after {SETTLE_WITHIN}s")
+            return 1
+        time.sleep(5)
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     print(f"drill: {started}, killing {NAMESPACE}/{DEPLOYMENT}'s pod, scrape cut", flush=True)
     run = drill()
