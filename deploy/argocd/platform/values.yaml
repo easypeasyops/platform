@@ -118,10 +118,10 @@ charts:
     repo: oci://registry-1.docker.io/envoyproxy/gateway-helm
     version: v1.10.1
     digest: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
-  argoRollouts: # Argo Rollouts v1.10.0: prod's canary releases
+  argoRollouts: # Argo Rollouts v1.11.0: prod's canary releases
     repo: oci://ghcr.io/argoproj/argo-helm/argo-rollouts
-    version: 2.44.0
-    digest: sha256:38c92928df420d7c4a8aa9ca07eab5dba0b14225b32e72724770f1a5ccb27ea2
+    version: 2.44.2
+    digest: sha256:bd72b53de09ab769891268c57325040bcfe993b21feb6c5902c81e8a1a0c4f04
   kubePrometheusStack: # Prometheus Operator, Prometheus, Alertmanager, Grafana
     repo: oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
     version: 96.11.0
