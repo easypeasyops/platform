@@ -784,6 +784,19 @@ def overview(
         "api_problems": [] if past else _problems(namespaces, status, firing, now),
         "namespaces": tiles,
         "components": lines,
+        "cluster": _cluster(profiles),
+    }
+
+
+def _cluster(profiles: dict[str, Any] | None) -> dict[str, str]:
+    """The cluster's two facts on the Overview's summary (PT-401): how long until its first
+    certificate expires and how full its fullest node's memory is. Unknown when Prometheus
+    didn't answer or has no series: neither is 0."""
+    found = (profiles or {}).get("cluster", {})
+    seconds, memory = found.get("certificate"), found.get("memory")
+    return {
+        "certificate": "?" if seconds is None else _count(int(seconds // DAY), "day"),
+        "memory": "?" if memory is None else f"{memory * 100:.0f}%",
     }
 
 

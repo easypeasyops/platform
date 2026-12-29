@@ -373,6 +373,10 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 {% else %}
 <span><b>—</b> no SLO has an error budget</span>
 {% endif %}
+{% if cluster %}
+<span><b>{{ cluster.certificate }}</b> {{ "first certificate's expiry unknown" if cluster.certificate == "?" else "until the first certificate expires" }}</span>
+<span><b>{{ cluster.memory }}</b> {{ "node memory unknown" if cluster.memory == "?" else "of the fullest node's memory used" }}</span>
+{% endif %}
 <span class="spacer"></span>
 {% block count %}{% endblock %}
 </section>
