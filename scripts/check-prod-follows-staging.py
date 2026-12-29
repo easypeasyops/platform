@@ -15,8 +15,8 @@ whose first parent is main as it was; on main itself the change is already in, s
 
 Being on main doesn't mean it ran (PT-189): a chart new to prod also needs the commit status
 `deploy/<app>-staging: success` on a commit that pinned it in staging's file, which
-scripts/staging-status.py posts once <app>-staging is Synced and Healthy on it (RUNBOOK,
-Staging's deploy status). Only a status its poster posted counts (PT-290): the GitHub App
+the cluster's staging-status CronJob posts once <app>-staging is Synced and Healthy on it
+(RUNBOOK, Staging's deploy status). Only a status its poster posted counts (PT-290): the GitHub App
 `stagingStatus.app` in platform.yaml names, as `<app>[bot]`. Anyone
 else who can write statuses could post the same context. A digest prod has had on main
 needs no status: a rollback is never held up.
@@ -135,8 +135,8 @@ def problems() -> list[str]:
                 f"{prod_file} sets chart {prod}, which {app}-staging has not run Synced and"
                 f" Healthy: no deploy/{app}-staging status from {' or '.join(sorted(POSTERS))}"
                 f" on its pin commit"
-                f" {', '.join(sha[:7] for sha in pins)}. Wait for scripts/staging-status.py"
-                " to post it (RUNBOOK, Staging's deploy status), then rerun this check"
+                f" {', '.join(sha[:7] for sha in pins)}. Wait for the cluster's staging-status"
+                " CronJob to post it (RUNBOOK, Staging's deploy status), then rerun this check"
             )
     return found
 

@@ -185,8 +185,8 @@ PR's own checkout, PT-325). Staging first is checked, not only
 followed: `scripts/check-prod-follows-staging.py` refuses a prod pin to a chart digest that
 staging has not had on main, so staging and prod can't move in one PR (PT-175). Being on main
 isn't having run: a chart new to prod also needs staging's Application to have been Synced
-and Healthy on it, which a laptop job (`scripts/staging-status.py`) posts as a commit status
-on staging's pin commit, since CI can't reach the laptop cluster. A digest prod ran before
+and Healthy on it, which a CronJob in the cluster (`staging-status`) posts as a commit status
+on staging's pin commit, since CI can't reach the cluster. A digest prod ran before
 needs no status, so a rollback is never held up (PT-189), unless prod was rolled back from it:
 `apps/<app>/retired-digests.yaml` lists those, and a prod pin to one is refused until the
 same PR removes it from the list (PT-314). The app's image digest is checked
@@ -196,17 +196,18 @@ the same way in its own repo (links' `test_prod_runs_only_what_staging_ran`).
 `deploy/<app>-staging: success`, so the check counts only its poster's (the status's
 `creator`, PT-290): a GitHub App with one permission, Commit statuses: write, installed on
 this repo only, named by `stagingStatus` in `platform.yaml` (its slug, App ID and
-installation ID). Its private key is in the laptop's Keychain
-(`<prefix>-staging-status-key.*`). The job signs a 10-minute JWT with the key and trades it for an hour's installation token
-scoped to statuses on this repo; no person's login posts. It still runs on the laptop, not
-in a GitHub-hosted workflow, because a hosted runner can't reach `kind-shortly`; a sleeping
-laptop still holds prod pins (out of scope). The check accepts the App alone: the owner's
-`gh` login, which posted until the App's status was proven on a real prod pin (#904), no
-longer counts.
+installation ID). Its private key is in the cluster's secret store (and, for the laptop
+cluster's rebuilds, the laptop's Keychain, `<prefix>-staging-status-key.*`); an hour's
+installation token scoped to statuses on this repo is made from it, and no person's login
+posts. It runs in the cluster, not in a GitHub-hosted workflow, because a hosted runner can't
+reach `kind-shortly`; a sleeping laptop still holds prod pins (out of scope). The check
+accepts the App alone: the owner's `gh` login, which posted until the App's status was proven
+on a real prod pin (#904), no longer counts.
 
-A cluster without a Mac can't run that job, so the same work is moving into the cluster
-(PT-353): the CronJob `staging-status` (`deploy/platform/staging-status/`), on where
-`cluster.sh` finds the App's key in the store (`components.stagingStatus`), beside the laptop's. External Secrets holds the App's key and trades it for the hour's
+A launchd job on the laptop posted it at first; a cluster without a Mac couldn't run that, so
+the work moved into the cluster (PT-353): the CronJob `staging-status`
+(`deploy/platform/staging-status/`), on where `cluster.sh` finds the App's key in the store
+(`components.stagingStatus`). External Secrets holds the App's key and trades it for the hour's
 token (its `GithubAccessToken` generator); the pod gets the token, never the key, may list
 Applications and nothing else, and reaches only DNS, the API server and GitHub's API. Not
 Argo CD's notifications controller: it posts on a commit an Application names, and a staging
@@ -384,7 +385,7 @@ fails when another tracked file holds the cloudId or the spaceId, or the site ou
 or when a skill, agent, hook or script names the owner literally.
 
 The `github:` block (PT-279) names the org and this repo. Scripts read it (`new-app.py`,
-`check-apps.py`, `staging-status.py`; `wiki-drift.py` gets `--org` from its workflow, and the
+`check-apps.py`; `wiki-drift.py` gets `--org` from its workflow, and the
 watchdog receiver, copied out of the checkout, `--repo` from its installer). Shell scripts use
 `scripts/lib/platform-config.sh`, which reads the file without yq: yq is optional on the
 laptop, and `verify-image.sh`, the deploy gate, must not need it. The on-call agent gets the

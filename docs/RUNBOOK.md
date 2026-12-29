@@ -777,49 +777,25 @@ left `/api/problems`, paused or not. While servicemonitor can't be read it waits
 
 ## Staging's deploy status
 
-CI can't reach the laptop cluster, so a launchd job on the laptop tells GitHub how staging
-went (PT-189). Every 5 minutes `scripts/staging-status.py` reads the Argo CD Applications
-(read only). For each `<app>-staging` that is Synced and Healthy, it takes the service chart
-digest Argo CD synced and posts the commit status `deploy/<app>-staging: success` on the
-platform commit that pinned that digest in `apps/<app>/envs/staging.yaml`. It posts as the
-GitHub App `stagingStatus` in `platform.yaml` names (PT-290; DESIGN, Who posts staging's
-status), with the App's key from Keychain, never as a person's `gh` login. Each status only
-once (`posted.json`). A pin that never got Synced and Healthy gets no status. The job runs
-only while the laptop is awake, as the cluster does.
+CI can't reach the cluster, so the cluster tells GitHub how staging went (PT-189, PT-353;
+`deploy/platform/staging-status/`). Every 5 minutes the CronJob `monitoring/staging-status`
+reads the Argo CD Applications (read only). For each `<app>-staging` that is Synced and
+Healthy, it takes the service chart digest Argo CD synced and posts the commit status
+`deploy/<app>-staging: success` on the platform commit that pinned that digest in
+`apps/<app>/envs/staging.yaml`, unless the status is there already. It posts as the GitHub App
+`stagingStatus` in `platform.yaml` names (PT-290; DESIGN, Who posts staging's status), with an
+hour's token External Secrets makes from the App's key, never as a person's `gh` login. A pin
+that never got Synced and Healthy gets no status. It needs no Mac; on the laptop it runs only
+while the laptop is awake, as the cluster does.
 
 ```bash
-scripts/staging-status.py install                 # (re)install: from the main checkout, on main
-scripts/staging-status.py --dry-run               # what it would post now; posts nothing
-tail ~/.local/state/easypeasyops-staging/status.log
+kubectl -n monitoring logs -l app.kubernetes.io/name=staging-status   # what it posted, or why not
 gh api repos/easypeasyops/platform/commits/<sha>/statuses --jq '.[] | .context + " " + .state'
 ```
 
-To stop it: `launchctl bootout gui/$(id -u)/com.easypeasyops.staging-status`.
-
-The App's key (rotate it the same way, when it may have leaked):
-
-1. The App's settings (github.com/organizations/easypeasyops/settings/apps/<slug>),
-   Private keys, Generate a private key: a `.pem` downloads.
-2. `scripts/load-staging-status-key.sh keychain ~/Downloads/<file>.pem`: it goes into
-   Keychain as `easypeasyops-staging-status-key.0`, `.1`, ... through stdin only. Delete the
-   `.pem`.
-3. Check the next pass in `status.log` posts (a new pin), or that it says nothing about the
-   App; `not posted ... App ...` names what failed (no key, or GitHub refused it).
-4. Where the cluster has the key too (below), run `scripts/load-staging-status-key.sh` again
-   and pull the new one out at once, or tokens fail for up to an hour:
-
-   ```sh
-   kubectl -n monitoring annotate externalsecret staging-status-key force-sync=$(date +%s) --overwrite
-   kubectl -n monitoring annotate externalsecret staging-status-token force-sync=$(date +%s) --overwrite
-   kubectl -n monitoring get externalsecret staging-status-key staging-status-token   # both Ready
-   ```
-
-5. Back in Private keys, delete the old key. Lost with the laptop: delete it there first.
-
-**From inside the cluster** (PT-353; `deploy/platform/staging-status/`): the CronJob
-`monitoring/staging-status` does the same with no Mac, where `components.stagingStatus` is on.
-`cluster.sh up` turns it on where the store has the App's key, which a person loads first, and
-again after a rebuild:
+It is on where `components.stagingStatus` is. `cluster.sh up` turns it on where the store has
+the App's key, which a person loads first, and again after a rebuild: until then `up` leaves
+the poster off without saying so, and prod chart pins wait.
 
 ```bash
 scripts/load-staging-status-key.sh               # from Keychain; prints no value
@@ -833,11 +809,26 @@ Before that, check in GitHub that the App can do no more than post: its settings
 Repository: Commit statuses `Read and write`, Metadata `Read-only`, all else `No access`; and
 Install App, the org's installation: Only select repositories, this one alone.
 
-It runs beside the launchd job for now. It posts nothing where the job already did; the job
-doesn't look, so a pin the cluster posted first gets a second, equal status.
-The cluster's says `from the cluster` in its description.
+The App's key (rotate it the same way, when it may have leaked):
 
-What it posted, or why not: `kubectl -n monitoring logs -l app.kubernetes.io/name=staging-status`.
+1. The App's settings (github.com/organizations/easypeasyops/settings/apps/<slug>),
+   Private keys, Generate a private key: a `.pem` downloads.
+2. `scripts/load-staging-status-key.sh keychain ~/Downloads/<file>.pem`: it goes into
+   Keychain as `easypeasyops-staging-status-key.0`, `.1`, ... through stdin only. Delete the
+   `.pem`.
+3. Run `scripts/load-staging-status-key.sh` and pull the new key out at once, or tokens fail
+   for up to an hour:
+
+   ```sh
+   kubectl -n monitoring annotate externalsecret staging-status-key force-sync=$(date +%s) --overwrite
+   kubectl -n monitoring annotate externalsecret staging-status-token force-sync=$(date +%s) --overwrite
+   kubectl -n monitoring get externalsecret staging-status-key staging-status-token   # both Ready
+   ```
+
+4. Check the next run's log has no `refused the token` or `not posted`.
+5. Back in Private keys, delete the old key. Lost with the laptop: delete it there first.
+
+When a run's log says:
 
 - **`refused the token (401)`:** the token expired while the laptop slept; External Secrets
   makes a new one within 10 minutes. If it stays:
@@ -845,6 +836,16 @@ What it posted, or why not: `kubectl -n monitoring logs -l app.kubernetes.io/nam
 - **`no answer from GitHub`, run after run:** GitHub's API may answer from a new address.
   Compare `gh api meta --jq '.api[]'` with `githubCidrs` in the chart's `values.yaml`.
 - **`not posted: HTTP Error 403`:** the App lost a permission or its installation.
+
+**A Mac that ran the launchd job** that posted this until PT-353: its script is gone, so
+stop the job and remove what it left. The key in Keychain stays: the loader
+reads it.
+
+```bash
+launchctl bootout gui/$(id -u)/com.easypeasyops.staging-status
+rm ~/Library/LaunchAgents/com.easypeasyops.staging-status.plist
+rm -r ~/.local/state/easypeasyops-staging    # its log and posted.json
+```
 
 A status the check doesn't count: `gh api repos/easypeasyops/platform/commits/<sha>/statuses
 --jq '.[] | .context + " " + .creator.login + " " + .state'` shows who posted it; only the
@@ -886,12 +887,12 @@ When the status is missing:
 
 - **Staging isn't Synced and Healthy on it:** that is the finding. Fix staging first
   (`scripts/app-status.sh <app>-staging`); prod waits.
-- **Staging is Healthy but nothing posted:** the job isn't running or can't post.
-  `tail ~/.local/state/easypeasyops-staging/status.log` says why (`no cluster`, `no fetch`,
-  `not posted`); `scripts/staging-status.py --dry-run` shows what it would post. Then rerun
+- **Staging is Healthy but nothing posted:** the poster is off or can't post.
+  `kubectl -n monitoring get cronjob staging-status` finds none where the store never got the
+  App's key; its log says why a run didn't post (Staging's deploy status, above). Then rerun
   the PR's `apps` job.
 - **A Renovate prod PR, opened as soon as staging's pin merged:** red by design until
-  staging is Healthy and the job posts (up to 5 minutes, while the laptop is awake). Rerun
+  staging is Healthy and the poster posts (up to 5 minutes, while the laptop is awake). Rerun
   its `apps` job once the status shows.
 
 ## Bills of materials

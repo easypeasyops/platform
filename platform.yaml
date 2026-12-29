@@ -17,7 +17,7 @@ github:
   adminTeam: platform-admins
 # The GitHub App that posts staging's deploy/<app>-staging status, and the one the prod-pin
 # check accepts as <app>[bot] (PT-290): its slug, its App ID and the ID of its installation on
-# the org (`gh api orgs/<org>/installations`). None is a secret; its key is in Keychain.
+# the org (`gh api orgs/<org>/installations`). None is a secret; its key is in the secret store.
 stagingStatus:
   app: easypeasyops-staging-status
   appId: 6239258
@@ -31,7 +31,7 @@ owner:
   # The IANA zone skills and agents give times in.
   timezone: America/Los_Angeles
 # The kubectl context of the cluster prod runs on, as skills write it (`<context>`). The
-# on-call scripts still name it themselves (scripts/oncall-*.py, staging-status.py, app-status.sh).
+# on-call scripts still name it themselves (scripts/oncall-*.py, app-status.sh).
 cluster:
   context: kind-shortly
 # The Mac's local names come from one prefix (PT-278): Keychain services <prefix>-*, launchd
