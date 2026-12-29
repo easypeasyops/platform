@@ -18,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from playwright.sync_api import Browser, Page, Route, ViewportSize, expect, sync_playwright
 
+from app import components
 from app.main import app
 from tests import test_status
 from tests.test_status import Cluster
@@ -25,6 +26,7 @@ from tests.test_status import Cluster
 cluster = test_status.cluster  # the monitors' recording behind every tab
 healthy = test_status.healthy
 ORIGIN = "http://servicemonitor.test"
+COMPONENTS = components.COMPONENTS  # the real list, which `healthy` empties
 TABS = ["/", "/monitors", "/graph", "/skills", "/radar", "/learn"]
 WIDTHS: dict[str, ViewportSize] = {
     "desktop": {"width": 1440, "height": 900},
@@ -118,17 +120,21 @@ def test_the_overview_folded_and_unfolded_lays_out(
     page: Page, healthy: Cluster, down: bool, width: str
 ) -> None:
     """Everything healthy, and one namespace Down; each as it is served, then with every
-    panel open."""
+    panel open, then with each of two namespaces' details open."""
     if down:
         healthy.targets[0]["health"] = "down"
     page.set_viewport_size(WIDTHS[width])
     page.goto(ORIGIN)
     page.evaluate("document.fonts.ready")
-    assert page.locator(".nstable").is_visible() is down
+    assert page.locator(".nstiles").first.is_visible()  # the tiles never fold
+    assert page.locator(".detail:visible").count() == 0
     assert page.evaluate(PROBLEMS) == []
     page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true })")
-    assert page.locator(".nstable").is_visible()
     assert page.evaluate(PROBLEMS) == []
+    for namespace in ("aipostit-prod", "argocd"):
+        page.locator(f'a.tile[href="#d-{namespace}"]').click()
+        expect(page.locator(".detail:visible")).to_have_id(f"d-{namespace}")
+        assert page.evaluate(PROBLEMS) == []
 
 
 def contrast(one: str, other: str) -> float:
@@ -148,47 +154,129 @@ def contrast(one: str, other: str) -> float:
 def test_a_down_square_stands_out_from_an_up_one(
     page: Page, healthy: Cluster, scheme: Literal["light", "dark"]
 ) -> None:
-    healthy.targets[0]["health"] = "down"
+    # One of aipostit-prod's two targets: a down square beside an up one.
+    next(t for t in healthy.targets if t["labels"]["job"] == "aipostit")["health"] = "down"
     page.emulate_media(color_scheme=scheme)
     page.goto(ORIGIN)
+    page.locator("a.tile.down").click()  # the squares are in its details
+    expect(page.locator(".detail:visible")).to_have_id("d-aipostit-prod")
 
     def style(selector: str, name: str) -> str:
         shown = f"getComputedStyle(document.querySelector('{selector}')).{name}"
         return str(page.evaluate(shown))
 
-    down = style("a.square.down", "backgroundColor")
-    assert style("a.square.up", "backgroundColor") == "rgba(0, 0, 0, 0)"  # an outline only
+    down = style("#d-aipostit-prod a.square.down", "backgroundColor")
+    assert (
+        style("#d-aipostit-prod a.square.up", "backgroundColor") == "rgba(0, 0, 0, 0)"
+    )  # an outline only
     for beside in (
-        style("a.square.up", "borderTopColor"),
+        style("#d-aipostit-prod a.square.up", "borderTopColor"),
         style(".panel", "backgroundColor"),
-        style("tr.down", "backgroundColor"),
+        style("#d-aipostit-prod .part", "backgroundColor"),
     ):
         assert contrast(down, beside) >= 3, beside
-    width = "document.querySelector('a.square.{}').getBoundingClientRect().width"
+    width = "document.querySelector('#d-aipostit-prod a.square.{}').getBoundingClientRect().width"
     assert page.evaluate(width.format("down")) > page.evaluate(width.format("up"))
 
 
-def test_on_a_phone_each_namespace_is_a_card_problems_first(page: Page, healthy: Cluster) -> None:
+def test_on_a_phone_the_tiles_are_two_across_problems_first_in_their_group(
+    page: Page, healthy: Cluster
+) -> None:
     down = next(t for t in healthy.targets if t["labels"]["job"] == "kyverno-svc-metrics")
-    down["health"] = "down"  # kyverno's, which the table has after the apps
+    down["health"] = "down"  # kyverno's, which the platform's tiles have after eleven others
     page.set_viewport_size(WIDTHS["phone"])
     page.goto(ORIGIN)
-    scrolls = "e => [e.scrollWidth, e.clientWidth]"
-    width, window = page.locator(".nsscroll").evaluate(scrolls)
-    assert width <= window
-    cards = page.locator(".nstable tbody tr")
-    top = min(cards.all(), key=lambda card: (card.bounding_box() or {"y": 0})["y"])
-    assert top.locator("th a").inner_text() == "kyverno"
+    platform = page.locator(".nstiles").nth(1).locator("a.tile")
+    boxes = [(tile.bounding_box() or {"x": 0, "y": 0}, tile) for tile in platform.all()]
+    top = min(boxes, key=lambda box: (box[0]["y"], box[0]["x"]))[1]
+    assert top.locator(".mono").inner_text() == "kyverno"
     assert "Down" in top.inner_text()
-    # The table's facts, each after its column's name, which the hidden header no longer
-    # gives. A dash is a column with nothing to say.
-    name = "e => getComputedStyle(e, '::before').content"
-    said = {cell.evaluate(name).split('"')[1].strip(): cell for cell in top.locator("td").all()[2:]}
-    assert list(said) == ["Pods ready", "Restarts", "Memory", "CronJobs", "Alerts", "SLO budget"]
-    assert {n: cell.is_visible() for n, cell in said.items()} == {
-        n: cell.text_content() != "—" for n, cell in said.items()
-    }
-    assert said["Pods ready"].inner_text() == "3/3"
+    assert len({box["x"] for box, _ in boxes}) == 2
+    # Its details' six parts are one under another, in the same order as on a desktop.
+    top.click()
+    expect(page.locator(".detail:visible")).to_have_id("d-kyverno")
+    parts = page.locator(".detail:visible .part")
+    assert len({(part.bounding_box() or {"x": 0})["x"] for part in parts.all()}) == 1
+    assert [part.locator("h4").inner_text().split()[0] for part in parts.all()] == [
+        "Alerts",
+        "Workload",
+        "Error",
+        "5xx",
+        "CronJobs",
+        "Monitors",
+    ]
+
+
+def test_an_address_that_names_a_tile_opens_its_details(page: Page, cluster: Cluster) -> None:
+    page.goto(f"{ORIGIN}/#d-argocd")
+    expect(page.locator(".detail:visible")).to_have_id("d-argocd")
+    expect(page.locator('a.tile[href="#d-argocd"]')).to_have_attribute("aria-current", "true")
+
+
+def test_without_the_page_s_script_a_tile_s_link_still_shows_its_details(
+    browser: Browser, cluster: Cluster
+) -> None:
+    context = browser.new_context(java_script_enabled=False)
+    page = context.new_page()
+    page.route(f"{ORIGIN}/**", serve)
+    page.goto(ORIGIN)
+    assert page.locator(".detail:visible").count() == 0
+    page.locator('a.tile[href="#d-argocd"]').click()
+    expect(page.locator(".detail:visible")).to_have_id("d-argocd")
+    context.close()
+
+
+def test_a_picked_tile_s_details_come_into_view_on_a_phone(page: Page, cluster: Cluster) -> None:
+    page.set_viewport_size(WIDTHS["phone"])
+    page.goto(ORIGIN)
+    page.locator('a.tile[href="#d-aipostit-prod"]').click()
+    expect(page.locator("#d-aipostit-prod .dhead")).to_be_in_viewport()
+
+
+def places(page: Page) -> list[tuple[float, float]]:
+    """Where each part of the open details is, from the details' own corner."""
+    corner = page.locator(".detail:visible").bounding_box() or {"x": 0, "y": 0}
+    boxes = [part.bounding_box() or corner for part in page.locator(".detail:visible .part").all()]
+    return [(box["x"] - corner["x"], box["y"] - corner["y"]) for box in boxes]
+
+
+def test_the_details_parts_stay_where_they_are_whichever_tile_is_picked(
+    page: Page, cluster: Cluster
+) -> None:
+    """aipostit-prod has alerts, budgets and a monitor; argocd has none of them."""
+    page.set_viewport_size(WIDTHS["desktop"])
+    page.goto(ORIGIN)
+    page.locator('a.tile[href="#d-aipostit-prod"]').click()
+    expect(page.locator(".detail:visible")).to_have_id("d-aipostit-prod")
+    first = places(page)
+    assert len(first) == 6 and len({x for x, _ in first}) == 3  # three across, two rows
+    page.locator('a.tile[href="#d-argocd"]').click()
+    expect(page.locator(".detail:visible")).to_have_id("d-argocd")
+    assert [x for x, _ in places(page)] == [x for x, _ in first]
+    assert [y for _, y in places(page)][:3] == [y for _, y in first][:3]
+
+
+def test_a_picked_tile_stays_open_over_a_refresh_until_it_is_closed(
+    page: Page, healthy: Cluster, uncached: None
+) -> None:
+    page.clock.install()
+    page.goto(ORIGIN)
+    tile = page.locator('a.tile[href="#d-kyverno"]')
+    tile.click()
+    expect(page.locator(".detail:visible")).to_have_id("d-kyverno")
+    expect(tile).to_have_attribute("aria-current", "true")
+    next(t for t in healthy.targets if t["labels"]["job"] == "kyverno-svc-metrics")["health"] = (
+        "down"
+    )
+    refreshed(page)
+    expect(page.locator(".detail:visible")).to_have_id("d-kyverno")  # the new page's, still open
+    expect(page.locator(".detail:visible .pill").first).to_have_text("Down")
+    expect(page.locator('a.tile[href="#d-kyverno"]')).to_have_attribute("aria-current", "true")
+    page.locator(".detail:visible .close").click()
+    expect(page.locator(".detail:visible")).to_have_count(0)
+    refreshed(page)
+    expect(page.locator(".detail:visible")).to_have_count(0)
+    expect(page.locator("a.tile[aria-current]")).to_have_count(0)
 
 
 @pytest.mark.parametrize("width", WIDTHS)
@@ -227,33 +315,42 @@ def refreshed(page: Page) -> None:
 
 
 def test_a_refresh_keeps_what_the_reader_opened_and_folds_the_rest(
-    page: Page, healthy: Cluster, uncached: None
+    page: Page, healthy: Cluster, uncached: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    namespaces, components = page.locator("#fold-namespaces"), page.locator("#fold-components")
+    """The platform components' panel: the recording has none of their monitors, so with
+    the real list of them (`wrong`) every one is not healthy."""
+    fold = page.locator("#fold-components")
+
+    def wrong(yes: bool) -> None:
+        monkeypatch.setattr(components, "COMPONENTS", COMPONENTS if yes else [])
+        monkeypatch.setattr(components, "_cache", None)
+
     page.clock.install()
     page.goto(ORIGIN)
-    components.locator("summary").click()
+    expect(fold).not_to_have_attribute("open", "")
+    fold.locator("summary").click()
     refreshed(page)
-    expect(components).to_have_attribute("open", "")  # the reader's, over the page's fold
-    expect(namespaces).not_to_have_attribute("open", "")
+    expect(fold).to_have_attribute("open", "")  # the reader's, over the page's fold
 
-    healthy.targets[0]["health"] = "down"
+    wrong(True)
     refreshed(page)
-    expect(namespaces).to_have_attribute("open", "")  # a problem opens it
-    namespaces.locator("summary").first.click()
+    expect(fold).to_have_attribute("open", "")  # a problem opens it
+    fold.locator("summary").first.click()
     refreshed(page)
-    expect(namespaces).not_to_have_attribute("open", "")  # the reader closed it
+    expect(fold).not_to_have_attribute("open", "")  # the reader closed it
 
-    healthy.targets[0]["health"] = "up"
+    wrong(False)
     refreshed(page)
-    healthy.targets[0]["health"] = "down"
+    wrong(True)
     refreshed(page)
-    expect(namespaces).to_have_attribute("open", "")  # a new problem opens it again
+    expect(fold).to_have_attribute("open", "")  # a new problem opens it again
 
-    healthy.targets[0]["health"] = "up"
+    wrong(False)
     refreshed(page)
-    expect(namespaces).not_to_have_attribute("open", "")  # healthy again, not the reader's
-    expect(components).to_have_attribute("open", "")
+    expect(fold).not_to_have_attribute("open", "")  # healthy again, not the reader's
+    fold.locator("summary").first.click()
+    refreshed(page)
+    expect(fold).to_have_attribute("open", "")  # the reader's, over the page's fold
 
 
 def test_a_page_that_stopped_refreshing_says_so_until_the_next_answer(page: Page) -> None:

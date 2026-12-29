@@ -1,0 +1,75 @@
+{# What a namespace's tile opens (PT-394): six parts, each always there and in the same
+   place whichever namespace is open, so the eye needn't move. One that has nothing says so;
+   one whose source didn't answer says unknown. #}
+{% set d = ns.detail %}{% set w = d.work %}
+<section class="detail {{ ns.tone }}" id="d-{{ ns.name }}" aria-labelledby="dn-{{ ns.name }}">
+<div class="dhead">
+<h3 id="dn-{{ ns.name }}" class="mono">{{ ns.name }}</h3>
+<span class="pill {{ ns.tone }}">{{ ns.word }}</span>
+<span class="why">{{ ns.why | join(", ") }}</span>
+<span class="links">{% for text, href in d.links.items() %}<a href="{{ href }}">{{ text }}</a>{% endfor %}</span>
+<a class="close" href="#namespaces" aria-label="Close {{ ns.name }}'s details">×</a>
+</div>
+<div class="dgrid">
+
+<div class="part">
+<h4>Alerts firing <span class="sub">{{ ns.cells.alerts }}</span></h4>
+{% if d.alerts is none %}<p class="none">unknown: Prometheus has not said which alerts fire</p>
+{% elif not d.alerts %}<p class="none">none</p>
+{% else %}{% for a in d.alerts %}<p><a class="alert" href="{{ a.href }}">{{ a.name }}</a>{% if a.severity %} <span class="note">{{ a.severity }}</span>{% endif %}{% if a.summary %}<br>{{ a.summary }}{% endif %}{% if a.runbook %} <a href="{{ a.runbook }}">Runbook</a>{% endif %}</p>
+{% endfor %}{% endif %}
+</div>
+
+<div class="part">
+<h4>Workload</h4>
+{% if not (w.pods or w.restarts or w.memory is not none) %}<p class="none">no workload here</p>{% endif %}
+<dl>
+{% if w.pods %}<div><dt>pods</dt><dd>{{ w.pods }}{{ "" if w.pods == "unknown" else " ready" }}</dd></div>{% endif %}
+{% if w.restarts %}<div><dt>restarts</dt><dd>{{ w.restarts }}</dd></div>{% endif %}
+{% if w.memory is not none %}<div><dt>memory</dt><dd>{% if w.memory == "unknown" %}unknown{% else %}{{ ns.cells.memory }} <span class="bar" aria-hidden="true"><span style="width: {{ [w.memory, 100] | min }}%"></span></span><span class="note mono">{{ w.closest }}</span>{% endif %}</dd></div>{% endif %}
+</dl>
+</div>
+
+<div class="part">
+<h4>Error budget left <span class="sub">last 30 days</span></h4>
+{% if d.budgets is none %}<p class="none">unknown: Prometheus has not answered</p>
+{% elif not d.budgets %}<p class="none">no SLO here</p>
+{% else %}{% for b in d.budgets %}<p class="budget{{ ' spent' if b.spent }}" title="{{ b.name }}: {{ "objective " ~ b.objective ~ " of requests good over 30 days" if b.objective else "objective unknown" }}"><span class="mono">{{ b.name }}</span><span class="bar" aria-hidden="true"><span style="width: {{ b.width }}%"></span></span><b>{{ b.left or "not counted yet" }}</b>{% if b.objective %}<span class="note">objective {{ b.objective }}</span>{% endif %}</p>
+{% endfor %}{% endif %}
+</div>
+
+<div class="part">
+<h4>5xx answers by route</h4>
+{% if d.failed is none %}<p class="none">unknown: Prometheus has not answered</p>
+{% elif not d.failed %}<p class="none">no request metrics here</p>
+{% else %}<table class="failed">
+<thead><tr><th scope="col">in the last</th>{% for window in d.failed.windows %}<th scope="col" class="num">{{ window }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in d.failed.rows %}<tr><th scope="row"><b>{{ row.status }}</b> <span class="mono">{{ row.route }}</span></th>{% for n in row.counts %}<td class="num{{ ' zero' if not n }}">{{ n }}</td>{% endfor %}</tr>
+{% else %}<tr><th scope="row">none failed</th>{% for window in d.failed.windows %}<td class="num zero">0</td>{% endfor %}</tr>
+{% endfor %}
+<tr class="all"><th scope="row">all requests</th>{% for n in d.failed.requests %}<td class="num">{{ n }}</td>{% endfor %}</tr>
+</tbody>
+</table>{% endif %}
+</div>
+
+<div class="part">
+<h4>CronJobs</h4>
+{% if d.cron is none %}<p class="none">unknown: Prometheus has not answered</p>
+{% elif not d.cron %}<p class="none">none</p>
+{% else %}{% for job in d.cron %}<p><span class="mono">{{ job.name }}</span> <b class="{{ job.tone }}">{{ job.state }}</b> <span class="note">last success {{ job.last }}{% if job.next %}, next {{ job.next }}{% endif %}</span></p>
+{% endfor %}{% endif %}
+</div>
+
+<div class="part">
+<h4>Monitors <span class="sub">a square each target</span></h4>
+{% if not d.monitors %}<p class="none">{{ "no monitor: Prometheus scrapes nothing here" if ns.owner == "app" else "none" }}</p>{% endif %}
+{% if ns.cells.empty %}<p class="error">{{ ns.cells.empty }}</p>{% endif %}
+{% if ns.squares is none %}<p class="none">targets unknown</p>
+{% elif ns.squares %}<p class="sq">{% for square in ns.squares %}<a class="square {{ square.health }}" href="{{ square.href }}" title="{{ square.label }}"><span class="sr">{{ square.label }}</span>{% if square.health != "up" %}<span aria-hidden="true">{{ "×" if square.health == "down" else "?" }}</span>{% endif %}</a>{% endfor %}</p>{% endif %}
+{% for m in d.monitors %}<p><a class="mono" href="{{ m.href }}">{{ m.name }}</a> <span class="note">{{ m.kind }}</span> {{ m.status }}{% if m.slowest %} <span class="note">slowest scrape {{ m.slowest }}</span>{% endif %}</p>
+{% endfor %}
+</div>
+
+</div>
+</section>
