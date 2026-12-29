@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
@@ -631,3 +632,21 @@ def test_a_cluster_fact_prometheus_has_no_series_for_is_unknown_not_zero() -> No
 
 def test_the_other_tabs_summary_has_no_cluster_facts() -> None:
     assert "certificate" not in summary(page("/monitors"))
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"),
+    [
+        (-200000, "expired a certificate, 2 days ago"),
+        (3600, "under a day until the first certificate expires"),
+        (86400, "1 day until the first certificate expires"),
+    ],
+)
+def test_a_certificate_expired_or_about_to_is_said_so_never_as_minus_days(
+    cluster: Cluster, seconds: int, said: str
+) -> None:
+    from app import profile
+    from tests.test_details import vector
+
+    cluster.bodies["profile"] = {profile.CLUSTER["certificate"]: vector(({}, seconds))}
+    assert said in summary(page())

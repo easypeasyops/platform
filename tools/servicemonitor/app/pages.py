@@ -788,16 +788,27 @@ def overview(
     }
 
 
-def _cluster(profiles: dict[str, Any] | None) -> dict[str, str]:
-    """The cluster's two facts on the Overview's summary (PT-401): how long until its first
-    certificate expires and how full its fullest node's memory is. Unknown when Prometheus
-    didn't answer or has no series: neither is 0."""
+def _cluster(profiles: dict[str, Any] | None) -> list[tuple[str, str]]:
+    """The cluster's two facts on the Overview's summary (PT-401), each a figure and what it
+    is: how long until its first certificate expires and how full its fullest node's memory
+    is. Unknown when Prometheus didn't answer or has no series: neither is 0."""
     found = (profiles or {}).get("cluster", {})
     seconds, memory = found.get("certificate"), found.get("memory")
-    return {
-        "certificate": "?" if seconds is None else _count(int(seconds // DAY), "day"),
-        "memory": "?" if memory is None else f"{memory * 100:.0f}%",
-    }
+    if seconds is None:
+        certificate = ("?", "first certificate's expiry unknown")
+    elif seconds < 0:
+        ago = _count(int(-seconds // DAY), "day")
+        certificate = ("expired", f"a certificate, {ago} ago")
+    elif seconds < DAY:
+        certificate = ("under a day", "until the first certificate expires")
+    else:
+        certificate = (_count(int(seconds // DAY), "day"), "until the first certificate expires")
+    return [
+        certificate,
+        ("?", "node memory unknown")
+        if memory is None
+        else (f"{memory * 100:.0f}%", "of the fullest node's memory used"),
+    ]
 
 
 def _failed(detail: dict[str, Any], name: str, requests: dict[str, Any] | None) -> None:
