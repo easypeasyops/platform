@@ -270,10 +270,14 @@ def main() -> int:
             print(f"not starting: {ALERT} didn't resolve within {RESOLVE_WITHIN}s of the removal")
             return 1
     settle = time.monotonic() + SETTLE_WITHIN
+    waiting = False
     while (problem := unsettled()) is not None:
         if time.monotonic() >= settle:
             print(f"not starting: {problem} after {SETTLE_WITHIN}s")
             return 1
+        if not waiting:
+            print(f"waiting up to {SETTLE_WITHIN}s: {problem}", flush=True)
+            waiting = True
         time.sleep(5)
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     print(f"drill: {started}, killing {NAMESPACE}/{DEPLOYMENT}'s pod, scrape cut", flush=True)

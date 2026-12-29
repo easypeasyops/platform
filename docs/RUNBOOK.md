@@ -2076,7 +2076,7 @@ back, all but the last row's in one list, Alertmanager's `inhibit_rules`
 | --- | --- |
 | `KubeJobNotCompleted`, `ShortlyBackupNotRunning` | While the signal is 1 |
 | `KubeJobFailed`, `CronJobLastRunFailed`, `DatabaseRestoreDrillFailed` | While the signal is 1; and, for a Job that failed as the laptop slept or within 25 minutes of the wake, as long as that Job is kept |
-| `CronJobRunMissed`, `DatabaseBackupTooOld`, shortly's `ShortlyCleanupNotRunning` | While the signal is 1, in their own expressions |
+| `CronJobRunMissed`, `DatabaseBackupTooOld`, `ChaosDrillMissed`, shortly's `ShortlyCleanupNotRunning` | While the signal is 1, in their own expressions |
 
 The signal is `platform:slept_last_3h` (`deploy/argocd/platform/files/prometheus-rules.yaml`),
 1 when the laptop slept 45 minutes or more in the last 3 hours: a sleep leaves a hole in
@@ -2152,12 +2152,13 @@ touches nothing and fails if they still don't (PT-272).
 PT-390) is made up when the cluster is back: the CronJob starts the missed run within a
 minute or two of the start, whatever the day. That soon the controller is often not Ready
 yet, so the drill waits, up to 15 minutes, for it to be Ready and `ExternalSecretsDown`
-quiet, then drills as usual: the Job ends Complete, about 12 minutes after the wait. Still
+quiet (its log says `waiting up to 900s: ...`), then drills as usual: the Job ends Complete, about 12 minutes after the wait. Still
 not settled after 15 minutes, it touches nothing and fails (`not starting: ... after 900s`):
 a failed Job as any other failed run, and that week has no drill unless one is run by hand
 (below). Nothing retries it before the next Monday.
 
-**A week with no drill** is reported once, in #platform-alerts: `ChaosDrillMissed`.
+**A week with no drill** is reported in #platform-alerts by one alert, `ChaosDrillMissed`,
+posted again every 4 hours (Alertmanager's `repeat_interval`) until a drill completes.
 
 | Alert | Means | First look |
 | --- | --- | --- |
