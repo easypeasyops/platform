@@ -73,7 +73,7 @@
 </div>
 
 <div class="part">
-<h4>CronJobs</h4>
+<h4>CronJobs{% if d.cron %} <span class="sub">{{ ns.cells.cron }}</span>{% endif %}</h4>
 {% if d.cron is none %}<p class="none">unknown: Prometheus has not answered</p>
 {% elif not d.cron %}<p class="none">none</p>
 {% else %}{% for job in d.cron %}<p><span class="mono">{{ job.name }}</span> <b class="{{ job.tone }}">{{ job.state }}</b> <span class="note">last success {{ job.last }}{% if job.next %}, next {{ job.next }}{% endif %}, schedule <span class="mono">{{ job.schedule }}</span></span>{% if job.failed %} <span class="error">latest Job <span class="mono">{{ job.failed }}</span> failed</span>{% endif %}</p>
@@ -81,7 +81,7 @@
 </div>
 
 <div class="part">
-<h4>Monitors <span class="sub">a square each target</span></h4>
+<h4>Monitors <span class="sub">{% if ns.cells.targets and ns.cells.targets.endswith(" up") %}{{ ns.cells.targets }}, {% endif %}a square each target</span></h4>
 {% if not d.monitors %}<p class="none">{{ "no monitor: Prometheus scrapes nothing here" if ns.owner == "app" else "none" }}</p>{% endif %}
 {% if ns.cells.empty %}<p class="error">{{ ns.cells.empty }}</p>{% endif %}
 {% if ns.squares is none %}<p class="none">targets unknown</p>

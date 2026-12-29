@@ -13,7 +13,7 @@ import pytest
 
 from app import cronjobs, status
 from tests import test_status
-from tests.test_overview import page, text_of, tiles
+from tests.test_overview import facts, page, text_of, tiles
 from tests.test_status import FIXTURES, Cluster, read
 
 cluster = test_status.cluster  # the recordings, behind both APIs, for every test here
@@ -70,8 +70,8 @@ def states(namespace: str) -> dict[str, str]:
 def details(namespace: str) -> str:
     """The CronJobs part of a namespace's details on the Overview, as text."""
     text = page()
-    part = text[text.index(f'id="d-{namespace}"') :].split("<h4>CronJobs</h4>")[1]
-    return "CronJobs " + text_of(part.split("</div>")[0])
+    part = text[text.index(f'id="d-{namespace}"') :].split("<h4>CronJobs")[1]
+    return "CronJobs " + text_of(part.split("</h4>", 1)[1].split("</div>")[0])
 
 
 def test_the_recording_two_on_time_and_two_late() -> None:
@@ -90,6 +90,10 @@ def test_the_recording_two_on_time_and_two_late() -> None:
     )
     assert "cron" not in overview["aipostit-staging"][2]
     assert "cron 1/1 on time" in overview["monitoring"][2]
+    # A tile says its CronJobs only when one isn't on time (PT-409); its details, always.
+    assert "cron 2/4 on time" in facts(page(), "aipostit-prod")
+    assert not [fact for fact in facts(page(), "monitoring") if fact.startswith("cron")]
+    assert details("monitoring").startswith("CronJobs provenance-canary on time")
     assert (
         "aipostit-purge-invites late last success 2 d ago, next missed, due 25 h ago, "
         "schedule 45 3 * * *"
@@ -136,6 +140,7 @@ def test_the_latest_job_failed_turns_the_tile_alert_until_a_newer_one_succeeds(
         "warn",
         MONITORING.format("Alert", "cron 0/1 on time"),
     )
+    assert facts(page(), "monitoring") == ["cron 0/1 on time"]
     assert "latest Job provenance-canary-manual failed" in details("monitoring")
 
     status._cache = None  # the next refresh
@@ -173,6 +178,7 @@ def test_a_suspended_one_is_not_counted_or_a_problem(cluster: Cluster) -> None:
         "ok",
         MONITORING.format("Healthy", "cron 1 suspended"),
     )
+    assert facts(page(), "monitoring") == []  # suspended is not late: only its details say it
 
 
 def test_the_query_failing_leaves_the_cronjobs_unknown(cluster: Cluster) -> None:
@@ -180,6 +186,7 @@ def test_the_query_failing_leaves_the_cronjobs_unknown(cluster: Cluster) -> None
     model = read()
     assert model["cronjobs"] is None
     assert model["sources"]["cronjobs"]["stale"]
+    assert facts(page(), "argocd") == ["cron unknown"]
     text = page()
     assert "Prometheus's query API has not answered yet: the CronJobs are unknown." in text
     assert tiles(text)["argocd"][::2] == (

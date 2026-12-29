@@ -363,9 +363,10 @@ def _pods(replicas: dict[str, dict[str, int]] | None, namespace: str) -> dict[st
 
 
 def _cron(crons: dict[str, list[dict[str, Any]]] | None, namespace: str) -> dict[str, Any]:
-    """A namespace's CronJobs (app/cronjobs.py; None: unknown): their rows, what its tile
-    says (None: it has none), whether one is late or failed, and whether all are known. A
-    suspended one is left out of the count."""
+    """A namespace's CronJobs (app/cronjobs.py; None: unknown): their rows, what its details
+    say (None: it has none), whether one is late or failed, and whether all are known. A
+    suspended one is left out of the count. `late`: its tile says it, as not all that are
+    counted are on time, or they are unknown (PT-409)."""
     rows = None if crons is None else crons.get(namespace, [])
     counted = [row for row in rows or [] if row["state"] != "suspended"]
     on_time = sum(row["state"] == "on time" for row in counted)
@@ -377,6 +378,7 @@ def _cron(crons: dict[str, list[dict[str, Any]]] | None, namespace: str) -> dict
         "text": "cron unknown"
         if rows is None
         else rows and "cron " + " · ".join(filter(None, parts)),
+        "late": rows is None or on_time != len(counted),
         "problem": any(row["tone"] in ("down", "warn") for row in counted),
         "known": rows is not None and all(row["tone"] != "unknown" for row in counted),
     }
@@ -474,6 +476,19 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         "restarts": mine["restarts"],
         **detail["work"],
     }
+    # What the tile itself says of these: only what isn't normal or is unknown (PT-409). Its
+    # details say the rest.
+    used = ((status["containers"] or {}).get("namespaces", {}).get(ns["name"]) or {}).get("memory")
+    says = {
+        "pods": (counts is None or counts["ready"] != counts["desired"]) and cells["pods"],
+        "targets": bool(rows)
+        and (not targets_known or any(t["health"] != "up" for t in targets))
+        and cells["targets"],
+        "cron": cron["late"] and cells["cron"],
+        "memory": detail["work"]["memory"]
+        if status["containers"] is None or (used and used["used"] >= containers.HIGH)
+        else None,
+    }
     return {
         "detail": detail,
         # The budgets its tile names: the rest are in its details only.
@@ -483,6 +498,7 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         "word": word,
         "tone": tone,
         "cells": cells,
+        "says": says,
         "why": why,
         "problem_ids": problem_ids,
         "other": bool(cells["empty"] or mine["alerting"] or cron["problem"] or spent),
@@ -773,6 +789,7 @@ def overview(
         **_shell(model, status, every),
         "tab": "overview",
         "near": round(NEAR * 100),
+        "high": round(containers.HIGH * 100),
         "verdict": _verdict(tiles, lines),
         "api_problems": [] if past else _problems(namespaces, status, firing, now),
         "namespaces": tiles,

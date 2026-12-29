@@ -8,7 +8,7 @@ still empty), none ready (`none` answers it)."""
 from typing import Any
 
 from tests import test_status
-from tests.test_overview import page, tiles
+from tests.test_overview import facts, page, tiles
 from tests.test_status import Cluster, read
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
@@ -66,6 +66,20 @@ def test_one_short_past_the_grace_period_turns_the_tile_alert(cluster: Cluster) 
         "warn",
         "argocd Platform · Alert · pods 4/5 · alerts 0",
     )
+
+
+def test_a_tile_says_its_pods_only_when_not_all_are_ready(
+    cluster: Cluster,
+) -> None:
+    answer(cluster, "ready", "argocd", 4)  # inside the grace period too
+    text = page()
+    assert facts(text, "argocd") == ["pods 4/5"]
+    assert "pods 7/7" not in facts(text, "monitoring")  # its details say so (PT-409)
+
+
+def test_a_tile_whose_pods_are_unknown_says_so(cluster: Cluster) -> None:
+    cluster.down = {"replicas"}
+    assert facts(page(), "argocd") == ["pods unknown"]
 
 
 def test_a_brief_dip_inside_the_grace_period_shows_in_the_count_only(cluster: Cluster) -> None:

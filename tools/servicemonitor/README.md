@@ -93,8 +93,12 @@ the next, once all of it has been Healthy.
 The Overview tab is the same data at a glance: a tile per namespace that has a
 monitor, a scrape target, a workload or a CronJob (PT-360), the apps' first, marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
 an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy). A tile
-(PT-394) says little: its state in a word, its alerts when there are any, pods ready, targets
-up, CronJobs on time, and its memory as a bar (the container closest to its limit). It names
+(PT-394) says little: its state in a word and only what isn't normal (PT-409), so a tile
+with nothing to say is its name and "Healthy". Its alerts when there are any; its pods when not all are
+ready; its targets when one isn't up; its CronJobs when one counted isn't on time; its
+memory as a bar (the container closest to its limit) at 90% or more (`HIGH` in
+`app/containers.py`); and any of them when it is unknown. Its details say the rest: pods
+ready and memory under Workload, "N/M up" beside Monitors, "N/M on time" beside CronJobs. It names
 an error budget only at 10% left or less (`NEAR` in `app/pages.py`), in plain ink: a budget
 that is spent already makes the tile Alert.
 
@@ -166,12 +170,12 @@ the monitor's own namespace; filtered to a namespace, it also shows the monitors
 it from elsewhere.
 
 A namespace that no monitor is in or scrapes is marked by its pods, containers and CronJobs alone. An
-app's says "no monitor" where its targets would be: a note, never a problem by itself, so
+app's details say "no monitor" under Monitors: a note, never a problem by itself, so
 it isn't in `/api/problems`. The Monitors tab names it in one line under the cards, as a namespace
 with no monitor of its own; its pods, restarts, memory and CronJobs are in its details on the Overview.
 
-Each tile also says its pods ready against
-desired: its Deployments', StatefulSets' and Argo Rollouts' replicas and its CloudNativePG
+Each namespace's details say its pods ready against
+desired, and its tile does when they differ: its Deployments', StatefulSets' and Argo Rollouts' replicas and its CloudNativePG
 databases' instances, from kube-state-metrics and the Rollouts controller in Prometheus
 (four queries, `REPLICAS` in `app/status.py`; Jobs and CronJobs are left out, and so are a
 suspended app's database and a restore drill's scratch one, which has nothing ready while
@@ -211,7 +215,7 @@ cluster's two facts from the same read: how long until its first certificate exp
 full its fullest node's memory is, "?" when unknown. The owner, the alert channel, the
 hostname and the secrets aren't shown: nothing records the first two, and reading the others needs a wider role.
 
-A namespace with CronJobs also says "cron S/N on time", and its details
+A namespace with CronJobs says "S/N on time" beside CronJobs in its details (and "cron S/N on time" on its tile when one isn't), and its details
 list each one: its state, last success, next run, schedule and a latest Job that failed (the Monitors tab leaves them to the Overview, PT-404; `app/cronjobs.py`, six
 kube-state-metrics queries and the platform's sleep signal; no Kubernetes API call). One is late when its last success is
 older than two schedule intervals (worked out from its schedule), and failed when its
