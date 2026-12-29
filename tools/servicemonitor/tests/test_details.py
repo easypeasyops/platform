@@ -560,6 +560,25 @@ def test_the_overview_s_tiles_are_grouped_under_their_argo_cd_project(cluster: C
     assert "Argo CD projects unknown" not in text
 
 
+def test_a_project_with_an_app_s_namespace_comes_first_and_a_missing_label_is_unknown() -> None:
+    def tile(name: str, owner: str) -> dict[str, str]:
+        return {"name": name, "owner": owner}
+
+    def into(project: str) -> dict[str, list[dict[str, str]]]:
+        return {"applications": [{"project": project}]}
+
+    found = {"a": into("zeta"), "b": into("zeta"), "c": into("alpha"), "d": into("")}
+    groups = pages._projects(
+        [tile("a", "app"), tile("b", "platform"), tile("c", "platform"), tile("d", "platform")],
+        {"namespaces": found},
+    )["groups"]
+    assert [(g["title"], g["owner"], g["link"] is not None) for g in groups] == [
+        ("zeta", None, True),  # mixed owners: no tag, and still before the platform's
+        ("alpha", "platform", True),
+        ("Project unknown", "platform", False),
+    ]
+
+
 def test_with_argo_cd_s_metrics_unknown_the_tiles_are_under_apps_and_platform(
     cluster: Cluster,
 ) -> None:

@@ -785,7 +785,8 @@ def overview(
 def _projects(tiles: list[dict[str, Any]], profiles: dict[str, Any] | None) -> dict[str, Any]:
     """The Overview's tiles in groups (PT-407): one per Argo CD project, an app's first, by
     name, then the namespaces no Application deploys into. A namespace is in the project
-    with the most Applications deploying into it (argocd: platform, not apps). `known`
+    with the most Applications deploying into it (argocd: platform, not apps), and one whose
+    Applications name no project is under "Project unknown", not "No Argo CD project". `known`
     False: Prometheus didn't answer or has no Argo CD metrics, so the groups are the two the
     page knows by itself, apps and platform: no namespace is said to have no project."""
     found = None if profiles is None else profiles["namespaces"]
@@ -793,10 +794,12 @@ def _projects(tiles: list[dict[str, Any]], profiles: dict[str, Any] | None) -> d
     groups: dict[str | None, list[dict[str, Any]]] = {}
     for tile in tiles:
         if found is not None and known:
+            # "": an Application deploys there and its project label is missing, so unknown.
             count = Counter(
                 a["project"] for a in found.get(tile["name"], {}).get("applications", [])
             )
-            count.pop("", None)  # an Application whose project label is missing
+            if len(count) > 1:
+                count.pop("", None)
             project = min(count, key=lambda p: (-count[p], p), default=None)
         else:
             project = {"app": "Apps", "platform": "Platform"}[tile["owner"]]
@@ -807,7 +810,8 @@ def _projects(tiles: list[dict[str, Any]], profiles: dict[str, Any] | None) -> d
         made.append(
             {
                 "name": project if known else None,
-                "title": "No Argo CD project" if project is None else project,
+                "title": "No Argo CD project" if project is None else project or "Project unknown",
+                "app": "app" in owners,
                 "owner": owners.pop() if len(owners) == 1 else None,
                 "link": f"{ARGOCD}/settings/projects/{quote(project)}"
                 if known and project
@@ -815,7 +819,7 @@ def _projects(tiles: list[dict[str, Any]], profiles: dict[str, Any] | None) -> d
                 "namespaces": mine,
             }
         )
-    made.sort(key=lambda g: (known and g["name"] is None, g["owner"] != "app", g["title"]))
+    made.sort(key=lambda g: (known and not g["name"], not g["app"], g["title"]))
     return {"known": known, "groups": made}
 
 
