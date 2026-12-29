@@ -1349,6 +1349,60 @@
       "evidence": "4.5 holds. No scheduled GKE or EKS run had started by 12:06 on Monday 2026-12-28, six hours after its cron time, so 5 still waits for a green one. New: the root chart can render platform-bootstrap itself, so a change to it would land on merge (PT-352, 1 of 2). Argo CD and Grafana can sign people in through GitHub, with the admin logins kept for break glass (PT-382). Two more false failures after a laptop sleep are gone: the bootstrap check's and the provenance canary's deadlines no longer count sleep (PT-374, PT-357). The ztest reaper and the on-call check have new tests, and a drill's ticket is labelled drill, not incident (PT-384).",
       "gaps": "Partly fixed: platform-bootstrap through Argo CD is merged but off (selfManaged: false), so a changed one still lands at a cluster.sh up by hand. Partly fixed: the GitHub login is merged but off by default, so people still use the admin logins. Open: a foundation change is still applied by hand, and one waits now (issue 1151). The Slack drill is not yet green on a scheduled run. Unchanged: the platform and decoy drills run from launchd on the laptop, so on kind only.",
       "next": "Switch platform-bootstrap to self-managed (PT-352, 2 of 2), so the last hand step in the deploy path goes."
+    },
+    {
+      "week": "2026-12-29",
+      "commit": "e525886",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "5 holds. No change to the rules since 2026-12-28. New: Headlamp's chart is pinned by version and digest like the other charts, and Renovate moves it (PT-408). The Argo CD, Argo Rollouts, cert-manager, Envoy Gateway, AWS Load Balancer Controller and log and trace collector charts moved by Renovate PRs. In Monday's scheduled GKE run the admission checks that ran still refused an image off the allowlist and one with no release provenance.",
+      "gaps": "Unchanged, checked on main: GitHub's security alerts are off on this repo, so no bot opens a security fix ahead of the week's wait. An app release that adds a clean new package still passes with no review. In kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. Version-only minor and patch bumps merge on a green ci with no review. New: the scheduled EKS run of 2026-12-28 made no cluster, so nothing was refused there that day.",
+      "next": "Make an app release that adds any package wait for review, as a dependency PR that adds one already does."
+    },
+    {
+      "week": "2026-12-29",
+      "commit": "e525886",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "4.5 holds. Monday's scheduled run started at 15:30 on 2026-12-28 and was red on both clouds: on GKE the upgrade drill left staging unanswered for 42 seconds against a limit of 30, and the steps after it were skipped; on EKS the run couldn't assume its AWS role and made no cluster. So 5 still waits for a green one. New: a chaos drill made up right after the cluster starts waits up to 15 minutes for it to settle, and a week with no completed drill raises ChaosDrillMissed, with rule tests (PT-390). Grafana's rollout no longer hangs on its volume on a two-node cluster (PT-391). The backup copy's bucket is applied (issue 1151 closed) and PT-350 is Done.",
+      "gaps": "New: the upgrade drill is red on GKE in every run since 2026-12-28, the scheduled one included, and was red on EKS in both hand runs that day; the node and restore drills were skipped after it. Partly fixed: the backup copy's bucket exists, but the copy stays off until its keys are loaded by hand, so the backups can still be on the laptop's disk only. Unchanged: Argo CD's application controller stays one replica. Every app's database shares one bucket identity; prod is one kind node.",
+      "next": "Get the upgrade drill under 30 seconds on both clouds, so a scheduled run reaches the node and restore drills."
+    },
+    {
+      "week": "2026-12-29",
+      "commit": "e525886",
+      "axis": "Observability",
+      "score": 4.5,
+      "evidence": "4.5 holds. Monday's scheduled run started at 15:30 on 2026-12-28 and was red on both clouds: on GKE the upgrade drill left staging unanswered for 42 seconds against a limit of 30, and the steps after it were skipped; on EKS the run couldn't assume its AWS role and made no cluster. So 5 still waits for a green one. Fixed: Prometheus keeps 30 days, the SLO rules' window, so a 30-day budget is counted over 30 days (PT-393, Done). New: Grafana has a Logs dashboard, a namespace's lines by level and its error lines by message (PT-392), and a CI dashboard that reads a workflow's runs from GitHub as a read-only GitHub App, off by default (PT-397). servicemonitor's Overview shows each namespace as a tile with its details, its 5xx answers by route and its profile (PT-394, PT-401). A week with no chaos drill is an alert (PT-390).",
+      "gaps": "New: on the push run of 2026-12-29 (a2ead67) all three alert steps failed on EKS: the Watchdog, a real fault's alert and the refused Slack send; they had passed on 2026-12-27. On the scheduled GKE run they were skipped after the upgrade drill failed. Partly fixed: the 30-day budget has less than 30 days of data until 2027-01-17, and again after a fresh volume. Open: the refused-Slack-send step still hasn't passed on a scheduled run. Unchanged: traces are off on the laptop cluster.",
+      "next": "Find why the three alert steps failed on EKS, then get them green on a scheduled run."
+    },
+    {
+      "week": "2026-12-29",
+      "commit": "e525886",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "4.5 holds. Monday's scheduled run started at 15:30 on 2026-12-28 and was red on both clouds: on GKE the upgrade drill left staging unanswered for 42 seconds against a limit of 30, and the steps after it were skipped; on EKS the run couldn't assume its AWS role and made no cluster. So 5 still waits for a green one. Fixed: the cluster alone posts staging's deploy status, from a CronJob with an hour's token; the laptop's launchd poster and its script are gone (PT-353). New: on Wednesdays and Fridays a slot starts a GKE run if what it installs changed since the last one, so such a merge has a run within 3 days (PT-351), with tests. The chaos and on-call drills each report a week they missed (PT-390, PT-385).",
+      "gaps": "New: the upgrade drill from the last green scheduled commit (c614e02) fails on GKE in every run since 2026-12-28, so an upgrade of a live cluster isn't proven on main today. No slot has started a run on its own schedule yet, and a slot's run is a dispatch, not a scheduled run. Partly fixed: the status poster is on only where the App's key is loaded by hand. Unchanged: a PR can't run the GKE or EKS run, so the node and upgrade drills are proven only after the merge.",
+      "next": "Get the upgrade drill green on both clouds; then the canary drill can run on a scheduled run."
+    },
+    {
+      "week": "2026-12-29",
+      "commit": "e525886",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "4.5 holds. Monday's scheduled run started at 15:30 on 2026-12-28 and was red on both clouds: on GKE the upgrade drill left staging unanswered for 42 seconds against a limit of 30, and the steps after it were skipped; on EKS the run couldn't assume its AWS role and made no cluster. So 5 still waits for a green one. The Onboard and Remove jobs passed on the scheduled GKE run, through GitHub and Slack; the new app's first deploy was skipped after the upgrade drill failed. New: new-app.py keeps the end of each failed CI job when a PR won't merge (PT-396). Headlamp shows the laptop cluster's objects in a browser, read-only (PT-408). servicemonitor's Overview groups namespaces by Argo CD project and links each profile's rows to Argo CD (PT-405 to PT-410).",
+      "gaps": "Partly fixed: onboarding ran on a scheduled GKE run, but the run was red and the app's first deploy was skipped; EKS made no cluster. New: the Onboard job failed on GKE in both hand runs of 2026-12-28 (new-app.py's staging PR). Headlamp has no login, so it is kind only and off on the clouds. Unchanged: the GitHub login is off until both OAuth apps are loaded by hand, and a cloud run has only the shared admin login.",
+      "next": "Get the GitHub and Slack onboarding, with the app's first deploy, green on a scheduled run on both clouds."
+    },
+    {
+      "week": "2026-12-29",
+      "commit": "e525886",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "4.5 holds. Monday's scheduled run started at 15:30 on 2026-12-28 and was red on both clouds: on GKE the upgrade drill left staging unanswered for 42 seconds against a limit of 30, and the steps after it were skipped; on EKS the run couldn't assume its AWS role and made no cluster. So 5 still waits for a green one. New: a weekly on-call drill missed while the laptop is off runs at the next chance, and a week with no drill is reported (PT-385), with tests. The GKE slots run with no hand step (PT-351). scripts/release-servicemonitor.sh runs servicemonitor's release from the version PR to the ops rollout, and the guard hook asks before it pushes a tag. The laptop's staging-status launchd job is gone (PT-353). The foundation change that waited is applied (issue 1151 closed).",
+      "gaps": "Unchanged, checked on main: platform-bootstrap through Argo CD is merged but off (selfManaged: false), so a changed one still lands at a cluster.sh up by hand (PT-352 In Progress). The keys of the status poster, the backup copy, the GitHub login and Grafana's GitHub App are each loaded by hand. A foundation change is still applied by hand. The on-call check and drill run from launchd on the laptop, so on kind only. New: the scheduled EKS run couldn't assume its AWS role, and both clouds' red-run issues are open (1177, 1179).",
+      "next": "Switch platform-bootstrap to self-managed (PT-352, 2 of 2), so the last hand step in the deploy path goes."
     }
   ],
   "meta": [
