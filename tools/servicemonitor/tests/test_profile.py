@@ -99,7 +99,7 @@ def test_a_namespace_s_profile_has_what_prometheus_knows_of_it() -> None:
         "connections": 3.0,
         "lag": 0.0,
         "created": 1796972152.0,
-        "line": [0.0, 0.0],
+        "line": [[0.0, 0.0], [1.0, 0.0]],
         "applications": [
             {
                 "name": "shortly-prod",
@@ -113,7 +113,7 @@ def test_a_namespace_s_profile_has_what_prometheus_knows_of_it() -> None:
     }
 
 
-def test_a_namespace_with_no_requests_has_a_rate_of_zero_and_no_speed() -> None:
+def test_a_namespace_with_no_requests_in_the_hour_has_no_speed() -> None:
     mine = read()["namespaces"]["shortly-prod"]
     assert mine["rate"] == 0
     assert "half" not in mine and "most" not in mine  # NaN: never 0 ms
@@ -122,7 +122,8 @@ def test_a_namespace_with_no_requests_has_a_rate_of_zero_and_no_speed() -> None:
 def test_a_namespace_with_requests_has_their_speed_and_the_day_s_line() -> None:
     mine = read()["namespaces"]["servicemonitor-ops"]
     assert (mine["rate"], mine["half"], mine["most"]) == (4.2, 0.038, 0.703)
-    assert mine["line"] == [1.5, 4.2]  # a step with no answer is left out, not drawn as 0
+    # A step with no answer is left out, and the others keep their times to be placed by.
+    assert mine["line"] == [[0.0, 1.5], [2.0, 4.2]]
 
 
 def test_what_a_namespace_has_no_series_for_is_left_out_not_zero() -> None:
@@ -149,11 +150,22 @@ def test_it_is_sixteen_queries_and_a_second_load_within_the_ttl_asks_none(
     assert prometheus.asked == 16
 
 
-def test_prometheus_not_answering_is_unknown_and_asked_again(prometheus: Prometheus) -> None:
-    del prometheus.answers[profile.LINE]  # the stand-in raises: no answer
-    assert read() is None
-    prometheus.answers[profile.LINE] = ANSWERS[profile.LINE]
+def test_prometheus_not_answering_is_unknown_and_asked_again(
+    monkeypatch: pytest.MonkeyPatch, prometheus: Prometheus
+) -> None:
     assert read() is not None
+    down = httpx.MockTransport(lambda request: httpx.Response(503))
+    monkeypatch.setattr(monitors, "transport", down)
+    monkeypatch.setattr(profile, "_cache", None)
+    assert read() is None
+    assert profile._cache is None  # a failure is retried on the next load
+    monkeypatch.setattr(monitors, "transport", httpx.MockTransport(prometheus))
+    assert read() is not None
+
+
+def test_an_answer_that_is_not_prometheus_s_is_unknown(prometheus: Prometheus) -> None:
+    prometheus.answers[profile.IMAGES] = vector((PROD, 3))  # no image_id
+    assert read() is None
 
 
 def test_a_past_moment_is_asked_at_that_time_and_not_kept(prometheus: Prometheus) -> None:

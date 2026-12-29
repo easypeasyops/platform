@@ -6,15 +6,18 @@ connections and replication lag; when it was created; the Argo CD Applications t
 into it; and the image digests its `app` containers run. Beside them two facts about the
 whole cluster: when the first certificate expires and how full the fullest node's memory is.
 
-The requests are app/failed.py's: the apps' own, without the probes and the scrape. A
-namespace that answered no request has a rate of 0 and no speed, since a quantile of nothing
-is NaN: the page says "no requests", never 0 ms. A fact a namespace has no series for is
+The requests are app/failed.py's: the apps' own, without the probes and the scrape. The
+rate is the last 5 minutes', the speed the last hour's, so a namespace quiet for a while has
+a rate of 0 and still a speed. One that answered no request in the hour has no speed, since
+a quantile of nothing is NaN: the page says "no requests" where `half` is missing, never
+0 ms. The day's line keeps each step's time: a laptop asleep leaves steps out, and the page
+must not draw the rest as one unbroken day. A fact a namespace has no series for is
 left out, which the page says as nothing there, not as zero.
 
 Read like app/failed.py: every TTL at most while Prometheus answers and an Overview is open;
 a load after a failed read, and every `?at=` load, asks again. 16 instant queries, each
 answering for every namespace at once; the day's line is one of them (a subquery of 48
-steps). Every series is one Prometheus already scrapes: no rule and no scrape is added.
+half-hour steps). Every series is one Prometheus already scrapes: no rule and no scrape is added.
 """
 
 import asyncio
@@ -38,7 +41,12 @@ NUMBERS = {  # each answers one number per namespace
     "half": _SECONDS.format(0.5),
     "most": _SECONDS.format(0.99),
     "cpu": 'sum by (namespace) (rate(container_cpu_usage_seconds_total{container!=""}[5m]))',
-    "cpu_requested": 'sum by (namespace) (kube_pod_container_resource_requests{resource="cpu"})',
+    # Of the pods that run: a finished Job's pod still has its requests' series.
+    "cpu_requested": (
+        'sum by (namespace) (kube_pod_container_resource_requests{resource="cpu"} '
+        "* on (namespace, pod) group_left () "
+        'max by (namespace, pod) (kube_pod_status_phase{phase="Running"} == 1))'
+    ),
     "scale_min": "sum by (namespace) (kube_horizontalpodautoscaler_spec_min_replicas)",
     "scale_max": "sum by (namespace) (kube_horizontalpodautoscaler_spec_max_replicas)",
     "disruptions": ("min by (namespace) (kube_poddisruptionbudget_status_pod_disruptions_allowed)"),
@@ -46,14 +54,14 @@ NUMBERS = {  # each answers one number per namespace
     "lag": "max by (namespace) (cnpg_pg_replication_lag)",
     "created": "max by (namespace) (kube_namespace_created)",
 }
-STEPS = 48
 LINE = f"(sum by (namespace) (rate({_REQUESTS}[30m])) * 60)[24h:30m]"  # requests a minute
 APPLICATIONS = (
     "max by (dest_namespace, name, project, repo, sync_status, health_status) (argocd_app_info)"
 )
 IMAGES = environments.IMAGES
 CLUSTER = {
-    "certificate": "min(certmanager_certificate_expiration_timestamp_seconds) - time()",
+    # A Certificate not issued yet reports 0, as the platform's alert rule knows.
+    "certificate": "min(certmanager_certificate_expiration_timestamp_seconds > 0) - time()",
     "memory": "max(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
 }
 
@@ -69,8 +77,8 @@ def shape(
     numbers: dict[str, Any], line: Any, applications: Any, images: Any, cluster: dict[str, Any]
 ) -> dict[str, Any]:
     """`namespaces`: per namespace any query names, the NUMBERS it has one for, `line` (its
-    requests a minute at each step Prometheus has, oldest first), `applications` (the Argo CD
-    Applications that deploy into it: name, project, repo, sync and health, by name) and
+    requests a minute as `[when, how many]` for each step Prometheus has, oldest first),
+    `applications` (the Argo CD Applications that deploy into it: name, project, repo, sync and health, by name) and
     `images` (the digests its app containers run). `cluster`: CLUSTER's numbers, None
     where there is no series. The arguments are the queries' answers."""
     found: dict[str, dict[str, Any]] = {}
@@ -85,7 +93,11 @@ def shape(
             if value is not None:
                 namespace(series)[key] = value
     for series in line["result"]:
-        points = [n for n in map(_number, series["values"]) if n is not None]
+        points = [
+            [float(when), value]
+            for when, raw in series["values"]
+            if (value := _number([when, raw])) is not None
+        ]
         if points:
             namespace(series)["line"] = points
     for series in applications["result"]:
