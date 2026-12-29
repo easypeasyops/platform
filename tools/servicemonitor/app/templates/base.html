@@ -255,8 +255,10 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 .history { padding: 8px 12px; display: grid; gap: 4px }
 .lane { display: grid; grid-template-columns: 130px minmax(0, 1fr) 70px; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-2) }
 .lane .error { color: var(--down-ink) }
-.cells { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px }
-.cell { height: 18px; line-height: 18px; box-sizing: border-box; border-radius: 2px; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; overflow: hidden; font-size: 12px; font-weight: 700; color: var(--square-mark); background: var(--border) }
+/* A bar per hour (PT-394): as tall as its number against the lane's highest, on a cell's
+   own height, so an hour with one and an hour with twenty no longer look alike. */
+.cells { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; align-items: end; height: 36px }
+.cell { height: calc(18px + 18px * var(--h, 0)); line-height: 18px; box-sizing: border-box; border-radius: 2px; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; overflow: hidden; font-size: 12px; font-weight: 700; color: var(--square-mark); background: var(--border) }
 /* A number wider than its cell wraps under this, out of sight: its colour and text stay. */
 .cell::before { content: ""; height: 100% }
 .cell.h-down.l1 { background: var(--down-dot) } .cell.h-down.l2 { background: var(--down-2) }
@@ -265,7 +267,7 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 .cell.h-deploys.agent { outline: 2px dashed var(--warn-dot); outline-offset: -2px }
 .lane-note { margin: 2px 0 0; font-size: 12px; color: var(--muted) }
 .cell.h-deploys:focus { position: relative; overflow: visible }
-.cell.h-deploys:focus > .sr { clip-path: none; width: max-content; max-width: 320px; height: auto; top: 22px; left: 0; z-index: 1; padding: 4px 6px; white-space: normal; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 4px }
+.cell.h-deploys:focus > .sr { clip-path: none; width: max-content; max-width: 320px; height: auto; top: calc(100% + 4px); left: 0; z-index: 1; padding: 4px 6px; white-space: normal; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 4px }
 .cell.h-deploys:nth-child(n+13):focus > .sr { left: auto; right: 0 }
 .cell.lnone { background: none; border: 1px dashed var(--border-strong) }
 .axis > :last-child { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted) }
