@@ -63,6 +63,8 @@ def test_changing_the_cluster_or_mains_history_is_refused(command: str) -> None:
         "git push origin main",
         "scripts/cluster.sh up",
         "bash scripts/cluster.sh down",
+        "scripts/release-servicemonitor.sh 0.22.1 notes.md",
+        "bash scripts/release-servicemonitor.sh 0.22.1 notes.md --after 1213",
         "kind delete cluster --name shortly",
     ],
 )
