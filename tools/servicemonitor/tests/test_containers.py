@@ -5,7 +5,6 @@ other cases are that recording with argocd's answers edited here: a crash loop, 
 inside and outside the hour, high memory, the node just booted, the queries failing."""
 
 import json
-import re
 from typing import Any
 
 import pytest
@@ -13,7 +12,6 @@ import pytest
 from app import containers
 from tests import test_status
 from tests.test_overview import page, tiles
-from tests.test_replicas import groups
 from tests.test_status import FIXTURES, Cluster, read
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
@@ -54,9 +52,6 @@ def test_no_restarts_says_so_with_the_memory_closest_to_its_limit() -> None:
         "ok",
         ARGOCD.format("restarts 0 in 1 h · memory 49% of limit"),
     )
-    assert groups(page("/monitors"))["argocd"] == (
-        "Platform pods 5/5 ready restarts 0 in 1 h · memory 49% of limit 4 monitors"
-    )
 
 
 def test_a_crash_loop_turns_the_tile_alert(cluster: Cluster) -> None:
@@ -65,11 +60,6 @@ def test_a_crash_loop_turns_the_tile_alert(cluster: Cluster) -> None:
         "warn",
         ARGOCD.format("restarts 6 in 1 h · memory 49% of limit").replace("Healthy", "Alert"),
     )
-    text = page("/monitors")
-    assert groups(text)["argocd"] == (
-        "Platform pods 5/5 ready restarts 6 in 1 h · memory 49% of limit · Alert 4 monitors"
-    )
-    assert '<span class="pill warn">restarts 6' in text
 
 
 def test_an_oom_kill_in_the_hour_turns_the_tile_alert(cluster: Cluster) -> None:
@@ -143,7 +133,6 @@ def test_the_queries_never_answering_leave_the_tile_unknown_never_healthy(
         "unknown",
         ARGOCD.format("restarts unknown · memory unknown").replace("Healthy", "Unknown"),
     )
-    assert re.search(r'<span class="pill unknown">restarts unknown</span>', page("/monitors"))
 
 
 def test_the_queries_failing_keep_the_last_answer_and_say_since_when(

@@ -2,11 +2,13 @@
 recordings as the Overview: twelve hold pods and no monitor, deploybot-ops among them, an app's
 (labelled here: the namespaces' recording leaves it out)."""
 
+import re
+
 import pytest
 
 from app import cronjobs, monitors, status
-from tests import test_cronjobs, test_replicas, test_status
-from tests.test_overview import page, text_of, tiles
+from tests import test_cronjobs, test_pages, test_replicas, test_status
+from tests.test_overview import page, tiles
 from tests.test_problems import by_kind, problems
 from tests.test_status import Cluster
 
@@ -81,14 +83,23 @@ def test_an_alert_in_it_is_counted_and_unknown_alerts_are_never_healthy(
     assert tiles(page())["deploybot-ops"][0] == "unknown"
 
 
-def test_its_link_opens_a_group_on_the_monitors_tab_with_its_cronjobs(cluster: Cluster) -> None:
+def bare(url: str) -> list[str]:
+    """The namespaces the Monitors tab names as having no monitor of their own."""
+    line = re.findall(r"No monitor of its own.*?</p>", page(url), re.S)
+    return re.findall(r'href="/#d-(.*?)"', line[0]) if line else []
+
+
+def test_the_monitors_tab_names_it_in_one_line_and_its_details_have_its_cronjobs(
+    cluster: Cluster,
+) -> None:
     failed_drill(cluster)
-    text = page(tiles(page())["restore-drill"][1])
-    assert test_replicas.groups(text) == {"restore-drill": "Platform no monitor of its own"}
-    assert "latest Job drill-1 failed" in text_of(text)
-    assert "deploybot-ops" in test_replicas.groups(page("/apps/deploybot"))
-    assert "deploybot-ops" not in test_replicas.groups(page("/monitors?show=problems"))
-    assert "deploybot-ops" not in test_replicas.groups(page("/monitors?show=platform"))
+    assert "latest Job drill-1 failed" in test_cronjobs.details("restore-drill")
+    assert bare("/monitors?q=restore-drill") == ["restore-drill"]
+    assert test_pages.groups(page("/monitors?q=restore-drill")) == []
+    assert bare("/apps/deploybot") == ["deploybot-ops"]
+    assert "deploybot-ops" in bare("/monitors")
+    assert bare("/monitors?show=problems") == []
+    assert "deploybot-ops" not in bare("/monitors?show=platform")
 
 
 def test_kubernetes_never_answering_still_shows_no_row(cluster: Cluster) -> None:

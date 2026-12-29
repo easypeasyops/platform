@@ -67,6 +67,13 @@ def states(namespace: str) -> dict[str, str]:
     return {c["name"]: c["state"] for c in read()["cronjobs"][namespace]}
 
 
+def details(namespace: str) -> str:
+    """The CronJobs part of a namespace's details on the Overview, as text."""
+    text = page()
+    part = text[text.index(f'id="d-{namespace}"') :].split("<h4>CronJobs</h4>")[1]
+    return "CronJobs " + text_of(part.split("</div>")[0])
+
+
 def test_the_recording_two_on_time_and_two_late() -> None:
     model = read()["cronjobs"]
     assert set(model) == {"aipostit-prod", "monitoring"}  # aipostit-staging has none
@@ -83,9 +90,13 @@ def test_the_recording_two_on_time_and_two_late() -> None:
     )
     assert "cron" not in overview["aipostit-staging"][2]
     assert "cron 1/1 on time" in overview["monitoring"][2]
-    shown = text_of(page("/monitors?q=aipostit-prod"))
-    assert "aipostit-purge-invites late 2 d ago missed, due 25 h ago 45 3 * * *" in shown
-    assert "CronJob" not in text_of(page("/monitors?q=aipostit-staging"))
+    assert (
+        "aipostit-purge-invites late last success 2 d ago, next missed, due 25 h ago, "
+        "schedule 45 3 * * *"
+    ) in details("aipostit-prod")
+    assert details("aipostit-staging") == "CronJobs none"
+    # The Monitors tab leaves them to the Overview's details (PT-404).
+    assert "CronJob" not in text_of(page("/monitors?q=aipostit-prod")).split("A square is")[0]
 
 
 def test_on_time_within_two_intervals(cluster: Cluster) -> None:
@@ -125,7 +136,7 @@ def test_the_latest_job_failed_turns_the_tile_alert_until_a_newer_one_succeeds(
         "warn",
         MONITORING.format("Alert", "cron 0/1 on time"),
     )
-    assert "latest Job provenance-canary-manual failed" in text_of(page("/monitors?q=monitoring"))
+    assert "latest Job provenance-canary-manual failed" in details("monitoring")
 
     status._cache = None  # the next refresh
     job(cluster, CANARY, "provenance-canary-29916345", NOW - 30, failed=False)
@@ -175,7 +186,7 @@ def test_the_query_failing_leaves_the_cronjobs_unknown(cluster: Cluster) -> None
         "unknown",
         "argocd Platform · Unknown · pods 5/5 · cron unknown · alerts 0",
     )
-    assert "CronJobs unknown" in page("/monitors?q=aipostit-prod")
+    assert details("aipostit-prod") == "CronJobs unknown: Prometheus has not answered"
 
 
 @pytest.mark.parametrize(

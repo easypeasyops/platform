@@ -102,7 +102,6 @@ main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12p
 .empty { background: var(--surface); border: 1px dashed var(--border-strong); border-radius: 8px; padding: 14px; text-align: center; color: var(--muted) }
 .empty strong { display: block; color: var(--ink); margin-bottom: 4px }
 .scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px }
-.head { padding-block: 5px; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--muted); background: var(--head) }
 .group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 0; padding: 4px 12px; background: var(--group); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 400; color: var(--muted) }
 .group .mono { font-weight: 600; color: var(--ink) }
 .tag { font-size: 12px; font-weight: 600; border-radius: 4px; padding: 1px 8px; color: var(--platform-ink); background: var(--platform-bg) }
@@ -129,11 +128,8 @@ a.alert.dim, a.alert.dim:hover { font-weight: 400; color: var(--muted); backgrou
 .bar { height: 4px; border-radius: 3px; overflow: hidden; background: var(--border) }
 .bar span { display: block; height: 100%; background: var(--link) }
 .links { display: flex; flex-wrap: wrap; gap: 2px 10px }
-.targets { margin: 0 12px 6px 28px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--surface); font-size: 12px; color: var(--ink-2) }
-.target { display: grid; grid-template-columns: minmax(260px, 2fr) 70px 90px 80px minmax(260px, 3fr); gap: 10px; padding: 3px 10px; align-items: start; border-bottom: 1px solid var(--border-soft) }
-.target.head { align-items: center }
-.target .mono { color: var(--ink); overflow-wrap: anywhere }
-.target .error { color: var(--down-ink) }
+.mdetail .target .mono { color: var(--ink); overflow-wrap: anywhere }
+.mdetail .target .error { color: var(--down-ink) }
 /* The Monitors tab (PT-404): a card per namespace, a tile per monitor, and one panel for the
    monitor picked, which stays where it is and the size it is whichever that is. */
 .mon { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 10px; align-items: start }
@@ -159,13 +155,11 @@ html:not(.js) .mpanel .mdetail:target, .mpanel .mdetail.open { display: grid; ga
 .mdetail h3 { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 16px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere }
 .mdetail h3 .pill { font-size: 12px } .mdetail > p { margin: 0 }
 .mdetail .part { overflow: visible; max-height: none } .mdetail .part h4 { position: static } .mdetail .part h4:not(:first-child) { margin-top: 8px }
-.mdetail .target { grid-template-columns: 10px minmax(0, 1fr) auto; gap: 1px 8px; padding: 3px 0; align-items: center }
+.mdetail .target { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 1px 8px; padding: 3px 0; align-items: center; border-bottom: 1px solid var(--border-soft) }
 .mdetail .target:last-child { border-bottom: 0 }
 .mdetail .target .note, .mdetail .target .error { grid-column: 2 / -1 }
 .mdetail .part dd { display: block; font-weight: 400; overflow-wrap: anywhere }
-.legend { margin: 0 }
-/* A namespace's cron table (until 2 of 2 takes it off this tab): scrolled, never cut. */
-.card .targets { margin: 6px 8px 0; overflow-x: auto } .card .target { min-width: 780px }
+.legend, .bare { margin: 0 } .bare { font-size: 12px; color: var(--muted) }
 @media (max-width: 1100px) { .mon { grid-template-columns: minmax(0, 1fr) } .mpanel { position: static; height: 440px } }
 /* The Overview tab. */
 h2.title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink) }
