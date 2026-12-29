@@ -2,6 +2,7 @@
 (tests/test_status.py), changed the same way: one thing per test."""
 
 import html
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -34,35 +35,68 @@ def text_of(markup: str) -> str:
 
 
 def rows(text: str) -> dict[str, str]:
-    """Each namespace's row of the table, by its name."""
-    found = re.findall(r'<tr class="ns \w+">.*?</tr>', text, re.S)
-    return {re.findall(r'href=".*?">(.*?)</a>', row)[0]: row for row in found}
+    """Each namespace's tile and the details it opens, by its name."""
+    found = {}
+    for tile in re.findall(r'<li><a class="tile \w+".*?</a></li>', text, re.S):
+        name = re.findall(r'href="#d-(.*?)"', tile)[0]
+        detail = rf'<section class="detail \w+" id="d-{re.escape(name)}".*?</section>'
+        found[name] = tile + re.findall(detail, text, re.S)[0]
+    return found
 
 
-# The recording's namespaces with a monitor, in the table's order; the ones without are
+# The recording's namespaces with a monitor, in the tiles' order; the ones without are
 # tests/test_unmonitored.py's.
 MONITORED = ["aipostit-prod", "aipostit-staging", "argocd", "monitoring"]
 
-# The table's columns, as each cell is said: its column's name, then what it says.
-COLUMNS = ("", "", "", "pods", "restarts", "memory", "cron", "alerts", "SLO")
-
 
 def tiles(text: str) -> dict[str, tuple[str, str, str]]:
-    """Each namespace's row: its class, where its name links to, and what its cells say,
-    each but the first three after its column's name, the squares and an empty cell left
-    out: "argocd Platform · Healthy · pods 5/5 · alerts 0"."""
+    """Each namespace: its tile's class, where its details' monitors link goes, and what
+    its tile and details say, one fact after another and one left out when it has nothing
+    to say: "argocd Platform · Healthy · 4/4 up · pods 5/5 · alerts 0". The targets, pods
+    and CronJobs are the tile's; the restarts, memory, alerts and lowest budget (SLO) its
+    details'."""
     found = {}
     for name, row in rows(text).items():
-        tone, href = re.findall(
-            r'<tr class="ns (\w+)">\n<th scope="row"><a class="mono" href="(.*?)">', row
-        )[0]
-        cells = re.findall(
-            r"<t[hd][^>]*>(.*?)</t[hd]>", re.sub(r'<span class="sq">.*?</span> ', "", row), re.S
+        tile, detail = row.split("</a></li>")
+
+        def fact(start: str, tile: str = tile) -> str | None:
+            facts = re.findall(
+                r"<span(?: class=\"[\w ]+\")?>([^<]*)</span>", tile.split("facts")[1]
+            )
+            return next((f for f in facts if f.startswith(start)), None)
+
+        def said(part: str, detail: str = detail) -> str | None:
+            found = re.findall(
+                rf"<dt>{part}</dt><dd>(.*?)(?: <span class=\"bar\".*?)?</dd>", detail
+            )
+            return f"{part} {found[0]}" if found else None
+
+        owner = re.findall(r'<h3 class="owner">(\w+?)s?</h3>', text[: text.index(tile)])[-1]
+        empty = re.findall(r'<span class="error">(.*?)</span>', tile)
+        targets = fact("targets ") or fact("no monitor")
+        budgets = [int(left) for left in re.findall(r"<b>(-?\d+)%</b>", detail)]
+        slo = (
+            "SLO unknown"
+            if "<h4>Error budget left" in detail
+            and re.search(r"Error budget left.*?</h4>\n<p class=\"none\">unknown", detail)
+            else f"SLO {min(budgets)}%"
+            if budgets
+            else None
         )
-        said = [
-            f"{column} {text_of(cell)}".strip() for column, cell in zip(COLUMNS, cells, strict=True)
+        facts = [
+            f"{name} {owner}",
+            text_of(re.findall(r'<span class="pill \w+">(.*?)</span>', tile)[0]),
+            targets and " ".join([targets.removeprefix("targets "), *empty]),
+            fact("pods "),
+            said("restarts"),
+            said("memory"),
+            fact("cron "),
+            "alerts " + re.findall(r'<h4>Alerts firing <span class="sub">(.*?)</span>', detail)[0],
+            slo,
         ]
-        found[name] = (tone, href, " · ".join(cell for cell in said if not cell.endswith("—")))
+        tone = re.findall(r'<a class="tile (\w+)"', tile)[0]
+        href = re.findall(r'<a href="([^"]*)">All its monitors</a>', detail)[0]
+        found[name] = (tone, href, " · ".join(f for f in facts if f))
     return found
 
 
@@ -130,9 +164,9 @@ def test_the_side_bar_sets_what_is_not_the_cluster_s_state_apart() -> None:
     ]
 
 
-def test_the_overview_is_the_verdict_then_environments_then_the_last_day() -> None:
+def test_the_overview_is_the_verdict_then_the_namespaces_and_the_last_day_at_the_end() -> None:
     found = re.findall(r'<h2 id="(\w+)"', page())
-    assert found == ["verdict", "environments", "history", "namespaces", "components"]
+    assert found == ["verdict", "namespaces", "components", "environments", "history"]
 
 
 def folds(text: str) -> dict[str, tuple[bool, str]]:
@@ -145,26 +179,106 @@ def folds(text: str) -> dict[str, tuple[bool, str]]:
     }
 
 
-def test_the_namespaces_and_components_are_folded_when_every_row_is_healthy(
+def counted(text: str) -> str:
+    """What the namespaces' heading says."""
+    return text_of(re.findall(r'<h2 id="namespaces" class="title">(.*?)</h2>', text)[0])
+
+
+def test_the_tiles_are_always_shown_and_the_components_fold_when_all_are_healthy(
     healthy: Cluster,
 ) -> None:
-    assert folds(page()) == {
-        "namespaces": (False, "Namespaces 16, all Healthy"),
-        "components": (False, "Platform components 0, all Healthy"),
-    }
+    text = page()
+    assert folds(text) == {"components": (False, "Platform components 0, all Healthy")}
+    assert counted(text) == "Namespaces 16, all Healthy"
+    assert len(rows(text)) == 16
+    assert "<table" not in text.split('id="namespaces"')[1].split('id="d-')[0]  # tiles, no table
 
 
-def test_a_row_that_is_not_healthy_opens_its_panel_only(healthy: Cluster) -> None:
+def test_the_namespaces_heading_counts_the_ones_not_healthy(healthy: Cluster) -> None:
     next(t for t in healthy.targets if t["labels"]["job"] == "aipostit")["health"] = "down"
-    assert folds(page()) == {
-        "namespaces": (True, "Namespaces 1 of 16 not healthy"),
-        "components": (False, "Platform components 0, all Healthy"),
-    }
+    text = page()
+    assert counted(text) == "Namespaces 1 of 16 not healthy"
+    assert folds(text) == {"components": (False, "Platform components 0, all Healthy")}
 
 
-def test_an_unknown_row_opens_its_panel_too(healthy: Cluster) -> None:
+def test_an_unknown_namespace_is_counted_as_not_healthy(healthy: Cluster) -> None:
     healthy.down = {"alerts"}
-    assert folds(page())["namespaces"] == (True, "Namespaces 16 of 16 not healthy")
+    assert counted(page()) == "Namespaces 16 of 16 not healthy"
+
+
+def test_the_apps_tiles_come_first_under_their_own_heading() -> None:
+    text = page()
+    assert re.findall(r'<h3 class="owner">(\w+)</h3>', text) == ["Apps", "Platform"]
+    apps = text.split('<h3 class="owner">Platform</h3>')[0]
+    assert re.findall(r'href="#d-(aipostit-\w+)"', apps) == ["aipostit-prod", "aipostit-staging"]
+
+
+def parts(detail: str) -> list[tuple[str, str]]:
+    """A namespace's details: each part's heading and what it says."""
+    return [
+        (text_of(heading), text_of(body))
+        for heading, body in re.findall(
+            r'<div class="part">\n<h4>(.*?)</h4>(.*?)\n</div>', detail, re.S
+        )
+    ]
+
+
+PARTS = ["Alerts firing", "Workload", "Error budget left", "5xx answers", "CronJobs", "Monitors"]
+
+
+def test_every_namespace_s_details_have_the_same_six_parts_in_the_same_order() -> None:
+    found = rows(page())
+    assert len(found) == 16
+    for row in found.values():
+        headings = [heading for heading, _ in parts(row)]
+        assert [h[: len(p)] for h, p in zip(headings, PARTS, strict=True)] == PARTS
+
+
+def test_a_part_with_nothing_says_so_and_is_still_there() -> None:
+    """argocd in the recording: no alert, no container metrics, no SLO, no CronJob."""
+    assert parts(rows(page())["argocd"])[:5] == [
+        ("Alerts firing 0", "none"),
+        ("Workload", "pods 5/5 ready"),
+        ("Error budget left last 30 days", "no SLO here"),
+        ("5xx answers by route", "no request metrics here"),
+        ("CronJobs", "none"),
+    ]
+
+
+def test_a_part_whose_source_never_answered_says_unknown_not_none(cluster: Cluster) -> None:
+    cluster.down = {"alerts", "slo_budget", "cronjobs", "failed"}
+    said = dict(parts(rows(page())["aipostit-prod"]))
+    assert said["Alerts firing unknown"].startswith("unknown")
+    assert said["Error budget left last 30 days"].startswith("unknown")
+    assert said["5xx answers by route"].startswith("unknown")
+    assert said["CronJobs"].startswith("unknown")
+
+
+def test_a_tile_names_a_budget_only_at_a_tenth_left_or_less(cluster: Cluster) -> None:
+    for series, left in zip(cluster.budgets, ("0.1", "0.11", "0.5", "0.03"), strict=True):
+        series["value"][1] = left  # prod's latency, staging's latency, then availability
+    named = {
+        name: re.findall(r'<span class="near">(.*?)</span>', row.split("</a></li>")[0])
+        for name, row in rows(page()).items()
+    }
+    assert named["aipostit-prod"] == ["aipostit-latency budget 10% left"]
+    assert named["aipostit-staging"] == ["aipostit-availability budget 3% left"]
+    assert named["argocd"] == []
+    # Named, not alarmed: the tile stays as it was.
+    assert tiles(page())["aipostit-staging"][0] != "down"
+
+
+def test_the_details_list_the_failed_requests_by_route_with_every_window(
+    cluster: Cluster,
+) -> None:
+    code = {"namespace": "aipostit-prod", "route": "/{code}", "status": "500", "slo": "x"}
+    cluster.bodies["failed"] = {
+        "status": "success",
+        "data": {"resultType": "vector", "result": [{"metric": code, "value": [0, "3"]}]},
+    }
+    assert dict(parts(rows(page())["aipostit-prod"]))["5xx answers by route"] == (
+        "in the last 5 min 15 min 1 h 24 h 500 /{code} 3 3 3 3 all requests 3 3 3 3"
+    )
 
 
 def test_a_component_that_is_not_healthy_opens_the_components() -> None:
@@ -179,7 +293,9 @@ def test_the_fonts_are_served_by_the_app_itself() -> None:
     assert "https://" not in page("/").split("</style>")[0]  # no font from elsewhere
 
 
-def test_a_tile_s_link_is_the_monitors_tab_filtered_to_its_namespace() -> None:
+def test_a_tile_opens_its_details_which_link_to_the_monitors_tab_filtered_to_it() -> None:
+    assert '<a class="tile warn" href="#d-monitoring">' in page()
+    assert '<section class="detail warn" id="d-monitoring"' in page()
     text = page(tiles(page())["monitoring"][1])
     assert 'name="q" type="search" value="monitoring"' in text
     assert re.findall(r'<h2 class="group">\s*<span class="mono">(.*?)</span>', text) == [
@@ -272,8 +388,10 @@ def test_every_row_says_its_state_and_every_square_is_a_link_that_does(cluster: 
     next(t for t in targets if t["labels"]["job"] == "kyverno-svc-metrics")["health"] = "down"
     next(t for t in targets if t["labels"]["job"] == "aipostit")["health"] = "unknown"
     text = page()
-    # The table's header names each column, so a screen reader says it with each cell.
-    assert '<th scope="col">State</th>' in text
+    # A tile is one link that says its namespace and then its state, Healthy too.
+    said = {name: text_of(row.split("</a></li>")[0]) for name, row in rows(text).items()}
+    assert said["aipostit-prod"].startswith("aipostit-prod Down ")
+    assert said["argocd"].startswith("argocd Healthy ")
     shown = tiles(text)
     assert [shown[ns][2].split(" · ")[1] for ns in (*MONITORED, "kyverno")] == [
         "Down",
@@ -403,3 +521,39 @@ def test_the_pages_use_four_text_sizes_and_none_under_12px() -> None:
         for size in re.findall(r"font(?:-size)?:[^;}\"]*?([\d.]+)px", template.read_text())
     }
     assert sizes == {12, 14, 16, 24}
+
+
+def facts(text: str, namespace: str) -> list[str]:
+    """What a namespace's tile itself says under its name, a fact each."""
+    tile = rows(text)[namespace].split("</a></li>")[0]
+    said = re.findall(r"<span(?: class=\"[\w ]+\")?>([^<]+)</span>", tile.split('class="facts"')[1])
+    return [fact.strip() for fact in said]
+
+
+def test_a_tile_says_its_alerts_only_when_some_fire_and_its_memory(cluster: Cluster) -> None:
+    cluster.bodies["containers"] = json.loads(
+        (test_status.FIXTURES / "containers.json").read_text()
+    )
+    text = page()
+    assert facts(text, "aipostit-prod") == [
+        "1 alert",
+        "pods 4/4",
+        "targets 2/2 up",
+        "aipostit-latency budget spent",
+        "memory 33%",
+    ]
+    assert facts(text, "argocd") == ["pods 5/5", "memory 49%"]  # no "0 alerts"
+    assert '<span class="loud">1 alert</span>' in rows(text)["aipostit-prod"]
+
+
+def test_a_tile_whose_alerts_are_unknown_says_so_without_alarm(cluster: Cluster) -> None:
+    cluster.down = {"alerts"}
+    tile = rows(page())["argocd"].split("</a></li>")[0]
+    assert "<span>alerts unknown</span>" in tile and "loud" not in tile
+
+
+def test_a_runbook_that_is_not_a_web_address_is_not_a_link(cluster: Cluster) -> None:
+    cluster.alerts[0]["annotations"]["runbook_url"] = "javascript:alert(1)"
+    text = page()
+    assert "javascript:" not in text
+    assert "Runbook</a>" not in rows(text)["aipostit-prod"]

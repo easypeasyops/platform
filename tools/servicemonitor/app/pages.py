@@ -419,10 +419,9 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         pods["counts"],
     )
 
-    # The Overview's table: a cell per column, None where there is nothing to say.
+    # What the Overview's tile and details say, None where there is nothing to say.
     targets = [t for row in rows for t in row["targets"]]
     empty = sum(row["tone"] == "warn" for row in rows)
-    budgets = [row["slo"] for row in rows if row["slo"] and row["slo"]["left"]]
     counts = pods["counts"]
     cells = {
         # An app without a monitor is said, not marked: no problem by itself (PT-360).
@@ -437,13 +436,9 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         "pods": "unknown"
         if counts is None
         else counts != NO_PODS and f"{counts['ready']}/{counts['desired']}",
-        "restarts": mine["restarts"],
         "memory": mine["memory"],
         "cron": cron["text"] and cron["text"].removeprefix("cron "),
         "alerts": str(alerts) if alerts_known else "unknown",
-        "slo": "unknown"
-        if not budgets_known
-        else budgets and min(budgets, key=lambda slo: slo["remaining"])["left"],
     }
     # Why a row is Down or Alert, for the Overview's list of what needs you.
     why = []
@@ -530,7 +525,10 @@ def _detail(
                 "severity": a["severity"],
                 "summary": a["summary"],
                 "href": PROMETHEUS + a["prometheus_path"],
-                "runbook": a["runbook_url"],
+                # A link only if it is a web address: an annotation can hold anything.
+                "runbook": a["runbook_url"]
+                if (a["runbook_url"] or "").startswith(("https://", "http://"))
+                else None,
             }
             for a in about
         ]
@@ -751,7 +749,7 @@ def overview(
     past: bool = False,
     requests: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The Overview tab: every namespace as a tile and as a row of squares, and each
+    """The Overview tab: every namespace as a tile that opens its details, and each
     platform component as a line. `past`: `now` is a past moment, whose problems aren't
     `/api/problems`' (and would change when those were first seen). `requests`: app/failed.py's
     answer, None: unknown."""
@@ -769,6 +767,7 @@ def overview(
     return {
         **_shell(model, status, every),
         "tab": "overview",
+        "near": round(NEAR * 100),
         "verdict": _verdict(tiles, lines),
         "api_problems": [] if past else _problems(namespaces, status, firing, now),
         "namespaces": tiles,

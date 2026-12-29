@@ -85,7 +85,7 @@ def facts(containers: dict[str, Any] | None, name: str) -> dict[str, Any]:
     if mine is None:
         return {"text": None, "alerting": False, "tone": "ok", "restarts": None, "memory": None}
     window = containers["window"]
-    # The Overview's table has a column for each: the restarts and the memory alone.
+    # The Overview says each on its own: the restarts and the memory alone.
     restarts = "not counted yet: the node has just booted"
     if window >= 60:
         restarts = f"{mine['restarts']} in {'1 h' if window == HOUR else f'{window // 60} min'}"

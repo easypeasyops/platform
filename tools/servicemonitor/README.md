@@ -75,17 +75,31 @@ or a monitor without targets keeps it on its own line. After 30 minutes awake si
 problem isn't the wake's any more. Nor is a target or a pod grouped that this servicemonitor
 first saw in its first 10 minutes: it may be older. The headline counts them all, and
 `/api/problems` doesn't group.
-Then the environments and the last 24 hours, and under them the namespaces' table and the
-platform components, each folded to one line while every row in it is Healthy. A refresh
-keeps what the reader opened, and one closed during a problem opens again at
+Then the namespaces' tiles, always shown, and the platform components, folded to one line
+while every one is Healthy, and under them the environments and the last 24 hours. A refresh
+keeps what the reader opened, and a panel closed during a problem opens again at
 the next, once all of it has been Healthy.
 
-The Overview tab is the same data at a glance: a table with a row per namespace that has a
-monitor, a scrape target, a workload or a CronJob (PT-360), marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
-an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy), whose
-name links to the Monitors tab filtered to it, and a column per signal: its scrape targets,
-a square each (up an outline, down solid, larger and marked with a ×) that links to its monitor's row, pods ready, restarts,
-memory, CronJobs, alerts and the lowest SLO budget. The last 24 hours (`app/history.py`): per hour, the
+The Overview tab is the same data at a glance: a tile per namespace that has a
+monitor, a scrape target, a workload or a CronJob (PT-360), the apps' first, marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
+an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy). A tile
+(PT-394) says little: its state in a word, its alerts when there are any, pods ready, targets
+up, CronJobs on time, and its memory as a bar (the container closest to its limit). It names
+an error budget only at 10% left or less (`NEAR` in `app/pages.py`), in plain ink: a budget
+that is spent already makes the tile Alert.
+
+A tile opens the namespace's details under the tiles (`templates/_detail.html`), six parts
+that are always there and in the same place whichever tile is picked, so the eye needn't
+move: the alerts firing, each with its summary and runbook; the workload (pods, restarts,
+memory); each SLO's budget left, its objective beside it; its 5xx answers by route over the
+last 5 minutes, 15 minutes, hour and 24 hours (`app/failed.py`); its CronJobs; and its
+monitors, with a square per scrape target (up an outline, down solid, larger and marked with
+a ×) that links to its monitor's row. A part with nothing says so ("none", "no SLO here",
+"no request metrics here"), and one whose source didn't answer says unknown. The details
+link to the namespace's dashboards, its logs, the `Logs` dashboard for it (PT-392), its
+alerts, its Argo CD Application and the Monitors tab filtered to it. The picked tile is in
+the address (`/#d-shortly-prod`), so it can be linked to, and it stays open over the 15 s
+refresh until it is closed. The last 24 hours (`app/history.py`): per hour, the
 Applications Argo CD synced (`argocd_app_sync_total`; focus or hover an hour for which, a
 failed sync in red) and the most targets down and alerts firing at any moment in it (three
 range queries, cached a minute), an hour Prometheus has no data for marked as such, not as
@@ -112,22 +126,22 @@ targets APIs have no past. What it can't show:
 
 `/api/problems` is about now only.
 
-A target is in the row of the namespace it runs in (its `namespace` label), wherever its
+A target is in the tile of the namespace it runs in (its `namespace` label), wherever its
 monitor is: Kyverno's are kyverno's, though argocd holds the monitor (PT-361). The front
 door's probes, whose targets are hostnames, are in envoy-gateway-system's, where its proxies
 run (and so are the alerts on them, though `/api/problems` gives an alert's own `namespace`
 label). A monitor without targets is in the one namespace it selects, else in its own
-(`app/places.py`). A row counts the alerts about its namespace, and those with no namespace
+(`app/places.py`). A tile counts the alerts about its namespace, and those with no namespace
 on a job scraped there. The Monitors tab groups by
 the monitor's own namespace; filtered to a namespace, it also shows the monitors that scrape
 it from elsewhere.
 
 A namespace that no monitor is in or scrapes is marked by its pods, containers and CronJobs alone. An
 app's says "no monitor" where its targets would be: a note, never a problem by itself, so
-it isn't in `/api/problems`. Its row links to its group on the Monitors tab, which lists its
+it isn't in `/api/problems`. Its details link to its group on the Monitors tab, which lists its
 CronJobs and says "no monitor of its own".
 
-Each row, and each namespace's group on the Monitors tab, also says its pods ready against
+Each tile, and each namespace's group on the Monitors tab, also says its pods ready against
 desired: its Deployments', StatefulSets' and Argo Rollouts' replicas and its CloudNativePG
 databases' instances, from kube-state-metrics and the Rollouts controller in Prometheus
 (four queries, `REPLICAS` in `app/status.py`; Jobs and CronJobs are left out, and so are a
@@ -151,7 +165,7 @@ requests over the same windows, and each SLO's objective. They come from the app
 Every route is counted, the probes' too (`/readyz`, `/healthz`), which an app's SLO leaves
 out; and a count can be one short for each pod that started in the window, whose first
 sample has nothing before it to count from. A namespace whose app exports no such series
-has none to show, which is not the same as no failure; Prometheus not answering is unknown. No page draws them yet.
+has none to show, which is not the same as no failure; Prometheus not answering is unknown.
 
 A namespace with CronJobs also says "cron S/N on time", and its group on the Monitors tab
 lists each one: its state, last success, next run and schedule (`app/cronjobs.py`, six
@@ -275,7 +289,7 @@ the Overview's verdict says since when it is out of date, and the tab turns unkn
 answer. Colour marks what needs you: Down and Alert are the only
 loud tones. Text has four sizes, 12px the smallest
 (a drawing that shrinks to fit shrinks its own). Up to 760px wide, the
-Overview's table is a card per namespace, problems first. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
+Overview's tiles are two across, the problems first among the apps' and among the platform's, and a tile's details are one part under another. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
 the OFL), are served by the app at `/static`, so a page asks nothing of a font CDN.
 
 ## `/api/problems`

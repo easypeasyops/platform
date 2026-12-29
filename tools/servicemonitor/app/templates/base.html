@@ -176,34 +176,63 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 @media (max-width: 760px) {
   .needs li { grid-template-columns: auto minmax(0, 1fr) } .needs .kind { display: none } .needs .why { grid-column: 1 / -1 }
 }
-/* The Overview's namespaces: a row each, a column per signal; only a problem row is coloured. */
-.nsscroll { overflow-x: auto; position: relative }
-.nstable { width: 100%; min-width: 980px; border-collapse: collapse; font-size: 14px; color: var(--ink-2) }
-.nstable th, .nstable td { padding: 4px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border-soft) }
-.nstable thead th { font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap }
-.nstable tbody th { font-weight: 400; white-space: nowrap }
-.nstable tbody th a { font-weight: 600; color: var(--ink) }
-.nstable .num { text-align: right }
-.nstable .pill { font-size: 12px; white-space: nowrap }
-.nstable .tag { margin-left: 4px }
-.nstable .error { color: var(--down-ink) }
-.nstable tr.down { background: var(--down-row) } .nstable tr.down th { box-shadow: inset 3px 0 var(--down-dot) }
-.nstable tr.warn { background: var(--warn-row) } .nstable tr.warn th { box-shadow: inset 3px 0 var(--warn-dot) }
-.nstable tr.unknown th { box-shadow: inset 3px 0 var(--border-strong) }
-/* On a phone, a card per namespace, problems first: each fact after its column's name, and
-   a column with nothing to say left out. */
+/* The Overview's namespaces: a tile each (PT-394), apps first; only a problem tile is coloured,
+   and every tile says its state in a word, not by its colour alone. */
+.owner { margin: 0; padding: 6px 12px 0; font-size: 12px; font-weight: 600; color: var(--muted) }
+.nstiles { margin: 0; padding: 4px 12px; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px }
+.nstiles li { display: grid; min-width: 0 }
+.tile, a.tile:hover { min-width: 0; text-decoration: none; display: flex; flex-direction: column; gap: 2px; padding: 5px 8px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 12px; color: var(--ink-2) }
+a.tile.down, a.tile.down:hover { border-color: var(--down-dot); background: var(--down-row); box-shadow: inset 3px 0 var(--down-dot) }
+a.tile.warn, a.tile.warn:hover { border-color: var(--warn-dot); background: var(--warn-row); box-shadow: inset 3px 0 var(--warn-dot) }
+a.tile.unknown, a.tile.unknown:hover { border-style: dashed; border-color: var(--border-strong) }
+.thead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px }
+.thead .mono { font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere }
+a.tile.ok:hover { border-color: var(--link) }
+/* The one whose details are open below. */
+a.tile.picked, a.tile.picked:hover { outline: 2px solid var(--link); outline-offset: 1px }
+.tile .pill.ok { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } /* said, not drawn */
+.facts { display: flex; flex-wrap: wrap; gap: 0 10px }
+.facts span { white-space: nowrap }
+.facts .near { font-weight: 600; color: var(--ink) }
+.tile.down .loud { font-weight: 600; color: var(--down-ink) } .tile.warn .loud { font-weight: 600; color: var(--warn-ink) }
+.facts .error { color: var(--down-ink); white-space: normal }
+.tmem { margin-top: auto; display: flex; align-items: center; gap: 8px; color: var(--muted) }
+.tmem .bar { flex: 1 }
+.tmem .bar span { background: var(--muted) }
+.tile.swatch { display: inline-block; width: 14px; height: 10px; padding: 0; border-radius: 3px; margin-right: 1px }
 @media (max-width: 760px) {
-  .nstable { display: block; min-width: 0 } .nstable thead, .nstable .none { display: none } .nstable tbody { display: grid }
-  .nstable tr { order: 3; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 8px 12px; border-bottom: 1px solid var(--border-soft) }
-  .nstable tr.down { order: 0; box-shadow: inset 3px 0 var(--down-dot) } .nstable tr.warn { order: 1; box-shadow: inset 3px 0 var(--warn-dot) }
-  .nstable tr.unknown { order: 2; box-shadow: inset 3px 0 var(--border-strong) }
-  .nstable tr[class] th, .nstable td { padding: 0; border: none; box-shadow: none; white-space: normal }
-  .nstable tr[class] th { flex: 1 } .nstable td:nth-child(3) { flex-basis: 100% }
-  .nstable td:nth-child(3).none { display: block; height: 0; overflow: hidden } /* still breaks the line */
-  .nstable td[data-name]::before { content: attr(data-name) " "; font-size: 12px; color: var(--muted) }
+  .nstiles { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .nstiles li { order: 3 } .nstiles li:has(.down) { order: 0 } .nstiles li:has(.warn) { order: 1 } .nstiles li:has(.unknown) { order: 2 }
 }
-.sq { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; vertical-align: middle; max-width: 300px }
+/* A namespace's details: shown for the tile that was picked (the page's script, or its
+   link's target without one), six parts in the same places for every namespace. */
+.detail { display: none; margin: 4px 12px 10px; padding: 8px 10px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg) }
+html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: the script swaps them */
+.detail.down { border-color: var(--down-dot) } .detail.warn { border-color: var(--warn-dot) }
+.dhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 8px }
+.dhead h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere }
+.dhead .pill { font-size: 12px } .dhead .why { color: var(--ink-2) }
+.dhead .links { margin-left: auto; font-size: 12px; gap: 2px 14px }
+.dhead .close, .dhead .close:hover { align-self: center; width: 24px; line-height: 22px; text-align: center; text-decoration: none; border: 1px solid var(--border-strong); border-radius: 6px; color: var(--ink-2) }
+.dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+.part { min-width: 0; min-height: 104px; padding: 0 10px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; color: var(--ink-2) }
+.part h4 { margin: 0 -10px 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--ink); background: var(--head); border-bottom: 1px solid var(--border); border-radius: 5px 5px 0 0 }
+.part h4 .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
+.part p { margin: 0; padding: 1px 0; overflow-wrap: anywhere } .part .none { color: var(--muted) } .part .error { color: var(--down-ink) }
+.part b.down, .part b.warn { color: var(--warn-ink) } .part b.down { color: var(--down-ink) }
+.part dl { margin: 0 } .part dl div { display: flex; gap: 8px; padding: 1px 0 } .part dt { flex: none; width: 56px; color: var(--muted) }
+.part dd { margin: 0; flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-weight: 600; color: var(--ink) }
+.part dd .bar { flex: 1 1 60px } .part dd .note { flex-basis: 100%; font-weight: 400; overflow-wrap: anywhere }
+.part .bar span { background: var(--muted) }
+.budget { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto auto; gap: 8px; align-items: center }
+.budget b { color: var(--ink); white-space: nowrap } .budget.spent b { color: var(--down-ink) }
+.failed { width: 100%; border-collapse: collapse } .failed th, .failed td { padding: 1px 0; text-align: left; font-weight: 400; border-top: 1px solid var(--border-soft) }
+.failed thead th { border-top: none; color: var(--muted) } .failed .num { width: 48px; text-align: right; font-weight: 600; color: var(--ink) }
+.failed thead .num, .failed .zero, .failed .all td { font-weight: 400; color: var(--muted) } .failed .all th { color: var(--muted) }
+@media (max-width: 900px) { .dgrid { grid-template-columns: minmax(0, 1fr) } .part { min-height: 0 } .dhead .links { margin-left: 0 } }
+.sq { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; vertical-align: middle }
 .sq .square:not(.down) { width: 12px; height: 12px }
+.part .sq { display: flex; padding-bottom: 3px }
 .nslegend { padding: 6px 12px }
 .square, a.square:hover { width: 14px; height: 14px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; font-weight: 700; text-decoration: none; color: var(--ink); background: var(--border-strong) }
 /* Up is a quiet outline, down solid and larger: it is what the eye should land on. */
@@ -360,6 +389,21 @@ const notePut = () => folds().forEach((d) => put.set(d.id, d.open));
 notePut();
 // A link to a monitor's row (the Overview's squares) opens it.
 if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.setAttribute("open", "");
+// The Overview's tile that was picked: its details show, and it is marked. Said again
+// after every refresh, whose new page knows nothing of the address's fragment.
+document.documentElement.classList.add("js");
+const pick = () => {
+  const id = decodeURIComponent(location.hash.slice(1));
+  document.querySelectorAll(".detail").forEach((d) => d.classList.toggle("open", d.id === id));
+  document.querySelectorAll("a.tile").forEach((t) => {
+    const picked = t.getAttribute("href") === location.hash;
+    t.classList.toggle("picked", picked);
+    picked ? t.setAttribute("aria-current", "true") : t.removeAttribute("aria-current");
+  });
+};
+pick();
+// Picked by the reader, not by a refresh: its details come into view.
+addEventListener("hashchange", () => { pick(); document.querySelector(".detail.open")?.scrollIntoView({ block: "nearest" }); });
 // The last answer is out of date: its verdict says since when, and the tab turns unknown.
 let answered = new Date();
 const outOfDate = () => {
@@ -392,6 +436,7 @@ setInterval(async () => {
       d.open = chosen.get(d.id) ?? d.open;
     });
     notePut();
+    pick();
     document.getElementById("live").querySelectorAll("summary, a")[focus]?.focus();
     document.title = fresh.title;
     document.getElementById("icon").href = fresh.getElementById("icon").getAttribute("href");
