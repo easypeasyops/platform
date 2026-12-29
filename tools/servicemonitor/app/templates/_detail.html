@@ -1,4 +1,5 @@
-{# What a namespace's tile opens (PT-394): six parts, each always there and in the same
+{# What a namespace's tile opens (PT-394): its profile (PT-401: what it is, where it comes
+   from, its guardrails), then six parts, each always there and in the same
    place whichever namespace is open, so the eye needn't move. One that has nothing says so;
    one whose source didn't answer says unknown. #}
 {% set d = ns.detail %}{% set w = d.work %}
@@ -10,6 +11,12 @@
 <span class="links">{% for text, href in d.links.items() %}<a href="{{ href }}">{{ text }}</a>{% endfor %}</span>
 <a class="close" href="#namespaces" aria-label="Close {{ ns.name }}'s details">×</a>
 </div>
+<div class="profile">
+{% for group in d.facts %}<div class="fact">
+<h4>{{ group.title }}</h4>
+<dl>{% for name, value in group.rows.items() %}<div><dt>{{ name }}</dt><dd{% if value == "unknown" %} class="none"{% endif %} title="{{ value }}">{{ value }}</dd></div>{% endfor %}</dl>
+</div>
+{% endfor %}</div>
 <div class="dgrid">
 
 <div class="part">
@@ -22,11 +29,13 @@
 
 <div class="part">
 <h4>Workload</h4>
-{% if not (w.pods or w.restarts or w.memory is not none) %}<p class="none">no workload here</p>{% endif %}
+{% if not (w.pods or w.restarts or w.memory is not none or w.cpu) %}<p class="none">no workload here</p>{% endif %}
 <dl>
-{% if w.pods %}<div><dt>pods</dt><dd>{{ w.pods }}{{ "" if w.pods == "unknown" else " ready" }}</dd></div>{% endif %}
+{% if w.pods %}<div><dt>pods</dt><dd>{{ w.pods }}{{ "" if w.pods == "unknown" else " ready" }}{% if w.scale %} <span class="aside">{{ w.scale }}</span>{% endif %}</dd></div>{% endif %}
 {% if w.restarts %}<div><dt>restarts</dt><dd>{{ w.restarts }}</dd></div>{% endif %}
 {% if w.memory is not none %}<div><dt>memory</dt><dd>{% if w.memory == "unknown" %}unknown{% else %}{{ ns.cells.memory }} <span class="bar" aria-hidden="true"><span style="width: {{ [w.memory, 100] | min }}%"></span></span><span class="note mono">{{ w.closest }}</span>{% endif %}</dd></div>{% endif %}
+{% if w.cpu %}<div><dt>CPU</dt><dd>{% if w.cpu == "unknown" %}unknown{% else %}{{ w.cpu.used }}{% if w.cpu.width is not none %} <span class="bar" aria-hidden="true"><span style="width: {{ w.cpu.width }}%"></span></span>{% endif %}<span class="note">{{ w.cpu.note }}</span>{% endif %}</dd></div>{% endif %}
+{% if w.database %}<div><dt>database</dt><dd>{{ w.database }}</dd></div>{% endif %}
 </dl>
 </div>
 
@@ -39,11 +48,19 @@
 </div>
 
 <div class="part">
-<h4>5xx answers by route</h4>
-{% if d.failed is none %}<p class="none">unknown: Prometheus has not answered</p>
-{% elif not d.failed %}<p class="none">no request metrics here</p>
+<h4>Requests <span class="sub">without probes and scrapes</span></h4>
+{% if d.requests is none %}<p class="none">rate and speed unknown: Prometheus has not answered</p>
+{% elif d.requests %}{% set r = d.requests %}<div class="req">
+<svg viewBox="{{ r.box }}" preserveAspectRatio="none" role="img" aria-label="Requests a minute over the last 24 hours, {{ r.rate }} now">{% for points in r.lines %}<polyline points="{{ points }}"/>{% endfor %}</svg>
+<span><b>{{ r.rate }}</b> a minute</span>
+{% if r.half %}<span><b>{{ r.half }}</b> half within</span><span><b>{{ r.most }}</b> 99% within</span>
+{% else %}<span class="none">no requests in the last hour</span>{% endif %}
+</div>
+{% endif %}
+{% if d.failed is none %}<p class="none">5xx unknown: Prometheus has not answered</p>
+{% elif not d.failed %}{% if d.requests is not none and not d.requests %}<p class="none">no request metrics here</p>{% endif %}
 {% else %}<table class="failed">
-<thead><tr><th scope="col">in the last</th>{% for window in d.failed.windows %}<th scope="col" class="num">{{ window }}</th>{% endfor %}</tr></thead>
+<thead><tr><th scope="col">5xx in the last</th>{% for window in d.failed.windows %}<th scope="col" class="num">{{ window }}</th>{% endfor %}</tr></thead>
 <tbody>
 {% for row in d.failed.rows %}<tr><th scope="row"><b>{{ row.status }}</b> <span class="mono">{{ row.route }}</span></th>{% for n in row.counts %}<td class="num{{ ' zero' if not n }}">{{ n }}</td>{% endfor %}</tr>
 {% else %}<tr><th scope="row">none failed</th>{% for window in d.failed.windows %}<td class="num zero">0</td>{% endfor %}</tr>

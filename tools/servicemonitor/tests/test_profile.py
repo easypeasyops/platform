@@ -56,6 +56,7 @@ ANSWERS = {
     profile.NUMBERS["connections"]: vector((PROD, 3)),
     profile.NUMBERS["lag"]: vector((PROD, 0)),
     profile.NUMBERS["created"]: vector((PROD, 1796972152), (OPS, 1796972160)),
+    profile.NUMBERS["policies"]: vector((PROD, 4), (OPS, 2)),
     profile.LINE: matrix((PROD, [0, 0]), (OPS, [1.5, "NaN", 4.2])),
     profile.APPLICATIONS: vector((APPLICATION, 1)),
     profile.IMAGES: vector((PROD | {"image_id": DIGEST}, 3)),
@@ -99,6 +100,7 @@ def test_a_namespace_s_profile_has_what_prometheus_knows_of_it() -> None:
         "connections": 3.0,
         "lag": 0.0,
         "created": 1796972152.0,
+        "policies": 4.0,
         "line": [[0.0, 0.0], [1.0, 0.0]],
         "applications": [
             {
@@ -141,13 +143,13 @@ def test_a_series_without_a_namespace_is_no_namespace_s(prometheus: Prometheus) 
     assert None not in read()["namespaces"]
 
 
-def test_it_is_sixteen_queries_and_a_second_load_within_the_ttl_asks_none(
+def test_it_is_seventeen_queries_and_a_second_load_within_the_ttl_asks_none(
     prometheus: Prometheus,
 ) -> None:
     read()
-    assert prometheus.asked == 16
+    assert prometheus.asked == 17
     read()
-    assert prometheus.asked == 16
+    assert prometheus.asked == 17
 
 
 def test_prometheus_not_answering_is_unknown_and_asked_again(

@@ -8,27 +8,48 @@ from typing import Any
 
 import httpx
 
-from app import failed, monitors, pages, status
+from app import failed, monitors, pages, profile, status
 from tests import test_status
 from tests.test_status import FIXTURES, Cluster
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
+NOW = datetime(2026, 12, 28, 12, tzinfo=UTC)
 
 
 def tiles() -> dict[str, dict[str, Any]]:
-    async def read() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
-        return await monitors.read(), await status.read(), await failed.read()
+    async def read() -> tuple[Any, ...]:
+        return (
+            await monitors.read(),
+            await status.read(),
+            await failed.read(),
+            await profile.read(),
+        )
 
-    model, found, requests = asyncio.run(read())
-    view = pages.overview(model, found, [], datetime.now(UTC), requests=requests)
+    model, found, requests, profiles = asyncio.run(read())
+    labels = (monitors.last_good("kubernetes") or {}).get("labels")
+    view = pages.overview(
+        model, found, [], NOW, requests=requests, profiles=profiles, labels=labels
+    )
     return {tile["name"]: tile for tile in view["namespaces"]}
 
 
 def test_a_namespace_s_details_have_the_same_parts_whatever_it_runs() -> None:
     parts = {tuple(tile["detail"]) for tile in tiles().values()}
-    assert parts == {("alerts", "work", "budgets", "monitors", "links", "cron", "failed")}
+    assert parts == {
+        ("alerts", "work", "budgets", "monitors", "links", "cron", "failed", "facts", "requests")
+    }
     assert {tuple(tile["detail"]["work"]) for tile in tiles().values()} == {
-        ("pods", "restarts", "memory", "closest")
+        ("pods", "restarts", "memory", "closest", "cpu", "scale", "database")
+    }
+    groups = {
+        tuple((g["title"], *g["rows"]) for g in t["detail"]["facts"]) for t in tiles().values()
+    }
+    assert groups == {
+        (
+            ("What it is", "kind", "age", "image"),
+            ("Where it comes from", "Argo CD", "state", "source"),
+            ("Guardrails", "pods run", "network", "disruption"),
+        )
     }
 
 
@@ -85,7 +106,7 @@ def test_a_namespace_without_an_slo_has_no_budget_and_none_near() -> None:
 
 
 def test_what_prometheus_never_said_is_unknown_not_empty(cluster: Cluster) -> None:
-    cluster.down |= {"alerts", "slo_budget", "containers", "cronjobs", "replicas"}
+    cluster.down |= {"alerts", "slo_budget", "containers", "cronjobs", "replicas", "profile"}
     detail = tiles()["aipostit-prod"]["detail"]
     assert (detail["alerts"], detail["budgets"], detail["cron"]) == (None, None, None)
     assert detail["work"] == {
@@ -93,6 +114,23 @@ def test_what_prometheus_never_said_is_unknown_not_empty(cluster: Cluster) -> No
         "restarts": "unknown",
         "memory": "unknown",
         "closest": None,
+        "cpu": "unknown",
+        "scale": None,
+        "database": None,
+    }
+    assert detail["requests"] is None
+    said = {name: value for group in detail["facts"] for name, value in group["rows"].items()}
+    # The namespace's labels come from the Kubernetes API, which did answer.
+    assert said == {
+        "kind": "App aipostit, prod",
+        "age": "unknown",
+        "image": "unknown",
+        "Argo CD": "unknown",
+        "state": "unknown",
+        "source": "unknown",
+        "pods run": "restricted",
+        "network": "unknown",
+        "disruption": "unknown",
     }
 
 
@@ -106,6 +144,9 @@ def test_the_workload_says_its_pods_its_restarts_and_the_container_closest_to_it
         "restarts": "0 in 1 h",
         "memory": 33,
         "closest": "aipostit-worker-7b8c549f8b-x8qmd/worker",
+        "cpu": None,
+        "scale": None,
+        "database": None,
     }
 
 
@@ -212,3 +253,119 @@ def test_a_budget_says_its_slo_s_objective_or_none_when_unknown(cluster: Cluster
     )
     objectives = {b["name"]: b["objective"] for b in tiles()["aipostit-prod"]["detail"]["budgets"]}
     assert objectives == {"aipostit-availability": None, "aipostit-latency": "99.5%"}
+
+
+def vector(*series: tuple[dict[str, str], float | str]) -> dict[str, Any]:
+    result = [{"metric": metric, "value": [0, str(value)]} for metric, value in series]
+    return {"status": "success", "data": {"resultType": "vector", "result": result}}
+
+
+PROD = {"namespace": "aipostit-prod"}
+APPLICATION = {
+    "dest_namespace": "aipostit-prod",
+    "name": "aipostit-prod",
+    "project": "aipostit",
+    "repo": "https://github.com/easypeasyops/aipostit.git",
+    "sync_status": "Synced",
+    "health_status": "Healthy",
+}
+
+
+def profiled(cluster: Cluster, **numbers: float | str) -> None:
+    """Gives aipostit-prod a profile: PROFILE's numbers, `numbers` over them."""
+    known = {
+        "rate": 4.2,
+        "half": 0.038,
+        "most": 1.25,
+        "cpu": 0.03,
+        "cpu_requested": 0.25,
+        "scale_min": 2,
+        "scale_max": 4,
+        "disruptions": 1,
+        "connections": 3,
+        "lag": 0,
+        "created": NOW.timestamp() - 17.5 * 86400,
+        "policies": 4,
+    } | numbers
+    cluster.bodies["profile"] = {
+        profile.NUMBERS[key]: vector((PROD, value)) for key, value in known.items()
+    } | {
+        profile.APPLICATIONS: vector((APPLICATION, 1)),
+        profile.IMAGES: vector((PROD | {"image_id": "ghcr.io/x@sha256:1d973866f3bf0123"}, 2)),
+        profile.LINE: {
+            "status": "success",
+            "data": {
+                "resultType": "matrix",
+                "result": [
+                    {
+                        "metric": PROD,
+                        # Two steps, three hours with no scrape, then one more, an hour ago.
+                        "values": [
+                            [NOW.timestamp() - 86400, "2.1"],
+                            [NOW.timestamp() - 84600, "4.2"],
+                            [NOW.timestamp() - 3600, "0"],
+                        ],
+                    }
+                ],
+            },
+        },
+    }
+
+
+def test_the_profile_says_what_the_namespace_is_where_from_and_its_guardrails(
+    cluster: Cluster,
+) -> None:
+    profiled(cluster)
+    facts = tiles()["aipostit-prod"]["detail"]["facts"]
+    assert [group["rows"] for group in facts] == [
+        {"kind": "App aipostit, prod", "age": "17 days", "image": "sha256:1d973866f3bf"},
+        {
+            "Argo CD": "aipostit",
+            "state": "Synced and Healthy",
+            "source": "github.com/easypeasyops/aipostit",
+        },
+        {"pods run": "restricted", "network": "4 policies", "disruption": "1 pod may go down"},
+    ]
+
+
+def test_a_namespace_prometheus_knows_nothing_of_says_none_not_unknown() -> None:
+    facts = tiles()["aipostit-prod"]["detail"]["facts"]
+    assert facts[1]["rows"] == {"Argo CD": "none", "state": "none", "source": "none"}
+    assert facts[2]["rows"]["network"] == "none"
+    assert facts[2]["rows"]["disruption"] == "no budget"
+    assert tiles()["aipostit-prod"]["detail"]["requests"] is False
+
+
+def test_an_application_that_is_not_synced_and_healthy_is_named(cluster: Cluster) -> None:
+    profiled(cluster)
+    second = APPLICATION | {"name": "aipostit-db", "sync_status": "OutOfSync"}
+    cluster.bodies["profile"][profile.APPLICATIONS] = vector((APPLICATION, 1), (second, 1))
+    rows = tiles()["aipostit-prod"]["detail"]["facts"][1]["rows"]
+    assert rows["Argo CD"] == "aipostit (2 Applications)"
+    assert rows["state"] == "aipostit-db OutOfSync Healthy"
+
+
+def test_the_requests_have_a_rate_a_speed_and_a_line_broken_where_nothing_was_scraped(
+    cluster: Cluster,
+) -> None:
+    profiled(cluster)
+    requests = tiles()["aipostit-prod"]["detail"]["requests"]
+    assert (requests["rate"], requests["half"], requests["most"]) == ("4.2", "38 ms", "1.2 s")
+    # Left edge 24 hours ago, the top the day's most; the step an hour ago is a run alone.
+    assert requests["lines"] == ["0,17.0 5,2.0", "230,32.0"]
+
+
+def test_no_request_in_the_hour_has_a_rate_and_no_speed_never_0_ms(cluster: Cluster) -> None:
+    profiled(cluster, rate=0, half="NaN", most="NaN")
+    requests = tiles()["aipostit-prod"]["detail"]["requests"]
+    assert (requests["rate"], requests["half"], requests["most"]) == ("0", False, False)
+
+
+def test_the_workload_says_its_cpu_beside_what_it_requests_its_scale_and_its_database(
+    cluster: Cluster,
+) -> None:
+    profiled(cluster)
+    work = tiles()["aipostit-prod"]["detail"]["work"]
+    assert work["cpu"] == {"used": "0.03 cores", "width": 12, "note": "of 0.25 requested"}
+    assert work["scale"] == "scales 2 to 4"
+    assert work["database"] == "3 connections, lag 0 s"

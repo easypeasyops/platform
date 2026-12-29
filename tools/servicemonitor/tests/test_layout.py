@@ -201,7 +201,7 @@ def test_on_a_phone_the_tiles_are_two_across_problems_first_in_their_group(
         "Alerts",
         "Workload",
         "Error",
-        "5xx",
+        "Requests",
         "CronJobs",
         "Monitors",
     ]
@@ -280,6 +280,27 @@ def test_the_details_parts_stay_where_they_are_whichever_tile_is_picked(
     first = seen["d-aipostit-prod"]
     assert len(seen) == 16 and len(first) == 6
     assert len({x for x, *_ in first}) == 3 and len({y for _, y, *_ in first}) == 2
+    assert {name for name, found in seen.items() if found != first} == set()
+
+
+def test_the_profile_s_groups_stay_where_they_are_whichever_tile_is_picked(
+    page: Page, cluster: Cluster
+) -> None:
+    """PT-401: three groups in a row above the parts, a long value cut on its line."""
+    page.set_viewport_size(WIDTHS["desktop"])
+    page.goto(ORIGIN)
+    seen = {}
+    for tile in page.locator("a.tile").all():
+        name = (tile.get_attribute("href") or "")[1:]
+        tile.click()
+        expect(page.locator(".detail:visible")).to_have_id(name)
+        panel = page.locator(".detail:visible").bounding_box()
+        assert panel
+        boxes = [fact.bounding_box() for fact in page.locator(".detail:visible .fact").all()]
+        seen[name] = [(b["x"], b["y"] - panel["y"], b["width"], b["height"]) for b in boxes if b]
+    first = seen["d-aipostit-prod"]
+    assert len(seen) == 16 and len(first) == 3
+    assert len({x for x, *_ in first}) == 3 and len({y for _, y, *_ in first}) == 1
     assert {name for name, found in seen.items() if found != first} == set()
 
 

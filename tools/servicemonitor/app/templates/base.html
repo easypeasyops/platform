@@ -216,7 +216,7 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 .dhead .close, .dhead .close:hover { align-self: center; width: 24px; line-height: 22px; text-align: center; text-decoration: none; border: 1px solid var(--border-strong); border-radius: 6px; color: var(--ink-2) }
 /* Two rows of one height each, whatever a namespace has to say: a part with more scrolls
    inside itself, so picking another tile moves nothing. */
-.dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 152px 168px; gap: 8px }
+.dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 176px 176px; gap: 8px }
 .part { min-width: 0; overflow: auto; padding: 0 10px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; color: var(--ink-2) }
 .part h4 { position: sticky; top: 0; z-index: 1; margin: 0 -10px 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--ink); background: var(--head); border-bottom: 1px solid var(--border); border-radius: 5px 5px 0 0 }
 .part h4 .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
@@ -226,6 +226,16 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 .part dd { margin: 0; flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-weight: 600; color: var(--ink) }
 .part dd .bar { flex: 1 1 60px } .part dd .note { flex-basis: 100%; font-weight: 400; overflow-wrap: anywhere }
 .part .bar span { background: var(--muted) }
+.part dd .aside { font-weight: 400; color: var(--muted) }
+/* The profile (PT-401): three groups of three rows, a value on one line whatever its length. */
+.profile { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px }
+.fact { min-width: 0; height: 96px; overflow: hidden; padding: 0 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 12px }
+.fact h4 { margin: 0 -10px 4px; padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--ink); background: var(--head); border-bottom: 1px solid var(--border); border-radius: 5px 5px 0 0 }
+.fact dl { margin: 0 } .fact dl div { display: flex; gap: 8px; padding: 1px 0 } .fact dt { flex: none; width: 64px; color: var(--muted) }
+.fact dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink) } .fact dd.none { font-weight: 400; color: var(--muted) }
+.req { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0 12px; align-items: end; padding-bottom: 4px }
+.req svg { width: 100%; height: 34px } .req polyline { fill: none; stroke: var(--link); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linecap: round }
+.req span { color: var(--muted) } .req b { display: block; font-size: 14px; color: var(--ink) }
 /* Two lines a budget: its name and what is left, then its bar and its objective. On one
    line the name got what the rest left it and broke every few letters (PT-400). */
 .budget { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center; padding-bottom: 4px }
@@ -235,7 +245,7 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 .failed { width: 100%; border-collapse: collapse } .failed th, .failed td { padding: 1px 0; text-align: left; font-weight: 400; border-top: 1px solid var(--border-soft) }
 .failed thead th { border-top: none; color: var(--muted) } .failed .num { width: 48px; text-align: right; font-weight: 600; color: var(--ink) }
 .failed thead .num, .failed .zero, .failed .all td { font-weight: 400; color: var(--muted) } .failed .all th { color: var(--muted) }
-@media (max-width: 900px) { .dgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none } .part { max-height: 240px } .dhead .links { margin-left: 0 } }
+@media (max-width: 900px) { .dgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none } .part { max-height: 240px } .dhead .links { margin-left: 0 } .profile { grid-template-columns: minmax(0, 1fr) } }
 .sq { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; vertical-align: middle }
 .sq .square:not(.down) { width: 12px; height: 12px }
 .part .sq { display: flex; padding-bottom: 3px }

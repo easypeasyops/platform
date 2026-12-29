@@ -88,12 +88,20 @@ up, CronJobs on time, and its memory as a bar (the container closest to its limi
 an error budget only at 10% left or less (`NEAR` in `app/pages.py`), in plain ink: a budget
 that is spent already makes the tile Alert.
 
-A tile opens the namespace's details under the tiles (`templates/_detail.html`), six parts
+A tile opens the namespace's details under the tiles (`templates/_detail.html`). They open
+with its profile (PT-401), three groups of three facts: what it is (the app and environment
+from its labels, its age, the image digests its `app` containers run), where it comes from
+(the Argo CD projects and Applications that deploy into it, whether each is Synced and
+Healthy, and the source), and its guardrails (the pod security level it enforces, how many
+NetworkPolicies it has, how many pods its disruption budget lets go down). Then six parts
 that are always there, in the same place and of the same size whichever tile is picked (one
 with more to say scrolls inside itself), so the eye needn't
-move: the alerts firing, each with its summary and runbook; the workload (pods, restarts,
-memory); each SLO's budget left, its objective beside it; its 5xx answers by route over the
-last 5 minutes, 15 minutes, hour and 24 hours (`app/failed.py`); its CronJobs; and its
+move: the alerts firing, each with its summary and runbook; the workload (pods and
+how far they scale, restarts, memory, CPU used beside what is requested, the database's
+connections and lag); each SLO's budget left, its objective beside it; its requests (a
+minute now, a line of the last 24 hours, how fast half and 99% were answered in the last
+hour: `app/profile.py`) over its 5xx answers by route in the last 5 minutes, 15 minutes,
+hour and 24 hours (`app/failed.py`); its CronJobs; and its
 monitors, with a square per scrape target (up an outline, down solid, larger and marked with
 a ×) that links to its monitor's row. A part with nothing says so ("none", "no SLO here",
 "no request metrics here"), and one whose source didn't answer says unknown. The details
@@ -168,6 +176,17 @@ out: no user asks for them. The chart's dashboard leaves out the same three, the
 the probes; a pod that isn't ready shows in its tile's pods. A count can be one short for
 each pod that started in the window, whose first sample has nothing before it to count from. A namespace whose app exports no such series
 has none to show, which is not the same as no failure; Prometheus not answering is unknown.
+
+The profile, the requests and the workload's CPU, scaling and database come from
+`app/profile.py` (PT-401): 17 instant queries kept for a minute, each answering for every
+namespace at once over series Prometheus already scrapes (the apps' request metrics,
+kube-state-metrics, cAdvisor, CloudNativePG, Argo CD), read only while an Overview is open.
+The rate is the last 5 minutes', the speed the last hour's: a namespace with no request in
+the hour says "no requests in the last hour", never 0 ms. The day's line is broken where
+Prometheus scraped nothing (the laptop asleep). CPU is beside what the running pods request,
+since the apps set no CPU limit. A fact Prometheus has no series for says "none"; when it
+didn't answer, "unknown". The owner, the alert channel, the hostname and the secrets aren't
+shown: nothing records the first two, and reading the others needs a wider role.
 
 A namespace with CronJobs also says "cron S/N on time", and its group on the Monitors tab
 lists each one: its state, last success, next run and schedule (`app/cronjobs.py`, six

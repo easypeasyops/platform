@@ -14,7 +14,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import components, cronjobs, history, monitors, status
+from app import components, cronjobs, history, monitors, profile, status
 from app.containers import HOUR, MEMORY, OOM, RESTARTS, UPTIME
 from app.main import app
 from tests import test_status
@@ -68,7 +68,7 @@ class Cluster:
             self.queries.append(query)
             if query in self.down:
                 raise httpx.ConnectError("connection refused")
-            if query in test_status.FAILED:  # app/failed.py's: no request, none failed
+            if query in test_status.FAILED | test_status.PROFILE:  # failed.py's, profile.py's
                 return httpx.Response(200, json=test_status.NO_SERIES)
             if self.bodies["queries"][query] is None:  # Prometheus's answer to a bad query
                 return httpx.Response(422, json={"status": "error", "error": "bad_data"})
@@ -89,7 +89,7 @@ class Cluster:
 def cluster(monkeypatch: pytest.MonkeyPatch) -> Iterator[Cluster]:
     cluster = Cluster()
     monkeypatch.setattr(monitors, "transport", httpx.MockTransport(cluster))
-    for module in (monitors, status, components, history):
+    for module in (monitors, status, components, history, profile):
         monkeypatch.setattr(module, "_cache", None)
     for module in (monitors, status):
         monkeypatch.setattr(module, "_last_good", {})

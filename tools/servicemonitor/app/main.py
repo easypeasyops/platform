@@ -40,6 +40,7 @@ from app import (
     netpol,
     pages,
     past,
+    profile,
     radar,
     skills,
     status,
@@ -87,6 +88,7 @@ async def overview_tab(request: Request, at: str | None = None) -> HTMLResponse:
     # The monitors first: the status joins them, and the environments read their namespaces'
     # labels. Then the rest at once, so the page waits on the slowest, not on their sum.
     model = await monitors.read()
+    profiles = asyncio.create_task(profile.read())  # a seventh: gather types six
     found, parts, hours, envs, slept, requests = await asyncio.gather(
         status.read(),
         components.read(),
@@ -95,7 +97,15 @@ async def overview_tab(request: Request, at: str | None = None) -> HTMLResponse:
         groups.sleeps(now),
         failed.read(),
     )
-    view = pages.overview(model, found, parts, now, requests=requests)
+    view = pages.overview(
+        model,
+        found,
+        parts,
+        now,
+        requests=requests,
+        profiles=await profiles,
+        labels=(monitors.last_good("kubernetes") or {}).get("labels"),
+    )
     view["history"] = hours
     view["environments"] = envs
     await changes.add(view["verdict"]["needs"], view["api_problems"], now)
