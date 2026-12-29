@@ -226,7 +226,11 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 .part dd { margin: 0; flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-weight: 600; color: var(--ink) }
 .part dd .bar { flex: 1 1 60px } .part dd .note { flex-basis: 100%; font-weight: 400; overflow-wrap: anywhere }
 .part .bar span { background: var(--muted) }
-.budget { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto auto; gap: 8px; align-items: center }
+/* Two lines a budget: its name and what is left, then its bar and its objective. On one
+   line the name got what the rest left it and broke every few letters (PT-400). */
+.budget { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center; padding-bottom: 4px }
+.budget .mono { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.budget b { grid-area: 1 / 2; text-align: right } .budget .bar { grid-area: 2 / 1 } .budget .note { grid-area: 2 / 2; text-align: right }
 .budget b { color: var(--ink); white-space: nowrap } .budget.spent b { color: var(--down-ink) }
 .failed { width: 100%; border-collapse: collapse } .failed th, .failed td { padding: 1px 0; text-align: left; font-weight: 400; border-top: 1px solid var(--border-soft) }
 .failed thead th { border-top: none; color: var(--muted) } .failed .num { width: 48px; text-align: right; font-weight: 600; color: var(--ink) }
