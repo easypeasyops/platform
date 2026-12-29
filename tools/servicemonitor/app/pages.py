@@ -163,7 +163,7 @@ def _row(
         "alerts": alerts,
         "slo": slo,
         "last": _ago(max(t["last_scrape"] for t in targets), now) if targets else "—",
-        # Its slowest target's last scrape; None: it has no target.
+        # Its slowest target's last scrape; None: no target, or its targets are unknown.
         "slowest": f"{max(t['duration_seconds'] for t in targets) * 1000:.0f} ms"
         if targets
         else None,
@@ -521,11 +521,10 @@ def _detail(
     memory, each of its SLOs' budget, its monitors and its links. None: unknown; an empty
     list: none. _tile adds its pods, restarts and CronJobs."""
     name = ns["name"]
-    firing = _firing(status)
     alerts = None
-    if firing is not None and all(row["alerts"] is not None for row in rows):
-        mine = {a["id"] for row in rows for a in row["alerts"]}
-        alerts = [
+    if all(row["alerts"] is not None for row in rows):
+        about = places.about(_firing(status), name, rows)
+        alerts = about and [
             {
                 "name": a["name"],
                 "severity": a["severity"],
@@ -533,8 +532,7 @@ def _detail(
                 "href": PROMETHEUS + a["prometheus_path"],
                 "runbook": a["runbook_url"],
             }
-            for a in firing
-            if a["labels"].get("namespace") == name or _alert_id(a["labels"]) in mine
+            for a in about
         ]
     budgets = None
     if all(row["slo"] is not None for row in rows):
@@ -564,7 +562,10 @@ def _detail(
         "Logs by level and message": f"{GRAFANA}/d/logs?var-namespace={quote(name)}",
         "Alerts": f"{PROMETHEUS}/query?g0.tab=table&g0.expr="
         + quote(f'ALERTS{{namespace="{name}"}}'),
-        "Argo CD": next((row["links"]["Argo CD"] for row in rows if row["links"]["Argo CD"]), None),
+        # Of a monitor that lives here: one that only scrapes here is another Application's.
+        "Argo CD": next(
+            (row["links"]["Argo CD"] for row in rows if row["id"].split("/")[1] == name), None
+        ),
         "All its monitors": monitors,
     }
     return {
@@ -756,6 +757,10 @@ def overview(
     every = [row for _, rows in _namespaces(model, status, now) for row in rows]
     firing = _firing(status)
     tiles = [_tile(ns, rows, status) for ns, rows in namespaces]
+    if past:  # Prometheus keeps no scrape's duration: unknown, not 0 ms
+        for tile in tiles:
+            for monitor in tile["detail"]["monitors"]:
+                monitor["slowest"] = None
     lines = [_component(c, every, firing) for c in components]
     return {
         **_shell(model, status, every),

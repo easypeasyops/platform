@@ -153,3 +153,26 @@ def test_a_namespace_with_no_monitor_has_no_argo_cd_link_to_guess() -> None:
     detail = tiles()["deploybot-ops"]["detail"]
     assert "Argo CD" not in detail["links"]
     assert detail["monitors"] == []
+
+
+def test_an_alert_on_the_front_door_s_job_is_the_front_door_s_as_its_tile_counts(
+    cluster: Cluster,
+) -> None:
+    """Its probes live in argocd (app/places.py): the alert is not argocd's."""
+    labels = {"alertname": "TargetDown", "job": "front-door", "namespace": "argocd"}
+    cluster.alerts.append({**cluster.alerts[0], "labels": {**labels, "severity": "warning"}})
+    found = tiles()
+    for name in ("argocd", "envoy-gateway-system"):
+        assert len(found[name]["detail"]["alerts"]) == int(found[name]["cells"]["alerts"])
+    assert [a["name"] for a in found["envoy-gateway-system"]["detail"]["alerts"]] == ["TargetDown"]
+
+
+def test_a_monitor_that_only_scrapes_here_does_not_lend_its_argo_cd_application() -> None:
+    found = tiles()
+    lent = [
+        name
+        for name, tile in found.items()
+        if "Argo CD" in tile["detail"]["links"]
+        and not any(m["href"].split("/")[-2] == name for m in tile["detail"]["monitors"])
+    ]
+    assert lent == []

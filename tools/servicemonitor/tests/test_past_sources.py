@@ -146,3 +146,10 @@ def test_the_live_answers_are_not_touched() -> None:
         assert before == (await monitors.read(), await status.read())
 
     asyncio.run(live_past_live())
+
+
+def test_a_scrape_s_duration_then_is_unknown_not_zero() -> None:
+    """Prometheus keeps no scrape's duration (PT-394): a monitor's slowest has none to say."""
+    view = pages.overview(*asyncio.run(past.read(AT)), [], AT, past=True)
+    slowest = {m["slowest"] for tile in view["namespaces"] for m in tile["detail"]["monitors"]}
+    assert slowest == {None}
