@@ -287,6 +287,52 @@ kubectl delete clustersecretstore argocd-github-login
 kubectl -n secret-store delete rolebinding,role,serviceaccount argocd-github-login
 ```
 
+## GitHub in Grafana
+
+With `components.grafanaGithub` (PT-397), Grafana has a data source `GitHub` (uid `github`):
+the org's workflow runs, check runs, pull requests and releases, read with a GitHub App's
+key. Off, which is the default, Grafana has neither the plugin nor the data source. What it
+can't show: a job's history over time (the plugin lists jobs for one commit, branch or tag
+only, as check runs).
+
+**Turn it on, once.** As an owner of the GitHub org:
+
+1. **The GitHub App.** On the org's page, Settings, Developer settings, GitHub Apps, New
+   GitHub App: any name (`<org>-grafana`), any homepage URL, Webhook not active. Repository
+   permissions, all read-only: Actions, Checks, Metadata, and Contents, Issues and Pull
+   requests for those query types. "Only on this account". Then Install App, on the org, All
+   repositories.
+2. **Its key.** On the app's page, note the App ID and Generate a private key (a `.pem`
+   downloads). The installation ID is the number at the end of the installation's page
+   address (Settings, GitHub Apps, Installed GitHub Apps, Configure). Give the loader the
+   file; it asks for the two IDs, saves all three in Keychain and never prints the key:
+
+   ```bash
+   scripts/load-grafana-github-app.sh ~/Downloads/<app>.<date>.private-key.pem
+   scripts/cluster.sh up
+   ```
+
+   `up` copies them into the store and, with all three there, turns the component on. Then
+   delete the `.pem`. The key doesn't expire: nothing for [Expiries](#expiries).
+3. **Check.** Grafana, Connections, Data sources, GitHub, Test: "Data source is working".
+
+**A new key** (it leaked, or the app was made again): the two commands above again, then
+restart Grafana, which reads the key at start:
+
+```bash
+kubectl -n monitoring annotate externalsecret grafana-github-app force-sync=$(date +%s) --overwrite
+kubectl -n monitoring rollout restart deploy/grafana
+```
+
+| You see | Do |
+| --- | --- |
+| No GitHub data source | The component is off: `up` turns it on only with the three keys in the store. `kubectl -n secret-store get secret grafana-github-app` |
+| Test: 401, or "could not refresh installation id" | A wrong App ID, installation ID or key, or the app isn't installed on the org: load them again |
+| A repository's runs are empty | The app isn't installed on that repository, or lacks Actions: read |
+
+**Turn it off:** delete the keys from Keychain (`easypeasyops-app-env.grafana-github-app.*`)
+and the store (`kubectl -n secret-store delete secret grafana-github-app`), then `up`.
+
 ## An agent's access to the cluster
 
 An AI agent (Claude, through an MCP server on the laptop) reads the cluster as the
@@ -1901,6 +1947,7 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | `backup-copy` | `cluster.sh up`, from Keychain (`scripts/load-backup-copy.sh`; The backup copy, below) | `backups` (the copy job: the writer's key) and `restore-drill` (the drill from the copy: the reader's key), through the `backup-copy` store, which no app's namespace may use |
 | `argocd-github-login` | `cluster.sh up`, from Keychain (`scripts/load-github-login.sh argocd`; Signing in to the tools, above) | `argocd`, through the `argocd-github-login` store, which reads this one Secret, only with `components.githubLogin` |
 | `grafana-github-login` | The same, `scripts/load-github-login.sh grafana` | `monitoring`, only with `components.githubLogin` |
+| `grafana-github-app` | `cluster.sh up`, from Keychain (`scripts/load-grafana-github-app.sh`; GitHub in Grafana, above) | `monitoring` (Grafana's GitHub data source: the App's ID, its installation's ID and its private key), only with `components.grafanaGithub` |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
 | `staging-status` | `scripts/load-staging-status-key.sh`, from Keychain or the App's `.pem` (Staging's deploy status, above) | `monitoring` (`staging-status-key`, which no pod mounts: External Secrets makes the token with it), only with `components.stagingStatus` |
 | `<app>` | `new-app.py staging <app> --env-file <dotenv file>`, once its platform PR (which adds the app's store) has merged; without `--env-file`, its last line gives the `scripts/load-app-env.sh <app> <dotenv file>` to run. Either saves the keys in Keychain too; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run `load-app-env.sh` again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |

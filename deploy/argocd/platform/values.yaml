@@ -73,6 +73,11 @@ components:
   # tools). Off by default: it needs two OAuth apps' secrets in the store, which a person
   # loads. Off, there is no Dex and no GitHub button, and the admin logins work as ever.
   githubLogin: false
+  # Grafana reads GitHub (workflow runs, check runs, pull requests) through a data source
+  # that signs in as a read-only GitHub App (PT-397; RUNBOOK, GitHub in Grafana). Off by
+  # default: it needs the App's key in the store, which a person loads; cluster.sh sets it
+  # only where the store has it. Part of monitoring, so with it.
+  grafanaGithub: false
 # With components.githubLogin, the slug of the org's GitHub team that is admin in both tools;
 # everyone else in the org may only read. No default (PT-281).
 githubLogin: { adminTeam: "" }

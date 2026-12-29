@@ -292,6 +292,8 @@ root_params() {
   if [[ "${4:-false}" == true ]]; then params=${params%]}',{"name":"components.backupCopy","value":"true"}]'; fi
   # The fifth, the same way (PT-382).
   if [[ "${5:-false}" == true ]]; then params=${params%]}',{"name":"components.githubLogin","value":"true"},{"name":"githubLogin.adminTeam","value":"'"$GITHUB_ADMIN_TEAM"'","forceString":true}]'; fi
+  # The sixth, the same way (PT-397).
+  if [[ "${6:-false}" == true ]]; then params=${params%]}',{"name":"components.grafanaGithub","value":"true"}]'; fi
   # Not forceString: --set, so the service chart gets an integer. A parameter beats the
   # profile's value file, and Helm merges it into the profile's appValues (PT-316). One
   # `if` line: gen_bootstrap_expected.py reads it as optional.
@@ -647,7 +649,7 @@ staging_key_in_store() {
 # Its Helm parameters are root_params: the node's architecture, which commit to
 # deploy, which components this cluster wants, and platform.yaml's org and repo URL.
 platform() {
-  local revision found slack=false viewer=false staging=false copy=false login=false params children
+  local revision found slack=false viewer=false staging=false copy=false login=false github=false params children
   revision=${PLATFORM_REVISION:-main}
   # Slack (on unless SLACK=0; part of monitoring) only where the store has the bot token
   # (RUNBOOK, Slack alerts): without it the monitoring Application would wait for good on an
@@ -675,7 +677,9 @@ platform() {
   # A failed lookup stops here: read as "no keys", it would turn the login off.
   found=$(github_login_in_store "$CONTEXT")
   if [[ "$found" == foundfound ]]; then login=true; fi
-  params=$(root_params "$slack" "$viewer" "$staging" "$copy" "$login")
+  # Grafana's GitHub data source (PT-397) only where the store has its GitHub App's key.
+  if on MONITORING && [[ -n "$(grafana_github_in_store "$CONTEXT")" ]]; then github=true; fi
+  params=$(root_params "$slack" "$viewer" "$staging" "$copy" "$login" "$github")
   # A profile: the root's parameter `profile` (each child adds its overlay) and the
   # profile's own values for the root, which must exist.
   if [[ -n "${PROFILE:-}" && ! -f "$ROOT/deploy/profiles/$PROFILE/platform.yaml" ]]; then
