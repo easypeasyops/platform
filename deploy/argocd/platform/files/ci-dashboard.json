@@ -228,6 +228,16 @@
               ]
             }
           }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "run_started_at"
+              }
+            ]
+          }
         }
       ],
       "options": {

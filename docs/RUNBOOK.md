@@ -318,7 +318,7 @@ only, as check runs).
 **The CI dashboard** (http://grafana.localhost:8090/d/ci, `files/ci-dashboard.json` in
 `deploy/argocd/platform`; it ships with the component). Pick a Repository, and type a
 Workflow (the last part of its path, `ci.yml`; the Workflows panel lists them) and a Branch
-(empty: every branch). It shows the workflow's runs in the time range: how they ended (the
+(empty: every branch's runs, and no jobs). It shows the workflow's runs in the time range: how they ended (the
 share of success is the pass rate), each run's duration, GitHub's own totals (mean, 95th
 percentile, longest), and the jobs of the branch's newest commit, slowest first. Every view
 asks GitHub, 100 runs a page: it opens on two days and doesn't refresh by itself, so widen
