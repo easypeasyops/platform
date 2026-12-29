@@ -226,7 +226,6 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 .part dd { margin: 0; flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-weight: 600; color: var(--ink) }
 .part dd .bar { flex: 1 1 60px } .part dd .note { flex-basis: 100%; font-weight: 400; overflow-wrap: anywhere }
 .part .bar span { background: var(--muted) }
-.part dd .aside { font-weight: 400; color: var(--muted) }
 /* The profile (PT-401): three groups of three rows, a value on one line whatever its length. */
 .profile { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px }
 .fact { min-width: 0; height: 96px; overflow: hidden; padding: 0 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 12px }
@@ -234,7 +233,7 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 .fact dl { margin: 0 } .fact dl div { display: flex; gap: 8px; padding: 1px 0 } .fact dt { flex: none; width: 64px; color: var(--muted) }
 .fact dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink) } .fact dd.none { font-weight: 400; color: var(--muted) }
 .req { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0 12px; align-items: end; padding-bottom: 4px }
-.req svg { width: 100%; height: 34px } .req polyline { fill: none; stroke: var(--link); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linecap: round }
+.req svg { width: 100%; height: 34px } .req polyline { fill: none; stroke: var(--ink-2); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linecap: round }
 .req span { color: var(--muted) } .req b { display: block; font-size: 14px; color: var(--ink) }
 /* Two lines a budget: its name and what is left, then its bar and its objective. On one
    line the name got what the rest left it and broke every few letters (PT-400). */
@@ -341,7 +340,7 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 <div id="live">
 {% if at %}
 <p class="banner past" role="note">As it was at <time datetime="{{ at }}" data-day>{{ at }}</time>. <a href="/">Open the page as it is now</a>
-<span class="was">Its monitors, namespaces and links are today's. Left out: an alert's summary, a target's error, what changed before a problem, which problems began together.</span></p>
+<span class="was">Its monitors, namespaces, their labels (app, environment, pod security level) and links are today's. Left out: an alert's summary, a target's error, what changed before a problem, which problems began together.</span></p>
 {% endif %}
 {% for source in stale %}
 <p class="banner" role="alert">

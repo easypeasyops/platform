@@ -31,7 +31,8 @@
 <h4>Workload</h4>
 {% if not (w.pods or w.restarts or w.memory is not none or w.cpu) %}<p class="none">no workload here</p>{% endif %}
 <dl>
-{% if w.pods %}<div><dt>pods</dt><dd>{{ w.pods }}{{ "" if w.pods == "unknown" else " ready" }}{% if w.scale %} <span class="aside">{{ w.scale }}</span>{% endif %}</dd></div>{% endif %}
+{% if w.pods %}<div><dt>pods</dt><dd>{{ w.pods }}{{ "" if w.pods == "unknown" else " ready" }}</dd></div>{% endif %}
+{% if w.scale %}<div><dt>scaling</dt><dd>{{ w.scale }}</dd></div>{% endif %}
 {% if w.restarts %}<div><dt>restarts</dt><dd>{{ w.restarts }}</dd></div>{% endif %}
 {% if w.memory is not none %}<div><dt>memory</dt><dd>{% if w.memory == "unknown" %}unknown{% else %}{{ ns.cells.memory }} <span class="bar" aria-hidden="true"><span style="width: {{ [w.memory, 100] | min }}%"></span></span><span class="note mono">{{ w.closest }}</span>{% endif %}</dd></div>{% endif %}
 {% if w.cpu %}<div><dt>CPU</dt><dd>{% if w.cpu == "unknown" %}unknown{% else %}{{ w.cpu.used }}{% if w.cpu.width is not none %} <span class="bar" aria-hidden="true"><span style="width: {{ w.cpu.width }}%"></span></span>{% endif %}<span class="note">{{ w.cpu.note }}</span>{% endif %}</dd></div>{% endif %}
@@ -49,16 +50,17 @@
 
 <div class="part">
 <h4>Requests <span class="sub">without probes and scrapes</span></h4>
-{% if d.requests is none %}<p class="none">rate and speed unknown: Prometheus has not answered</p>
+{% if d.requests is none and d.failed is not sameas false %}<p class="none">rate and speed unknown: Prometheus has not answered</p>
 {% elif d.requests %}{% set r = d.requests %}<div class="req">
-<svg viewBox="{{ r.box }}" preserveAspectRatio="none" role="img" aria-label="Requests a minute over the last 24 hours, {{ r.rate }} now">{% for points in r.lines %}<polyline points="{{ points }}"/>{% endfor %}</svg>
-<span><b>{{ r.rate }}</b> a minute</span>
-{% if r.half %}<span><b>{{ r.half }}</b> half within</span><span><b>{{ r.most }}</b> 99% within</span>
-{% else %}<span class="none">no requests in the last hour</span>{% endif %}
+{% if r.lines %}<svg viewBox="{{ r.box }}" preserveAspectRatio="none" role="img" aria-label="Requests a minute over 24 hours{% if r.rate is not none %}, the latest {{ r.rate }}{% endif %}">{% for points in r.lines %}<polyline points="{{ points }}"/>{% endfor %}</svg>
+{% else %}<span class="none">no line yet</span>{% endif %}
+{% if r.rate is none %}<span class="none">no rate: not scraped in 5 min</span>{% else %}<span><b>{{ r.rate }}</b> a minute</span>{% endif %}
+{% if r.half and r.most %}<span><b>{{ r.half }}</b> half within</span><span><b>{{ r.most }}</b> 99% within</span>
+{% else %}<span class="none">{{ "no requests in the last hour" if r.quiet else "speed not measured" }}</span>{% endif %}
 </div>
 {% endif %}
 {% if d.failed is none %}<p class="none">5xx unknown: Prometheus has not answered</p>
-{% elif not d.failed %}{% if d.requests is not none and not d.requests %}<p class="none">no request metrics here</p>{% endif %}
+{% elif not d.failed %}{% if not d.requests %}<p class="none">no request metrics here</p>{% endif %}
 {% else %}<table class="failed">
 <thead><tr><th scope="col">5xx in the last</th>{% for window in d.failed.windows %}<th scope="col" class="num">{{ window }}</th>{% endfor %}</tr></thead>
 <tbody>

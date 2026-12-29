@@ -185,7 +185,8 @@ The rate is the last 5 minutes', the speed the last hour's: a namespace with no 
 the hour says "no requests in the last hour", never 0 ms. The day's line is broken where
 Prometheus scraped nothing (the laptop asleep). CPU is beside what the running pods request,
 since the apps set no CPU limit. A fact Prometheus has no series for says "none"; when it
-didn't answer, "unknown". The owner, the alert channel, the hostname and the secrets aren't
+didn't answer, or has nothing from the fact's source (no namespace's creation from
+kube-state-metrics, no Application from Argo CD), "unknown". The owner, the alert channel, the hostname and the secrets aren't
 shown: nothing records the first two, and reading the others needs a wider role.
 
 A namespace with CronJobs also says "cron S/N on time", and its group on the Monitors tab

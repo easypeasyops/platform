@@ -328,12 +328,61 @@ def test_the_profile_says_what_the_namespace_is_where_from_and_its_guardrails(
     ]
 
 
-def test_a_namespace_prometheus_knows_nothing_of_says_none_not_unknown() -> None:
+def test_what_prometheus_has_no_series_for_is_none_only_where_its_source_answers(
+    cluster: Cluster,
+) -> None:
+    """kube-state-metrics knows the namespace (its creation) and Argo CD an Application
+    elsewhere: what they don't say of this namespace, it doesn't have."""
+    other = APPLICATION | {"dest_namespace": "argocd", "name": "argocd"}
+    cluster.bodies["profile"] = {
+        profile.NUMBERS["created"]: vector((PROD, NOW.timestamp() - 86400)),
+        profile.APPLICATIONS: vector((other, 1)),
+    }
+    detail = tiles()["aipostit-prod"]["detail"]
+    said = {name: value for group in detail["facts"] for name, value in group["rows"].items()}
+    assert said == {
+        "kind": "App aipostit, prod",
+        "age": "1 day",
+        "image": "none of its own",
+        "Argo CD": "none",
+        "state": "none",
+        "source": "none",
+        "pods run": "restricted",
+        "network": "none",
+        "disruption": "no budget",
+    }
+    assert detail["requests"] is False
+
+
+def test_a_source_prometheus_has_nothing_from_is_unknown_never_none() -> None:
+    """The recording's Prometheus answers with no series: neither kube-state-metrics nor
+    Argo CD is scraped, which says nothing about this namespace."""
     facts = tiles()["aipostit-prod"]["detail"]["facts"]
-    assert facts[1]["rows"] == {"Argo CD": "none", "state": "none", "source": "none"}
-    assert facts[2]["rows"]["network"] == "none"
-    assert facts[2]["rows"]["disruption"] == "no budget"
-    assert tiles()["aipostit-prod"]["detail"]["requests"] is False
+    assert facts[0]["rows"]["image"] == "unknown"
+    assert set(facts[1]["rows"].values()) == {"unknown"}
+    assert (facts[2]["rows"]["network"], facts[2]["rows"]["disruption"]) == ("unknown", "unknown")
+
+
+def test_pods_not_scraped_for_five_minutes_keep_the_line_and_the_speed(cluster: Cluster) -> None:
+    profiled(cluster)
+    del cluster.bodies["profile"][profile.NUMBERS["rate"]]
+    requests = tiles()["aipostit-prod"]["detail"]["requests"]
+    assert (requests["rate"], requests["half"]) == (None, "38 ms")
+    assert len(requests["lines"]) == 2
+
+
+def test_an_app_that_does_not_time_its_requests_is_not_said_to_have_none(
+    cluster: Cluster,
+) -> None:
+    profiled(cluster, half="NaN", most="NaN")
+    requests = tiles()["aipostit-prod"]["detail"]["requests"]
+    assert (requests["rate"], requests["half"], requests["quiet"]) == ("4.2", False, False)
+
+
+def test_cpu_with_nothing_requested_has_no_bar(cluster: Cluster) -> None:
+    profiled(cluster, cpu_requested="NaN")
+    cpu = tiles()["aipostit-prod"]["detail"]["work"]["cpu"]
+    assert cpu == {"used": "0.03 cores", "width": None, "note": "nothing requested"}
 
 
 def test_an_application_that_is_not_synced_and_healthy_is_named(cluster: Cluster) -> None:
@@ -352,13 +401,14 @@ def test_the_requests_have_a_rate_a_speed_and_a_line_broken_where_nothing_was_sc
     requests = tiles()["aipostit-prod"]["detail"]["requests"]
     assert (requests["rate"], requests["half"], requests["most"]) == ("4.2", "38 ms", "1.2 s")
     # Left edge 24 hours ago, the top the day's most; the step an hour ago is a run alone.
-    assert requests["lines"] == ["0,17.0 5,2.0", "230,32.0"]
+    assert requests["lines"] == ["0,17.0 5,2.0", "230,32.0 230,32.0"]  # a lone step is a dot
 
 
 def test_no_request_in_the_hour_has_a_rate_and_no_speed_never_0_ms(cluster: Cluster) -> None:
     profiled(cluster, rate=0, half="NaN", most="NaN")
     requests = tiles()["aipostit-prod"]["detail"]["requests"]
     assert (requests["rate"], requests["half"], requests["most"]) == ("0", False, False)
+    assert requests["quiet"]
 
 
 def test_the_workload_says_its_cpu_beside_what_it_requests_its_scale_and_its_database(
@@ -367,5 +417,5 @@ def test_the_workload_says_its_cpu_beside_what_it_requests_its_scale_and_its_dat
     profiled(cluster)
     work = tiles()["aipostit-prod"]["detail"]["work"]
     assert work["cpu"] == {"used": "0.03 cores", "width": 12, "note": "of 0.25 requested"}
-    assert work["scale"] == "scales 2 to 4"
+    assert work["scale"] == "2 to 4 pods"
     assert work["database"] == "3 connections, lag 0 s"

@@ -824,7 +824,8 @@ def _line(points: list[list[float]], now: datetime) -> list[str]:
         x = width * (1 - (now.timestamp() - when) / DAY)
         runs[-1].append(f"{min(max(x, 0), width):.0f},{height - 2 - (height - 4) * n / top:.1f}")
         last = when
-    return [" ".join(run) for run in runs]
+    # A run of one step has no segment to draw: said twice, its round ends make it a dot.
+    return [" ".join(run * 2 if len(run) == 1 else run) for run in runs]
 
 
 def _profile(
@@ -838,16 +839,23 @@ def _profile(
     strip that says what the namespace is, three groups of the same three rows whichever
     namespace is open; `requests` (None: unknown, False: it exports no request metrics);
     and its work's CPU, scaling and database. `found` None: Prometheus didn't answer, and
-    what it would have said is unknown; `labels` None: the Kubernetes API never did."""
+    what it would have said is unknown; `labels` None: the Kubernetes API never did.
+
+    Prometheus answering without a source's series is unknown too, never "none":
+    kube-state-metrics has every namespace's creation, so a namespace without it has none of
+    what else it says (policies, budgets, images, requested CPU); and with no Argo CD
+    Application in any namespace, its metrics aren't there."""
     mine = None if found is None else found["namespaces"].get(ns["name"], {})
     unknown = "unknown"
+    counted = mine is not None and "created" in mine  # kube-state-metrics knows of it
+    argo = found is not None and any("applications" in n for n in found["namespaces"].values())
 
-    def fact(key: str, text: Callable[[float], str], none: str = "none") -> str:
-        if mine is None:
+    def fact(key: str, text: Callable[[float], str], none: str) -> str:
+        if mine is None or not counted:
             return unknown
         return text(mine[key]) if key in mine else none
 
-    applications = None if mine is None else mine.get("applications", [])
+    applications = mine.get("applications", []) if mine is not None and argo else None
     if applications is None:
         project = state = source = unknown
     elif not applications:
@@ -876,9 +884,9 @@ def _profile(
                 "age": fact(
                     "created", lambda t: _count(int((now.timestamp() - t) // DAY), "day"), unknown
                 ),
-                "image": unknown
-                if mine is None
-                else ", ".join(mine.get("images", [])) or "none of its own",
+                "image": ", ".join(mine.get("images", [])) or "none of its own"
+                if mine is not None and counted
+                else unknown,
             },
         },
         {
@@ -890,7 +898,7 @@ def _profile(
             "rows": {
                 "pods run": unknown if labels is None else labels.get(PSA_LABEL, "no level set"),
                 "network": fact(
-                    "policies", lambda n: f"{n:.0f} {'policy' if n == 1 else 'policies'}"
+                    "policies", lambda n: f"{n:.0f} {'policy' if n == 1 else 'policies'}", "none"
                 ),
                 "disruption": fact(
                     "disruptions", lambda n: f"{_count(int(n), 'pod')} may go down", "no budget"
@@ -900,14 +908,18 @@ def _profile(
     ]
     if mine is None:
         detail["requests"] = None
-    elif "rate" not in mine:
+    elif not {"rate", "half", "line"} & set(mine):
         detail["requests"] = False
     else:
+        timed = "half" in mine and "most" in mine
         detail["requests"] = {
-            "rate": _number(mine["rate"]),
-            # No speed: no request in the hour it is measured over. Never 0 ms.
-            "half": "half" in mine and _duration(mine["half"]),
-            "most": "most" in mine and _duration(mine["most"]),
+            # None: its pods weren't scraped in the 5 minutes the rate is counted over.
+            "rate": _number(mine["rate"]) if "rate" in mine else None,
+            "half": timed and _duration(mine["half"]),
+            "most": timed and _duration(mine["most"]),
+            # Why there is no speed: no request in its hour, or the app doesn't time them.
+            # Never 0 ms.
+            "quiet": mine.get("rate") == 0,
             "lines": _line(mine["line"], now) if mine.get("line") else [],
             "box": "0 0 {} {}".format(*LINE_BOX),
         }
@@ -919,14 +931,18 @@ def _profile(
         requested = mine.get("cpu_requested")
         work["cpu"] = {
             "used": f"{mine['cpu']:.2f} cores",
-            "width": requested and round(min(mine["cpu"] / requested, 1) * 100),
-            "note": f"of {requested:.2f} requested" if requested else "nothing requested",
+            "width": round(min(mine["cpu"] / requested, 1) * 100) if requested else None,
+            "note": f"of {requested:.2f} requested"
+            if requested
+            else "nothing requested"
+            if counted
+            else "requested unknown",
         }
     work["scale"] = (
         mine
         and "scale_min" in mine
         and "scale_max" in mine
-        and f"scales {mine['scale_min']:.0f} to {mine['scale_max']:.0f}"
+        and f"{mine['scale_min']:.0f} to {mine['scale_max']:.0f} pods"
     ) or None
     work["database"] = (
         mine

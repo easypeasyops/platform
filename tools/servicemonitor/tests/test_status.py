@@ -47,7 +47,7 @@ PROFILE = {
     *profile.NUMBERS.values(),
     profile.LINE,
     profile.APPLICATIONS,
-    profile.IMAGES,
+    profile.IMAGES,  # also app/environments.py's, which asks through its own stand-in
     *profile.CLUSTER.values(),
 }
 

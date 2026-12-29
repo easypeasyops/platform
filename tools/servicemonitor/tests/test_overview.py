@@ -574,7 +574,7 @@ def test_a_runbook_that_is_not_a_web_address_is_not_a_link(cluster: Cluster) -> 
 
 def test_every_namespace_s_details_open_with_the_same_three_groups_of_its_profile() -> None:
     """PT-401. The recording's Prometheus has no profile series: what it would say is
-    "none", and what the Kubernetes API said of the namespace is there."""
+    unknown, and what the Kubernetes API said of the namespace is there."""
     found = rows(page())
     for row in found.values():
         assert re.findall(r'<div class="fact">\n<h4>(.*?)</h4>', row) == [
@@ -586,9 +586,9 @@ def test_every_namespace_s_details_open_with_the_same_three_groups_of_its_profil
         r'<div class="profile">(.*?)<div class="dgrid">', found["aipostit-prod"], re.S
     )
     assert text_of(profile[0]) == (
-        "What it is kind App aipostit, prod age unknown image none of its own "
-        "Where it comes from Argo CD none state none source none "
-        "Guardrails pods run restricted network none disruption no budget"
+        "What it is kind App aipostit, prod age unknown image unknown "
+        "Where it comes from Argo CD unknown state unknown source unknown "
+        "Guardrails pods run restricted network unknown disruption unknown"
     )
 
 
@@ -597,7 +597,7 @@ def test_the_day_s_requests_are_a_drawing_a_screen_reader_gets_as_words(cluster:
 
     test_details.profiled(cluster)
     part = rows(page())["aipostit-prod"]
-    assert 'role="img" aria-label="Requests a minute over the last 24 hours, 4.2 now"' in part
+    assert 'role="img" aria-label="Requests a minute over 24 hours, the latest 4.2"' in part
     assert dict(parts(part))["Requests without probes and scrapes"] == (
         "4.2 a minute 38 ms half within 1.2 s 99% within"
     )
