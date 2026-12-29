@@ -272,7 +272,7 @@ def _shell(
                 "spent": lowest["remaining"] <= 0,
             },
         },
-        # The Monitors tab's count in the side bar: the rows "Problems only" shows.
+        # The Monitors tab's count in the side bar: the monitors "Problems only" shows.
         "problems": sum(row["problem"] for row in every),
         "prometheus": PROMETHEUS,
         "grafana": GRAFANA,
@@ -500,7 +500,7 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
                 "label": f"{row['name']} · {t['endpoint']} · {t['health']}",
                 # Prometheus's own "unknown": a target it hasn't scraped yet.
                 "health": t["health"] if t["health"] in ("up", "down") else "unknown",
-                "href": f"{monitors}#{row['id']}",  # its monitor's row
+                "href": f"{monitors}#{row['id']}",  # its monitor, picked on the Monitors tab
             }
             for row in rows
             for t in row["targets"]

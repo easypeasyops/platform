@@ -56,7 +56,22 @@ def groups(text: str) -> list[str]:
 
 
 def rows(text: str) -> list[str]:
-    return re.findall(r'<details id="(.*?)"', text)
+    """The monitors, in page order, each by the id of its detail."""
+    return re.findall(r'<section id="(.*?)" class="detail mdetail', text)
+
+
+def detail(text: str, monitor: str) -> str:
+    """What picking a monitor shows."""
+    return text[text.index(f'<section id="{monitor}" class="detail mdetail') :].split("</section>")[
+        0
+    ]
+
+
+def tile(text: str, monitor: str) -> str:
+    """A monitor's tile: what the page says of it before it is picked."""
+    link = rf'<a class="tile mtile \w+" href="#{re.escape(monitor)}".*?</a>'
+    (found,) = re.findall(link, text, re.S)
+    return str(found)
 
 
 def row(namespace: str, name: str) -> dict[str, Any]:
@@ -83,7 +98,7 @@ def add_aipostit_staging(cluster: Cluster) -> None:
         items.append(staging)
 
 
-def test_one_table_grouped_by_namespace_apps_first() -> None:
+def test_monitors_are_grouped_by_namespace_apps_first() -> None:
     text = page("/monitors")
     assert groups(text) == ["aipostit-prod", "argocd", "monitoring"]
     assert re.findall(r'<span class="tag (\w+)">(\w+)</span>', text) == [
@@ -99,21 +114,22 @@ def test_one_table_grouped_by_namespace_apps_first() -> None:
     assert 'href="http://prometheus.localhost:8090/targets"' in text
 
 
-def test_a_target_down_puts_its_row_first_with_prometheus_s_error_in_it(cluster: Cluster) -> None:
+def test_a_target_down_puts_its_monitor_first_with_prometheus_s_error(cluster: Cluster) -> None:
     down = next(t for t in cluster.targets if t["labels"]["job"] == "kyverno-svc-metrics")
     down["health"] = "down"
     down["lastError"] = 'Get "http://10.244.0.13:8000/metrics": connection refused <eof>'
     raw = client.get("/monitors").text
     text = html.unescape(raw)
     assert rows(text)[1:3] == ["ServiceMonitor/argocd/kyverno", "PodMonitor/argocd/cloudnative-pg"]
-    expanded = text[text.index('<details id="ServiceMonitor/argocd/kyverno"') :].split(
-        "</details>"
-    )[0]
-    assert 'class="down"' in expanded
-    assert '<span class="pill down">2/3 up</span>' in expanded
+    picked = detail(text, "ServiceMonitor/argocd/kyverno")
+    assert 'class="detail mdetail down"' in picked
+    assert '<a class="tile mtile down"' in tile(text, "ServiceMonitor/argocd/kyverno")
+    assert tile(text, "ServiceMonitor/argocd/kyverno").count('<i class="down">') == 1
+    assert '<span class="pill down">Down</span>' in picked
+    assert '<b class="loud">2/3 up</b>' in tile(text, "ServiceMonitor/argocd/kyverno")
     assert (
         '<span class="mono error">Get "http://10.244.0.13:8000/metrics": connection refused <eof>'
-        in expanded
+        in picked
     )
     assert "<eof>" not in raw  # Prometheus's text is escaped
     assert '<b class="down">1</b> down: argocd/kyverno' in text
@@ -153,7 +169,7 @@ def test_the_filter_and_the_buttons_are_in_the_url() -> None:
     assert groups(page("/monitors?show=nonsense")) == ["aipostit-prod", "argocd", "monitoring"]
 
 
-def test_a_row_expands_to_its_targets_selector_interval_and_job() -> None:
+def test_a_monitor_s_detail_has_its_targets_selector_interval_and_job() -> None:
     aipostit = row("aipostit-prod", "aipostit")
     assert (aipostit["status"], aipostit["tone"], aipostit["last"]) == ("2/2 up", "ok", "7 s ago")
     assert aipostit["targets"][0] == {
@@ -175,8 +191,11 @@ def test_a_row_expands_to_its_targets_selector_interval_and_job() -> None:
     probe = row("argocd", "front-door-grafana-localhost")
     assert (probe["selector"], probe["interval"], probe["job"]) == ("—", "60s", "front-door")
     text = page("/monitors")
-    assert 'Selector <span class="mono">app.kubernetes.io/instance=aipostit,' in text
-    assert "<summary" in text  # a native <details>: Enter opens it
+    assert '<dt>Selector</dt><dd class="mono">app.kubernetes.io/instance=aipostit,' in text
+    # The tile is a link to the detail: Enter opens it.
+    monitor = "ServiceMonitor/aipostit-prod/aipostit"
+    assert f'href="#{monitor}"' in tile(text, monitor)
+    assert monitor in rows(text)
 
 
 def test_other_selectors(cluster: Cluster) -> None:
@@ -212,10 +231,13 @@ def test_the_links(cluster: Cluster) -> None:
     assert row("argocd", "front-door-grafana-localhost")["links"]["Logs"] is None
     assert row("argocd", "cloudnative-pg")["links"]["Argo CD"] is None
     text = page("/monitors")
-    cnpg = text[text.index('<details id="PodMonitor/argocd/cloudnative-pg"') :].split("</summary>")[
-        0
+    cnpg = detail(text, "PodMonitor/argocd/cloudnative-pg").split('<p class="links">')[1]
+    assert re.findall(r">(\w[\w ]*)</a>", cnpg) == [
+        "Dashboard",
+        "Logs",
+        "Alerts",
+        "Its namespace on the Overview",
     ]
-    assert re.findall(r">(\w[\w ]*)</a>", cnpg) == ["Dashboard", "Logs", "Alerts"]
 
 
 def test_the_header_links_to_the_cluster_atlas(cluster: Cluster) -> None:
@@ -227,7 +249,10 @@ def test_a_monitor_with_no_targets_is_a_problem(cluster: Cluster) -> None:
     cluster.targets[:] = [t for t in cluster.targets if t["labels"]["job"] != "cloudnative-pg"]
     text = page("/monitors?show=problems")
     assert rows(text) == ["PodMonitor/argocd/cloudnative-pg"]
-    assert '<span class="pill warn">no targets</span>' in text
+    monitor = "PodMonitor/argocd/cloudnative-pg"
+    assert '<b class="loud">no targets</b>' in tile(text, monitor)
+    assert 'class="squares"' not in tile(text, monitor)  # no square: none is not healthy
+    assert '<span class="pill warn">No targets</span>' in detail(text, monitor)
     assert "Prometheus scrapes nothing for this monitor" in text
     assert "<b>0</b> down: every target answers" in text  # none is down: the row says the rest
 
@@ -239,15 +264,18 @@ def test_prometheus_never_answering_shows_no_monitor_as_healthy(cluster: Cluster
     assert "Prometheus has not answered yet: the targets are unknown." in text
     assert "connection refused" in text
     assert "targets up" not in text
-    assert text.count('<span class="pill unknown">unknown</span>') == 6
+    assert text.count('<b class="loud">targets unknown</b>') == 6
+    assert 'class="squares"' not in text
+    assert text.count('<span class="pill unknown">Unknown</span>') == 6
     assert len(rows(page("/monitors?show=problems"))) == 6
 
 
-def test_kubernetes_never_answering_shows_no_table(cluster: Cluster) -> None:
+def test_kubernetes_never_answering_shows_no_monitor(cluster: Cluster) -> None:
     cluster.down = {"kubernetes"}
     text = page("/monitors")
     assert "The Kubernetes API has not answered yet: the monitors are unknown." in text
-    assert "<details" not in text
+    assert rows(text) == []
+    assert 'class="tile mtile' not in text
     assert "No monitor matches." not in text
     assert "Showing" not in text
 

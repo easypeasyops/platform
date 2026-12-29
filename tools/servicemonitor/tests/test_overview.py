@@ -328,7 +328,7 @@ def test_every_target_is_a_square_that_names_its_monitor_endpoint_and_state() ->
         for title, said in re.findall(r'title="(.*?)"><span class="sr">(.*?)</span>', text)
     )
     # The square's link is its monitor's row, which the Monitors tab has under that id.
-    assert '<details id="ServiceMonitor/aipostit-prod/aipostit"' in page(
+    assert '<section id="ServiceMonitor/aipostit-prod/aipostit" class="detail mdetail' in page(
         "/monitors?q=aipostit-prod"
     )
 

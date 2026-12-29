@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app import monitors, status
 from app.main import app
 from tests import test_status
+from tests.test_pages import detail, rows, tile
 from tests.test_status import Cluster
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
@@ -23,18 +24,9 @@ def page(url: str = "/monitors") -> str:
     return html.unescape(response.text)
 
 
-def rows(text: str) -> list[str]:
-    return re.findall(r'<details id="(.*?)"', text)
-
-
-def row(text: str, monitor: str) -> str:
-    """A monitor's row, without the targets it expands to."""
-    return text[text.index(f'<details id="{monitor}"') :].split("</summary>")[0]
-
-
 def alerts(text: str, monitor: str) -> list[tuple[str, str, str]]:
     return re.findall(
-        r'<a class="(alert(?: dim)?)" href="(.*?)" title=".*?">(.*?)</a>', row(text, monitor)
+        r'<a class="(alert(?: dim)?)" href="(.*?)" title=".*?">(.*?)</a>', detail(text, monitor)
     )
 
 
@@ -70,20 +62,21 @@ def test_an_alert_on_the_monitors_job_links_to_prometheus_and_one_in_its_namespa
         )
     ]
     assert 'title="In a namespace this monitor scrapes: Job failed to complete."' in text
-    kyverno = row(text, "ServiceMonitor/argocd/kyverno")
+    kyverno = detail(text, "ServiceMonitor/argocd/kyverno")
     assert alerts(text, "ServiceMonitor/argocd/kyverno") == []
-    assert '<span class="note">—</span>' in kyverno
-    assert "firing PrometheusDuplicateTimestamps" in row(
+    assert '<span class="note">none</span>' in kyverno
+    assert "firing PrometheusDuplicateTimestamps" in tile(
         text, "ServiceMonitor/monitoring/kps-prometheus"
-    )  # what a screen reader hears of the row
+    )  # what a screen reader hears of the tile
 
 
 def test_a_budget_below_zero_shows_its_number_and_an_empty_bar() -> None:
-    aipostit = row(page(), "ServiceMonitor/aipostit-prod/aipostit")
+    text = page()
+    aipostit = detail(text, "ServiceMonitor/aipostit-prod/aipostit")
     assert '<span class="slo spent">' in aipostit
     assert "<b>-1501% left</b><span>aipostit-latency</span>" in aipostit
     assert '<span style="width: 0%"></span>' in aipostit
-    assert "error budget -1501% left" in aipostit
+    assert "error budget -1501% left" in tile(text, "ServiceMonitor/aipostit-prod/aipostit")
 
 
 @pytest.mark.parametrize(
@@ -96,13 +89,13 @@ def test_the_bar_is_the_budget_left_and_never_overflows(
     for series in cluster.budgets:
         if series["metric"]["namespace"] == "aipostit-prod":
             series["value"][1] = remaining
-    aipostit = row(page(), "ServiceMonitor/aipostit-prod/aipostit")
+    aipostit = detail(page(), "ServiceMonitor/aipostit-prod/aipostit")
     assert f"<b>{left} left</b>" in aipostit
     assert f'<span style="width: {width}"></span>' in aipostit
     assert ('<span class="slo spent">' in aipostit) is spent
 
 
-def test_without_a_budget_the_cell_says_why(cluster: Cluster) -> None:
+def test_without_a_budget_the_detail_says_why(cluster: Cluster) -> None:
     for series in cluster.budgets:
         if series["metric"]["namespace"] == "aipostit-prod":
             series["value"][1] = "NaN"
@@ -110,11 +103,11 @@ def test_without_a_budget_the_cell_says_why(cluster: Cluster) -> None:
         b for b in cluster.budgets if b["metric"]["namespace"] != "aipostit-staging"
     ]
     text = page()
-    assert '<span class="note">no SLO</span>' in row(text, "ServiceMonitor/argocd/kyverno")
-    assert f'<span class="note">{status.TOO_FEW}</span>' in row(
+    assert '<p class="note">no SLO</p>' in detail(text, "ServiceMonitor/argocd/kyverno")
+    assert f'<p class="note">{status.TOO_FEW}</p>' in detail(
         text, "ServiceMonitor/aipostit-staging/aipostit"
     )
-    assert f'<span class="note">{status.TOO_FEW}</span>' in row(
+    assert f'<p class="note">{status.TOO_FEW}</p>' in detail(
         text, "ServiceMonitor/aipostit-prod/aipostit"
     )
     assert "<b>—</b> no SLO has an error budget" in text
@@ -130,11 +123,11 @@ def test_a_job_alert_or_a_spent_budget_is_a_problem_a_namespace_alert_is_not(
         "ServiceMonitor/monitoring/kps-prometheus",  # its alert
     ]
     # Its targets are up: the dot says there is something else.
-    assert '<span class="dot warn"' in row(text, "ServiceMonitor/monitoring/kps-prometheus")
-    assert '<span class="pill ok">2/2 up</span>' in row(
-        text, "ServiceMonitor/monitoring/kps-prometheus"
-    )
-    # Problems first, in the whole table too.
+    prometheus = tile(text, "ServiceMonitor/monitoring/kps-prometheus")
+    assert '<a class="tile mtile warn"' in prometheus
+    assert "<b>2/2 up</b>" in prometheus
+    assert '<span class="loud">Alert</span>' in prometheus  # in a word, not by colour alone
+    # Problems first, on the whole tab too.
     monitoring = [r for r in rows(page()) if "/monitoring/" in r]
     assert monitoring[0] == "ServiceMonitor/monitoring/kps-prometheus"
     # With budget left, aipostit-prod has only the failed Job's alert, by namespace.
@@ -143,14 +136,14 @@ def test_a_job_alert_or_a_spent_budget_is_a_problem_a_namespace_alert_is_not(
     monitors._cache = status._cache = None
     text = page("/monitors?show=problems")
     assert rows(text) == ["ServiceMonitor/monitoring/kps-prometheus"]
-    assert '<span class="dot ok"' in row(page(), "ServiceMonitor/aipostit-prod/aipostit")
+    assert '<a class="tile mtile ok"' in tile(page(), "ServiceMonitor/aipostit-prod/aipostit")
 
 
 def test_the_alerts_link_asks_for_where_the_monitor_scrapes_not_where_it_lives(
     cluster: Cluster,
 ) -> None:
     def link(text: str, monitor: str) -> str:
-        (href,) = re.findall(r'href="([^"]*)">Alerts</a>', row(text, monitor))
+        (href,) = re.findall(r'href="([^"]*)">Alerts</a>', detail(text, monitor))
         return unquote(href)
 
     text = page()
@@ -177,8 +170,11 @@ def test_queries_that_never_answered_show_unknown_not_no_alerts_or_a_full_budget
     assert "<b>?</b> alerts unknown" in text
     assert "<b>?</b> error budgets unknown" in text
     assert "alerts firing" not in text
-    aipostit = row(text, "ServiceMonitor/aipostit-prod/aipostit")
-    assert aipostit.count('<span class="note">unknown</span>') == 2
+    aipostit = detail(text, "ServiceMonitor/aipostit-prod/aipostit")
+    assert aipostit.count('<span class="note">unknown</span>') == 1  # the alerts
+    assert aipostit.count('<p class="note">unknown</p>') == 1  # the error budget
+    assert '<span class="pill unknown">Unknown</span>' in aipostit  # never Healthy on a guess
+    assert "Healthy" not in text
     assert "<b>14 / 14</b> targets up" in text  # what is known stays
     assert rows(page("/monitors?show=problems")) == []
 
