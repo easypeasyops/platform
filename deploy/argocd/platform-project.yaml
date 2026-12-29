@@ -28,6 +28,7 @@ spec:
     - oci://ghcr.io/grafana-community/helm-charts/tempo
     - oci://ghcr.io/open-telemetry/opentelemetry-helm-charts/opentelemetry-collector
     - https://aws.github.io/eks-charts # the AWS Load Balancer Controller (EKS): no OCI release
+    - https://kubernetes-sigs.github.io/headlamp # Headlamp (kind): no OCI release
   destinations:
     # Platform namespaces only: staging and prod belong to the app's project.
     - { server: https://kubernetes.default.svc, namespace: argocd } # the child Applications, tool routes
@@ -49,6 +50,7 @@ spec:
     - { server: https://kubernetes.default.svc, namespace: cert-manager }
     - { server: https://kubernetes.default.svc, namespace: cnpg-system } # CloudNativePG and its plugin
     - { server: https://kubernetes.default.svc, namespace: agent-access } # an agent's ServiceAccount, nothing runs
+    - { server: https://kubernetes.default.svc, namespace: headlamp } # Headlamp (components.headlamp)
   clusterResourceWhitelist:
     - { group: "*", kind: "*" }
   namespaceResourceWhitelist:

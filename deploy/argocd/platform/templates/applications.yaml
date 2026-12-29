@@ -523,6 +523,34 @@ spec:
     directory: { include: {{ ternary "'{argocd.yaml,monitoring.yaml}'" "argocd.yaml" $v.components.monitoring }} }
   destination: { server: {{ $dest }}, namespace: argocd }
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
+{{- if $v.components.headlamp }}
+{{- $chart := $v.charts.headlamp }}
+---
+# Headlamp: the cluster's objects in a browser, read-only and without a login (PT-408;
+# deploy/kind/headlamp-values.yaml). With it, what its account may read and who may reach the
+# pod (deploy/kind/headlamp.yaml) and its route on the tools listener. kind only: the cloud
+# profiles turn it off. Its chart has no OCI release: by version, as the AWS Load Balancer
+# Controller's, and after the values source, so scripts/cluster.sh's precreate_crds, which
+# reads a chart child's first source as an OCI chart, passes it by (it has no CRDs).
+{{ include "platform.meta" (dict "name" "headlamp" "wave" 0) }}
+spec:
+  project: platform
+  sources:
+    - { repoURL: {{ $v.repoURL }}, targetRevision: {{ $v.revision }}, ref: values }
+    - repoURL: {{ $chart.repo }}
+      chart: {{ $chart.chart }}
+      targetRevision: {{ $chart.version }} # {{ $chart.digest }}, the index's
+      helm:
+        releaseName: headlamp
+        valueFiles: [$values/deploy/kind/headlamp-values.yaml]
+    - repoURL: {{ $v.repoURL }}
+      targetRevision: {{ $v.revision }}
+      path: deploy/kind
+      # Both files as one source: kube-state-metrics exports three sources' revisions.
+      directory: { recurse: true, include: "{headlamp.yaml,tools/headlamp.yaml}" }
+  destination: { server: {{ $dest }}, namespace: headlamp }
+  {{- include "platform.syncPolicy" (dict "labels" (dict "pod-security.kubernetes.io/enforce" "restricted")) | nindent 2 }}
+{{- end }}
 
 # --------------------------------------------- wave 1: what needs a slow chart running
 {{- if $v.components.policies }}

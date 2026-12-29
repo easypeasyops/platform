@@ -9,6 +9,7 @@
 #                            http://prometheus.localhost:8090      Prometheus
 #                            http://alertmanager.localhost:8090    Alertmanager
 #                            http://servicemonitor.localhost:8090  servicemonitor (an app)
+#                            http://headlamp.localhost:8090        Headlamp (kind only)
 #
 # Each app's values name its hostnames; every hostname served is also probed: an app's in
 # appFrontDoorProbes (apps/front-door-probes.yaml), a tool's in frontDoorProbes
@@ -21,8 +22,8 @@
 #
 # Two listeners, so the app's routes and the tools' routes can't mix: any app namespace
 # may attach to `http` (by the easypeasyops.github.io/app label: staging, prod and ops
-# alike), only argocd and monitoring to `tools` (deploy/kind/tools/), and the one app that
-# is a tool, by its namespace's name (its route names the listener).
+# alike), only argocd, monitoring and headlamp to `tools` (deploy/kind/tools/), and the one
+# app that is a tool, by its namespace's name (its route names the listener).
 # On a real cluster the tools would sit behind a separate, internal load balancer with SSO.
 #
 # The service chart's HTTPRoute (charts/service/templates/httproute.yaml) attaches each release
@@ -140,9 +141,9 @@ spec:
           from: Selector
           selector:
             matchExpressions:
-              # By name, never by a label an app's namespace could carry: the tools' own two,
-              # and servicemonitor-ops, an app served here (the service chart's
-              # gateway.sectionName).
+              # By name, never by a label an app's namespace could carry: the tools' own
+              # (Headlamp's only exists on kind), and servicemonitor-ops, an app served here
+              # (the service chart's gateway.sectionName).
               - key: kubernetes.io/metadata.name
                 operator: In
-                values: [argocd, monitoring, servicemonitor-ops]
+                values: [argocd, monitoring, headlamp, servicemonitor-ops]

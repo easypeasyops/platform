@@ -78,6 +78,10 @@ components:
   # default: it needs the App's key in the store, which a person loads; cluster.sh sets it
   # only where the store has it. Part of monitoring, so with it.
   grafanaGithub: false
+  # Headlamp at http://headlamp.localhost:8090 (PT-408; RUNBOOK, Headlamp): the cluster in a
+  # browser, read-only and without a login. On here and off in the cloud profiles: kind only,
+  # where the tools listener is the laptop's own.
+  headlamp: true
 # With components.githubLogin, the slug of the org's GitHub team that is admin in both tools;
 # everyone else in the org may only read. No default (PT-281).
 githubLogin: { adminTeam: "" }
@@ -108,12 +112,15 @@ frontDoorReplicas: 1
 # disagree; tests/test_front_door.py, the same for the tool routes (deploy/kind/tools/).
 #   listener  the Gateway listener the hostname is on (a blackbox module per listener)
 #   path      a page that answers 200 without a login: each tool's own health page
+#   component (optional) the components.<name> the hostname is served with: off, no Probe
 frontDoorProbes:
   - { hostname: argocd.localhost, listener: tools, path: /healthz }
   - { hostname: grafana.localhost, listener: tools, path: /api/health }
   - { hostname: prometheus.localhost, listener: tools, path: /-/healthy }
   - { hostname: alertmanager.localhost, listener: tools, path: /-/healthy }
   - { hostname: servicemonitor.localhost, listener: tools, path: /healthz } # servicemonitor-ops
+  # Headlamp has no health page: its index, which the chart's own probes ask for.
+  - { hostname: headlamp.localhost, listener: tools, path: /, component: headlamp }
 
 # Helm charts, pulled by Argo CD from their OCI registries by DIGEST: the tag says what it
 # is, the digest that it can't change. tests/test_platform.py (integration) checks each
@@ -190,6 +197,13 @@ charts:
     chart: aws-load-balancer-controller
     version: 3.8.0
     digest: sha256:a221ea52eecf64f9a9006b608c029fc8c263c2a289af035d267a9c57a116aa79
+  # Headlamp v0.47.0, with components.headlamp. No OCI release, so pinned as the controller
+  # above is: by version, with the .tgz's digest from the repository's index.
+  headlamp:
+    repo: https://kubernetes-sigs.github.io/headlamp
+    chart: headlamp
+    version: 0.47.0
+    digest: sha256:f9cccc58fbb4a3da393a482ac73415fd6b42666999c8f1cfe8469d1094a5be2f
 
 # Argo Rollouts' Gateway API traffic router (PT-168): the project's own image, v0.17.0 (its
 # index sha256:bc40d5edf13307e455f6c18cbf9cc79715165cbee8b05a674fd88119f119d4a2, signed

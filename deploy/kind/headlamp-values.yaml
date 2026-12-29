@@ -1,0 +1,26 @@
+# Headlamp (kubernetes-sigs): the cluster's objects in a browser, with a Map view of how they
+# connect (docs/RUNBOOK.md, Headlamp). http://headlamp.localhost:8090, kind only
+# (components.headlamp), read-only and without a login (PT-408).
+config:
+  # No login: every visitor acts as the pod's ServiceAccount, so what anyone sees is what that
+  # account may read (deploy/kind/headlamp.yaml: agent-read, no Secrets, no writes). The chart
+  # calls it unsafe because it is, wherever the account may do more than a stranger should.
+  unsafeUseServiceAccountToken: true
+  # Off, each named so a chart default that changes doesn't turn one on: installing Helm
+  # releases from the UI (CVE-2025-14269), proxying to Services, plugins of any kind.
+  enableHelm: false
+  enableServiceProxy: false
+  watchPlugins: false
+  staticPlugins: { enabled: false }
+  # No OIDC: without this the chart makes an empty Secret named `oidc`.
+  oidc: { secret: { create: false } }
+pluginsManager: { enabled: false }
+serviceAccount: { name: headlamp }
+# Never the chart's binding, which names cluster-admin by default: deploy/kind/headlamp.yaml
+# has the only one. `false`, not the default null, which keeps a binding an upgrade finds.
+clusterRoleBinding: { create: false }
+# Not measured yet (RUNBOOK, Node memory, says how): a Go server that passes each request on
+# to the API server. The laptop's node has no memory to spare.
+resources:
+  requests: { cpu: 10m, memory: 64Mi }
+  limits: { memory: 192Mi }

@@ -568,7 +568,7 @@ and digests are in `deploy/argocd/platform/values.yaml`; values in `deploy/kind/
 | Backup copy | `backup-copy` · `backups` | An hourly job that copies the backup bucket to one in GCS, off the laptop (PT-350), where the store has its keys (`components.backupCopy`) |
 | Envoy Gateway | `envoy-gateway` · `envoy-gateway-system` | Gateway API implementation: runs the Envoy proxies of the front door and ships the Gateway API CRDs |
 | Gateway | `gateway` · `gateway` | The front door: one Gateway, routed by hostname, with an `http` listener for apps and a `tools` one for the platform's UIs |
-| Tool routes | `tool-routes` · `argocd` | HTTPRoutes for Argo CD, Grafana, Prometheus and Alertmanager on the `tools` listener |
+| Tool routes | `tool-routes` · `argocd` | HTTPRoutes for Argo CD, Grafana, Prometheus and Alertmanager on the `tools` listener (Headlamp's comes with its own Application) |
 | Argo Rollouts | `argo-rollouts` · `argo-rollouts` | Prod's canary releases, shifting traffic through the Gateway API traffic-router plugin and judging each step by analysis |
 | metrics-server | `metrics-server` · `kube-system` | Resource metrics for `kubectl top` and the HorizontalPodAutoscalers |
 | kube-prometheus-stack | `monitoring` · `monitoring` | Prometheus Operator, Prometheus, Alertmanager (to Slack, by namespace), Grafana and kube-state-metrics: each app's ServiceMonitors, rules and dashboards come with its chart |
@@ -577,6 +577,7 @@ and digests are in `deploy/argocd/platform/values.yaml`; values in `deploy/kind/
 | Tempo | `traces` · `traces` | Keeps the apps' traces for a day, queried from Grafana (only with `components.traces`: CI and cloud runs, not the laptop) |
 | Trace collector (OpenTelemetry) | `trace-collector` · `traces` | Where the apps send their spans (OTLP); hands them to Tempo (only with `components.traces`) |
 | Event exporter | `event-exporter` · `event-exporter` | Writes every Kubernetes event as a log line, so events outlive the API server's hour |
+| Headlamp | `headlamp` · `headlamp` | The cluster's objects and a map of how they connect, in a browser at `headlamp.localhost` on the `tools` listener: no login, every visitor reads as one ServiceAccount bound to the agent's read-only role, so no Secrets and no writes (kind only, `components.headlamp`; RUNBOOK, Headlamp) |
 | node-exporter | `node-exporter` · `node-exporter` | The node's CPU, memory and disk for Prometheus (`privileged`: reads the node's files) |
 | Blackbox exporter | `blackbox-exporter` · `monitoring` | Asks each hostname through the front door every minute, as a user would |
 | Kyverno | `kyverno` · `kyverno` | Admission control: the webhook that runs the admission policies |
