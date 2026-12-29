@@ -26,12 +26,10 @@
 An app with no ServiceMonitor isn't scraped at all: the service chart creates one when <span class="mono">monitoring.enabled</span> is true.
 </div>
 {% else %}
-<div class="scroll">
-<div class="table">
-<div class="columns head" aria-hidden="true">
-<span></span><span>Monitor</span><span>Kind</span><span>Targets</span><span>Last scrape</span><span>Alerts firing</span><span>SLO budget left</span><span>Go to</span>
-</div>
+<div class="mon">
+<div class="cards">
 {% for group in groups %}
+<section class="card" style="--n: {{ [group.monitors | length, 5] | min or 1 }}">
 <h2 class="group">
 <span class="mono">{{ group.name }}</span>
 <span class="tag {{ group.owner }}">{{ group.owner | capitalize }}</span>
@@ -41,55 +39,75 @@ An app with no ServiceMonitor isn't scraped at all: the service chart creates on
 <span>{% if not group.monitors %}no monitor of its own{% else %}{{ group.monitors | length }} {{ "monitor" if group.monitors | length == 1 else "monitors" }}{% endif %}</span>
 </h2>
 {% include "_cronjobs.html" %}
+{% if group.monitors %}
+<div class="mtiles">
 {% for m in group.monitors %}
-<details id="{{ m.id }}" class="{{ m.tone }}">
-<summary class="columns" aria-label="{{ m.kind }} {{ m.name }}, targets {{ m.status }}{% if m.alerts %}, firing {{ m.alerts | map(attribute='name') | join(', ') }}{% endif %}{% if m.slo and m.slo.left %}, error budget {{ m.slo.left }} left{% endif %}">
-<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-<span class="name"><span class="dot {{ m.dot }}" aria-hidden="true"></span><span class="mono">{{ m.name }}</span></span>
-<span>{{ m.kind }}</span>
-<span class="pill {{ m.tone }}">{{ m.status }}</span>
-<span>{{ m.last }}</span>
-<span class="alerts">
-{% for alert in m.alerts or [] %}<a class="alert{% if alert.dim %} dim{% endif %}" href="{{ alert.href }}" title="{{ 'In a namespace this monitor scrapes' if alert.dim else 'On a job this monitor scrapes' }}{% if alert.summary %}: {{ alert.summary }}{% endif %}">{{ alert.name }}</a>
-{% else %}<span class="note">{{ "unknown" if m.alerts is none else "—" }}</span>
+<a class="tile mtile {{ m.dot }}" href="#{{ m.id }}" aria-label="{{ m.kind }} {{ m.name }}, targets {{ m.status }}{% if m.alerts %}, firing {{ m.alerts | map(attribute='name') | join(', ') }}{% endif %}{% if m.slo and m.slo.left %}, error budget {{ m.slo.left }} left{% endif %}">
+<span class="top"><span class="mono">{{ m.name }}</span><span class="note" title="{{ m.kind }}">{{ {"ServiceMonitor": "SM", "PodMonitor": "PM"}.get(m.kind, m.kind) }}</span></span>
+<span class="state">{% if m.targets %}<span class="squares" aria-hidden="true">{% for t in m.targets %}<i class="{{ 'up' if t.health == 'up' else 'down' }}"></i>{% endfor %}</span>{% endif %}<b{% if m.tone != "ok" %} class="loud"{% endif %}>{{ "targets unknown" if m.status == "unknown" else m.status }}</b>{% if m.alerting %}<span class="loud">Alert</span>{% endif %}</span>
+</a>
 {% endfor %}
-</span>
+</div>
+{% endif %}
+</section>
+{% endfor %}
+</div>
+<aside class="mpanel" aria-label="The monitor picked">
+{% for group in groups %}{% for m in group.monitors %}
+<section id="{{ m.id }}" class="detail mdetail {{ m.dot }}">
+<h3><span class="mono">{{ m.name }}</span> <span class="pill {{ m.dot }}">{{ "Down" if m.tone == "down" else "Alert" if m.alerting else "No targets" if m.tone == "warn" else "Unknown" if m.tone == "unknown" else "Healthy" }}</span></h3>
+<p class="note">{{ m.kind }} in <span class="mono">{{ group.name }}</span></p>
+<div class="part">
+<h4>Targets <span class="note">{{ m.status }}{% if m.targets %} · last scrape {{ m.last }}{% endif %}</span></h4>
+<div class="list">
+{% for t in m.targets %}
+<div class="target">
+<i class="{{ 'up' if t.health == 'up' else 'down' }}" aria-hidden="true"></i>
+<span class="mono">{{ t.endpoint }}</span>
+<span class="pill {{ 'ok' if t.health == 'up' else 'down' }}">{{ t.health }}</span>
+<span class="note">{{ t.last }} · {{ t.duration }}</span>
+{% if t.error %}<span class="mono error">{{ t.error }}</span>{% endif %}
+</div>
+{% else %}
+<p class="none">{{ "Targets unknown: Prometheus has not answered." if m.status == "unknown" else "Prometheus scrapes nothing for this monitor: its selector matches no endpoint." }}</p>
+{% endfor %}
+</div>
+</div>
+<div class="part">
+<h4>How it scrapes</h4>
+<dl>
+<div><dt>Selector</dt><dd class="mono">{{ m.selector }}</dd></div>
+<div><dt>Interval</dt><dd>{{ m.interval }}</dd></div>
+<div><dt>Job</dt><dd class="mono">{{ m.job }}</dd></div>
+</dl>
+</div>
+<div class="part">
+<h4>Alerts firing</h4>
+<p class="alerts">
+{% for alert in m.alerts or [] %}<a class="alert{% if alert.dim %} dim{% endif %}" href="{{ alert.href }}" title="{{ 'In a namespace this monitor scrapes' if alert.dim else 'On a job this monitor scrapes' }}{% if alert.summary %}: {{ alert.summary }}{% endif %}">{{ alert.name }}</a>
+{% else %}<span class="note">{{ "unknown" if m.alerts is none else "none" }}</span>
+{% endfor %}
+</p>
+<h4>Error budget</h4>
 {% if m.slo and m.slo.left %}
 <span class="slo{% if m.slo.spent %} spent{% endif %}">
 <span class="figures"><b>{{ m.slo.left }} left</b><span>{{ m.slo.name }}</span></span>
 <span class="bar" aria-hidden="true"><span style="width: {{ m.slo.width }}%"></span></span>
 </span>
 {% else %}
-<span class="note">{{ m.slo.reason if m.slo else "unknown" }}</span>
+<p class="note">{{ m.slo.reason if m.slo else "unknown" }}</p>
 {% endif %}
-<span class="links">
+</div>
+<p class="links">
 {% for label, href in m.links.items() if href %}<a href="{{ href }}">{{ label }}</a>
 {% endfor %}
-</span>
-</summary>
-<div class="targets">
-<div class="target head"><span>Endpoint</span><span>State</span><span>Last scrape</span><span>Duration</span><span>Last error</span></div>
-{% for t in m.targets %}
-<div class="target">
-<span class="mono">{{ t.endpoint }}</span>
-<span class="pill {{ 'ok' if t.health == 'up' else 'down' }}">{{ t.health }}</span>
-<span>{{ t.last }}</span>
-<span>{{ t.duration }}</span>
-<span class="mono{% if t.error %} error{% endif %}">{{ t.error or "—" }}</span>
+<a href="/#d-{{ group.name }}">Its namespace on the Overview</a>
+</p>
+</section>
+{% endfor %}{% endfor %}
+<p class="hint">Pick a monitor to see its targets, how it scrapes, its alerts and its error budget here.</p>
+</aside>
 </div>
-{% else %}
-<div class="target"><span>{{ "Targets unknown: Prometheus has not answered." if m.status == "unknown" else "Prometheus scrapes nothing for this monitor: its selector matches no endpoint." }}</span></div>
-{% endfor %}
-<div class="spec">
-<span>Selector <span class="mono">{{ m.selector }}</span></span>
-<span>Interval {{ m.interval }}</span>
-<span>Job <span class="mono">{{ m.job }}</span></span>
-</div>
-</div>
-</details>
-{% endfor %}
-{% endfor %}
-</div>
-</div>
+<p class="note legend">A square is a target: filled is up, outlined in red with a mark is down. SM is a ServiceMonitor, PM a PodMonitor.</p>
 {% endif %}
 {% endblock %}

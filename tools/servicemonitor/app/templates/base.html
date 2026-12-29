@@ -34,7 +34,6 @@
   --square-up: #B4D3C5; --square-mark: #FFFFFF; --down-2: #7A140D; --warn-2: #8A4F00;
   --app-ink: #1A418F; --app-bg: #E4EBFA; --platform-ink: #3A4555; --platform-bg: #E3E7ED;
   --on-bg: #18202C; --on-ink: #FFFFFF;
-  --columns: 28px minmax(230px, 2.2fr) 98px 120px 98px minmax(170px, 1.4fr) minmax(184px, 1.2fr) minmax(210px, 1.5fr);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -103,8 +102,6 @@ main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12p
 .empty { background: var(--surface); border: 1px dashed var(--border-strong); border-radius: 8px; padding: 14px; text-align: center; color: var(--muted) }
 .empty strong { display: block; color: var(--ink); margin-bottom: 4px }
 .scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px }
-.table { min-width: 1190px }
-.columns { display: grid; grid-template-columns: var(--columns); align-items: center; padding-right: 12px }
 .head { padding-block: 5px; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--muted); background: var(--head) }
 .group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 0; padding: 4px 12px; background: var(--group); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 400; color: var(--muted) }
 .group .mono { font-weight: 600; color: var(--ink) }
@@ -116,8 +113,6 @@ summary { min-height: 28px; cursor: pointer; font-size: 12px; color: var(--ink-2
 summary::-webkit-details-marker { display: none }
 summary svg { justify-self: center; color: var(--muted); transition: transform 120ms }
 details[open] summary svg { transform: rotate(90deg) }
-.name { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--ink) }
-.name .mono { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .pill { justify-self: start; font-weight: 600; border-radius: 999px; padding: 0 8px; color: var(--muted); background: var(--group) }
 .pill.ok { color: var(--ink-2); background: none; box-shadow: inset 0 0 0 1px var(--border) }
 .pill.down { color: var(--down-ink); background: var(--down-bg) }
@@ -140,8 +135,34 @@ a.alert.dim, a.alert.dim:hover { font-weight: 400; color: var(--muted); backgrou
 .target.head { align-items: center }
 .target .mono { color: var(--ink); overflow-wrap: anywhere }
 .target .error { color: var(--down-ink) }
-.spec { padding: 3px 10px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 14px }
-.spec .mono { font-size: 12px }
+/* The Monitors tab (PT-404): a card per namespace, a tile per monitor, and one panel for the
+   monitor picked, which stays where it is and the size it is whichever that is. */
+.mon { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 10px; align-items: start }
+.cards { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; min-width: 0 }
+.card { flex: var(--n) 1 calc(var(--n) * 160px + 18px); min-width: 0; max-width: 100%; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 8px }
+.mtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; padding: 8px }
+.mtile .top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px }
+.mtile .mono { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mtile .state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px }
+.mtile b { font-weight: 600; color: var(--ink-2) }
+.squares { display: flex; flex-wrap: wrap; gap: 2px }
+.squares i, .mdetail .target > i { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--ok-dot) }
+.squares i.down, .mdetail .target > i.down { position: relative; background: none; box-shadow: inset 0 0 0 2px var(--down-dot) }
+.squares i.down::after, .mdetail .target > i.down::after { content: ""; position: absolute; inset: 3px; background: var(--down-dot) }
+.mpanel { position: sticky; top: 8px; box-sizing: border-box; height: min(620px, calc(100vh - 16px)); overflow: auto; padding: 10px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px }
+.mpanel .hint { margin: 0; color: var(--muted) }
+.mpanel:has(.detail.open) .hint, html:not(.js) .mpanel:has(.detail:target) .hint { display: none }
+.mdetail, .mdetail.down, .mdetail.warn { margin: 0; padding: 0; border: 0; background: none }
+html:not(.js) .mdetail:target, .mdetail.open { display: grid; gap: 8px }
+.mdetail h3 { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 16px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere }
+.mdetail h3 .pill { font-size: 12px } .mdetail > p { margin: 0 }
+.mdetail .part { overflow: visible } .mdetail .part h4 { position: static } .mdetail .part h4:not(:first-child) { margin-top: 8px }
+.mdetail .target { grid-template-columns: 10px minmax(0, 1fr) auto; gap: 1px 8px; padding: 3px 0; align-items: center }
+.mdetail .target:last-child { border-bottom: 0 }
+.mdetail .target .note, .mdetail .target .error { grid-column: 2 / -1 }
+.mdetail .part dd { display: block; font-weight: 400; overflow-wrap: anywhere }
+.legend { margin: 0 }
+@media (max-width: 1100px) { .mon { grid-template-columns: minmax(0, 1fr) } .mpanel { position: static; height: 440px } }
 /* The Overview tab. */
 h2.title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink) }
 h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
@@ -407,9 +428,8 @@ const put = new Map(), chosen = new Map();
 const folds = () => document.querySelectorAll("#live details");
 const notePut = () => folds().forEach((d) => put.set(d.id, d.open));
 notePut();
-// A link to a monitor's row (the Overview's squares) opens it.
-if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.setAttribute("open", "");
-// The Overview's tile that was picked: its details show, and it is marked. Said again
+// The tile that was picked, a namespace's on the Overview or a monitor's on the Monitors tab
+// (the Overview's squares link to one): its details show, and it is marked. Said again
 // after every refresh, whose new page knows nothing of the address's fragment.
 document.documentElement.classList.add("js");
 const pick = () => {

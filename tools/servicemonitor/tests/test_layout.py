@@ -253,6 +253,66 @@ def test_a_picked_tile_s_details_come_into_view_on_a_phone(page: Page, cluster: 
     expect(page.locator("#d-aipostit-prod .dhead")).to_be_in_viewport()
 
 
+KYVERNO = "ServiceMonitor/argocd/kyverno"
+
+
+def test_an_address_that_names_a_monitor_picks_its_tile_and_shows_its_details(
+    page: Page, cluster: Cluster
+) -> None:
+    """The Overview's links: a namespace's monitors, and one of them."""
+    page.goto(f"{ORIGIN}/monitors?q=argocd#{KYVERNO}")
+    expect(page.locator(".mdetail:visible")).to_have_id(KYVERNO)
+    expect(page.locator(f'a.mtile[href="#{KYVERNO}"]')).to_have_attribute("aria-current", "true")
+    expect(page.locator(".mpanel .hint")).to_be_hidden()
+
+
+def test_with_no_monitor_picked_the_panel_says_to_pick_one(page: Page, cluster: Cluster) -> None:
+    page.goto(f"{ORIGIN}/monitors")
+    assert page.locator(".mdetail:visible").count() == 0
+    expect(page.locator(".mpanel .hint")).to_be_visible()
+
+
+def test_without_the_page_s_script_a_monitor_s_link_still_shows_its_details(
+    browser: Browser, cluster: Cluster
+) -> None:
+    context = browser.new_context(java_script_enabled=False)
+    page = context.new_page()
+    page.route(f"{ORIGIN}/**", serve)
+    page.goto(f"{ORIGIN}/monitors")
+    page.locator(f'a.mtile[href="#{KYVERNO}"]').click()
+    expect(page.locator(".mdetail:visible")).to_have_id(KYVERNO)
+    expect(page.locator(".mpanel .hint")).to_be_hidden()
+    context.close()
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_the_monitor_s_panel_is_the_same_place_and_size_whichever_tile_is_picked(
+    page: Page, cluster: Cluster, width: str
+) -> None:
+    """One target down, so a monitor with an error, alerts and a budget is among them."""
+    cluster.targets[0]["health"] = "down"
+    cluster.targets[0]["lastError"] = "context deadline exceeded"
+    page.set_viewport_size(WIDTHS[width])
+    page.goto(f"{ORIGIN}/monitors")
+    box = "(e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]"
+    seen = {tuple(page.locator(".mpanel").evaluate(box))}
+    tiles = page.locator("a.mtile").all()
+    assert len(tiles) == 9
+    for tile in tiles:
+        tile.click()
+        expect(page.locator(".mdetail:visible")).to_have_count(1)
+        seen.add(tuple(page.locator(".mpanel").evaluate(box)))
+        assert page.evaluate(PROBLEMS) == []
+    assert len(seen) == 1
+
+
+def test_a_picked_monitor_s_details_come_into_view_on_a_phone(page: Page, cluster: Cluster) -> None:
+    page.set_viewport_size(WIDTHS["phone"])
+    page.goto(f"{ORIGIN}/monitors")
+    page.locator("a.mtile").first.click()
+    expect(page.locator(".mdetail:visible h3")).to_be_in_viewport()
+
+
 def places(page: Page) -> list[tuple[float, float]]:
     """Where each part of the open details is, from the details' own corner."""
     corner = page.locator(".detail:visible").bounding_box() or {"x": 0, "y": 0}
