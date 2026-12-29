@@ -77,7 +77,10 @@ ticket to propose, not a wider PR.
 
 Run this repo's checks for the files you touched.
 
-Quote the real result; what you couldn't run goes in the PR description.
+Quote the real result; what you couldn't run goes in the PR description. Run checks so a
+failure stops what follows: a check piped into `tail` or `head` passes whatever it found
+(the pipe's exit code is the last command's), so run it quietly (`ruff check -q`,
+`pytest -q`) under `set -e`, or read its own exit code.
 
 A workflow PR CI doesn't run (the nightly, say): push the branch and dispatch it there
 before opening the PR, `gh workflow run <wf> --ref <branch>`, and quote the run's link and
@@ -111,7 +114,9 @@ demo branches.
      `/platform-ci-failure`.
    - **Conflict:** `CONFLICTING` is no failed check, and auto-merge just waits on it.
      Rebase on `origin/main`, keep both sides where both added, rerun the touched files'
-     checks and `git push --force-with-lease`.
+     checks and `git push --force-with-lease`. A stacked branch whose base PR was squash
+     merged conflicts with its own earlier commits: `git rebase --onto origin/main
+     <the base's branch> <this branch>` carries over only this branch's commits.
 
 ## 5. After the merge
 
