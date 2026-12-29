@@ -21,14 +21,14 @@ def vector(*series: tuple[dict[str, str], float]) -> dict[str, Any]:
     }
 
 
-READYZ = {"namespace": "shortly-prod", "route": "/readyz", "status": "503"}
+CREATE = {"namespace": "shortly-prod", "route": "/api/links", "status": "503"}
 CODE = {"namespace": "shortly-prod", "route": "/{code}", "status": "500"}
 PROD, OPS = {"namespace": "shortly-prod"}, {"namespace": "servicemonitor-ops"}
 ANSWERS = {
     failed.FAILED.format("5m"): vector(),
     failed.FAILED.format("15m"): vector((CODE, 1)),
     failed.FAILED.format("1h"): vector((CODE, 1)),
-    failed.FAILED.format("24h"): vector((CODE, 1), (READYZ, 7)),
+    failed.FAILED.format("24h"): vector((CODE, 1), (CREATE, 7)),
     failed.ALL.format("5m"): vector((PROD, 185), (OPS, 60)),
     failed.ALL.format("15m"): vector((PROD, 555), (OPS, 181)),
     failed.ALL.format("1h"): vector((PROD, 2221), (OPS, 722)),
@@ -63,7 +63,7 @@ def test_a_namespace_s_failed_requests_are_a_row_per_route_and_status_most_faili
     assert read()["namespaces"]["shortly-prod"] == {
         "requests": [185, 555, 2221, 53012],
         "rows": [
-            {"status": "503", "route": "/readyz", "counts": [0, 0, 0, 7]},
+            {"status": "503", "route": "/api/links", "counts": [0, 0, 0, 7]},
             {"status": "500", "route": "/{code}", "counts": [0, 1, 1, 1]},
         ],
     }
@@ -122,3 +122,17 @@ def test_a_past_moment_is_asked_about_then_and_not_kept(prometheus: Prometheus) 
     assert read(at)["namespaces"]["shortly-prod"]["requests"][0] == 185
     assert prometheus.times == {str(at.timestamp())}
     assert failed._cache is None
+
+
+def test_the_probes_and_the_scrape_are_no_user_s_requests() -> None:
+    """Asked of Prometheus, not filtered here: the windows' totals leave them out too."""
+    for query in (failed.FAILED.format("5m"), failed.ALL.format("24h")):
+        assert 'route!~"/healthz|/readyz|/metrics"' in query
+    assert failed.FAILED.format("1h") == (
+        "round(sum by (namespace, route, status) (increase(http_requests_total"
+        '{status=~"5..", route!~"/healthz|/readyz|/metrics"}[1h]))) > 0'
+    )
+    assert failed.ALL.format("1h") == (
+        "round(sum by (namespace) (increase(http_requests_total"
+        '{route!~"/healthz|/readyz|/metrics"}[1h])))'
+    )

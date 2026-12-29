@@ -4,8 +4,10 @@ whether they still do. Beside them, all its requests over the same windows, and 
 objective, which the budgets (app/status.py) are counted against.
 
 The requests are the apps' own `http_requests_total` (the service chart's contract: the SLO
-rules count the same metric). Every route is counted, the probes' too (`/readyz`, `/healthz`),
-which an app's SLO leaves out: a readiness probe that fails is worth seeing here. A series'
+rules count the same metric), without the routes no user asks for: the kubelet's probes
+(`/healthz`, `/readyz`) and Prometheus's scrape (`/metrics`). The chart's dashboard leaves
+out the same three, the apps' SLOs the probes; a pod that isn't ready shows in its tile's
+pods. A series'
 first sample has nothing before it to count from, so a count can be one short for each pod
 that started in the window. A namespace whose app doesn't export the metric has no row here,
 which the page says as "no request metrics", not as no failures.
@@ -26,11 +28,12 @@ from app import refresh, status, upstream
 
 TTL = 60.0
 WINDOWS = {"5 min": "5m", "15 min": "15m", "1 h": "1h", "24 h": "24h"}  # shortest first
+NOT_A_USER = 'route!~"/healthz|/readyz|/metrics"'
 FAILED = (
     "round(sum by (namespace, route, status) "
-    '(increase(http_requests_total{{status=~"5.."}}[{}]))) > 0'
+    f'(increase(http_requests_total{{{{status=~"5..", {NOT_A_USER}}}}}[{{}}]))) > 0'
 )
-ALL = "round(sum by (namespace) (increase(http_requests_total[{}])))"
+ALL = f"round(sum by (namespace) (increase(http_requests_total{{{{{NOT_A_USER}}}}}[{{}}])))"
 OBJECTIVES = "slo:objective:ratio"
 ROUTES = 5  # a namespace's rows: the routes that failed most in the longest window
 
