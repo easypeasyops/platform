@@ -147,7 +147,7 @@ def test_waves_put_crd_users_after_the_charts_that_install_the_crds() -> None:
 def _chart_values(app: dict[str, Any]) -> dict[str, Any]:
     """A pinned chart child's Helm settings: its first source's, as cluster.sh's precreate_crds
     picks them (`sources`, the chart and this repo's values). None for a chart from this repo,
-    a single `source` (deploy/policies, PT-275)."""
+    a single `source` (deploy/policies, PT-275), and for Headlamp, whose chart is second."""
     sources = app["spec"].get("sources") or [{}]
     helm: dict[str, Any] = sources[0].get("helm", {})
     return helm

@@ -131,7 +131,7 @@ spec:
             matchExpressions:
               # Every app's namespaces, by the label the apps ApplicationSet gives them (5.7).
               - { key: easypeasyops.github.io/app, operator: Exists }
-    # The dev tools (Argo CD, Grafana, Prometheus, Alertmanager). Its own port, so nothing on
+    # The dev tools (Argo CD, Grafana, Prometheus, Alertmanager; on kind, Headlamp). Its own port, so nothing on
     # the users' listener can reach them, and its own namespace allowlist.
     - name: tools
       protocol: HTTP

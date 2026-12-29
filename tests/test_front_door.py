@@ -22,7 +22,7 @@ from tests.test_platform import REPO, _from_platform_yaml, _root
 
 ROOT = Path(__file__).resolve().parent.parent
 # The app's listener admits every app's namespaces, by the label the apps ApplicationSet
-# gives them (platform plan 5.7); the tools' listener, namespaces by name: the tools' two
+# gives them (platform plan 5.7); the tools' listener, namespaces by name: the tools' own
 # (deploy/kind/tools/) and those of the apps that are tools (their routes name the listener,
 # the service chart's gateway.sectionName).
 APP_NAMESPACES = {"key": "easypeasyops.github.io/app", "operator": "Exists"}

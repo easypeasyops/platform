@@ -413,11 +413,12 @@ claude mcp add --scope local kubernetes -e KUBECONFIG=$HOME/.kube/agent.yaml \
 
 **It answers 403**: the role doesn't grant that. Check with
 `KUBECONFIG=~/.kube/agent.yaml kubectl auth can-i <verb> <resource> -A`; if the agent should
-read it, add it to the role in a PR. **It answers 401 or "getting credentials"**: the token
+read it, add it to the role in a PR (Headlamp's visitors, who don't log in, then read it too:
+Headlamp). **It answers 401 or "getting credentials"**: the token
 step failed. Run `scripts/agent-kubeconfig.sh token` yourself: the cluster is down, or
 `agent-access` isn't synced (`kubectl -n argocd get application agent-access`). **To take
 the access away**: remove the server from the app's config; to revoke it for every client,
-delete `agent-access` from the platform in a PR.
+delete `agent-access` from the platform in a PR (Headlamp reads through the same role).
 
 ## Headlamp
 
@@ -1522,7 +1523,7 @@ follows 50 minutes after the last run that passed.
 One Gateway, `front-door` in namespace `gateway` (Envoy Gateway, `deploy/kind/gateway/gateway.yaml`),
 routes by hostname on two listeners: `http` for the apps (the laptop's port 8080, e.g.
 http://aipostit.localhost:8080; each app's values name its hostnames) and `tools` for
-Argo CD, Grafana, Prometheus and Alertmanager (port 8090), and for an app that is a tool:
+Argo CD, Grafana, Prometheus, Alertmanager and Headlamp (port 8090), and for an app that is a tool:
 its values set `gateway.sectionName: tools` and the listener names its namespace
 (`servicemonitor-ops` so far). The proxies' Service, `front-door` in
 `envoy-gateway-system`, is a LoadBalancer, as on a cloud: cloud-provider-kind
@@ -1698,7 +1699,7 @@ hostname through the Gateway got no 2xx. The blackbox exporter (`monitoring`,
 `deploy/kind/blackbox-exporter-values.yaml`) asks every minute for each hostname in
 `appFrontDoorProbes` (`apps/front-door-probes.yaml`, the apps': `/healthz`, on the `http`
 listener) and `frontDoorProbes` (`deploy/argocd/platform/values.yaml`, each tool's health
-page, on `tools`). It sends the request to the proxies' Service
+page, on `tools`; Headlamp's index, only with `components.headlamp`). It sends the request to the proxies' Service
 as an HTTP proxy request, so it takes the listener, the route and the app's NetworkPolicy
 that a user's request takes, and it needs no traffic: a quiet app with a broken route burns
 no SLO budget, and its pods' probes and scrapes go around the Gateway.

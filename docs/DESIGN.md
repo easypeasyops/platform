@@ -1177,6 +1177,7 @@ is in the app's repo, against the platform commit it pins.
 - One replica of each Argo CD component. People sign in to Argo CD and Grafana through GitHub
   only once the owner has loaded both OAuth apps ([RUNBOOK](RUNBOOK.md#signing-in-to-the-tools));
   until then, and on a cloud run, there is only the shared admin login. The tools' listener has
-  no login of its own (Prometheus and Alertmanager are open) and is bound to 127.0.0.1.
+  no login of its own (Prometheus, Alertmanager and, on kind, Headlamp are open) and is bound
+  to 127.0.0.1.
 - Argo Rollouts' Gateway API plugin is alpha. Canary analysis judges synthetic traffic
   against absolute thresholds.

@@ -512,7 +512,8 @@ spec:
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
 ---
 # The dev tools' routes on the Gateway's `tools` listener (Argo CD always; the monitoring
-# UIs when the stack is installed).
+# UIs when the stack is installed). Headlamp's, in the same folder, comes with its own
+# Application (below).
 {{ include "platform.meta" (dict "name" "tool-routes" "wave" 0) }}
 spec:
   project: platform
