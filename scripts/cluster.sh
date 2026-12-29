@@ -678,7 +678,9 @@ platform() {
   found=$(github_login_in_store "$CONTEXT")
   if [[ "$found" == foundfound ]]; then login=true; fi
   # Grafana's GitHub data source (PT-397) only where the store has its GitHub App's key.
-  if on MONITORING && [[ -n "$(grafana_github_in_store "$CONTEXT")" ]]; then github=true; fi
+  # A failed lookup stops here too: read as "no key", it would take the data source away.
+  found=$(grafana_github_in_store "$CONTEXT")
+  if on MONITORING && [[ -n "$found" ]]; then github=true; fi
   params=$(root_params "$slack" "$viewer" "$staging" "$copy" "$login" "$github")
   # A profile: the root's parameter `profile` (each child adds its overlay) and the
   # profile's own values for the root, which must exist.

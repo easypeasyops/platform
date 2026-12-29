@@ -227,10 +227,9 @@ def test_the_github_data_source_is_a_parameter_of_the_root_only_when_asked_for(
 def test_up_turns_the_data_source_on_only_with_monitoring_and_the_keys() -> None:
     """PT-397."""
     platform = _function(CLUSTER_SH.read_text(), "platform")
-    assert (
-        'if on MONITORING && [[ -n "$(grafana_github_in_store "$CONTEXT")" ]]; then github=true; fi'
-        in platform
-    )
+    # On a line of its own: inside the `if`, a failed lookup would read as "no key".
+    assert 'found=$(grafana_github_in_store "$CONTEXT")\n' in platform
+    assert 'if on MONITORING && [[ -n "$found" ]]; then github=true; fi' in platform
     assert "github=false" in platform
     assert 'root_params "$slack" "$viewer" "$staging" "$copy" "$login" "$github"' in platform
 

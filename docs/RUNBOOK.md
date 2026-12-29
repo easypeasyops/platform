@@ -290,8 +290,7 @@ kubectl -n secret-store delete rolebinding,role,serviceaccount argocd-github-log
 ## GitHub in Grafana
 
 With `components.grafanaGithub` (PT-397), Grafana has a data source `GitHub` (uid `github`):
-the org's workflow runs, check runs, pull requests and releases, read with a GitHub App's
-key. Off, which is the default, Grafana has neither the plugin nor the data source. What it
+the org's workflows, their runs and a commit's check runs, read with a GitHub App's key. Off, which is the default, Grafana has neither the plugin nor the data source. What it
 can't show: a job's history over time (the plugin lists jobs for one commit, branch or tag
 only, as check runs).
 
@@ -299,9 +298,9 @@ only, as check runs).
 
 1. **The GitHub App.** On the org's page, Settings, Developer settings, GitHub Apps, New
    GitHub App: any name (`<org>-grafana`), any homepage URL, Webhook not active. Repository
-   permissions, all read-only: Actions, Checks, Metadata, and Contents, Issues and Pull
-   requests for those query types. "Only on this account". Then Install App, on the org, All
-   repositories.
+   permissions, read-only, these three and no more: Actions, Checks, Metadata. "Only on this
+   account". Then Install App, on the org, All repositories. Anyone who can open Grafana can
+   query with it, so a wider permission (Contents, say) hands that to every viewer.
 2. **Its key.** On the app's page, note the App ID and Generate a private key (a `.pem`
    downloads). The installation ID is the number at the end of the installation's page
    address (Settings, GitHub Apps, Installed GitHub Apps, Configure). Give the loader the
@@ -330,8 +329,14 @@ kubectl -n monitoring rollout restart deploy/grafana
 | Test: 401, or "could not refresh installation id" | A wrong App ID, installation ID or key, or the app isn't installed on the org: load them again |
 | A repository's runs are empty | The app isn't installed on that repository, or lacks Actions: read |
 
-**Turn it off:** delete the keys from Keychain (`easypeasyops-app-env.grafana-github-app.*`)
-and the store (`kubectl -n secret-store delete secret grafana-github-app`), then `up`.
+**Turn it off:** delete the keys from Keychain (in pieces `.0`, `.1`, ...) and the store,
+then `up`:
+
+```bash
+i=0; while security delete-generic-password -s "easypeasyops-app-env.grafana-github-app.$i" >/dev/null 2>&1; do i=$((i+1)); done
+kubectl -n secret-store delete secret grafana-github-app
+scripts/cluster.sh up
+```
 
 ## An agent's access to the cluster
 
