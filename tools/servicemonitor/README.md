@@ -162,9 +162,10 @@ The Overview also reads each namespace's failed requests (`app/failed.py`, PT-39
 answers by route and status over the last 5 minutes, 15 minutes, hour and 24 hours, all its
 requests over the same windows, and each SLO's objective. They come from the apps' own
 `http_requests_total`, the metric the SLO rules count, in nine queries kept for a minute.
-Every route is counted, the probes' too (`/readyz`, `/healthz`), which an app's SLO leaves
-out; and a count can be one short for each pod that started in the window, whose first
-sample has nothing before it to count from. A namespace whose app exports no such series
+The kubelet's probes (`/healthz`, `/readyz`) and Prometheus's scrape (`/metrics`) are left
+out: no user asks for them. The chart's dashboard leaves out the same three, the apps' SLOs
+the probes; a pod that isn't ready shows in its tile's pods. A count can be one short for
+each pod that started in the window, whose first sample has nothing before it to count from. A namespace whose app exports no such series
 has none to show, which is not the same as no failure; Prometheus not answering is unknown.
 
 A namespace with CronJobs also says "cron S/N on time", and its group on the Monitors tab
