@@ -614,6 +614,8 @@ grafana:
   # already holds this version. Pinned to a version, signed by its publisher (Grafana checks
   # the signature at every start): a bump is a change here. The store's NetworkPolicy admits
   # Grafana's pods by name (tests/test_platform.py).
+  # With components.grafanaGithub the platform chart replaces this list with its own, which
+  # repeats this pin (deploy/argocd/platform/templates/applications.yaml): bump both.
   plugins:
     - victoriametrics-logs-datasource@0.33.1
   # The plugin directory on a volume of its own (the claim is extraManifests, at the end),

@@ -242,6 +242,7 @@ ExternalSecret would wait for good on a password the store doesn't have. */}}
 {{- if $v.components.slack }}{{ $secretFiles = append $secretFiles "alertmanager-slack.yaml" }}{{ end }}
 {{- if $v.components.grafanaViewer }}{{ $secretFiles = append $secretFiles "grafana-viewer.yaml" }}{{ end }}
 {{- if $login }}{{ $secretFiles = append $secretFiles "grafana-github-login.yaml" }}{{ end }}
+{{- if $v.components.grafanaGithub }}{{ $secretFiles = append $secretFiles "grafana-github-app.yaml" }}{{ end }}
 {{- $extra := ternary "deploy/secrets/monitoring.yaml" (printf "deploy/secrets/{%s}" (join "," $secretFiles)) (eq (len $secretFiles) 1) }}
 {{- $noSlack := ternary (dict) (dict "alertmanager" (dict "alertmanagerSpec" (dict "secrets" (list)))) $v.components.slack }}
 {{- /* With components.traces, Grafana's Tempo data source, as a datasources file of its own
@@ -272,6 +273,25 @@ Secret is optional, so a pod never waits on it; without it the container idles. 
 {{- /* The GitHub login (PT-382): keys of its own, beside the two above. */}}
 {{- if $login }}
 {{- $_ := set $noSlack "grafana" (merge (get $noSlack "grafana" | default (dict)) (include "platform.grafanaLogin" $ | fromYaml)) }}
+{{- end }}
+{{- /* Grafana's GitHub data source (PT-397): its plugin, a datasources file of its own (as
+Tempo's) and the GitHub App's keys from the environment, each optional so Grafana starts
+without them. `${...}` with one `$`: Grafana's provisioning reads these from the environment.
+The plugin list replaces monitoring-values.yaml's (Helm doesn't merge lists), so the logs
+plugin's pin is here too: tests/test_grafana_github.py keeps the two equal. */}}
+{{- if $v.components.grafanaGithub }}
+{{- $ref := dict "name" "grafana-github-app" "optional" true }}
+{{- $github := dict "name" "GitHub" "type" "grafana-github-datasource" "uid" "github"
+  "jsonData" (dict "selectedAuthType" "github-app" "appId" "${GRAFANA_GITHUB_APP_ID}" "installationId" "${GRAFANA_GITHUB_INSTALLATION_ID}")
+  "secureJsonData" (dict "privateKey" "${GRAFANA_GITHUB_PRIVATE_KEY}") }}
+{{- $add := dict
+  "plugins" (list "victoriametrics-logs-datasource@0.33.1" "grafana-github-datasource@2.13.0")
+  "datasources" (dict "github.yaml" (dict "apiVersion" 1 "datasources" (list $github)))
+  "envValueFrom" (dict
+    "GRAFANA_GITHUB_APP_ID" (dict "secretKeyRef" (merge (dict "key" "app-id") $ref))
+    "GRAFANA_GITHUB_INSTALLATION_ID" (dict "secretKeyRef" (merge (dict "key" "installation-id") $ref))
+    "GRAFANA_GITHUB_PRIVATE_KEY" (dict "secretKeyRef" (merge (dict "key" "private-key") $ref))) }}
+{{- $_ := set $noSlack "grafana" (merge (get $noSlack "grafana" | default (dict)) $add) }}
 {{- end }}
 {{ include "platform.meta" (dict "name" "monitoring" "wave" 0) }}
 spec:

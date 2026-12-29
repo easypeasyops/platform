@@ -644,6 +644,16 @@ What the children are for:
   from Envoy's traffic: Envoy names a route but not its backends, and has no series for a
   route nobody has used yet. Envoy adds only how a route is doing (requests, latency,
   healthy endpoints).
+- **GitHub in Grafana** (PT-397). With `components.grafanaGithub`, Grafana has a `GitHub`
+  data source (the `grafana-github-datasource` plugin, pinned): the workflows, their runs and
+  a commit's check runs in the org's repositories, asked of GitHub's API when a panel is
+  opened; nothing is stored here. It signs in as a GitHub App rather than a personal token:
+  the App's key doesn't expire and reads only what the App was given (Actions, Checks and
+  Metadata, read-only). The data source has no login of its own, so a Grafana Viewer reads
+  through it whatever the App can, private repositories' runs included: the App's
+  permissions are the limit, which is why it has no more than those three. Off by default,
+  and on only where the store has the App's key (RUNBOOK, GitHub in Grafana). The plugin
+  lists jobs for one ref only (check runs), so a job's history isn't there.
 - **Traces** (PT-174). An app that sends spans sends them over OTLP to an OpenTelemetry
   collector, which hands them to Tempo; Grafana reads Tempo (a data source of its own).
   NetworkPolicies let every app namespace reach the collector's two OTLP ports, and only

@@ -4,6 +4,7 @@
     "components.apps",
     "components.backupCopy",
     "components.githubLogin",
+    "components.grafanaGithub",
     "components.grafanaViewer",
     "components.stagingStatus",
     "components.traces",
