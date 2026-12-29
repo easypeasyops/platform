@@ -694,6 +694,11 @@ What the children are for:
   narrowed by an admission policy to the controller's pods and that one NetworkPolicy. A
   failed drill is a failed Job, which `KubeJobFailed` reports like any other, unless a laptop
   sleep holds it back (RUNBOOK, What a laptop sleep holds back).
+  A run made up right after a cluster start waits up to 15 minutes for the controller to
+  settle instead of failing on its first look, and a week with no completed drill is an
+  alert of its own, `ChaosDrillMissed`, read from the CronJob's last success: the failed
+  Job's alert is held back after a wake and goes with the Job, the missing week doesn't
+  (PT-390). A drill that gives up still fails its Job: a success would hide the week.
   The cloud runs run it once too (PT-303), so a fresh cluster proves a real fault's alert
   reaches a receiver, firing and resolved, not only that the Watchdog does: the same Job,
   with the rule's 10 minutes cut to 1 by a copy of the live rule that Argo CD doesn't

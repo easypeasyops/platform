@@ -169,3 +169,39 @@ tests:
               summary: Job failed to complete.
               description: "Job monitoring/chaos-drill-1 failed to complete. Removing failed job after investigation should clear this alert."
               runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
+
+  # PT-390: a week with no completed chaos drill. The last success is at 0; a week and a
+  # day later the alert fires, and a drill that completes (at 695000 s) resolves it.
+  - name: a week with no completed chaos drill is reported until one completes
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",namespace="monitoring",cronjob="chaos-drill"}'
+        values: '0x2330 695000x60'
+    alert_rule_test:
+      - eval_time: 191h
+        alertname: ChaosDrillMissed
+        exp_alerts: []
+      - eval_time: 193h
+        alertname: ChaosDrillMissed
+        exp_alerts:
+          - exp_labels: {namespace: monitoring, cronjob: chaos-drill, severity: warning}
+            exp_annotations:
+              summary: No chaos drill has completed for over a week
+              description: "The last chaos drill (monitoring/chaos-drill) to complete did so 8d 1h 0m 0s ago: nothing has shown since that ExternalSecretsDown still fires and resolves."
+              runbook_url: docs/RUNBOOK.md#the-chaos-drill
+      - eval_time: 196h
+        alertname: ChaosDrillMissed
+        exp_alerts: []
+  # The laptop slept (a scrape of Prometheus every 5 minutes is far under the signal's 540
+  # in 3 hours): the wake starts the made-up run, so nothing is said yet.
+  - name: a missing chaos drill is not reported while the laptop slept
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",namespace="monitoring",cronjob="chaos-drill"}'
+        values: '0x2400'
+      - series: 'up{job="kps-prometheus",namespace="monitoring",pod="prometheus-kps-prometheus-0",container="prometheus"}'
+        values: '1x2400'
+    alert_rule_test:
+      - eval_time: 193h
+        alertname: ChaosDrillMissed
+        exp_alerts: []

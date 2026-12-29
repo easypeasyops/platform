@@ -183,7 +183,7 @@ def test_the_drill_runs_weekly_once_and_within_its_deadlines() -> None:
     # The wait for the cluster, and a left policy's removal (up to RESOLVE_WITHIN), come
     # before the drill's own steps.
     steps = drill.FIRE_WITHIN + drill.READY_WITHIN + drill.NOTIFY_HOLD + drill.RESOLVE_WITHIN
-    total = drill.REACH_WITHIN + drill.RESOLVE_WITHIN + steps
+    total = drill.REACH_WITHIN + drill.RESOLVE_WITHIN + drill.SETTLE_WITHIN + steps
     assert job["activeDeadlineSeconds"] > total
     pod = job["template"]["spec"]
     assert pod["serviceAccountName"] == "chaos-drill"
@@ -201,7 +201,8 @@ class _Start(_Cluster):
     """main()'s checks before the drill, with a policy of `left` seconds old (None: none).
 
     The cluster's DNS answers from `dns_back` on, and the API server's HTTPS from `api_back`
-    (the clock starts at 100): before it a TCP connect passes, the request is refused."""
+    (the clock starts at 100): before it a TCP connect passes, the request is refused. The
+    controller is Ready from `settled` on."""
 
     def __init__(
         self,
@@ -210,9 +211,11 @@ class _Start(_Cluster):
         resolves: bool = True,
         dns_back: float = 0.0,
         api_back: float = 0.0,
+        settled: float = 0.0,
     ):
         super().__init__(monkeypatch, fires=True)
-        self.now = 100.0  # the controller Ready
+        self.now = 100.0
+        self.settled = settled
         self.dns_back = dns_back
         self.api_back = api_back
         self.left = left
@@ -229,6 +232,9 @@ class _Start(_Cluster):
         if self.now < self.api_back:  # the 2026-12-21 run's error
             raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
         return self.left
+
+    def ready(self) -> bool:
+        return self.now >= self.settled
 
     def connect(self, address: tuple[str, int], timeout: float) -> socket.socket:
         if self.now < self.dns_back:  # the 2026-12-14 run's error
@@ -330,3 +336,59 @@ def test_a_dns_failure_mid_drill_still_fails_it(monkeypatch: pytest.MonkeyPatch)
     with pytest.raises(urllib.error.URLError):
         drill.drill()
     assert cluster.calls == ["cut", "kill", "restore"]  # failed, and the scrape is back
+
+
+def test_a_run_made_up_before_the_controller_is_ready_waits_then_drills(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The 2026-12-28 run (PT-390): made up a minute after the cluster started, the
+    controller Ready minutes later."""
+    start = _Start(monkeypatch, left=None, settled=400)
+    assert drill.main() == 0
+    assert start.calls == ["drill"]
+    assert 400 <= start.now < 406  # it waited, and no longer than the controller took
+
+
+def test_a_run_whose_controller_stays_unready_gives_up_and_touches_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    start = _Start(monkeypatch, left=None, settled=float("inf"))
+    assert drill.main() == 1  # a failed Job, not a success: the week still has no drill
+    assert start.calls == []
+    assert 100 + drill.SETTLE_WITHIN <= start.now <= 100 + drill.SETTLE_WITHIN + 5
+    assert (
+        f"not starting: external-secrets/external-secrets isn't Ready after {drill.SETTLE_WITHIN}s"
+        in capsys.readouterr().out
+    )
+
+
+def test_a_run_whose_alert_stays_active_gives_up_and_touches_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    start = _Start(monkeypatch, left=None)
+    start.cut = True  # unscraped for another reason: the alert is firing, and stays
+    assert drill.main() == 1
+    assert start.calls == []
+    assert start.now >= 100 + drill.SETTLE_WITHIN
+    assert "not starting: ExternalSecretsDown is still active after" in capsys.readouterr().out
+
+
+def test_a_week_with_no_completed_drill_is_reported() -> None:
+    """ChaosDrillMissed (PT-390): the CronJob's last success older than a week and a day,
+    in the platform's channel, quiet while a sleep explains it. promtool shows it firing
+    (deploy/prometheus/tests/prometheus_test.yaml)."""
+    rules = yaml.safe_load(
+        (ROOT / "deploy/argocd/platform/files/prometheus-rules.yaml").read_text()
+    )
+    (rule,) = [
+        r for g in rules["groups"] for r in g["rules"] if r.get("alert") == "ChaosDrillMissed"
+    ]
+    expr = " ".join(rule["expr"].split())
+    assert (
+        'kube_cronjob_status_last_successful_time{job="kube-state-metrics", '
+        'namespace="monitoring", cronjob="chaos-drill"}'
+    ) in expr
+    assert "> 8 * 86400" in expr  # Monday's run, made up as late as Tuesday morning
+    assert "unless on () platform:slept_last_3h == 1" in expr
+    assert rule["labels"] == {"severity": "warning"}
+    assert rule["annotations"]["runbook_url"] == "docs/RUNBOOK.md#the-chaos-drill"
