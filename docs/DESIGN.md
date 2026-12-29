@@ -654,7 +654,10 @@ What the children are for:
   through it whatever the App can, private repositories' runs included: the App's
   permissions are the limit, which is why it has no more than those three. Off by default,
   and on only where the store has the App's key (RUNBOOK, GitHub in Grafana). The plugin
-  lists jobs for one ref only (check runs), so a job's history isn't there.
+  lists jobs for one ref only (check runs), so a job's history isn't there. The `CI`
+  dashboard ships with the component and reads one workflow of one repository. Pass rate
+  and duration are worked out in the dashboard from the list of runs, fetched once and
+  shared by its panels, because the plugin's own totals come as text; it opens on two days and doesn't refresh, since every view pages GitHub.
 - **Traces** (PT-174). An app that sends spans sends them over OTLP to an OpenTelemetry
   collector, which hands them to Tempo; Grafana reads Tempo (a data source of its own).
   NetworkPolicies let every app namespace reach the collector's two OTLP ports, and only

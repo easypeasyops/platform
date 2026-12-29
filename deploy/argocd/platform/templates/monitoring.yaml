@@ -195,6 +195,23 @@ metadata:
 data:
   logs.json: |-
     {{- include "platform.file" (dict "root" $ "name" "files/logs-dashboard.json") | trim | nindent 4 }}
+{{- if .Values.components.grafanaGithub }}
+---
+# One workflow's runs, read from GitHub (files/ci-dashboard.json, uid ci): how they ended,
+# how long they took and the jobs of a branch's newest commit. Only with the GitHub data
+# source (components.grafanaGithub, PT-397; docs/RUNBOOK.md, GitHub in Grafana); the file's
+# <org> is the chart's org.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ci-dashboard
+  namespace: argocd
+  labels:
+    grafana_dashboard: "1"
+data:
+  ci.json: |-
+    {{- include "platform.file" (dict "root" $ "name" "files/ci-dashboard.json") | replace "<org>" .Values.org | trim | nindent 4 }}
+{{- end }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
