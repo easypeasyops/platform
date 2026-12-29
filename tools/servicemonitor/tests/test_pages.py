@@ -317,3 +317,20 @@ def test_an_app_s_page_is_counted_under_the_route_not_the_app() -> None:
     page("/apps/aipostit")
     page("/apps/deploybot")
     assert REGISTRY.get_sample_value("http_requests_total", labels) == before + 2
+
+
+def test_the_side_bar_links_headlamp_after_argo_cd_unless_there_is_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PT-410: HEADLAMP_LINK_URL empty is a cluster without Headlamp."""
+    tools = re.findall(r'<ul class="out".*?</ul>', page("/monitors"), re.S)[0]
+    assert re.findall(r">([\w ]+) ↗</a>", tools) == [
+        "Prometheus targets",
+        "Grafana",
+        "Argo CD",
+        "Headlamp",
+        "Cluster Atlas",
+    ]
+    assert '<a href="http://headlamp.localhost:8090"' in tools
+    monkeypatch.setattr(pages, "HEADLAMP", "")
+    assert "Headlamp" not in page("/monitors")

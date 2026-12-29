@@ -39,7 +39,9 @@ The page links each monitor to Grafana (dashboards, and the logs in Explore), Pr
 alerts and its Argo CD Application, at `GRAFANA_LINK_URL`, `PROMETHEUS_LINK_URL` and
 `ARGOCD_LINK_URL`: where a browser reaches them, by default the laptop's front door
 (`http://grafana.localhost:8090`, `http://prometheus.localhost:8090`,
-`http://argocd.localhost:8090`).
+`http://argocd.localhost:8090`). The side bar also links Headlamp (PT-410) at
+`HEADLAMP_LINK_URL`, by default `http://headlamp.localhost:8090`; set it empty where the
+cluster has none, and the link isn't shown.
 
 `/api/status` (`app/status.py`) adds, for each of those monitors, the alerts firing on it
 and the error budget its SLOs have left (the series the platform's SLO dashboard shows),
