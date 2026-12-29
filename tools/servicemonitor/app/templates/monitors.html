@@ -20,7 +20,7 @@
 {% endblock %}
 
 {% block live %}
-{% if not groups %}
+{% if not groups and not bare %}
 <div class="empty">
 <strong>No monitor matches.</strong>
 An app with no ServiceMonitor isn't scraped at all: the service chart creates one when <span class="mono">monitoring.enabled</span> is true.
@@ -33,13 +33,9 @@ An app with no ServiceMonitor isn't scraped at all: the service chart creates on
 <h2 class="group">
 <span class="mono">{{ group.name }}</span>
 <span class="tag {{ group.owner }}">{{ group.owner | capitalize }}</span>
-{% if group.pods.text %}<span class="pill {{ group.pods.tone }}">{{ group.pods.text }}{% if group.pods.tone in ("down", "warn") %} · {{ group.pods.word }}{% endif %}</span>{% endif %}
-{% if group.containers.text %}<span class="pill {{ group.containers.tone }}">{{ group.containers.text }}{% if group.containers.alerting %} · Alert{% endif %}</span>{% endif %}
 <span class="spacer"></span>
-<span>{% if not group.monitors %}no monitor of its own{% else %}{{ group.monitors | length }} {{ "monitor" if group.monitors | length == 1 else "monitors" }}{% endif %}</span>
+<a href="/#d-{{ group.name }}">{{ group.monitors | length }} {{ "monitor" if group.monitors | length == 1 else "monitors" }}, namespace on Overview</a>
 </h2>
-{% include "_cronjobs.html" %}
-{% if group.monitors %}
 <div class="mtiles">
 {% for m in group.monitors %}
 <a class="tile mtile {{ m.dot }}" href="#{{ m.id }}" aria-label="{{ m.kind }} {{ m.name }}, targets {{ m.status }}{% if m.alerts %}, firing {{ m.alerts | map(attribute='name') | join(', ') }}{% endif %}{% if m.slo and m.slo.left %}, error budget {{ m.slo.left }} left{% endif %}">
@@ -48,7 +44,6 @@ An app with no ServiceMonitor isn't scraped at all: the service chart creates on
 </a>
 {% endfor %}
 </div>
-{% endif %}
 </section>
 {% endfor %}
 </div>
@@ -110,6 +105,7 @@ An app with no ServiceMonitor isn't scraped at all: the service chart creates on
 <p class="hint">Pick a monitor to see its targets, how it scrapes, its alerts and its error budget here.</p>
 </aside>
 </div>
-<p class="note legend">A square is a target: outlined is up, filled with a × is down. SM is a ServiceMonitor, PM a PodMonitor.</p>
+{% if bare %}<p class="note legend">No monitor of its own, so Prometheus scrapes nothing there: {% for name in bare %}<a class="mono" href="/#d-{{ name }}">{{ name }}</a>{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}
+<p class="note legend">A square is a target: outlined is up, filled with a × is down. SM is a ServiceMonitor, PM a PodMonitor. A namespace's pods, memory, cron jobs, alerts and error budgets are in its details on the Overview.</p>
 {% endif %}
 {% endblock %}

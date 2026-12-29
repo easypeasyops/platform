@@ -157,10 +157,10 @@ it from elsewhere.
 
 A namespace that no monitor is in or scrapes is marked by its pods, containers and CronJobs alone. An
 app's says "no monitor" where its targets would be: a note, never a problem by itself, so
-it isn't in `/api/problems`. Its details link to its group on the Monitors tab, which lists its
-CronJobs and says "no monitor of its own".
+it isn't in `/api/problems`. The Monitors tab names it in one line under the cards, as a namespace
+with no monitor of its own; its pods, restarts, memory and CronJobs are in its details on the Overview.
 
-Each tile, and each namespace's group on the Monitors tab, also says its pods ready against
+Each tile also says its pods ready against
 desired: its Deployments', StatefulSets' and Argo Rollouts' replicas and its CloudNativePG
 databases' instances, from kube-state-metrics and the Rollouts controller in Prometheus
 (four queries, `REPLICAS` in `app/status.py`; Jobs and CronJobs are left out, and so are a
@@ -201,8 +201,8 @@ cluster's two facts from the same read: how long until its first certificate exp
 full its fullest node's memory is, "?" when unknown. The owner, the alert channel, the
 hostname and the secrets aren't shown: nothing records the first two, and reading the others needs a wider role.
 
-A namespace with CronJobs also says "cron S/N on time", and its group on the Monitors tab
-lists each one: its state, last success, next run and schedule (`app/cronjobs.py`, six
+A namespace with CronJobs also says "cron S/N on time", and its details
+list each one: its state, last success, next run, schedule and a latest Job that failed (the Monitors tab leaves them to the Overview, PT-404; `app/cronjobs.py`, six
 kube-state-metrics queries and the platform's sleep signal; no Kubernetes API call). One is late when its last success is
 older than two schedule intervals (worked out from its schedule), and failed when its
 latest Job has failed pods and no succeeded one and was created within two intervals; either

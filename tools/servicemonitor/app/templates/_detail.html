@@ -76,7 +76,7 @@
 <h4>CronJobs</h4>
 {% if d.cron is none %}<p class="none">unknown: Prometheus has not answered</p>
 {% elif not d.cron %}<p class="none">none</p>
-{% else %}{% for job in d.cron %}<p><span class="mono">{{ job.name }}</span> <b class="{{ job.tone }}">{{ job.state }}</b> <span class="note">last success {{ job.last }}{% if job.next %}, next {{ job.next }}{% endif %}</span></p>
+{% else %}{% for job in d.cron %}<p><span class="mono">{{ job.name }}</span> <b class="{{ job.tone }}">{{ job.state }}</b> <span class="note">last success {{ job.last }}{% if job.next %}, next {{ job.next }}{% endif %}, schedule <span class="mono">{{ job.schedule }}</span></span>{% if job.failed %} <span class="error">latest Job <span class="mono">{{ job.failed }}</span> failed</span>{% endif %}</p>
 {% endfor %}{% endif %}
 </div>
 

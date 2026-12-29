@@ -294,6 +294,7 @@ def view(
     show = show if show in SHOW else "all"
     namespaces = _namespaces(model, status, now)
     groups = []
+    bare = []  # shown, with no monitor of its own: named in one line under the cards
     for ns, rows in namespaces:
         if (app is not None and ns["app"] != app) or (
             show in ("apps", "platform") and ns["owner"] != show.removesuffix("s")
@@ -306,22 +307,22 @@ def view(
             if (show != "problems" or row["problem"])
             and (mine or q in row["name"] or any(q in place for place in row["places"]))
         ]
-        # Without a monitor, its pods and CronJobs still show: the Overview links here.
-        if shown or (not rows and mine and show != "problems"):
+        # Its pods, memory and CronJobs are in its details on the Overview (PT-404).
+        if shown:
             groups.append(
                 {
                     "name": ns["name"],
                     "owner": ns["owner"],
-                    "pods": _pods(status["replicas"], ns["name"]),
-                    "containers": containers.facts(status["containers"], ns["name"]),
-                    "cronjobs": _cron(status["cronjobs"], ns["name"])["rows"],
                     "monitors": sorted(shown, key=lambda row: not row["problem"]),
                 }
             )
+        elif not rows and mine and show != "problems":
+            bare.append(ns["name"])
     return {
         **_shell(model, status, [row for _, rows in namespaces for row in rows]),
         "tab": "monitors",
         "groups": groups,
+        "bare": bare,
         "shown": sum(len(group["monitors"]) for group in groups),
         "app": app,
         "q": q,
