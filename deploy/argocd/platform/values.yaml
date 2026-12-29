@@ -171,12 +171,12 @@ charts:
     repo: oci://ghcr.io/open-telemetry/opentelemetry-helm-charts/opentelemetry-collector
     version: 0.185.0
     digest: sha256:a8bf79ad82d495556b6872dba5c7d8b5f3b390984b996c8b4d01b1326c097f46
-  # Argo CD v3.5.6 itself: scripts/cluster.sh bootstraps it before the platform,
+  # Argo CD v3.6.7 itself: scripts/cluster.sh bootstraps it before the platform,
   # from this pin and deploy/kind/argocd-values.yaml; the `argocd` Application, the same.
   argocd:
     repo: oci://ghcr.io/argoproj/argo-helm/argo-cd
-    version: 10.20.9
-    digest: sha256:ed0bcac6875f023ba33bd9e1821d94a4fd1f1148c75a8141dedea44e691935e1
+    version: 10.20.14
+    digest: sha256:2709b205f2cc5c2e9e013e2c7bb47b6ae295978e4a2bbcd02778862ecbdcaca3
   kyverno: # Kyverno v1.20.0, the engine tests/test_admission_policies.py runs
     repo: oci://ghcr.io/kyverno/charts/kyverno
     version: 3.10.0
