@@ -295,15 +295,18 @@ def test_the_monitor_s_panel_is_the_same_place_and_size_whichever_tile_is_picked
     page.set_viewport_size(WIDTHS[width])
     page.goto(f"{ORIGIN}/monitors")
     box = "(e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]"
+    inside = "(e) => [e.offsetLeft, e.offsetTop, e.offsetWidth]"  # as tall as it has to say
     seen = {tuple(page.locator(".mpanel").evaluate(box))}
+    within = set()
     tiles = page.locator("a.mtile").all()
     assert len(tiles) == 9
     for tile in tiles:
         tile.click()
         expect(page.locator(".mdetail:visible")).to_have_count(1)
         seen.add(tuple(page.locator(".mpanel").evaluate(box)))
+        within.add(tuple(page.locator(".mdetail:visible").evaluate(inside)))
         assert page.evaluate(PROBLEMS) == []
-    assert len(seen) == 1
+    assert len(seen) == 1 and len(within) == 1
 
 
 def test_a_picked_monitor_s_details_come_into_view_on_a_phone(page: Page, cluster: Cluster) -> None:

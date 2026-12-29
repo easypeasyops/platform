@@ -54,8 +54,10 @@ An app with no ServiceMonitor isn't scraped at all: the service chart creates on
 </div>
 <aside class="mpanel" aria-label="The monitor picked">
 {% for group in groups %}{% for m in group.monitors %}
-<section id="{{ m.id }}" class="detail mdetail {{ m.dot }}">
-<h3><span class="mono">{{ m.name }}</span> <span class="pill {{ m.dot }}">{{ "Down" if m.tone == "down" else "Alert" if m.alerting else "No targets" if m.tone == "warn" else "Unknown" if m.tone == "unknown" else "Healthy" }}</span></h3>
+{# Healthy only when all of it is known: its targets, its alerts and its budget. #}
+{% set unknown = m.tone == "unknown" or m.alerts is none or m.slo is none %}
+<section id="{{ m.id }}" class="detail mdetail {{ m.dot }}" aria-labelledby="h-{{ m.id }}">
+<h3 id="h-{{ m.id }}"><span class="mono">{{ m.name }}</span> <span class="pill {{ "unknown" if unknown and m.dot == "ok" else m.dot }}">{{ "Down" if m.tone == "down" else "Alert" if m.alerting else "No targets" if m.tone == "warn" else "Unknown" if unknown else "Healthy" }}</span></h3>
 <p class="note">{{ m.kind }} in <span class="mono">{{ group.name }}</span></p>
 <div class="part">
 <h4>Targets <span class="note">{{ m.status }}{% if m.targets %} · last scrape {{ m.last }}{% endif %}</span></h4>
@@ -108,6 +110,6 @@ An app with no ServiceMonitor isn't scraped at all: the service chart creates on
 <p class="hint">Pick a monitor to see its targets, how it scrapes, its alerts and its error budget here.</p>
 </aside>
 </div>
-<p class="note legend">A square is a target: filled is up, outlined in red with a mark is down. SM is a ServiceMonitor, PM a PodMonitor.</p>
+<p class="note legend">A square is a target: outlined is up, filled with a × is down. SM is a ServiceMonitor, PM a PodMonitor.</p>
 {% endif %}
 {% endblock %}

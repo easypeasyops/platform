@@ -126,7 +126,8 @@ def test_a_job_alert_or_a_spent_budget_is_a_problem_a_namespace_alert_is_not(
     prometheus = tile(text, "ServiceMonitor/monitoring/kps-prometheus")
     assert '<a class="tile mtile warn"' in prometheus
     assert "<b>2/2 up</b>" in prometheus
-    # Problems first, in the whole table too.
+    assert '<span class="loud">Alert</span>' in prometheus  # in a word, not by colour alone
+    # Problems first, on the whole tab too.
     monitoring = [r for r in rows(page()) if "/monitoring/" in r]
     assert monitoring[0] == "ServiceMonitor/monitoring/kps-prometheus"
     # With budget left, aipostit-prod has only the failed Job's alert, by namespace.
@@ -172,6 +173,8 @@ def test_queries_that_never_answered_show_unknown_not_no_alerts_or_a_full_budget
     aipostit = detail(text, "ServiceMonitor/aipostit-prod/aipostit")
     assert aipostit.count('<span class="note">unknown</span>') == 1  # the alerts
     assert aipostit.count('<p class="note">unknown</p>') == 1  # the error budget
+    assert '<span class="pill unknown">Unknown</span>' in aipostit  # never Healthy on a guess
+    assert "Healthy" not in text
     assert "<b>14 / 14</b> targets up" in text  # what is known stays
     assert rows(page("/monitors?show=problems")) == []
 

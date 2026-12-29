@@ -51,8 +51,8 @@ of another alert). A silenced alert is still listed. While Alertmanager doesn't 
 inhibited ones are listed too: one too many beats a problem hidden.
 
 The Monitors tab (PT-404) is a card per namespace and, in it, a tile per monitor: its name,
-its kind (SM a ServiceMonitor, PM a PodMonitor), a square for each target (filled is up,
-outlined with a mark is down) and how many are up; "no targets" and "targets unknown" are
+its kind (SM a ServiceMonitor, PM a PodMonitor), a square for each target, drawn as on the Overview (outlined is up,
+filled with a × is down) and how many are up; "no targets" and "targets unknown" are
 said in words and have no square. Picking a tile shows that monitor in one panel, beside
 the cards on a wide window and under them on a narrow one, which keeps its place and size
 whichever monitor is picked: its targets with their last scrape, duration and error, how it
@@ -113,7 +113,7 @@ minute now, a line of the last 24 hours, how fast half and 99% were answered in 
 hour: `app/profile.py`) over its 5xx answers by route in the last 5 minutes, 15 minutes,
 hour and 24 hours (`app/failed.py`); its CronJobs; and its
 monitors, with a square per scrape target (up an outline, down solid, larger and marked with
-a ×) that links to its monitor's row. A part with nothing says so ("none", "no SLO here",
+a ×) that links to its monitor on the Monitors tab. A part with nothing says so ("none", "no SLO here",
 "no request metrics here"), and one whose source didn't answer says unknown. The details
 link to the namespace's dashboards, its logs, the `Logs` dashboard for it (PT-392), its
 alerts, its Argo CD Application and the Monitors tab filtered to it. The picked tile is in
@@ -314,7 +314,7 @@ cluster: PLAT's "How a deploy reaches prod" links to it.
 
 The tabs share `templates/base.html`: the side bar (the tabs, the cluster's state apart from
 what is about the platform: Skills, Radar and Learn; the Monitors tab's count of
-the rows "Problems only" shows, whether the page is live, and links out to Prometheus,
+the monitors "Problems only" shows, whether the page is live, and links out to Prometheus,
 Grafana, Argo CD and the Cluster Atlas), the notices for a source that doesn't answer, the
 summary line and the 15 s refresh. In the background, a browser's tab shows the verdict: its
 title starts with how many namespaces and components need you, or `(?)` when something is

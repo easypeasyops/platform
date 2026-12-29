@@ -122,7 +122,9 @@ def test_a_target_down_puts_its_monitor_first_with_prometheus_s_error(cluster: C
     text = html.unescape(raw)
     assert rows(text)[1:3] == ["ServiceMonitor/argocd/kyverno", "PodMonitor/argocd/cloudnative-pg"]
     picked = detail(text, "ServiceMonitor/argocd/kyverno")
-    assert 'class="down"' in picked
+    assert 'class="detail mdetail down"' in picked
+    assert '<a class="tile mtile down"' in tile(text, "ServiceMonitor/argocd/kyverno")
+    assert tile(text, "ServiceMonitor/argocd/kyverno").count('<i class="down">') == 1
     assert '<span class="pill down">Down</span>' in picked
     assert '<b class="loud">2/3 up</b>' in tile(text, "ServiceMonitor/argocd/kyverno")
     assert (
@@ -249,6 +251,7 @@ def test_a_monitor_with_no_targets_is_a_problem(cluster: Cluster) -> None:
     assert rows(text) == ["PodMonitor/argocd/cloudnative-pg"]
     monitor = "PodMonitor/argocd/cloudnative-pg"
     assert '<b class="loud">no targets</b>' in tile(text, monitor)
+    assert 'class="squares"' not in tile(text, monitor)  # no square: none is not healthy
     assert '<span class="pill warn">No targets</span>' in detail(text, monitor)
     assert "Prometheus scrapes nothing for this monitor" in text
     assert "<b>0</b> down: every target answers" in text  # none is down: the row says the rest
@@ -262,6 +265,7 @@ def test_prometheus_never_answering_shows_no_monitor_as_healthy(cluster: Cluster
     assert "connection refused" in text
     assert "targets up" not in text
     assert text.count('<b class="loud">targets unknown</b>') == 6
+    assert 'class="squares"' not in text
     assert text.count('<span class="pill unknown">Unknown</span>') == 6
     assert len(rows(page("/monitors?show=problems"))) == 6
 

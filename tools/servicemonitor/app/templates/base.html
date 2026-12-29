@@ -11,7 +11,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ "At %s: " % at if at else "(%d) " % needs if needs else "(?) " if tone == "unknown" }}ServiceMonitors</title>
 <link rel="icon" id="icon" href="{{ icon(tone) }}" data-unknown="{{ icon("unknown") }}">
-{# Without JavaScript the whole page reloads instead (and closes the open rows). #}
+{# Without JavaScript the whole page reloads instead (and keeps what the address picked). #}
 {% if not at %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}
 <style>
 @font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 400; font-display: swap; src: url("/static/fonts/ibm-plex-sans-condensed-400.woff2") format("woff2") }
@@ -75,7 +75,7 @@ a:hover { color: var(--link-hover); text-decoration: underline }
 .live .dot { margin-top: 4px }
 .out { margin: auto 0 0; padding: 10px 6px 0; list-style: none; display: grid; gap: 4px; border-top: 1px solid var(--border); font-size: 14px }
 .out a { color: var(--ink-2) } .out a:hover { color: var(--link-hover) }
-/* One column no wider than the screen: the table scrolls in its own box. */
+/* One column no wider than the screen: what is wider scrolls in its own box. */
 main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12px 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px }
 #live { display: contents }
 .banner.past { background: var(--group); color: var(--ink) } .banner.past .was { display: block; font-weight: 400; color: var(--ink-2) }
@@ -108,7 +108,6 @@ main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12p
 .tag { font-size: 12px; font-weight: 600; border-radius: 4px; padding: 1px 8px; color: var(--platform-ink); background: var(--platform-bg) }
 .tag.app { color: var(--app-ink); background: var(--app-bg) }
 details { border-bottom: 1px solid var(--border-soft) }
-details.down { background: var(--down-row) }
 summary { min-height: 28px; cursor: pointer; font-size: 12px; color: var(--ink-2); list-style: none }
 summary::-webkit-details-marker { display: none }
 summary svg { justify-self: center; color: var(--muted); transition: transform 120ms }
@@ -146,22 +145,27 @@ a.alert.dim, a.alert.dim:hover { font-weight: 400; color: var(--muted); backgrou
 .mtile .state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px }
 .mtile b { font-weight: 600; color: var(--ink-2) }
 .squares { display: flex; flex-wrap: wrap; gap: 2px }
-.squares i, .mdetail .target > i { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--ok-dot) }
-.squares i.down, .mdetail .target > i.down { position: relative; background: none; box-shadow: inset 0 0 0 2px var(--down-dot) }
-.squares i.down::after, .mdetail .target > i.down::after { content: ""; position: absolute; inset: 3px; background: var(--down-dot) }
+/* A target as the Overview draws it: up is a quiet outline, down is solid with a mark. */
+.squares { align-items: center }
+.squares i, .mdetail .target > i { flex: none; box-sizing: border-box; width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--square-up) }
+.squares i.down, .mdetail .target > i.down { width: 12px; height: 12px; border: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; font-weight: 700; font-style: normal; color: var(--square-mark); background: var(--down-dot) }
+.squares i.down::after, .mdetail .target > i.down::after { content: "×" }
 .mpanel { position: sticky; top: 8px; box-sizing: border-box; height: min(620px, calc(100vh - 16px)); overflow: auto; padding: 10px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px }
 .mpanel .hint { margin: 0; color: var(--muted) }
 .mpanel:has(.detail.open) .hint, html:not(.js) .mpanel:has(.detail:target) .hint { display: none }
-.mdetail, .mdetail.down, .mdetail.warn { margin: 0; padding: 0; border: 0; background: none }
-html:not(.js) .mdetail:target, .mdetail.open { display: grid; gap: 8px }
+/* .mpanel in front: these must win over the Overview's .detail rules further down. */
+.mpanel .mdetail { margin: 0; padding: 0; border: 0; background: none }
+html:not(.js) .mpanel .mdetail:target, .mpanel .mdetail.open { display: grid; gap: 8px }
 .mdetail h3 { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 16px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere }
 .mdetail h3 .pill { font-size: 12px } .mdetail > p { margin: 0 }
-.mdetail .part { overflow: visible } .mdetail .part h4 { position: static } .mdetail .part h4:not(:first-child) { margin-top: 8px }
+.mdetail .part { overflow: visible; max-height: none } .mdetail .part h4 { position: static } .mdetail .part h4:not(:first-child) { margin-top: 8px }
 .mdetail .target { grid-template-columns: 10px minmax(0, 1fr) auto; gap: 1px 8px; padding: 3px 0; align-items: center }
 .mdetail .target:last-child { border-bottom: 0 }
 .mdetail .target .note, .mdetail .target .error { grid-column: 2 / -1 }
 .mdetail .part dd { display: block; font-weight: 400; overflow-wrap: anywhere }
 .legend { margin: 0 }
+/* A namespace's cron table (until 2 of 2 takes it off this tab): scrolled, never cut. */
+.card .targets { margin: 6px 8px 0; overflow-x: auto } .card .target { min-width: 780px }
 @media (max-width: 1100px) { .mon { grid-template-columns: minmax(0, 1fr) } .mpanel { position: static; height: 440px } }
 /* The Overview tab. */
 h2.title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink) }
