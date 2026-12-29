@@ -587,7 +587,7 @@ def test_every_namespace_s_details_open_with_the_same_three_groups_of_its_profil
         r'<div class="profile">(.*?)<div class="dgrid">', found["aipostit-prod"], re.S
     )
     assert text_of(profile[0]) == (
-        "What it is kind App aipostit, prod age unknown image unknown "
+        "What it is app aipostit environment prod age unknown image unknown "
         "Where it comes from Argo CD unknown state unknown source unknown "
         "Guardrails pods run restricted network unknown disruption unknown"
     )

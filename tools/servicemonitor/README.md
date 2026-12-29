@@ -99,8 +99,8 @@ an error budget only at 10% left or less (`NEAR` in `app/pages.py`), in plain in
 that is spent already makes the tile Alert.
 
 A tile opens the namespace's details under the tiles (`templates/_detail.html`). They open
-with its profile (PT-401), three groups of three facts: what it is (the app and environment
-from its labels, its age, the image digests its `app` containers run), where it comes from
+with its profile (PT-401), three groups of facts: what it is (its app and its environment,
+a row each, from its labels (PT-405); a platform namespace has neither and says so; its age, the image digests its `app` containers run), where it comes from
 (the Argo CD projects and Applications that deploy into it, whether each is Synced and
 Healthy, and the source), and its guardrails (the pod security level it enforces, how many
 NetworkPolicies it has, how many pods its disruption budget lets go down). Then six parts

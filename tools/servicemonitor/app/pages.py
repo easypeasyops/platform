@@ -902,9 +902,8 @@ def _profile(
         {
             "title": "What it is",
             "rows": {
-                "kind": f"App {ns['app']}{', ' + env if env else ''}"
-                if ns["app"]
-                else "Platform component",
+                "app": ns["app"] or "none: a platform namespace",
+                "environment": env or "none",
                 "age": fact(
                     "created", lambda t: _count(int((now.timestamp() - t) // DAY), "day"), unknown
                 ),
