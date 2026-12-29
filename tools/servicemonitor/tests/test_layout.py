@@ -243,17 +243,24 @@ def places(page: Page) -> list[tuple[float, float]]:
 def test_the_details_parts_stay_where_they_are_whichever_tile_is_picked(
     page: Page, cluster: Cluster
 ) -> None:
-    """aipostit-prod has alerts, budgets and a monitor; argocd has none of them."""
+    """Every part, both rows: a namespace with much to say scrolls inside its part, so no
+    part below or beside it moves (found live on 0.21.0, where the second row did)."""
     page.set_viewport_size(WIDTHS["desktop"])
     page.goto(ORIGIN)
-    page.locator('a.tile[href="#d-aipostit-prod"]').click()
-    expect(page.locator(".detail:visible")).to_have_id("d-aipostit-prod")
-    first = places(page)
-    assert len(first) == 6 and len({x for x, _ in first}) == 3  # three across, two rows
-    page.locator('a.tile[href="#d-argocd"]').click()
-    expect(page.locator(".detail:visible")).to_have_id("d-argocd")
-    assert [x for x, _ in places(page)] == [x for x, _ in first]
-    assert [y for _, y in places(page)][:3] == [y for _, y in first][:3]
+    seen = {}
+    for tile in page.locator("a.tile").all():
+        name = (tile.get_attribute("href") or "")[1:]
+        tile.click()
+        expect(page.locator(".detail:visible")).to_have_id(name)
+        panel = page.locator(".detail:visible").bounding_box()
+        assert panel
+        top = panel["y"]
+        boxes = [part.bounding_box() for part in page.locator(".detail:visible .part").all()]
+        seen[name] = [(b["x"], b["y"] - top, b["width"], b["height"]) for b in boxes if b]
+    first = seen["d-aipostit-prod"]
+    assert len(seen) == 16 and len(first) == 6
+    assert len({x for x, *_ in first}) == 3 and len({y for _, y, *_ in first}) == 2
+    assert {name for name, found in seen.items() if found != first} == set()
 
 
 def test_a_picked_tile_stays_open_over_a_refresh_until_it_is_closed(

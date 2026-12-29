@@ -89,7 +89,8 @@ an error budget only at 10% left or less (`NEAR` in `app/pages.py`), in plain in
 that is spent already makes the tile Alert.
 
 A tile opens the namespace's details under the tiles (`templates/_detail.html`), six parts
-that are always there and in the same place whichever tile is picked, so the eye needn't
+that are always there, in the same place and of the same size whichever tile is picked (one
+with more to say scrolls inside itself), so the eye needn't
 move: the alerts firing, each with its summary and runbook; the workload (pods, restarts,
 memory); each SLO's budget left, its objective beside it; its 5xx answers by route over the
 last 5 minutes, 15 minutes, hour and 24 hours (`app/failed.py`); its CronJobs; and its
