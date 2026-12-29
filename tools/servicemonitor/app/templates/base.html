@@ -356,6 +356,7 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 <li><a href="{{ prometheus }}/targets">Prometheus targets ↗</a></li>
 <li><a href="{{ grafana }}">Grafana ↗</a></li>
 <li><a href="{{ argocd }}">Argo CD ↗</a></li>
+{% if headlamp %}<li><a href="{{ headlamp }}" title="The cluster's objects as lists and a map, read-only">Headlamp ↗</a></li>{% endif %}
 <li><a href="https://claude.ai/artifact/6ZJkcYwy7Y6jSyBDv5R3rQ" title="Diagrams of the cluster, its deploys, network path and monitoring">Cluster Atlas ↗</a></li>
 </ul>
 </aside>

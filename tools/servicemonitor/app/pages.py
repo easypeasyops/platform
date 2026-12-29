@@ -30,6 +30,8 @@ from app import containers, failed, places, status
 GRAFANA = os.environ.get("GRAFANA_LINK_URL", "http://grafana.localhost:8090")
 PROMETHEUS = os.environ.get("PROMETHEUS_LINK_URL", "http://prometheus.localhost:8090")
 ARGOCD = os.environ.get("ARGOCD_LINK_URL", "http://argocd.localhost:8090")
+# Empty: the cluster has no Headlamp (it is the laptop cluster's only), so no link.
+HEADLAMP = os.environ.get("HEADLAMP_LINK_URL", "http://headlamp.localhost:8090")
 
 SHOW = {"all": "All", "problems": "Problems only", "apps": "Apps", "platform": "Platform"}
 # Each source of the read model: what the page calls it, and what is unknown without it.
@@ -278,6 +280,7 @@ def _shell(
         "prometheus": PROMETHEUS,
         "grafana": GRAFANA,
         "argocd": ARGOCD,
+        "headlamp": HEADLAMP,
     }
 
 
