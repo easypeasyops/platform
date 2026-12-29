@@ -28,7 +28,7 @@ pin is `chart.version` and `chart.digest` in `apps/<app>/envs/<env>.yaml`.
 3. Prod only: staging is on this digest on `origin/main`, Synced and Healthy (step 3).
    If not, pin staging first. Then wait until staging's pin commit has the status
    `deploy/<app>-staging: success` (`gh api repos/<platform>/commits/<sha>/statuses
-   --jq '.[] | .context + " " + .creator.login + " " + .state'`), which `scripts/staging-status.py` posts within 5
+   --jq '.[] | .context + " " + .creator.login + " " + .state'`), which the cluster's `staging-status` CronJob posts within 5
    minutes of Healthy. CI checks both: the `apps` job refuses a prod pin to a digest staging
    hasn't had on main or hasn't that status for, unless prod ran the digest before, and
    always to one `apps/<app>/retired-digests.yaml` lists

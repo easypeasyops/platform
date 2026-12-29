@@ -1,6 +1,6 @@
-"""The in-cluster poster of deploy/<app>-staging (PT-353; deploy/platform/staging-status/): the
-second one, beside scripts/staging-status.py. A throwaway git repo and in-memory statuses stand in
-for GitHub; the chart is rendered with helm. Nothing reaches a cluster or GitHub.
+"""The in-cluster poster of deploy/<app>-staging (PT-353; deploy/platform/staging-status/). A
+throwaway git repo and in-memory statuses stand in for GitHub; the chart is rendered with helm.
+Nothing reaches a cluster or GitHub.
 """
 
 import importlib.util
@@ -194,6 +194,13 @@ def test_prod_and_a_suspended_staging_get_no_status(
     _pin(repo, "shortly", NEW)
     poster.run({"items": [application]}, CHART_REPO, github)
     assert github.posts == []
+
+
+def test_the_chart_digest_comes_from_the_chart_source_not_its_position(poster: Any) -> None:
+    application = _application("shortly-staging")
+    application["spec"]["sources"].reverse()
+    application["status"]["sync"]["revisions"].reverse()
+    assert poster.healthy_charts({"items": [application]}, CHART_REPO) == {"shortly": NEW}
 
 
 def test_the_pin_commit_is_the_one_the_prod_pin_check_finds(

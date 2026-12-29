@@ -54,7 +54,7 @@ def _post(repo: Path, sha: str, creator: str, state: str) -> None:
 
 
 def _ran_healthy(repo: Path, sha: str) -> None:
-    """What scripts/staging-status.py posts once shortly-staging is Synced and Healthy."""
+    """What the staging-status CronJob posts once shortly-staging is Synced and Healthy."""
     _post(repo, sha, POSTER, "success")
 
 
