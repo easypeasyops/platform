@@ -1,0 +1,785 @@
+{
+  "uid": "ci",
+  "title": "CI",
+  "tags": [
+    "platform",
+    "ci"
+  ],
+  "timezone": "browser",
+  "description": "One GitHub Actions workflow of one repository: how its runs ended, how long they took, and the jobs of the branch's newest commit, read from GitHub (docs/RUNBOOK.md, GitHub in Grafana).",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "time": {
+    "from": "now-2d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "org",
+        "type": "constant",
+        "hide": 2,
+        "query": "<org>",
+        "current": {
+          "text": "<org>",
+          "value": "<org>"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "<org>",
+            "value": "<org>"
+          }
+        ]
+      },
+      {
+        "name": "repository",
+        "type": "query",
+        "label": "Repository",
+        "datasource": {
+          "type": "grafana-github-datasource",
+          "uid": "github"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "query": {
+          "queryType": "Repositories",
+          "owner": "$org",
+          "repository": "",
+          "key": "name",
+          "field": "name"
+        }
+      },
+      {
+        "name": "workflow",
+        "type": "textbox",
+        "label": "Workflow",
+        "query": "ci.yml",
+        "current": {
+          "text": "ci.yml",
+          "value": "ci.yml"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "ci.yml",
+            "value": "ci.yml"
+          }
+        ]
+      },
+      {
+        "name": "branch",
+        "type": "textbox",
+        "label": "Branch",
+        "query": "main",
+        "current": {
+          "text": "main",
+          "value": "main"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "main",
+            "value": "main"
+          }
+        ]
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Runbook",
+      "type": "link",
+      "icon": "doc",
+      "targetBlank": true,
+      "url": "docs/RUNBOOK.md#github-in-grafana"
+    }
+  ],
+  "panels": [
+    {
+      "id": 2,
+      "type": "piechart",
+      "title": "Runs by conclusion",
+      "description": "How the workflow's runs in the time range ended: the share that is success is its pass rate. A run still going has no conclusion.",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          },
+          "refId": "A",
+          "panelId": 1
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupBy",
+          "options": {
+            "fields": {
+              "conclusion": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "id": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "count"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": true,
+          "calcs": [],
+          "fields": ""
+        },
+        "pieType": "donut",
+        "displayLabels": [
+          "name",
+          "percent"
+        ],
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value",
+            "percent"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Run duration",
+      "description": "One point per run: from the run's start to its last update, which for a finished run is its end. A run that was re-run counts from its latest attempt.",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 16,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Dashboard --"
+          },
+          "refId": "A",
+          "panelId": 1
+        }
+      ],
+      "transformations": [
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "duration",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "updated_at"
+                }
+              },
+              "operator": "-",
+              "right": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "run_started_at"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "run_started_at",
+                "duration"
+              ]
+            }
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 6
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Runs",
+      "description": "The workflow's runs in the time range, on the branch (every branch when Branch is empty), newest first. The run number opens the run on GitHub. The two panels above read these rows: GitHub is asked once.",
+      "datasource": {
+        "type": "grafana-github-datasource",
+        "uid": "github"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-github-datasource",
+            "uid": "github"
+          },
+          "refId": "A",
+          "queryType": "Workflow_Runs",
+          "owner": "$org",
+          "repository": "$repository",
+          "options": {
+            "workflow": "$workflow",
+            "branch": "$branch"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "duration",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "updated_at"
+                }
+              },
+              "operator": "-",
+              "right": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "run_started_at"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "id": true,
+              "name": true,
+              "url": true,
+              "workflow_id": true,
+              "created_at": true,
+              "updated_at": true
+            },
+            "renameByName": {
+              "run_number": "run",
+              "head_branch": "branch",
+              "head_sha": "commit",
+              "run_started_at": "started"
+            },
+            "indexByName": {
+              "run_number": 0,
+              "conclusion": 1,
+              "status": 2,
+              "duration": 3,
+              "run_started_at": 4,
+              "event": 5,
+              "head_branch": 6,
+              "head_sha": 7
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "started",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "html_url"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "conclusion"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "success": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "failure": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "cancelled": {
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "skipped": {
+                        "color": "blue",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "run"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the run on GitHub",
+                    "url": "${__data.fields.html_url}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Jobs at the branch's head",
+      "description": "The check runs of the branch's newest commit, slowest first: each job of every workflow that ran on it, and other apps' checks. GitHub lists jobs for one commit only, so this is not a history; it needs a Branch.",
+      "datasource": {
+        "type": "grafana-github-datasource",
+        "uid": "github"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 14,
+        "h": 11
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-github-datasource",
+            "uid": "github"
+          },
+          "refId": "A",
+          "queryType": "Check_Runs",
+          "owner": "$org",
+          "repository": "$repository",
+          "options": {
+            "gitRef": "heads/$branch"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "id": true,
+              "head_sha": true,
+              "started_at": true,
+              "details_url": true,
+              "app_name": true,
+              "check_suite_id": true,
+              "output_title": true,
+              "output_summary": true,
+              "annotations_count": true
+            },
+            "renameByName": {
+              "name": "job",
+              "duration_seconds": "duration",
+              "completed_at": "finished",
+              "app_slug": "app"
+            },
+            "indexByName": {
+              "name": 0,
+              "conclusion": 1,
+              "status": 2,
+              "duration_seconds": 3,
+              "completed_at": 4,
+              "app_slug": 5
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "duration",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "html_url"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "conclusion"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "success": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "failure": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "cancelled": {
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "skipped": {
+                        "color": "blue",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "job"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the job on GitHub",
+                    "url": "${__data.fields.html_url}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Workflow usage",
+      "description": "GitHub's own totals for the workflow in the time range, on every branch: runs, how they ended, and the mean, 95th percentile and longest run. Its percentages count cancelled and skipped runs too.",
+      "datasource": {
+        "type": "grafana-github-datasource",
+        "uid": "github"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 19,
+        "w": 10,
+        "h": 11
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-github-datasource",
+            "uid": "github"
+          },
+          "refId": "A",
+          "queryType": "Workflow_Usage",
+          "owner": "$org",
+          "repository": "$repository",
+          "options": {
+            "workflow": "$workflow"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "runs",
+                "successes",
+                "failures",
+                "cancelled",
+                "skipped",
+                "average run duration (approx.)",
+                "p95 run duration (approx.)",
+                "longest run duration (approx.)",
+                "total run duration (approx.)",
+                "unique triggering actors"
+              ]
+            }
+          }
+        },
+        {
+          "id": "reduce",
+          "options": {
+            "reducers": [
+              "lastNotNull"
+            ]
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Workflows",
+      "description": "The repository's workflows. To see another one above, type the last part of its path (ci.yml) into Workflow.",
+      "datasource": {
+        "type": "grafana-github-datasource",
+        "uid": "github"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-github-datasource",
+            "uid": "github"
+          },
+          "refId": "A",
+          "queryType": "Workflows",
+          "owner": "$org",
+          "repository": "$repository",
+          "options": {
+            "timeField": 0
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "name",
+                "path",
+                "state",
+                "html_url"
+              ]
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "name",
+            "desc": false
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "html_url"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "viz": true
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "name"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the workflow on GitHub",
+                    "url": "${__data.fields.html_url}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

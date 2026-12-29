@@ -2,16 +2,21 @@
 the data source and its GitHub App's keys, from Keychain through the store."""
 
 import base64
+import json
 import os
+import re
 import subprocess
 import textwrap
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
 
+from tests.test_front_door import _as_shipped
 from tests.test_github_login import ON, _docs, _helm, _include, _values
-from tests.test_platform import ROOT, VALUES
+from tests.test_platform import CHART, ORG, ROOT, VALUES
+from tests.test_platform_config import ORG_USE
 from tests.test_root_params import CLUSTER_SH, _function, _root_params
 
 GITHUB = ("components.grafanaGithub=true",)
@@ -319,3 +324,143 @@ def test_the_app_loader_refuses_bad_input_and_saves_nothing(
     for secret in written:
         assert secret not in run.stdout + run.stderr
     assert not list((tmp_path / "keychain").iterdir())
+
+
+CI_DASHBOARD = CHART / "files/ci-dashboard.json"
+GITHUB_SOURCE = {"type": "grafana-github-datasource", "uid": "github"}
+# The plugin returns nothing, without an error, for an option it doesn't know.
+OPTION_KEYS = {
+    "Workflow_Runs": {"workflow", "branch"},
+    "Workflow_Usage": {"workflow"},
+    "Check_Runs": {"gitRef", "checkName", "status", "filter"},
+    "Workflows": {"timeField"},
+}
+
+
+def _ci_dashboard() -> dict[str, Any]:
+    assert CI_DASHBOARD.is_file(), f"no {CI_DASHBOARD.relative_to(ROOT)}"
+    dashboard: dict[str, Any] = json.loads(CI_DASHBOARD.read_text())
+    return dashboard
+
+
+def _panels(dashboard: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every panel, those folded inside a row included; the rows themselves aren't panels."""
+    panels = [p for top in dashboard["panels"] for p in (top, *top.get("panels", []))]
+    return [p for p in panels if p["type"] != "row"]
+
+
+def _github_targets(dashboard: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    return [
+        (panel, target)
+        for panel in _panels(dashboard)
+        for target in panel.get("targets", [])
+        if target.get("datasource") == GITHUB_SOURCE
+    ]
+
+
+def test_the_ci_dashboard_is_read_only_and_asks_github_only_when_opened() -> None:
+    """PT-397: no refresh, so GitHub's rate limit is spent only by someone looking."""
+    dashboard = _ci_dashboard()
+    assert (dashboard["uid"], dashboard["title"]) == ("ci", "CI")
+    assert dashboard["editable"] is False
+    assert dashboard.get("refresh", "") == ""
+    assert dashboard["time"] == {"from": "now-2d", "to": "now"}
+    urls = [link.get("url") for link in dashboard["links"]]
+    assert "docs/RUNBOOK.md#github-in-grafana" in urls
+
+
+def test_the_ci_dashboard_picks_a_repository_workflow_and_branch() -> None:
+    """PT-397: the org is the chart's to fill in; the repositories are GitHub's to list."""
+    variables = {v["name"]: v for v in _ci_dashboard()["templating"]["list"]}
+    assert set(variables) == {"org", "repository", "workflow", "branch"}
+    org = variables["org"]
+    assert (org["type"], org["hide"], org["query"]) == ("constant", 2, "<org>")
+    repository = variables["repository"]
+    assert repository["type"] == "query"
+    assert repository["datasource"]["uid"] == "github"
+    assert repository["query"] == {
+        "queryType": "Repositories",
+        "owner": "$org",
+        "repository": "",
+        "key": "name",
+        "field": "name",
+    }
+    for name, value in (("workflow", "ci.yml"), ("branch", "main")):
+        assert (variables[name]["type"], variables[name]["query"]) == ("textbox", value), name
+    assert not ORG_USE.findall(CI_DASHBOARD.read_text()), "write <org>, not the org"
+
+
+def test_the_ci_dashboard_pages_github_for_the_runs_once() -> None:
+    """PT-397: one panel queries the runs; the others that show them reuse its answer."""
+    dashboard = _ci_dashboard()
+    runs = [p for p, t in _github_targets(dashboard) if t["queryType"] == "Workflow_Runs"]
+    assert len(runs) == 1
+    for panel in _panels(dashboard):
+        for target in panel.get("targets", []):
+            if target.get("datasource") == GITHUB_SOURCE:
+                assert (target["owner"], target["repository"]) == ("$org", "$repository")
+            else:
+                assert target["datasource"]["uid"] == "-- Dashboard --", panel["title"]
+                assert target["panelId"] == runs[0]["id"], panel["title"]
+
+
+def test_the_ci_dashboard_s_queries_use_options_the_plugin_knows() -> None:
+    """PT-397: an unknown key, `ref` for `gitRef`, would show an empty panel and no error."""
+    targets = [t for _, t in _github_targets(_ci_dashboard())]
+    assert {t["queryType"] for t in targets} == set(OPTION_KEYS)
+    for target in targets:
+        kind, options = target["queryType"], target.get("options", {})
+        assert set(options) <= OPTION_KEYS[kind], kind
+        if kind == "Workflow_Runs":
+            assert options == {"workflow": "$workflow", "branch": "$branch"}
+        elif kind == "Workflow_Usage":
+            assert options == {"workflow": "$workflow"}
+        elif kind == "Check_Runs":
+            assert options.get("gitRef") == "heads/$branch"
+
+
+def test_each_ci_dashboard_panel_has_its_own_id_and_says_what_it_shows() -> None:
+    """PT-397: the panels that reuse the runs find them by id."""
+    panels = _panels(_ci_dashboard())
+    assert panels
+    ids = [p["id"] for p in panels]
+    assert len(ids) == len(set(ids))
+    assert not [p.get("title") for p in panels if not p.get("description", "").strip()]
+
+
+def _ci_config_maps(*sets: str) -> list[dict[str, Any]]:
+    run = _helm(*sets)
+    assert run.returncode == 0, run.stderr
+    return [
+        d
+        for d in yaml.safe_load_all(run.stdout)
+        if d and d["kind"] == "ConfigMap" and d["metadata"]["name"] == "ci-dashboard"
+    ]
+
+
+@pytest.mark.parametrize("org", [ORG, "acme-co"])
+def test_the_ci_dashboard_ships_only_with_the_data_source_and_monitoring(org: str) -> None:
+    """PT-397: without the data source every panel would fail; the org is the chart's."""
+    found = _ci_config_maps(*GITHUB, f"org={org}")
+    assert len(found) == 1, "no ci-dashboard ConfigMap"
+    (config_map,) = found
+    assert config_map["metadata"]["namespace"] == "argocd"
+    assert config_map["metadata"]["labels"]["grafana_dashboard"] == "1"
+    assert set(config_map["data"]) == {"ci.json"}
+    shipped = _as_shipped("ci-dashboard.json").replace("<org>", org)
+    assert json.loads(config_map["data"]["ci.json"]) == json.loads(shipped)
+    assert not _ci_config_maps(f"org={org}")
+    assert not _ci_config_maps(*GITHUB, f"org={org}", "components.monitoring=false")
+
+
+def test_the_runbook_s_github_section_links_the_ci_dashboard() -> None:
+    """PT-397."""
+    kind = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
+    link = f"{kind['grafana']['grafana.ini']['server']['root_url']}/d/ci"
+    # Without its code blocks, whose `# ` comments would read as headings.
+    runbook = re.sub(r"(?ms)^\s*```.*?^\s*```", "", (ROOT / "docs/RUNBOOK.md").read_text())
+    heading = re.search(r"(?m)^(#+) GitHub in Grafana$", runbook)
+    assert heading
+    rest = runbook[heading.end() :]
+    section = re.split(rf"(?m)^#{{1,{len(heading[1])}}} ", rest)[0]
+    assert re.search(rf"{re.escape(link)}(?![\w-])", section), f"the section doesn't link {link}"
