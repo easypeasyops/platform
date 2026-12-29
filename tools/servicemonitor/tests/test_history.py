@@ -40,6 +40,13 @@ def overview(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main, "datetime", SimpleNamespace(now=lambda tz: RECORDED))
 
 
+def bars(text: str, lane: str) -> list[str | None]:
+    """A lane's 24 cells: each one's height as a share of the lane's highest, None for an
+    hour with nothing (no bar: the cell's own height)."""
+    cells = re.findall(rf'<li class="cell {lane} l\w+[^>]*?(?: style="--h: ([\d.]+)")?>', text)
+    return [height or None for height in cells]
+
+
 def lanes(text: str) -> dict[str, tuple[list[str], str]]:
     """Each row of the strip: what each cell says, and the count at its end."""
     found = re.findall(
@@ -134,11 +141,24 @@ def test_the_strip_says_each_hour_and_its_value_and_ends_with_the_summary_s_coun
     assert down[-1] == "04:00 UTC –now: no target down"
     # Seen: the number in the cell (hidden from a screen reader, which reads the text);
     # no data is dashed, not a 0.
-    assert '<li class="cell h-down l2"><span class="sr">' in text
+    # Each hour with a number is a bar, as tall as that number against the lane's highest.
+    assert '<li class="cell h-down l2" style="--h: 1.0"><span class="sr">' in text
+    heights = bars(text, "h-down")
+    assert len(heights) == 24
+    # 28 at most, then 2, 1 and 5 against it; an hour with none or no data has no bar.
+    assert {i: h for i, h in enumerate(heights) if h} == {
+        0: "1.0",
+        14: "0.07",
+        15: "0.04",
+        16: "0.18",
+    }
     assert re.search(
         r'<li class="cell h-down lnone">.*?<span aria-hidden="true"></span></li>', text
     )
-    assert re.search(r'<li class="cell h-down l2">.*?<span aria-hidden="true">28</span></li>', text)
+    assert re.search(
+        r'<li class="cell h-down l2" style="--h: 1.0">.*?<span aria-hidden="true">28</span></li>',
+        text,
+    )
     assert text.count("data-hour>") == 3 * (2 * 24 - 1)  # every hour but "now", in local time
 
 
@@ -251,12 +271,27 @@ def test_the_deploys_lane_can_be_focused_where_it_has_syncs_and_says_which(
     assert now == "3 this hour"
     assert cells[17] == "22:00 UTC – 23:00 UTC : 1 sync: gateway"
     assert cells[5] == "10:00 UTC – 11:00 UTC : no data: Prometheus wasn't running"
-    assert text.count('<li class="cell h-deploys l2" tabindex="0">') == 1
-    assert text.count('<li class="cell h-deploys l1" tabindex="0">') == 6
-    assert text.count('<li class="cell h-deploys l1 agent" tabindex="0">') == 1
+    assert (
+        len(re.findall(r'<li class="cell h-deploys l2" tabindex="0" style="--h: [\d.]+">', text))
+        == 1
+    )
+    assert (
+        len(re.findall(r'<li class="cell h-deploys l1" tabindex="0" style="--h: [\d.]+">', text))
+        == 6
+    )
+    assert (
+        len(
+            re.findall(
+                r'<li class="cell h-deploys l1 agent" tabindex="0" style="--h: [\d.]+">', text
+            )
+        )
+        == 1
+    )
     assert text.count('<li class="cell h-deploys l0">') == 5  # nothing to focus
     assert re.search(
-        r'<li class="cell h-deploys l2" tabindex="0">.*?<span aria-hidden="true">8</span>', text
+        r'<li class="cell h-deploys l2" tabindex="0" style="--h: 1.0">'
+        r'.*?<span aria-hidden="true">8</span>',
+        text,
     )
 
 
@@ -282,7 +317,7 @@ def test_the_on_call_agents_merge_is_marked_apart_from_a_persons(
     assert [c["agent"] for c in cells].count(True) == 1  # the merge before the 24 h is left out
     text = html.unescape(client.get("/").text)
     assert re.search(
-        r'<li class="cell h-deploys l1 agent" tabindex="0"><span class="sr">'
+        r'<li class="cell h-deploys l1 agent" tabindex="0" style="--h: [\d.]+"><span class="sr">'
         r"<time [^>]*>19:00 UTC</time>.*?merged by the on-call agent",
         text,
     )

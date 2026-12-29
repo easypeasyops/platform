@@ -87,8 +87,8 @@
 <div class="lane">
 <span>{{ row.name }}</span>
 {% if row.cells is none %}<span class="error">unknown: Prometheus's query API did not answer. <span class="mono">{{ row.error }}</span></span>
-{% else %}<ol class="cells" aria-label="{{ row.name }}, per hour, oldest first">
-{% for cell in row.cells %}<li class="cell h-{{ row.key }} l{{ cell.level }}"><span class="sr"><time datetime="{{ cell.start }}" data-hour>{{ cell.start[11:16] }} UTC</time>–{% if cell.end %}<time datetime="{{ cell.end }}" data-hour>{{ cell.end[11:16] }} UTC</time>{% else %}{{ "then" if at else "now" }}{% endif %}: {{ cell.text }}</span><span aria-hidden="true">{{ cell.value or "" }}</span></li>
+{% else %}{% set top = row.cells | map(attribute="value") | select | list | max or 1 %}<ol class="cells" aria-label="{{ row.name }}, per hour, oldest first">
+{% for cell in row.cells %}<li class="cell h-{{ row.key }} l{{ cell.level }}"{% if cell.value %} style="--h: {{ (cell.value / top) | round(2) }}"{% endif %}><span class="sr"><time datetime="{{ cell.start }}" data-hour>{{ cell.start[11:16] }} UTC</time>–{% if cell.end %}<time datetime="{{ cell.end }}" data-hour>{{ cell.end[11:16] }} UTC</time>{% else %}{{ "then" if at else "now" }}{% endif %}: {{ cell.text }}</span><span aria-hidden="true">{{ cell.value or "" }}</span></li>
 {% endfor %}</ol>{% endif %}
 <b>{{ now }} {{ "then" if at else "now" }}</b>
 </div>
@@ -101,7 +101,7 @@
 <span><span class="cell h-deploys l1" aria-hidden="true"></span>Argo CD synced (focus the hour for which) <span class="cell h-deploys l2" aria-hidden="true"></span>a sync failed</span>
 <span><span class="cell h-deploys l1 agent" aria-hidden="true"></span>the on-call agent merged (a person's merge is not ringed)</span>
 <span><span class="cell lnone" aria-hidden="true"></span>no data: Prometheus wasn't running</span>
-<span>Each hour shows its worst moment; hover a cell for its hour.</span>
+<span>Each hour shows its worst moment, as a bar: the taller, the more, against its row's highest. Hover one for its hour.</span>
 </div>
 </div>
 </section>
