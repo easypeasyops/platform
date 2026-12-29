@@ -60,6 +60,15 @@ pinned: `/platform-rollback`. If it touches what apps run, trigger their lock PR
 (`/platform-lock-move`). A ticket that ends in a release and an ops deploy: tag and deploy
 it with `/platform-release` (step 4 for servicemonitor to ops).
 
+## Measuring on the laptop
+
+The laptop sleeps, and an average over hours asleep reads as a quiet service. Compare a
+workload's CPU or memory over awake time only, the same way on both sides: for Prometheus,
+`quantile_over_time(0.5, (sum(rate(container_cpu_usage_seconds_total{...}[30m])) > 0.01)[24h:30m])`,
+day by day with `offset`. Before blaming a change for a rise, measure its own share
+(servicemonitor times each of its reads in `servicemonitor_upstream_seconds`, by `source`):
+PT-403 was filed on a 6-hour average that held a night's sleep, and closed unbuilt.
+
 ## The owner's shell
 
 The owner's shell is zsh, where an unquoted `$list` in a `for` stays one word: write a wait
