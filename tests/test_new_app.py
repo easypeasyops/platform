@@ -841,6 +841,27 @@ def test_a_failed_check_stops_the_wait_and_names_the_check(world: World) -> None
     assert [p["repo"] for p in prs] == [repo]  # the digest PR alone: no platform PR
 
 
+def test_a_failed_runs_log_keeps_the_end_of_each_failed_job() -> None:
+    """PT-396: `gh run view --log-failed` prints every failed job, `<job>\\t<step>\\t<line>`.
+    The last 40 lines of it all were the last job's: on GKE runs 52376228060 and 52393472147
+    that was `ci`, the summary, saying only `deploy: failure`. Each job keeps its own end,
+    and `ci` goes when the job it sums up is there."""
+    spec = importlib.util.spec_from_file_location("new_app", ROOT / "scripts/new-app.py")
+    assert spec
+    assert spec.loader
+    new_app = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(new_app)
+    deploy = [f"deploy\tWait for staging\tline {n}" for n in range(45)]
+    summary = [f"ci\tEvery job passed\tline {n}" for n in range(45)]
+    kept = new_app.failed_job_ends("\n".join(deploy + summary) + "\n")
+    assert kept == deploy[-40:]
+    e2e = [f"e2e\tSmoke\tline {n}" for n in range(3)]
+    assert new_app.failed_job_ends("\n".join(e2e + deploy)) == e2e + deploy[-40:]
+    # `ci` alone is all there is to show.
+    assert new_app.failed_job_ends("\n".join(summary)) == summary[-40:]
+    assert new_app.failed_job_ends("") == []
+
+
 @pytest.mark.parametrize(
     "args",
     [
