@@ -55,12 +55,23 @@ def split(
     return found
 
 
+def about(
+    firing: list[dict[str, Any]] | None, namespace: str, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]] | None:
+    """The alerts firing about `namespace`, or on a job its `rows` scrape. None: unknown."""
+    if firing is None:
+        return None
+    on_rows = {tuple(sorted(a["labels"].items())) for row in rows for a in row["alerts"] or []}
+    return [
+        a
+        for a in firing
+        if _place(a["labels"]) == namespace or tuple(sorted(a["labels"].items())) in on_rows
+    ]
+
+
 def alerts(
     firing: list[dict[str, Any]] | None, namespace: str, rows: list[dict[str, Any]]
 ) -> int | None:
-    """How many alerts fire about `namespace`, or on a job its `rows` scrape. None: unknown."""
-    if firing is None:
-        return None
-    about = [a for a in firing if _place(a["labels"]) == namespace]
-    on_rows = [a for row in rows for a in row["alerts"] or []]
-    return len({tuple(sorted(a["labels"].items())) for a in about + on_rows})
+    """How many alerts `about` finds. None: unknown."""
+    found = about(firing, namespace, rows)
+    return None if found is None else len(found)
