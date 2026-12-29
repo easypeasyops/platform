@@ -800,9 +800,9 @@ The App's key (rotate it the same way, when it may have leaked):
 
 1. The App's settings (github.com/organizations/easypeasyops/settings/apps/<slug>),
    Private keys, Generate a private key: a `.pem` downloads.
-2. `scripts/staging-status.py load-key ~/Downloads/<file>.pem` (from the main checkout): it
-   goes into Keychain as `easypeasyops-staging-status-key.0`, `.1`, ... through stdin only.
-   Delete the `.pem`.
+2. `scripts/load-staging-status-key.sh keychain ~/Downloads/<file>.pem`: it goes into
+   Keychain as `easypeasyops-staging-status-key.0`, `.1`, ... through stdin only. Delete the
+   `.pem`.
 3. Check the next pass in `status.log` posts (a new pin), or that it says nothing about the
    App; `not posted ... App ...` names what failed (no key, or GitHub refused it).
 4. Where the cluster has the key too (below), run `scripts/load-staging-status-key.sh` again
