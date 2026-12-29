@@ -22,11 +22,11 @@ from tests.test_platform import REPO, _from_platform_yaml, _root
 
 ROOT = Path(__file__).resolve().parent.parent
 # The app's listener admits every app's namespaces, by the label the apps ApplicationSet
-# gives them (platform plan 5.7); the tools' listener, namespaces by name: the tools' two
+# gives them (platform plan 5.7); the tools' listener, namespaces by name: the tools' own
 # (deploy/kind/tools/) and those of the apps that are tools (their routes name the listener,
 # the service chart's gateway.sectionName).
 APP_NAMESPACES = {"key": "easypeasyops.github.io/app", "operator": "Exists"}
-TOOL_NAMESPACES = {"argocd", "monitoring"}
+TOOL_NAMESPACES = {"argocd", "monitoring", "headlamp"}
 TOOL_APP_NAMESPACES = {"servicemonitor-ops"}
 LISTENER_NAMESPACES = {"http": APP_NAMESPACES, "tools": TOOL_NAMESPACES | TOOL_APP_NAMESPACES}
 CHART = ROOT / "deploy/argocd/platform"
@@ -67,6 +67,7 @@ def test_tool_routes_attach_to_the_tools_listener_only() -> None:
         "grafana",
         "prometheus",
         "alertmanager",
+        "headlamp",
     }
     for route in routes:
         assert route["metadata"]["namespace"] in TOOL_NAMESPACES

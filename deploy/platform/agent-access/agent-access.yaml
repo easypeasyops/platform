@@ -12,6 +12,9 @@
 #                                  a Secret would have guarded
 #   serviceaccounts/token          minting a token is acting as that account
 # Changes go through git (a PR, then Argo CD), as for everyone.
+#
+# Headlamp's ServiceAccount is bound to agent-read too (deploy/kind/headlamp.yaml, kind only),
+# and Headlamp has no login: what this role gains, anyone who opens Headlamp reads.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

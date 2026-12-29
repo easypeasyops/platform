@@ -89,6 +89,7 @@ ALL_OFF = (
     "components.policies=false",
     "components.backups=false",
     "components.metricsServer=false",
+    "components.headlamp=false",
 )
 # A create step that hands the load balancer controller's values (EKS, PT-157).
 WITH_LBC = (*ALL_ON, "cluster.load_balancer_controller.clusterName=platform-run")
@@ -146,7 +147,7 @@ def test_waves_put_crd_users_after_the_charts_that_install_the_crds() -> None:
 def _chart_values(app: dict[str, Any]) -> dict[str, Any]:
     """A pinned chart child's Helm settings: its first source's, as cluster.sh's precreate_crds
     picks them (`sources`, the chart and this repo's values). None for a chart from this repo,
-    a single `source` (deploy/policies, PT-275)."""
+    a single `source` (deploy/policies, PT-275), and for Headlamp, whose chart is second."""
     sources = app["spec"].get("sources") or [{}]
     helm: dict[str, Any] = sources[0].get("helm", {})
     return helm
@@ -964,6 +965,79 @@ def test_the_event_exporter_reads_events_and_nothing_else() -> None:
     assert "event-exporter" not in {
         a["metadata"]["name"] for a in _render("components.monitoring=false")
     }
+
+
+def test_headlamp_is_read_only_without_a_login_and_only_on_kind() -> None:
+    """Headlamp (PT-408): every visitor acts as its ServiceAccount, so that account is bound
+    to the agent's read-only role (no Secrets; tests/test_agent_access.py) and to nothing
+    else, with Helm, the Service proxy and plugins off. The cloud profiles don't deploy it."""
+    values = yaml.safe_load((ROOT / "deploy/kind/headlamp-values.yaml").read_text())
+    config = values["config"]
+    assert config["unsafeUseServiceAccountToken"] is True
+    for off in ("enableHelm", "enableServiceProxy", "watchPlugins"):
+        assert config[off] is False, off
+    assert config["staticPlugins"] == {"enabled": False}
+    assert values["pluginsManager"] == {"enabled": False}
+    # The chart's own binding names cluster-admin: never, and not null (it keeps an old one).
+    assert values["clusterRoleBinding"] == {"create": False}
+    assert set(values["resources"]) == {"requests", "limits"}
+    assert "memory" in values["resources"]["limits"]
+
+    binding, policy = yaml.safe_load_all((ROOT / "deploy/kind/headlamp.yaml").read_text())
+    assert binding["kind"] == "ClusterRoleBinding"
+    assert binding["roleRef"]["name"] == "agent-read"
+    assert binding["subjects"] == [
+        {
+            "kind": "ServiceAccount",
+            "name": values["serviceAccount"]["name"],
+            "namespace": "headlamp",
+        }
+    ]
+    assert policy["kind"] == "NetworkPolicy"
+    assert policy["spec"]["podSelector"] == {}
+    assert policy["spec"]["policyTypes"] == ["Ingress", "Egress"]
+    (ingress,) = policy["spec"]["ingress"]
+    assert ingress["from"] == [
+        {
+            "namespaceSelector": {
+                "matchLabels": {"kubernetes.io/metadata.name": "envoy-gateway-system"}
+            }
+        }
+    ]
+    (egress,) = policy["spec"]["egress"]
+    assert egress["ports"] == [{"port": 6443, "protocol": "TCP"}]  # the API server, alone
+
+    # Its Application: the pinned chart with those values, the two files, "restricted".
+    (app,) = [a for a in _render() if a["metadata"]["name"] == "headlamp"]
+    assert app["spec"]["destination"]["namespace"] == "headlamp"
+    # The chart second: cluster.sh's precreate_crds reads a first source with `helm` as an
+    # OCI chart, and this one is in an HTTP repository.
+    values_ref, chart, files = app["spec"]["sources"]
+    assert values_ref["ref"] == "values"
+    assert "helm" not in values_ref
+    assert chart["helm"]["valueFiles"] == ["$values/deploy/kind/headlamp-values.yaml"]
+    assert files["path"] == "deploy/kind"
+    assert files["directory"] == {
+        "recurse": True,
+        "include": "{headlamp.yaml,tools/headlamp.yaml}",
+    }
+    for name in ("headlamp.yaml", "tools/headlamp.yaml"):
+        assert (ROOT / "deploy/kind" / name).is_file()
+    assert app["spec"]["syncPolicy"]["managedNamespaceMetadata"]["labels"] == {
+        "pod-security.kubernetes.io/enforce": "restricted"
+    }
+    # Off, neither it nor its probe; and off is what both cloud profiles say.
+    off = subprocess.run(
+        ["helm", "template", "platform", str(CHART), "--set", "arch=amd64"]
+        + [a for s in (*FROM_PLATFORM_YAML, "components.headlamp=false") for a in ("--set", s)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "headlamp" not in off
+    for cloud in ("gke", "eks"):
+        profile = yaml.safe_load((ROOT / f"deploy/profiles/{cloud}/platform.yaml").read_text())
+        assert profile["components"]["headlamp"] is False, cloud
 
 
 @pytest.mark.integration

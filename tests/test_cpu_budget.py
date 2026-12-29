@@ -102,7 +102,15 @@ def _application(app: dict[str, Any], tmp: Path) -> list[dict[str, Any]]:
     docs = []
     for source in _sources(app):
         helm = source.get("helm")
-        if source["repoURL"].startswith("oci://") and helm is not None:
+        if "chart" in source and helm is not None:  # an HTTP repository's (Headlamp)
+            values = [str(ROOT / f.removeprefix("$values/")) for f in helm["valueFiles"]]
+            docs += _run(
+                *("helm", "template", helm["releaseName"], source["chart"]),
+                *("--repo", source["repoURL"], "--version", source["targetRevision"]),
+                *("-n", namespace),
+                *(arg for v in values for arg in ("--values", v)),
+            )
+        elif source["repoURL"].startswith("oci://") and helm is not None:
             values = [str(ROOT / f.removeprefix("$values/")) for f in helm["valueFiles"]]
             if "valuesObject" in helm:
                 extra = tmp / f"{app['metadata']['name']}.yaml"

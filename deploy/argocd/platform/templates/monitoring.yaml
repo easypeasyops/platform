@@ -129,8 +129,10 @@ spec:
 appFrontDoorProbes; the tools': values.yaml, frontDoorProbes), asked for as a user would,
 every minute (deploy/kind/blackbox-exporter-values.yaml: through the proxies' Service, by
 hostname). In the root's own namespace, for the fresh cluster's dry run (as the PodMonitor
-above). job="front-door"; `hostname` and `listener` name what failed. */}}
+above). job="front-door"; `hostname` and `listener` name what failed. An entry with a
+`component` only while that one is on. */}}
 {{- range concat (.Values.appFrontDoorProbes | default list) .Values.frontDoorProbes }}
+{{- if or (not .component) (get $.Values.components .component) }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: Probe
@@ -152,6 +154,7 @@ spec:
       labels:
         hostname: {{ .hostname | quote }}
         listener: {{ .listener | quote }}
+{{- end }}
 {{- end }}
 ---
 # The front door's dashboard (files/front-door-dashboard.json, uid front-door): request

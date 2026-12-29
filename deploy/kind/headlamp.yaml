@@ -1,0 +1,39 @@
+# What Headlamp may read and who may reach it (deploy/kind/headlamp-values.yaml; synced with
+# the chart by the platform's `headlamp` Application, into its namespace).
+#
+# Every visitor acts as the pod's ServiceAccount, so this binding is what anyone who opens
+# http://headlamp.localhost:8090 may do: read what an AI agent reads
+# (deploy/platform/agent-access/agent-access.yaml's agent-read: no Secrets, no exec, no proxy,
+# no writes; tests/test_agent_access.py keeps it so), and nothing more. One role for both:
+# a second list of "everything but Secrets" would be a second one to get wrong.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: headlamp
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agent-read
+subjects:
+  - { kind: ServiceAccount, name: headlamp, namespace: headlamp }
+---
+# In: the front door's proxies, and nobody else. Out: the API server (as the service chart's
+# networkPolicy.apiServerTo: it is on a node's network, so every private address at its
+# port), so the pod reaches neither the internet nor another pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: headlamp
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: envoy-gateway-system } }
+      ports: [{ port: 4466, protocol: TCP }]
+  egress:
+    - to:
+        - ipBlock: { cidr: 10.0.0.0/8 }
+        - ipBlock: { cidr: 172.16.0.0/12 }
+        - ipBlock: { cidr: 192.168.0.0/16 }
+      ports: [{ port: 6443, protocol: TCP }]

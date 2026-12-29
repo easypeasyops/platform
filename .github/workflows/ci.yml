@@ -79,7 +79,7 @@ jobs:
           helm lint deploy/argocd/platform --set arch=amd64 "${from_platform_yaml[@]}"
           for args in "--set arch=amd64 --set components.argocd=true --set components.apps=true" "--set arch=arm64" \
             "--set arch=amd64 --set components.argocd=true --set components.githubLogin=true --set githubLogin.adminTeam=x --set components.grafanaGithub=true" \
-            "--set arch=amd64 --set components.monitoring=false --set components.policies=false --set components.backups=false --set components.metricsServer=false" \
+            "--set arch=amd64 --set components.monitoring=false --set components.policies=false --set components.backups=false --set components.metricsServer=false --set components.headlamp=false" \
             "--set arch=amd64 --set components.argocd=true --set profile=gke -f deploy/profiles/gke/platform.yaml"; do
             # shellcheck disable=SC2086 # word splitting intended
             helm template platform deploy/argocd/platform -f apps/front-door-probes.yaml "${from_platform_yaml[@]}" $args | kc -
@@ -96,9 +96,9 @@ jobs:
           helm template staging-status deploy/platform/staging-status --set "org=$org" --set "repo=$org/x" "${staging_status[@]}" | kc -
           # The dev tools' routes on the kind Gateway.
           kc deploy/kind/tools
-          # The event exporter, the provenance canary and an agent's access: plain manifests
+          # The event exporter, the provenance canary, an agent's access and Headlamp's: plain manifests
           # Argo CD syncs as they are.
-          kc deploy/kind/event-exporter.yaml deploy/kind/provenance-canary.yaml deploy/platform/agent-access
+          kc deploy/kind/event-exporter.yaml deploy/kind/provenance-canary.yaml deploy/platform/agent-access deploy/kind/headlamp.yaml
 
       # A manifest fetched or edited after it was pinned would be unreviewed code running
       # with cluster-admin (see deploy/platform/metrics-server/kustomization.yaml).

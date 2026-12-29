@@ -31,6 +31,7 @@ newer; `scripts/install-prereqs.sh` installs them).
 | Grafana, read only (mcp-grafana, other tools) | The same address, user `viewer` (Viewer role: reads dashboards, can't edit); password: `security find-generic-password -s easypeasyops-grafana-viewer -w`. The `grafana-viewer` container in Grafana's pod makes the user at every start (PT-345); `cluster.sh create` writes the password, and `up` or `install` turns the viewer on where the store has it. The laptop's `~/.local/bin/mcp-grafana-kind` logs in with it |
 | Prometheus UI (targets, rules, alerts) | http://prometheus.localhost:8090 |
 | Alertmanager UI (routing, silences) | http://alertmanager.localhost:8090 |
+| The cluster's objects and how they connect (Headlamp) | http://headlamp.localhost:8090, no login, read only (Headlamp) |
 | Alerts firing now (read only) | `scripts/alerts-firing.sh [<namespace>]` (Slack alerts) |
 | Admission policies and their state | `kubectl get imagevalidatingpolicy,validatingpolicy`; reports: `kubectl get policyreport -A` |
 
@@ -412,11 +413,41 @@ claude mcp add --scope local kubernetes -e KUBECONFIG=$HOME/.kube/agent.yaml \
 
 **It answers 403**: the role doesn't grant that. Check with
 `KUBECONFIG=~/.kube/agent.yaml kubectl auth can-i <verb> <resource> -A`; if the agent should
-read it, add it to the role in a PR. **It answers 401 or "getting credentials"**: the token
+read it, add it to the role in a PR (Headlamp's visitors, who don't log in, then read it too:
+Headlamp). **It answers 401 or "getting credentials"**: the token
 step failed. Run `scripts/agent-kubeconfig.sh token` yourself: the cluster is down, or
 `agent-access` isn't synced (`kubectl -n argocd get application agent-access`). **To take
 the access away**: remove the server from the app's config; to revoke it for every client,
-delete `agent-access` from the platform in a PR.
+delete `agent-access` from the platform in a PR (Headlamp reads through the same role).
+
+## Headlamp
+
+http://headlamp.localhost:8090 shows the cluster's objects in a browser; its **Map** groups
+them by namespace, node or instance and draws how they connect (a Service to its pods, a pod
+to its node). The `headlamp` Application: the upstream chart with
+`deploy/kind/headlamp-values.yaml`, plus `deploy/kind/headlamp.yaml` and its route. On kind
+only (`components.headlamp`; the gke and eks profiles turn it off).
+
+**Who sees what.** There is no login: whoever reaches the tools listener (the laptop's
+127.0.0.1:8090, nothing wider) acts as the ServiceAccount `headlamp/headlamp`, which is bound to `agent-read`, the
+role an agent reads with (An agent's access to the cluster). So everything but Secrets,
+pods' logs and ConfigMaps included, and no change at all: Headlamp shows its edit, delete,
+scale and terminal buttons, and the API server answers 403. Installing Helm releases, the
+Service proxy and plugins are off in its values. Check what the account may do:
+
+```bash
+kubectl auth can-i get secrets -A --as system:serviceaccount:headlamp:headlamp    # no
+kubectl auth can-i create pods -A --as system:serviceaccount:headlamp:headlamp    # no
+kubectl auth can-i list pods -A --as system:serviceaccount:headlamp:headlamp      # yes
+```
+
+**The page is empty or says it can't reach the cluster**: the pod may talk to the API server
+only (its NetworkPolicy); `kubectl -n headlamp logs deploy/headlamp` names what it was
+refused. **To turn it off**: a PR that sets `replicaCount: 0` in
+`deploy/kind/headlamp-values.yaml` stops the pod on merge. Setting `components.headlamp:
+false` alone removes the Application and its probe but leaves the pod running (children are
+orphaned, by design): do it after, then `kubectl delete namespace headlamp` and
+`kubectl delete clusterrolebinding headlamp`.
 
 ## On-call agent
 
@@ -1492,7 +1523,7 @@ follows 50 minutes after the last run that passed.
 One Gateway, `front-door` in namespace `gateway` (Envoy Gateway, `deploy/kind/gateway/gateway.yaml`),
 routes by hostname on two listeners: `http` for the apps (the laptop's port 8080, e.g.
 http://aipostit.localhost:8080; each app's values name its hostnames) and `tools` for
-Argo CD, Grafana, Prometheus and Alertmanager (port 8090), and for an app that is a tool:
+Argo CD, Grafana, Prometheus, Alertmanager and Headlamp (port 8090), and for an app that is a tool:
 its values set `gateway.sectionName: tools` and the listener names its namespace
 (`servicemonitor-ops` so far). The proxies' Service, `front-door` in
 `envoy-gateway-system`, is a LoadBalancer, as on a cloud: cloud-provider-kind
@@ -1668,7 +1699,7 @@ hostname through the Gateway got no 2xx. The blackbox exporter (`monitoring`,
 `deploy/kind/blackbox-exporter-values.yaml`) asks every minute for each hostname in
 `appFrontDoorProbes` (`apps/front-door-probes.yaml`, the apps': `/healthz`, on the `http`
 listener) and `frontDoorProbes` (`deploy/argocd/platform/values.yaml`, each tool's health
-page, on `tools`). It sends the request to the proxies' Service
+page, on `tools`; Headlamp's index, only with `components.headlamp`). It sends the request to the proxies' Service
 as an HTTP proxy request, so it takes the listener, the route and the app's NetworkPolicy
 that a user's request takes, and it needs no traffic: a quiet app with a broken route burns
 no SLO budget, and its pods' probes and scrapes go around the Gateway.
