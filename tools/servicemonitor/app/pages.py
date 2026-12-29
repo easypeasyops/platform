@@ -363,8 +363,8 @@ def _pods(replicas: dict[str, dict[str, int]] | None, namespace: str) -> dict[st
 
 
 def _cron(crons: dict[str, list[dict[str, Any]]] | None, namespace: str) -> dict[str, Any]:
-    """A namespace's CronJobs (app/cronjobs.py; None: unknown): their rows, what its tile
-    says (None: it has none), whether one is late or failed, and whether all are known. A
+    """A namespace's CronJobs (app/cronjobs.py; None: unknown): their rows, what its details
+    say (None: it has none), whether one is late or failed, and whether all are known. A
     suspended one is left out of the count. `late`: its tile says it, as not all that are
     counted are on time, or they are unknown (PT-409)."""
     rows = None if crons is None else crons.get(namespace, [])

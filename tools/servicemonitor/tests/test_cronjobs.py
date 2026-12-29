@@ -140,6 +140,7 @@ def test_the_latest_job_failed_turns_the_tile_alert_until_a_newer_one_succeeds(
         "warn",
         MONITORING.format("Alert", "cron 0/1 on time"),
     )
+    assert facts(page(), "monitoring") == ["cron 0/1 on time"]
     assert "latest Job provenance-canary-manual failed" in details("monitoring")
 
     status._cache = None  # the next refresh
@@ -177,6 +178,7 @@ def test_a_suspended_one_is_not_counted_or_a_problem(cluster: Cluster) -> None:
         "ok",
         MONITORING.format("Healthy", "cron 1 suspended"),
     )
+    assert facts(page(), "monitoring") == []  # suspended is not late: only its details say it
 
 
 def test_the_query_failing_leaves_the_cronjobs_unknown(cluster: Cluster) -> None:
@@ -184,6 +186,7 @@ def test_the_query_failing_leaves_the_cronjobs_unknown(cluster: Cluster) -> None
     model = read()
     assert model["cronjobs"] is None
     assert model["sources"]["cronjobs"]["stale"]
+    assert facts(page(), "argocd") == ["cron unknown"]
     text = page()
     assert "Prometheus's query API has not answered yet: the CronJobs are unknown." in text
     assert tiles(text)["argocd"][::2] == (
