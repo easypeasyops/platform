@@ -17,6 +17,7 @@ platform components' lines, over their monitors' rows and their own alerts.
 import hashlib
 import json
 import os
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from fnmatch import fnmatchcase
@@ -775,9 +776,47 @@ def overview(
         "verdict": _verdict(tiles, lines),
         "api_problems": [] if past else _problems(namespaces, status, firing, now),
         "namespaces": tiles,
+        "projects": _projects(tiles, profiles),
         "components": lines,
         "cluster": _cluster(profiles),
     }
+
+
+def _projects(tiles: list[dict[str, Any]], profiles: dict[str, Any] | None) -> dict[str, Any]:
+    """The Overview's tiles in groups (PT-407): one per Argo CD project, an app's first, by
+    name, then the namespaces no Application deploys into. A namespace is in the project
+    with the most Applications deploying into it (argocd: platform, not apps). `known`
+    False: Prometheus didn't answer or has no Argo CD metrics, so the groups are the two the
+    page knows by itself, apps and platform: no namespace is said to have no project."""
+    found = None if profiles is None else profiles["namespaces"]
+    known = found is not None and any("applications" in n for n in found.values())
+    groups: dict[str | None, list[dict[str, Any]]] = {}
+    for tile in tiles:
+        if found is not None and known:
+            count = Counter(
+                a["project"] for a in found.get(tile["name"], {}).get("applications", [])
+            )
+            count.pop("", None)  # an Application whose project label is missing
+            project = min(count, key=lambda p: (-count[p], p), default=None)
+        else:
+            project = {"app": "Apps", "platform": "Platform"}[tile["owner"]]
+        groups.setdefault(project, []).append(tile)
+    made = []
+    for project, mine in groups.items():
+        owners = {tile["owner"] for tile in mine}
+        made.append(
+            {
+                "name": project if known else None,
+                "title": "No Argo CD project" if project is None else project,
+                "owner": owners.pop() if len(owners) == 1 else None,
+                "link": f"{ARGOCD}/settings/projects/{quote(project)}"
+                if known and project
+                else None,
+                "namespaces": mine,
+            }
+        )
+    made.sort(key=lambda g: (known and g["name"] is None, g["owner"] != "app", g["title"]))
+    return {"known": known, "groups": made}
 
 
 def _cluster(profiles: dict[str, Any] | None) -> list[tuple[str, str]]:

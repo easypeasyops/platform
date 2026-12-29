@@ -197,8 +197,15 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 }
 /* The Overview's namespaces: a tile each (PT-394), apps first; only a problem tile is coloured,
    and every tile says its state in a word, not by its colour alone. */
-.owner { margin: 0; padding: 6px 12px 0; font-size: 12px; font-weight: 600; color: var(--muted) }
-.nstiles { margin: 0; padding: 4px 12px; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px }
+/* The Overview's tiles in a box for each Argo CD project (PT-407): the small ones share a row. */
+.projects { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 4px }
+.proj { flex: var(--n) 1 calc(var(--n) * 176px + 14px); min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--head) }
+.proj.wide { flex: 1 1 100% }
+.owner { margin: 0; padding: 5px 8px 0; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap }
+.owner > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.owner .sub, .owner a { font-size: 12px; font-weight: 400 } .owner .sub { color: var(--muted) } .owner .spacer { flex: 1 }
+.projnote { margin: 0; padding: 6px 12px 0 }
+.nstiles { margin: 0; padding: 5px 6px 6px; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px }
 .nstiles li { display: grid; min-width: 0 }
 .tile, a.tile:hover { min-width: 0; text-decoration: none; display: flex; flex-direction: column; gap: 2px; padding: 5px 8px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 12px; color: var(--ink-2) }
 a.tile.down, a.tile.down:hover { border-color: var(--down-dot); background: var(--down-row); box-shadow: inset 3px 0 var(--down-dot) }
@@ -221,6 +228,7 @@ a.tile.picked, a.tile.picked:hover { outline: 2px solid var(--link); outline-off
 .tile.swatch { display: inline-block; width: 14px; height: 10px; padding: 0; border-radius: 3px; margin-right: 1px }
 @media (max-width: 760px) {
   .nstiles { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .proj { border: 0; background: none } .nstiles { padding-inline: 0 } .owner { padding-inline: 0 }
   .nstiles li { order: 3 } .nstiles li:has(.down) { order: 0 } .nstiles li:has(.warn) { order: 1 } .nstiles li:has(.unknown) { order: 2 }
 }
 /* A namespace's details: shown for the tile that was picked (the page's script, or its
