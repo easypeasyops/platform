@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
@@ -601,3 +602,51 @@ def test_the_day_s_requests_are_a_drawing_a_screen_reader_gets_as_words(cluster:
     assert dict(parts(part))["Requests without probes and scrapes"] == (
         "4.2 a minute 38 ms half within 1.2 s 99% within"
     )
+
+
+def summary(text: str) -> str:
+    return text_of(re.findall(r'<section class="summary".*?</section>', text, re.S)[0])
+
+
+def test_the_summary_says_the_cluster_s_first_certificate_and_fullest_node(
+    cluster: Cluster,
+) -> None:
+    """PT-401."""
+    from app import profile
+    from tests.test_details import vector
+
+    cluster.bodies["profile"] = {
+        profile.CLUSTER["certificate"]: vector(({}, 6219703)),
+        profile.CLUSTER["memory"]: vector(({}, 0.694)),
+    }
+    said = summary(page())
+    assert "71 days until the first certificate expires" in said
+    assert "69% of the fullest node's memory used" in said
+
+
+def test_a_cluster_fact_prometheus_has_no_series_for_is_unknown_not_zero() -> None:
+    said = summary(page())
+    assert "? first certificate's expiry unknown" in said
+    assert "? node memory unknown" in said
+
+
+def test_the_other_tabs_summary_has_no_cluster_facts() -> None:
+    assert "certificate" not in summary(page("/monitors"))
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"),
+    [
+        (-200000, "expired a certificate, 2 days ago"),
+        (3600, "under a day until the first certificate expires"),
+        (86400, "1 day until the first certificate expires"),
+    ],
+)
+def test_a_certificate_expired_or_about_to_is_said_so_never_as_minus_days(
+    cluster: Cluster, seconds: int, said: str
+) -> None:
+    from app import profile
+    from tests.test_details import vector
+
+    cluster.bodies["profile"] = {profile.CLUSTER["certificate"]: vector(({}, seconds))}
+    assert said in summary(page())

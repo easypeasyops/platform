@@ -373,6 +373,9 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 {% else %}
 <span><b>—</b> no SLO has an error budget</span>
 {% endif %}
+{% for figure, what in cluster or [] %}
+<span><b>{{ figure }}</b> {{ what }}</span>
+{% endfor %}
 <span class="spacer"></span>
 {% block count %}{% endblock %}
 </section>

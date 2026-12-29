@@ -186,8 +186,10 @@ the hour says "no requests in the last hour", never 0 ms. The day's line is brok
 Prometheus scraped nothing (the laptop asleep). CPU is beside what the running pods request,
 since the apps set no CPU limit. A fact Prometheus has no series for says "none"; when it
 didn't answer, or has nothing from the fact's source (no namespace's creation from
-kube-state-metrics, no Application from Argo CD), "unknown". The owner, the alert channel, the hostname and the secrets aren't
-shown: nothing records the first two, and reading the others needs a wider role.
+kube-state-metrics, no Application from Argo CD), "unknown". The Overview's summary adds the
+cluster's two facts from the same read: how long until its first certificate expires and how
+full its fullest node's memory is, "?" when unknown. The owner, the alert channel, the
+hostname and the secrets aren't shown: nothing records the first two, and reading the others needs a wider role.
 
 A namespace with CronJobs also says "cron S/N on time", and its group on the Monitors tab
 lists each one: its state, last success, next run and schedule (`app/cronjobs.py`, six
