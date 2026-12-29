@@ -485,16 +485,26 @@ def test_the_verdict_says_what_needs_you_down_first_and_why() -> None:
         "Alert aipostit-staging namespace SLO aipostit-latency budget at -769%",
         "Alert monitoring namespace firing PrometheusDuplicateTimestamps",
     ]
-    assert "argocd" in rest.split("Healthy: ")[1].split(" , ")
+    # The healthy ones aren't named here: their tiles say so (PT-398).
+    assert "Healthy" not in rest and "argocd" not in rest
+    assert tiles(page())["argocd"][0] == "ok"
 
 
 def test_a_target_down_puts_its_namespace_in_the_verdict_with_how_many(cluster: Cluster) -> None:
     next(t for t in cluster.targets if t["labels"]["job"] == "kyverno-svc-metrics")["health"] = (
         "down"
     )
-    _, needs, rest = verdict(page())
+    text = page()
+    _, needs, _ = verdict(text)
     assert "Down kyverno namespace 1 of 3 targets not up" in needs
-    assert "kyverno" not in rest.split("Healthy: ")[1].split(" , ")
+    assert tiles(text)["kyverno"][0] == "down"
+
+
+def test_a_verdict_with_nothing_wrong_names_no_namespace(healthy: Cluster) -> None:
+    headline, needs, rest = verdict(page())
+    assert headline == "Nothing needs you: every namespace and platform component is healthy."
+    assert needs == []
+    assert rest == ""  # no "Healthy:" list: the tiles under it say which are
 
 
 def test_the_verdict_s_sentence_counts_what_needs_you() -> None:

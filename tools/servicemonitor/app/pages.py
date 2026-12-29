@@ -820,7 +820,6 @@ def _verdict(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[s
         "headline": headline,
         "needs": needs,
         "unknown": unknown,
-        "healthy": [t for t in tiles if t["tone"] == "ok"],
     }
 
 
