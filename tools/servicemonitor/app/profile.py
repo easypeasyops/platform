@@ -81,7 +81,8 @@ def shape(
     """`namespaces`: per namespace any query names, the NUMBERS it has one for, `line` (its
     requests a minute as `[when, how many]` for each step Prometheus has, oldest first),
     `applications` (the Argo CD Applications that deploy into it: name, project, repo, sync
-    and health, by name) and `images` (the digests its app containers run). `cluster`:
+    and health, by name), `images` (the digests its app containers run) and `repositories`
+    (where each was pulled from, for those whose id names it). `cluster`:
     CLUSTER's numbers, None where there is no series. The arguments are the queries'
     answers."""
     found: dict[str, dict[str, Any]] = {}
@@ -115,11 +116,14 @@ def shape(
             }
         )
     for series in images["result"]:
-        digest = "sha256:" + series["metric"]["image_id"].rsplit("sha256:", 1)[-1][:12]
-        namespace(series).setdefault("images", []).append(digest)
+        name, _, digest = series["metric"]["image_id"].rpartition("sha256:")
+        namespace(series).setdefault("images", []).append("sha256:" + digest[:12])
+        if name.endswith("@"):  # registry/path@sha256:…; a bare digest names no registry
+            namespace(series).setdefault("repositories", []).append(name[:-1])
     for mine in found.values():  # Prometheus answers in no order
         mine.get("applications", []).sort(key=lambda application: application["name"])
         mine.get("images", []).sort()
+        mine.get("repositories", []).sort()
     return {
         "namespaces": {name: mine for name, mine in found.items() if name is not None},
         "cluster": {

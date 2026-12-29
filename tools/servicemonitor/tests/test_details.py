@@ -3,13 +3,15 @@ recording: the view's part, before any page draws it."""
 
 import asyncio
 import json
+import re
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+import pytest
 
 from app import failed, monitors, pages, profile, status
-from tests import test_status
+from tests import test_overview, test_status
 from tests.test_status import FIXTURES, Cluster
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
@@ -278,6 +280,9 @@ APPLICATION = {
 }
 
 
+IMAGE = "ghcr.io/easypeasyops/aipostit/aipostit"
+
+
 def profiled(cluster: Cluster, **numbers: float | str) -> None:
     """Gives aipostit-prod a profile: PROFILE's numbers, `numbers` over them."""
     known = {
@@ -298,7 +303,13 @@ def profiled(cluster: Cluster, **numbers: float | str) -> None:
         profile.NUMBERS[key]: vector((PROD, value)) for key, value in known.items()
     } | {
         profile.APPLICATIONS: vector((APPLICATION, 1)),
-        profile.IMAGES: vector((PROD | {"image_id": "ghcr.io/x@sha256:1d973866f3bf0123"}, 2)),
+        profile.IMAGES: vector(
+            (
+                PROD
+                | {"image_id": "ghcr.io/easypeasyops/aipostit/aipostit@sha256:1d973866f3bf0123"},
+                2,
+            )
+        ),
         profile.LINE: {
             "status": "success",
             "data": {
@@ -432,3 +443,81 @@ def test_the_workload_says_its_cpu_beside_what_it_requests_its_scale_and_its_dat
     assert work["cpu"] == {"used": "0.03 cores", "width": 12, "note": "of 0.25 requested"}
     assert work["scale"] == "2 to 4 pods"
     assert work["database"] == "3 connections, lag 0 s"
+
+
+def test_the_profile_s_rows_lead_to_argo_cd_and_to_what_was_published(cluster: Cluster) -> None:
+    """PT-406: the project, its one Application, the chart's and the image's packages."""
+    profiled(cluster)
+    what, where, guardrails = tiles()["aipostit-prod"]["detail"]["facts"]
+    argocd, packages = (
+        "http://argocd.localhost:8090",
+        "https://github.com/orgs/easypeasyops/packages",
+    )
+    assert {row: where["links"][row] for row in where["rows"]} == {
+        "Argo CD": f"{argocd}/settings/projects/aipostit",
+        "state": f"{argocd}/applications/argocd/aipostit-prod",
+        "source": "https://github.com/easypeasyops/aipostit",
+    }
+    assert what["links"]["image"] == f"{packages}/container/package/aipostit%2Faipostit"
+    assert not {"app", "environment", "age"} & set(what["links"]) and guardrails["links"] == {}
+    # A namespace no Application deploys into, with no image of its own: nothing to open.
+    nowhere = tiles()["argocd"]["detail"]["facts"][1]
+    assert nowhere["rows"]["Argo CD"] == "none" and nowhere["links"] == {"image": None}
+    assert not re.search(r"<a [^>]*>(unknown|none)[^<]*</a>", test_overview.page())
+
+
+def test_rows_that_name_several_things_or_none_lead_nowhere(cluster: Cluster) -> None:
+    """Two projects, an Application with no name, two repositories, a bare digest."""
+    profiled(cluster)
+    answers = cluster.bodies["profile"]
+    elsewhere = APPLICATION | {"name": "aipostit-prod-jobs", "project": "jobs"}
+    answers[profile.APPLICATIONS] = vector((APPLICATION, 1), (elsewhere, 1))
+    answers[profile.IMAGES] = vector(
+        (PROD | {"image_id": f"{IMAGE}@sha256:1d973866f3bf0123"}, 2),
+        (PROD | {"image_id": "ghcr.io/easypeasyops/other/other@sha256:2e0a1b2c3d4e5f60"}, 1),
+    )
+    what, where, _ = tiles()["aipostit-prod"]["detail"]["facts"]
+    assert (where["links"]["Argo CD"], where["links"]["state"]) == (None, None)
+    assert what["links"]["image"] is None
+    answers[profile.APPLICATIONS] = vector((APPLICATION | {"name": "", "project": ""}, 1))
+    answers[profile.IMAGES] = vector(
+        (PROD | {"image_id": f"{IMAGE}@sha256:1d973866f3bf0123"}, 2),
+        (PROD | {"image_id": "sha256:2e0a1b2c3d4e5f60"}, 1),
+    )
+    profile._cache = None
+    what, where, _ = tiles()["aipostit-prod"]["detail"]["facts"]
+    assert (where["links"]["Argo CD"], where["links"]["state"]) == (None, None)
+    assert what["links"]["image"] is None
+
+
+@pytest.mark.parametrize(
+    ("where", "page"),
+    [
+        ("github.com/easypeasyops/platform", "https://github.com/easypeasyops/platform"),
+        (
+            "ghcr.io/easypeasyops/charts/service",
+            "https://github.com/orgs/easypeasyops/packages/container/package/charts%2Fservice",
+        ),
+        ("quay.io/jetstack/charts/cert-manager", None),  # another registry's page isn't guessed
+        ("ghcr.io/easypeasyops", None),
+    ],
+)
+def test_only_github_s_repositories_and_packages_have_a_page(where: str, page: str | None) -> None:
+    assert pages._published(where) == page
+
+
+def test_several_applications_lead_to_their_project_s_list_and_the_page_links_each_row(
+    cluster: Cluster,
+) -> None:
+    profiled(cluster)
+    second = APPLICATION | {"name": "aipostit-prod-jobs"}
+    cluster.bodies["profile"][profile.APPLICATIONS] = vector((APPLICATION, 1), (second, 1))
+    where = tiles()["aipostit-prod"]["detail"]["facts"][1]
+    assert where["rows"]["Argo CD"] == "aipostit (2 Applications)"
+    assert where["links"]["state"] == "http://argocd.localhost:8090/applications?proj=aipostit"
+    text = test_overview.page()
+    assert (
+        '<a href="http://argocd.localhost:8090/applications?proj=aipostit">Synced and Healthy</a>'
+        in text
+    )
+    assert '<a href="http://argocd.localhost:8090/settings/projects/aipostit">' in text
