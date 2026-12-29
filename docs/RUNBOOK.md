@@ -1154,8 +1154,9 @@ the laptop cluster.
   reaper's dry runs.
 - **Red at `new-app.py staging`, the digest PR not merged:** the run deletes the app's repo,
   so the step's own last lines are the only record. They give the PR's state, merge state
-  and auto-merge, each of its CI runs, and the end of a failed run's log. A failed run ends
-  the wait at once; only a PR still pending waits the full 30 minutes.
+  and auto-merge, each of its CI runs, and the last 40 lines of each failed job in a failed
+  run's log (PT-396; `ci`, the summary job, only when no other job is there). A failed run
+  ends the wait at once; only a PR still pending waits the full 30 minutes.
 
 ## Adopter e2e
 

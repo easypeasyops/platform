@@ -119,6 +119,18 @@ def gh_json(*cmd: str) -> Any:
     return json.loads(subprocess.run(cmd, check=True, text=True, capture_output=True).stdout)
 
 
+def failed_job_ends(log: str) -> list[str]:
+    """The last 40 lines of each failed job in `gh run view --log-failed`'s output, whose
+    lines start `<job>\\t`: the last 40 of it all are the last job's alone (PT-396). `ci`, the
+    summary of the other jobs, is left out when one of them is there."""
+    jobs: dict[str, list[str]] = {}
+    for line in log.splitlines():
+        jobs.setdefault(line.partition("\t")[0], []).append(line)
+    if len(jobs) > 1:
+        jobs.pop("ci", None)
+    return [line for lines in jobs.values() for line in lines[-40:]]
+
+
 def wait_merged(pr: str, repo: str) -> None:
     """Wait for an auto-merging PR. Its newest CI run failed (ci.yml's workflow, CI, holds the
     required `ci`: another workflow's failure doesn't block the merge), or auto-merge turned
@@ -150,11 +162,11 @@ def wait_merged(pr: str, repo: str) -> None:
     lines += [f"  {r['name']}: {r['conclusion'] or r['status']} {r['url']}" for r in runs]
     if not runs:
         lines.append(f"  no CI run on {head}")
-    for r in runs:  # the URLs die with an onboarding run's repo: keep the failed steps' ends
+    for r in runs:  # the URLs die with an onboarding run's repo: keep each failed job's end
         if r["conclusion"] in FAILED:
             log = ["gh", "run", "view", str(r["databaseId"]), "-R", repo, "--log-failed"]
             out = subprocess.run(log, text=True, capture_output=True).stdout
-            lines += [f"  | {line}" for line in out.splitlines()[-40:]]
+            lines += [f"  | {line}" for line in failed_job_ends(out)]
     sys.exit("\n".join(lines))
 
 
