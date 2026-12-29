@@ -46,6 +46,7 @@ NO_PODS = {"ready": 0, "desired": 0, "short": 0, "none": 0}  # no workload
 PROBLEM_SOURCES = ("kubernetes", "prometheus", "alerts", "replicas", "cronjobs")
 SEVERITY = {"down": "critical", "warn": "warning"}
 RUNBOOK = "/docs/RUNBOOK.md#"
+NEAR = 0.1  # of an error budget left, or less: its namespace's tile says so (PT-394)
 # When this process first saw each problem that has no start time of its own (all but an
 # alert's): its `since`. Forgotten once the problem is gone, and on a restart.
 _SEEN: dict[str, str] = {}
@@ -162,6 +163,10 @@ def _row(
         "alerts": alerts,
         "slo": slo,
         "last": _ago(max(t["last_scrape"] for t in targets), now) if targets else "—",
+        # Its slowest target's last scrape; None: it has no target.
+        "slowest": f"{max(t['duration_seconds'] for t in targets) * 1000:.0f} ms"
+        if targets
+        else None,
         "targets": [
             {
                 "endpoint": t["endpoint"],
@@ -473,7 +478,17 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
     if counts and (counts["none"] or counts["short"]):
         problem_ids.add(_problem_id("replicas", ns["name"]))
     monitors = f"/monitors?q={quote(ns['name'])}"
+    detail = _detail(ns, rows, status, monitors)
+    detail["cron"] = cron["rows"]
+    detail["work"] = {
+        "pods": cells["pods"],  # ready of desired
+        "restarts": mine["restarts"],
+        **detail["work"],
+    }
     return {
+        "detail": detail,
+        # The budgets its tile names: the rest are in its details only.
+        "near": [b for b in detail["budgets"] or [] if b["near"]],
         "name": ns["name"],
         "owner": ns["owner"],
         "word": word,
@@ -496,6 +511,81 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         ]
         if targets_known
         else None,
+    }
+
+
+def _detail(
+    ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any], monitors: str
+) -> dict[str, Any]:
+    """What a namespace's tile opens on the Overview (PT-394): its alerts, its containers'
+    memory, each of its SLOs' budget, its monitors and its links. None: unknown; an empty
+    list: none. _tile adds its pods, restarts and CronJobs."""
+    name = ns["name"]
+    firing = _firing(status)
+    alerts = None
+    if firing is not None and all(row["alerts"] is not None for row in rows):
+        mine = {a["id"] for row in rows for a in row["alerts"]}
+        alerts = [
+            {
+                "name": a["name"],
+                "severity": a["severity"],
+                "summary": a["summary"],
+                "href": PROMETHEUS + a["prometheus_path"],
+                "runbook": a["runbook_url"],
+            }
+            for a in firing
+            if a["labels"].get("namespace") == name or _alert_id(a["labels"]) in mine
+        ]
+    budgets = None
+    if all(row["slo"] is not None for row in rows):
+        found = {
+            b["slo"]: b
+            for n in status["namespaces"] or []
+            for m in n["monitors"]
+            for b in (m["slo"] or {}).get("budgets", [])
+            if b["namespace"] == name
+        }
+        budgets = [
+            {
+                "name": slo,
+                # None: too few requests in the SLO's window to count a budget over.
+                "left": None if b["remaining"] is None else _percent(b["remaining"]),
+                "width": round(min(max(b["remaining"] or 0, 0), 1) * 100),
+                "spent": b["remaining"] is not None and b["remaining"] <= 0,
+                "near": b["remaining"] is not None and b["remaining"] <= NEAR,
+            }
+            for slo, b in sorted(found.items())
+        ]
+    containers = status["containers"]
+    memory = containers and containers["namespaces"].get(name, {}).get("memory")
+    links = {
+        "Dashboard": f"{GRAFANA}/dashboards?query={quote(ns['app'] or name)}",
+        "Logs": logs_url([name]),
+        "Logs by level and message": f"{GRAFANA}/d/logs?var-namespace={quote(name)}",
+        "Alerts": f"{PROMETHEUS}/query?g0.tab=table&g0.expr="
+        + quote(f'ALERTS{{namespace="{name}"}}'),
+        "Argo CD": next((row["links"]["Argo CD"] for row in rows if row["links"]["Argo CD"]), None),
+        "All its monitors": monitors,
+    }
+    return {
+        "alerts": alerts,
+        "work": {
+            "memory": "unknown" if containers is None else memory and round(memory["used"] * 100),
+            "closest": memory["container"] if memory else None,
+        },
+        "budgets": budgets,
+        "monitors": [
+            {
+                "name": row["name"],
+                "kind": row["kind"],
+                "href": f"{monitors}#{row['id']}",
+                "status": row["status"],
+                "tone": row["tone"],
+                "slowest": row["slowest"],
+            }
+            for row in rows
+        ],
+        "links": {text: href for text, href in links.items() if href},
     }
 
 
