@@ -22,7 +22,7 @@ from fnmatch import fnmatchcase
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from app import containers, places, status
+from app import containers, failed, places, status
 
 # Where a browser reaches the tools: the front door's `tools` listener on the laptop.
 GRAFANA = os.environ.get("GRAFANA_LINK_URL", "http://grafana.localhost:8090")
@@ -749,10 +749,12 @@ def overview(
     components: list[dict[str, Any]],
     now: datetime,
     past: bool = False,
+    requests: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The Overview tab: every namespace as a tile and as a row of squares, and each
     platform component as a line. `past`: `now` is a past moment, whose problems aren't
-    `/api/problems`' (and would change when those were first seen)."""
+    `/api/problems`' (and would change when those were first seen). `requests`: app/failed.py's
+    answer, None: unknown."""
     namespaces = _namespaces(model, status, now, placed=True)
     every = [row for _, rows in _namespaces(model, status, now) for row in rows]
     firing = _firing(status)
@@ -761,6 +763,8 @@ def overview(
         for tile in tiles:
             for monitor in tile["detail"]["monitors"]:
                 monitor["slowest"] = None
+    for tile in tiles:
+        _failed(tile["detail"], tile["name"], requests)
     lines = [_component(c, every, firing) for c in components]
     return {
         **_shell(model, status, every),
@@ -770,6 +774,16 @@ def overview(
         "namespaces": tiles,
         "components": lines,
     }
+
+
+def _failed(detail: dict[str, Any], name: str, requests: dict[str, Any] | None) -> None:
+    """Adds to a namespace's details its 5xx answers by route (`failed`; None: unknown,
+    False: it exports no request metrics) and each budget's `objective` (None: unknown)."""
+    mine = requests and requests["namespaces"].get(name, False)
+    detail["failed"] = mine and {"windows": list(failed.WINDOWS), **mine}
+    for budget in detail["budgets"] or []:
+        objective = requests and requests["objectives"].get(budget["name"])
+        budget["objective"] = objective and f"{objective * 100:g}%"
 
 
 def _count(n: int, what: str) -> str:

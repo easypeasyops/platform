@@ -32,6 +32,7 @@ from app import (
     changes,
     components,
     environments,
+    failed,
     graph,
     groups,
     history,
@@ -86,14 +87,15 @@ async def overview_tab(request: Request, at: str | None = None) -> HTMLResponse:
     # The monitors first: the status joins them, and the environments read their namespaces'
     # labels. Then the rest at once, so the page waits on the slowest, not on their sum.
     model = await monitors.read()
-    found, parts, hours, envs, slept = await asyncio.gather(
+    found, parts, hours, envs, slept, requests = await asyncio.gather(
         status.read(),
         components.read(),
         history.read(now),
         environments.read(),
         groups.sleeps(now),
+        failed.read(),
     )
-    view = pages.overview(model, found, parts, now)
+    view = pages.overview(model, found, parts, now, requests=requests)
     view["history"] = hours
     view["environments"] = envs
     await changes.add(view["verdict"]["needs"], view["api_problems"], now)

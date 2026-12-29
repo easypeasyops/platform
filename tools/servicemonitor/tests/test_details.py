@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from app import monitors, pages, status
+from app import failed, monitors, pages, status
 from tests import test_status
 from tests.test_status import FIXTURES, Cluster
 
@@ -16,16 +16,17 @@ cluster = test_status.cluster  # the recording, behind both APIs, for every test
 
 
 def tiles() -> dict[str, dict[str, Any]]:
-    async def read() -> tuple[dict[str, Any], dict[str, Any]]:
-        return await monitors.read(), await status.read()
+    async def read() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+        return await monitors.read(), await status.read(), await failed.read()
 
-    view = pages.overview(*asyncio.run(read()), [], datetime.now(UTC))
+    model, found, requests = asyncio.run(read())
+    view = pages.overview(model, found, [], datetime.now(UTC), requests=requests)
     return {tile["name"]: tile for tile in view["namespaces"]}
 
 
 def test_a_namespace_s_details_have_the_same_parts_whatever_it_runs() -> None:
     parts = {tuple(tile["detail"]) for tile in tiles().values()}
-    assert parts == {("alerts", "work", "budgets", "monitors", "links", "cron")}
+    assert parts == {("alerts", "work", "budgets", "monitors", "links", "cron", "failed")}
     assert {tuple(tile["detail"]["work"]) for tile in tiles().values()} == {
         ("pods", "restarts", "memory", "closest")
     }
@@ -55,7 +56,9 @@ def test_every_budget_of_the_namespace_is_listed_and_the_tile_names_the_ones_nea
     fine = {"namespace": "aipostit-prod", "slo": "aipostit-freshness"}
     cluster.budgets.append({"metric": fine, "value": [0, "0.11"]})
     tile = tiles()["aipostit-prod"]
-    assert tile["detail"]["budgets"] == [
+    assert [
+        {k: v for k, v in b.items() if k != "objective"} for b in tile["detail"]["budgets"]
+    ] == [
         {"name": "aipostit-availability", "left": "10%", "width": 10, "spent": False, "near": True},
         {"name": "aipostit-freshness", "left": "11%", "width": 11, "spent": False, "near": False},
         {"name": "aipostit-latency", "left": "-1501%", "width": 0, "spent": True, "near": True},
@@ -70,7 +73,7 @@ def test_a_budget_over_too_few_requests_has_no_number_and_is_not_near(cluster: C
         series["value"][1] = "NaN"
     tile = tiles()["aipostit-prod"]
     assert tile["detail"]["budgets"] == [
-        {"name": slo, "left": None, "width": 0, "spent": False, "near": False}
+        {"name": slo, "left": None, "width": 0, "spent": False, "near": False, "objective": None}
         for slo in ("aipostit-availability", "aipostit-latency")
     ]
     assert tile["near"] == []
@@ -176,3 +179,36 @@ def test_a_monitor_that_only_scrapes_here_does_not_lend_its_argo_cd_application(
         and not any(m["href"].split("/")[-2] == name for m in tile["detail"]["monitors"])
     ]
     assert lent == []
+
+
+def answer(*series: tuple[dict[str, str], float]) -> dict[str, Any]:
+    result = [{"metric": metric, "value": [0, str(value)]} for metric, value in series]
+    return {"status": "success", "data": {"resultType": "vector", "result": result}}
+
+
+def test_a_namespace_s_failed_requests_come_with_their_windows(cluster: Cluster) -> None:
+    """Every query of app/failed.py gets the one answer: enough to tell whose it is."""
+    code = {"namespace": "aipostit-prod", "route": "/{code}", "status": "500", "slo": "x"}
+    cluster.bodies["failed"] = answer((code, 3))
+    assert tiles()["aipostit-prod"]["detail"]["failed"] == {
+        "windows": ["5 min", "15 min", "1 h", "24 h"],
+        "requests": [3, 3, 3, 3],
+        "rows": [{"status": "500", "route": "/{code}", "counts": [3, 3, 3, 3]}],
+    }
+
+
+def test_a_namespace_that_exports_no_requests_says_so_and_unknown_is_neither(
+    cluster: Cluster,
+) -> None:
+    assert tiles()["argocd"]["detail"]["failed"] is False
+    cluster.down.add("failed")
+    failed._cache = None
+    assert tiles()["argocd"]["detail"]["failed"] is None
+
+
+def test_a_budget_says_its_slo_s_objective_or_none_when_unknown(cluster: Cluster) -> None:
+    cluster.bodies["failed"] = answer(
+        ({"namespace": "x", "status": "500", "slo": "aipostit-latency"}, 0.995)
+    )
+    objectives = {b["name"]: b["objective"] for b in tiles()["aipostit-prod"]["detail"]["budgets"]}
+    assert objectives == {"aipostit-availability": None, "aipostit-latency": "99.5%"}

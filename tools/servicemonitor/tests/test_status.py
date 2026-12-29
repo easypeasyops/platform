@@ -17,7 +17,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import components, containers, cronjobs, history, monitors, status
+from app import components, containers, cronjobs, failed, history, monitors, status
 from app.main import app
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -38,6 +38,10 @@ GENERATOR = Path(__file__).parents[3] / "scripts/gen_slo_rules.py"
 
 
 NO_SERIES = {"status": "success", "data": {"resultType": "vector", "result": []}}
+FAILED = {
+    *(q.format(window) for q in (failed.FAILED, failed.ALL) for window in failed.WINDOWS.values()),
+    failed.OBJECTIVES,
+}
 
 
 def containers_query(query: str) -> str | None:
@@ -69,6 +73,7 @@ class Cluster:
         self.bodies["namespaces"]["items"] += more["namespaces"]
         self.bodies["servicemonitors"]["items"] += more["servicemonitors"]
         self.targets += more["targets"]
+        self.bodies["failed"] = NO_SERIES  # every query of app/failed.py; tests/test_failed.py
         self.bodies["containers"] = dict.fromkeys(
             ("uptime", "restarts", "oom", "memory"), NO_SERIES
         )
@@ -86,6 +91,8 @@ class Cluster:
             if "containers" in self.down:
                 raise httpx.ConnectError("connection refused")
             return httpx.Response(200, json=self.bodies["containers"][key])
+        if name == "slo_budget" and request.url.params["query"] in FAILED:
+            name = "failed"
         if name == "slo_budget" and request.url.params["query"] in crons:
             name = "cronjobs"  # tests/test_cronjobs.py
         if name in self.down:
@@ -136,6 +143,7 @@ def cluster(monkeypatch: pytest.MonkeyPatch) -> Iterator[Cluster]:
         monkeypatch.setattr(module, "_cache", None)
         monkeypatch.setattr(module, "_last_good", {})
     monkeypatch.setattr(history, "_cache", None)
+    monkeypatch.setattr(failed, "_cache", None)
     yield cluster
 
 
