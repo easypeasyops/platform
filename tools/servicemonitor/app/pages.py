@@ -907,18 +907,21 @@ def _profile(
         )
         sources = sorted({a["repo"].split("://", 1)[-1].removesuffix(".git") for a in applications})
         source = sources[0] + ("" if len(sources) == 1 else f" and {len(sources) - 1} more")
-        its = quote(projects[0])
+        its = quote(projects[0]) if len(projects) == 1 else ""  # a label can be missing: ""
+        one = quote(applications[0]["name"]) if len(applications) == 1 else ""
         links = {
-            "Argo CD": f"{ARGOCD}/settings/projects/{its}" if len(projects) == 1 else None,
-            "state": f"{ARGOCD}/applications/argocd/{quote(applications[0]['name'])}"
-            if len(applications) == 1
+            "Argo CD": f"{ARGOCD}/settings/projects/{its}" if its else None,
+            "state": f"{ARGOCD}/applications/argocd/{one}"
+            if one
             else f"{ARGOCD}/applications?proj={its}"
-            if len(projects) == 1
+            if its and len(applications) > 1
             else None,
             "source": _published(sources[0]) if len(sources) == 1 else None,
         }
-    repositories = sorted(set((mine or {}).get("repositories", [])))
-    links["image"] = _published(repositories[0]) if len(repositories) == 1 and counted else None
+    # The image's package, when every image it runs is from the one repository.
+    repositories = (mine or {}).get("repositories", [])
+    named = len(set(repositories)) == 1 and len(repositories) == len((mine or {}).get("images", []))
+    links["image"] = _published(repositories[0]) if named and counted else None
     env = (labels or {}).get(status.ENV_LABEL)
     detail["facts"] = [
         {

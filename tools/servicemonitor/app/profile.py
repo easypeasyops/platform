@@ -81,7 +81,8 @@ def shape(
     """`namespaces`: per namespace any query names, the NUMBERS it has one for, `line` (its
     requests a minute as `[when, how many]` for each step Prometheus has, oldest first),
     `applications` (the Argo CD Applications that deploy into it: name, project, repo, sync
-    and health, by name) and `images` (the digests its app containers run). `cluster`:
+    and health, by name), `images` (the digests its app containers run) and `repositories`
+    (where each was pulled from, for those whose id names it). `cluster`:
     CLUSTER's numbers, None where there is no series. The arguments are the queries'
     answers."""
     found: dict[str, dict[str, Any]] = {}

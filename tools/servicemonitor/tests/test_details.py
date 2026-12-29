@@ -3,6 +3,7 @@ recording: the view's part, before any page draws it."""
 
 import asyncio
 import json
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -279,6 +280,9 @@ APPLICATION = {
 }
 
 
+IMAGE = "ghcr.io/easypeasyops/aipostit/aipostit"
+
+
 def profiled(cluster: Cluster, **numbers: float | str) -> None:
     """Gives aipostit-prod a profile: PROFILE's numbers, `numbers` over them."""
     known = {
@@ -457,7 +461,33 @@ def test_the_profile_s_rows_lead_to_argo_cd_and_to_what_was_published(cluster: C
     assert what["links"]["image"] == f"{packages}/container/package/aipostit%2Faipostit"
     assert not {"app", "environment", "age"} & set(what["links"]) and guardrails["links"] == {}
     # A namespace no Application deploys into, with no image of its own: nothing to open.
-    assert not any(tiles()["argocd"]["detail"]["facts"][1]["links"].values())
+    nowhere = tiles()["argocd"]["detail"]["facts"][1]
+    assert nowhere["rows"]["Argo CD"] == "none" and nowhere["links"] == {"image": None}
+    assert not re.search(r"<a [^>]*>(unknown|none)[^<]*</a>", test_overview.page())
+
+
+def test_rows_that_name_several_things_or_none_lead_nowhere(cluster: Cluster) -> None:
+    """Two projects, an Application with no name, two repositories, a bare digest."""
+    profiled(cluster)
+    answers = cluster.bodies["profile"]
+    elsewhere = APPLICATION | {"name": "aipostit-prod-jobs", "project": "jobs"}
+    answers[profile.APPLICATIONS] = vector((APPLICATION, 1), (elsewhere, 1))
+    answers[profile.IMAGES] = vector(
+        (PROD | {"image_id": f"{IMAGE}@sha256:1d973866f3bf0123"}, 2),
+        (PROD | {"image_id": "ghcr.io/easypeasyops/other/other@sha256:2e0a1b2c3d4e5f60"}, 1),
+    )
+    what, where, _ = tiles()["aipostit-prod"]["detail"]["facts"]
+    assert (where["links"]["Argo CD"], where["links"]["state"]) == (None, None)
+    assert what["links"]["image"] is None
+    answers[profile.APPLICATIONS] = vector((APPLICATION | {"name": "", "project": ""}, 1))
+    answers[profile.IMAGES] = vector(
+        (PROD | {"image_id": f"{IMAGE}@sha256:1d973866f3bf0123"}, 2),
+        (PROD | {"image_id": "sha256:2e0a1b2c3d4e5f60"}, 1),
+    )
+    profile._cache = None
+    what, where, _ = tiles()["aipostit-prod"]["detail"]["facts"]
+    assert (where["links"]["Argo CD"], where["links"]["state"]) == (None, None)
+    assert what["links"]["image"] is None
 
 
 @pytest.mark.parametrize(
