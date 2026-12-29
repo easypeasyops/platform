@@ -24,10 +24,13 @@
 <section class="panel" aria-labelledby="namespaces">
 {% set wrong = namespaces | rejectattr("tone", "equalto", "ok") | list | length %}
 <h2 id="namespaces" class="title">Namespaces <span class="sub">{% if wrong %}{{ wrong }} of {{ namespaces | length }} not healthy{% else %}{{ namespaces | length }}, all Healthy{% endif %}</span></h2>
-{% for owner, title in (("app", "Apps"), ("platform", "Platform")) %}{% set group = namespaces | selectattr("owner", "equalto", owner) | list %}
-{% if group %}<h3 class="owner">{{ title }}</h3>
+{% if not projects.known %}<p class="note projnote">Argo CD projects unknown: the tiles are grouped as apps and platform until Prometheus answers with Argo CD's metrics.</p>{% endif %}
+<div class="projects">
+{% for group in projects.groups %}{% set n = group.namespaces | length %}
+<section class="proj{{ ' wide' if n > 4 }}" style="--n: {{ n }}" aria-label="{{ group.title }}">
+<h3 class="owner"><span{% if group.name %} class="mono"{% endif %}>{{ group.title }}</span>{% if projects.known and group.owner %} <span class="tag {{ group.owner }}">{{ group.owner | capitalize }}</span>{% endif %}{% if n > 1 %} <span class="sub">{{ n }} namespaces</span>{% endif %}<span class="spacer"></span>{% if group.link %}<a href="{{ group.link }}" aria-label="Project {{ group.name }} in Argo CD">Argo CD</a>{% endif %}</h3>
 <ul class="nstiles">
-{% for ns in group %}{% set c = ns.cells %}{% set memory = ns.detail.work.memory %}
+{% for ns in group.namespaces %}{% set c = ns.cells %}{% set memory = ns.detail.work.memory %}
 <li><a class="tile {{ ns.tone }}" href="#d-{{ ns.name }}">
 <span class="thead"><span class="mono">{{ ns.name }}</span> <span class="pill {{ ns.tone }}">{{ ns.word }}</span></span>
 <span class="facts">
@@ -40,8 +43,10 @@
 </span>
 {% if memory is not none %}<span class="tmem">{% if memory == "unknown" %}memory unknown{% else %}<span>memory {{ memory }}%</span><span class="bar" aria-hidden="true"><span style="width: {{ [memory, 100] | min }}%"></span></span>{% endif %}</span>{% endif %}
 </a></li>
-{% endfor %}</ul>{% endif %}
+{% endfor %}</ul>
+</section>
 {% endfor %}
+</div>
 <div class="legend nslegend">
 <span><span class="tile swatch warn" aria-hidden="true"></span>Alert</span>
 <span><span class="tile swatch down" aria-hidden="true"></span>Down</span>

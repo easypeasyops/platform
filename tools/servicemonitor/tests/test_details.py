@@ -521,3 +521,74 @@ def test_several_applications_lead_to_their_project_s_list_and_the_page_links_ea
         in text
     )
     assert '<a href="http://argocd.localhost:8090/settings/projects/aipostit">' in text
+
+
+def boxes(text: str) -> list[tuple[str, str, list[str]]]:
+    """The Overview's groups of tiles, in order: title, its tag (or ""), its namespaces."""
+    found = []
+    for box in re.findall(r'<section class="proj.*?</section>', text, re.S):
+        title = re.findall(r'<h3 class="owner"><span[^>]*>(.*?)</span>', box)[0]
+        tag = re.findall(r'<span class="tag \w+">(\w+)</span>', box)
+        found.append((title, tag[0] if tag else "", re.findall(r'href="#d-([\w-]+)"', box)))
+    return found
+
+
+def test_the_overview_s_tiles_are_grouped_under_their_argo_cd_project(cluster: Cluster) -> None:
+    """PT-407: an app's project first, the namespaces of no project last; a namespace two
+    projects deploy into is in the one with more Applications."""
+    profiled(cluster)
+
+    def application(namespace: str, name: str, project: str) -> tuple[dict[str, str], int]:
+        return APPLICATION | {"dest_namespace": namespace, "name": name, "project": project}, 1
+
+    cluster.bodies["profile"][profile.APPLICATIONS] = vector(
+        (APPLICATION, 1),
+        application("aipostit-staging", "aipostit-staging", "aipostit"),
+        application("argocd", "apps", "apps"),
+        application("argocd", "argocd", "platform"),
+        application("argocd", "platform", "platform"),
+    )
+    text = test_overview.page()
+    found = boxes(text)
+    assert found[:2] == [
+        ("aipostit", "App", ["aipostit-prod", "aipostit-staging"]),
+        ("platform", "Platform", ["argocd"]),
+    ]
+    assert found[2][:2] == ("No Argo CD project", "Platform") and "monitoring" in found[2][2]
+    assert sorted(n for *_, names in found for n in names) == sorted(test_overview.rows(text))
+    assert '<a href="http://argocd.localhost:8090/settings/projects/aipostit" aria-label' in text
+    assert "Argo CD projects unknown" not in text
+
+
+def test_a_project_with_an_app_s_namespace_comes_first_and_a_missing_label_is_unknown() -> None:
+    def tile(name: str, owner: str) -> dict[str, str]:
+        return {"name": name, "owner": owner}
+
+    def into(project: str) -> dict[str, list[dict[str, str]]]:
+        return {"applications": [{"project": project}]}
+
+    found = {"a": into("zeta"), "b": into("zeta"), "c": into("alpha"), "d": into("")}
+    groups = pages._projects(
+        [tile("a", "app"), tile("b", "platform"), tile("c", "platform"), tile("d", "platform")],
+        {"namespaces": found},
+    )["groups"]
+    assert [(g["title"], g["owner"], g["link"] is not None) for g in groups] == [
+        ("zeta", None, True),  # mixed owners: no tag, and still before the platform's
+        ("alpha", "platform", True),
+        ("Project unknown", "platform", False),
+    ]
+
+
+def test_with_argo_cd_s_metrics_unknown_the_tiles_are_under_apps_and_platform(
+    cluster: Cluster,
+) -> None:
+    """No namespace is said to have no project when the projects aren't known."""
+    for answered in (True, False):  # Prometheus has no Argo CD series; it didn't answer
+        profile._cache = None
+        profiled(cluster)
+        cluster.bodies["profile"][profile.APPLICATIONS] = vector()
+        cluster.down = set() if answered else {"profile"}
+        text = test_overview.page()
+        assert [title for title, *_ in boxes(text)] == ["Apps", "Platform"]
+        assert "No Argo CD project" not in text and "Argo CD projects unknown" in text
+        assert "/settings/projects/" not in text.split('class="projects"')[1].split("legend")[0]

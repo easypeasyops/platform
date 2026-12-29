@@ -98,6 +98,12 @@ up, CronJobs on time, and its memory as a bar (the container closest to its limi
 an error budget only at 10% left or less (`NEAR` in `app/pages.py`), in plain ink: a budget
 that is spent already makes the tile Alert.
 
+The tiles are in a box for each Argo CD project (PT-407): an app's projects first, by name,
+then the platform's, then the namespaces no Application deploys into ("No Argo CD project").
+A namespace is in the project with the most Applications deploying into it, read from the
+Argo CD metrics the profile already has. When those are unknown the boxes are "Apps" and
+"Platform" and a line says so: no namespace is said to have no project.
+
 A tile opens the namespace's details under the tiles (`templates/_detail.html`). They open
 with its profile (PT-401), three groups of facts: what it is (its app and its environment,
 a row each, from its labels (PT-405); a platform namespace has neither and says so; its age, the image digests its `app` containers run), where it comes from

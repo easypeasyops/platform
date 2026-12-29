@@ -18,9 +18,10 @@ import pytest
 from fastapi.testclient import TestClient
 from playwright.sync_api import Browser, Page, Route, ViewportSize, expect, sync_playwright
 
-from app import components
+from app import components, profile
 from app.main import app
 from tests import test_status
+from tests.test_details import APPLICATION, profiled, vector
 from tests.test_status import Cluster
 
 cluster = test_status.cluster  # the monitors' recording behind every tab
@@ -111,6 +112,29 @@ def test_nothing_overlaps_or_overflows(page: Page, tab: str, width: str) -> None
     response = page.goto(ORIGIN + tab)
     assert response is not None and response.ok
     page.evaluate("document.fonts.ready")  # the app's own fonts, as people see the page
+    assert page.evaluate(PROBLEMS) == []
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_the_overview_s_project_boxes_lay_out(page: Page, cluster: Cluster, width: str) -> None:
+    """PT-407: a two-tile box, a wide one and the last box, their headings included."""
+    profiled(cluster)
+    cluster.bodies["profile"][profile.APPLICATIONS] = vector(
+        (APPLICATION, 1),
+        (APPLICATION | {"dest_namespace": "aipostit-staging", "name": "staging"}, 1),
+        *[
+            (APPLICATION | {"dest_namespace": name, "name": name, "project": "platform"}, 1)
+            for name in ("argocd", "monitoring", "kyverno", "cert-manager", "kube-system")
+        ],
+    )
+    page.set_viewport_size(WIDTHS[width])
+    page.goto(ORIGIN)
+    page.evaluate("document.fonts.ready")
+    titles = page.locator(".proj h3 > span:first-child").all_inner_texts()
+    assert titles == ["aipostit", "platform", "No Argo CD project"]
+    assert page.locator(".proj.wide").count() == 2
+    assert page.evaluate(PROBLEMS) == []
+    page.locator("a.tile").first.click()
     assert page.evaluate(PROBLEMS) == []
 
 

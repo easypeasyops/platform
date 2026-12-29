@@ -72,7 +72,7 @@ def tiles(text: str) -> dict[str, tuple[str, str, str]]:
             )
             return f"{part} {found[0]}" if found else None
 
-        owner = re.findall(r'<h3 class="owner">(\w+?)s?</h3>', text[: text.index(tile)])[-1]
+        owner = re.findall(r'<h3 class="owner"><span>(\w+?)s?</span>', text[: text.index(tile)])[-1]
         empty = re.findall(r'<span class="error">(.*?)</span>', tile)
         targets = fact("targets ") or fact("no monitor")
         budgets = [int(left) for left in re.findall(r"<b>(-?\d+)%</b>", detail)]
@@ -209,8 +209,8 @@ def test_an_unknown_namespace_is_counted_as_not_healthy(healthy: Cluster) -> Non
 
 def test_the_apps_tiles_come_first_under_their_own_heading() -> None:
     text = page()
-    assert re.findall(r'<h3 class="owner">(\w+)</h3>', text) == ["Apps", "Platform"]
-    apps = text.split('<h3 class="owner">Platform</h3>')[0]
+    assert re.findall(r'<h3 class="owner"><span>(\w+)</span>', text) == ["Apps", "Platform"]
+    apps = text.split('<h3 class="owner"><span>Platform</span>')[0]
     assert re.findall(r'href="#d-(aipostit-\w+)"', apps) == ["aipostit-prod", "aipostit-staging"]
 
 
