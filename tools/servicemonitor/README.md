@@ -144,6 +144,15 @@ not alerted on. The laptop's node reboots after a night asleep and every pod res
 it, so restarts are counted from 10 minutes after the node's boot (node-exporter's
 `node_boot_time_seconds`), over at most the last hour.
 
+The Overview also reads each namespace's failed requests (`app/failed.py`, PT-394): its 5xx
+answers by route and status over the last 5 minutes, 15 minutes, hour and 24 hours, all its
+requests over the same windows, and each SLO's objective. They come from the apps' own
+`http_requests_total`, the metric the SLO rules count, in nine queries kept for a minute.
+Every route is counted, the probes' too (`/readyz`, `/healthz`), which an app's SLO leaves
+out; and a count can be one short for each pod that started in the window, whose first
+sample has nothing before it to count from. A namespace whose app exports no such series
+has none to show, which is not the same as no failure; Prometheus not answering is unknown. No page draws them yet.
+
 A namespace with CronJobs also says "cron S/N on time", and its group on the Monitors tab
 lists each one: its state, last success, next run and schedule (`app/cronjobs.py`, six
 kube-state-metrics queries and the platform's sleep signal; no Kubernetes API call). One is late when its last success is
@@ -329,7 +338,7 @@ A page waits only on a source it has no answer for: the first load, or the load 
 of it failed (a failure isn't kept). Otherwise it gets the source's last answer at once,
 and once that is older than its lifetime, 15 s (`monitors.TTL`) for the monitors, the
 status, the components, the environments, the sleeps, the Graph tab and its network policies, a minute
-for the last 24 hours, an hour for the radar (a minute after it failed), the load also
+for the last 24 hours and the failed requests, an hour for the radar (a minute after it failed), the load also
 starts one read of it in the background, which the next load sees (`app/refresh.py`). So an
 open tab shows data up to a lifetime plus one read old, and nothing is read while no tab is
 open. A background read is timed with `route="none"`.
@@ -338,7 +347,7 @@ Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
 own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the
 monitors and their targets), `alerts`, `slo`, `replicas`, `containers` and `cronjobs` (the
-status), `alertmanager` (what it inhibits, read with `alerts`), `components`, `history`, `environments`, `radar`, `changes`, `sleeps`, `skills`, `graph` and `networkpolicies` (the
+status), `alertmanager` (what it inhibits, read with `alerts`), `components`, `history`, `environments`, `failed`, `radar`, `changes`, `sleeps`, `skills`, `graph` and `networkpolicies` (the
 API's policies and Prometheus's pod labels, at once). A read answered from
 the cache isn't counted. The slowest sources of a page, over the last hour:
 

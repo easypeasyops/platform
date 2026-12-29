@@ -68,6 +68,8 @@ class Cluster:
             self.queries.append(query)
             if query in self.down:
                 raise httpx.ConnectError("connection refused")
+            if query in test_status.FAILED:  # app/failed.py's: no request, none failed
+                return httpx.Response(200, json=test_status.NO_SERIES)
             if self.bodies["queries"][query] is None:  # Prometheus's answer to a bad query
                 return httpx.Response(422, json={"status": "error", "error": "bad_data"})
             return httpx.Response(200, json=self.bodies["queries"][query])
