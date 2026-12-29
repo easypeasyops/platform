@@ -46,7 +46,7 @@ def test_a_namespace_s_details_have_the_same_parts_whatever_it_runs() -> None:
     }
     assert groups == {
         (
-            ("What it is", "kind", "age", "image"),
+            ("What it is", "app", "environment", "age", "image"),
             ("Where it comes from", "Argo CD", "state", "source"),
             ("Guardrails", "pods run", "network", "disruption"),
         )
@@ -122,7 +122,8 @@ def test_what_prometheus_never_said_is_unknown_not_empty(cluster: Cluster) -> No
     said = {name: value for group in detail["facts"] for name, value in group["rows"].items()}
     # The namespace's labels come from the Kubernetes API, which did answer.
     assert said == {
-        "kind": "App aipostit, prod",
+        "app": "aipostit",
+        "environment": "prod",
         "age": "unknown",
         "image": "unknown",
         "Argo CD": "unknown",
@@ -174,6 +175,12 @@ def test_each_monitor_links_to_its_row_and_says_its_slowest_scrape(cluster: Clus
 def test_a_monitor_without_targets_has_no_slowest_scrape(cluster: Cluster) -> None:
     cluster.targets = [t for t in cluster.targets if t["labels"]["job"] != "cloudnative-pg"]
     assert tiles()["cnpg-system"]["detail"]["monitors"][0]["slowest"] is None
+
+
+def test_a_platform_namespace_s_profile_says_it_has_no_app_and_no_environment() -> None:
+    """PT-405: its own rows, never a blank or a name made up from the namespace's."""
+    what = tiles()["argocd"]["detail"]["facts"][0]["rows"]
+    assert (what["app"], what["environment"]) == ("none: a platform namespace", "none")
 
 
 def test_the_links_open_the_namespace_s_dashboards_logs_alerts_and_monitors() -> None:
@@ -318,7 +325,12 @@ def test_the_profile_says_what_the_namespace_is_where_from_and_its_guardrails(
     profiled(cluster)
     facts = tiles()["aipostit-prod"]["detail"]["facts"]
     assert [group["rows"] for group in facts] == [
-        {"kind": "App aipostit, prod", "age": "17 days", "image": "sha256:1d973866f3bf"},
+        {
+            "app": "aipostit",
+            "environment": "prod",
+            "age": "17 days",
+            "image": "sha256:1d973866f3bf",
+        },
         {
             "Argo CD": "aipostit",
             "state": "Synced and Healthy",
@@ -341,7 +353,8 @@ def test_what_prometheus_has_no_series_for_is_none_only_where_its_source_answers
     detail = tiles()["aipostit-prod"]["detail"]
     said = {name: value for group in detail["facts"] for name, value in group["rows"].items()}
     assert said == {
-        "kind": "App aipostit, prod",
+        "app": "aipostit",
+        "environment": "prod",
         "age": "1 day",
         "image": "none of its own",
         "Argo CD": "none",

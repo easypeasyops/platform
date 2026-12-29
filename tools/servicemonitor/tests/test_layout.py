@@ -361,6 +361,10 @@ def test_the_profile_s_groups_stay_where_they_are_whichever_tile_is_picked(
         assert panel
         boxes = [fact.bounding_box() for fact in page.locator(".detail:visible .fact").all()]
         seen[name] = [(b["x"], b["y"] - panel["y"], b["width"], b["height"]) for b in boxes if b]
+        # PT-405: a group's last row, the fourth of "What it is", is inside its box.
+        cut = "(e) => e.querySelector('dl').getBoundingClientRect().bottom > "
+        cut += "e.getBoundingClientRect().bottom"
+        assert not any(fact.evaluate(cut) for fact in page.locator(".detail:visible .fact").all())
     first = seen["d-aipostit-prod"]
     assert len(seen) == 16 and len(first) == 3
     assert len({x for x, *_ in first}) == 3 and len({y for _, y, *_ in first}) == 1
