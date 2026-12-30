@@ -7,7 +7,7 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
-## Unreleased
+## 1.16.0
 
 A database with two or more instances switches over to an updated replica when its pods are
 replaced (`primaryUpdateMethod: switchover`, PT-413). The operator's default restarted the
