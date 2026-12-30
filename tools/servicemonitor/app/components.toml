@@ -113,7 +113,8 @@ alerts = ["ArgoRollouts*", "Canary*"]
 signal = "{healthy:.0f}/{rollouts:.0f} Rollouts healthy"
 empty = "no Rollouts"
 [component.queries]
-healthy = 'count(rollout_info{phase="Healthy"}) or vector(0)'
+# The metric's phase for a Rollout that is fully rolled out: it has no "Healthy" (PT-419).
+healthy = 'count(rollout_info{phase="Completed"}) or vector(0)'
 rollouts = 'count(rollout_info)'
 
 [[component]]

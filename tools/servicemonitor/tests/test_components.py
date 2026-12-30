@@ -195,6 +195,15 @@ def test_no_series_is_unknown_unless_there_is_nothing_to_measure(cluster: Cluste
     assert line("CloudNativePG") == "CloudNativePG Healthy 1/1 up no databases"  # `empty`
 
 
+def test_a_rollout_fully_rolled_out_is_healthy(cluster: Cluster) -> None:
+    """The recording has no Rollout. `rollout_info` calls one that is done "Completed":
+    unlike the Rollout's own status, it has no "Healthy" (PT-419)."""
+    one = {"data": {"result": [{"metric": {}, "value": [0, "1"]}]}, "status": "success"}
+    completed = 'count(rollout_info{phase="Completed"}) or vector(0)'
+    cluster.bodies["queries"] |= {completed: one, "count(rollout_info)": one}
+    assert line("Argo Rollouts") == "Argo Rollouts Healthy 1/1 up 1/1 Rollouts healthy"
+
+
 def test_prometheus_never_answering_shows_no_line_healthy(cluster: Cluster) -> None:
     cluster.down = {"/api/v1/targets", "/api/v1/alerts"} | set(cluster.bodies["queries"])
     found = lines()
