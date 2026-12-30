@@ -40,23 +40,53 @@ run "every_other_role_has_the_boundary" {
     error_message = "A role without the boundary can't be changed by an approved apply, and nothing caps it."
   }
   assert {
-    condition     = local.boundary_arn == aws_iam_policy.boundary.arn
+    condition     = endswith(local.boundary_arn, ":policy/${aws_iam_policy.boundary.name}")
     error_message = "The apply's condition must name the boundary this configuration makes."
+  }
+  assert {
+    condition     = aws_iam_role_policy_attachment.ci_apply_read.policy_arn == "arn:aws:iam::aws:policy/ReadOnlyAccess"
+    error_message = "Beside its own policy, the apply's role only reads."
   }
 }
 
-run "the_boundary_allows_no_iam_change" {
+run "the_boundary_is_an_allow_list_with_no_iam_change" {
   command = plan
 
   assert {
-    condition     = data.aws_iam_policy_document.boundary.statement[0].not_actions == toset(["iam:*"])
-    error_message = "The boundary's broad statement must leave IAM out."
+    condition = alltrue([
+      for s in data.aws_iam_policy_document.boundary.statement :
+      s.not_actions == null && s.not_resources == null && !contains(s.actions, "*")
+    ])
+    error_message = "The boundary names what it allows: no NotAction, no *."
   }
   assert {
     condition = toset(flatten([
-      for s in data.aws_iam_policy_document.boundary.statement : tolist(s.actions) if s.effect != "Deny" && s.actions != null
-    ])) == toset(["iam:Get*", "iam:List*", "iam:Generate*", "iam:Simulate*", "iam:PassRole", "iam:CreateServiceLinkedRole"])
-    error_message = "Of IAM, a bounded role only reads, passes the platform's roles and makes service-linked ones."
+      for s in data.aws_iam_policy_document.boundary.statement : [for a in s.actions : a if startswith(a, "iam:")] if s.effect != "Deny"
+    ])) == toset(["iam:Get*", "iam:List*", "iam:PassRole", "iam:CreateServiceLinkedRole"])
+    error_message = "Of IAM, a bounded role only reads, passes the run's roles and makes service-linked ones."
+  }
+  assert {
+    condition = toset(flatten([
+      for s in data.aws_iam_policy_document.boundary.statement : [for a in s.actions : a if endswith(a, ":*")] if s.effect != "Deny"
+    ])) == toset(["ec2:*", "eks:*", "elasticloadbalancing:*", "autoscaling:*", "s3:*"])
+    error_message = "Only the services a run builds with are open whole."
+  }
+  assert {
+    condition = alltrue([
+      for s in data.aws_iam_policy_document.boundary.statement : (
+        s.sid == "RunInTheRegion" ? one(s.condition).variable == "aws:RequestedRegion" && toset(one(s.condition).values) == toset(["us-east-2"])
+        : !contains(s.resources, "*") || contains(["Read", "LoadBalancerControllersFirewall", "NodesPodIdentity", "NotTheAccountsDefaults"], s.sid)
+      )
+    ])
+    error_message = "What a run builds with stays in the region; buckets, secrets and roles are named."
+  }
+  assert {
+    condition = alltrue([
+      for s in data.aws_iam_policy_document.boundary.statement : alltrue([
+        for r in s.resources : !strcontains(r, "tfstate") || (endswith(r, "/*") && toset(s.actions) == toset(["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]))
+      ])
+    ])
+    error_message = "Of the state bucket, only its objects: never its settings or old versions."
   }
 }
 
@@ -64,7 +94,7 @@ run "only_the_approved_environment_may_apply" {
   command = plan
 
   assert {
-    condition = anytrue([
+    condition = length(data.aws_iam_policy_document.ci_apply_trust.statement) == 1 && anytrue([
       for c in data.aws_iam_policy_document.ci_apply_trust.statement[0].condition :
       endswith(c.variable, ":sub") && c.test == "StringEquals" && toset(c.values) == toset(["repo:example@1/platform@2:environment:foundation-apply"])
     ])
@@ -98,7 +128,8 @@ run "the_apply_role_changes_only_bounded_roles_and_never_itself" {
     condition = anytrue([
       for s in data.aws_iam_policy_document.ci_apply.statement :
       s.effect == "Deny" && toset(s.resources) == toset(["arn:aws:iam::123456789012:role/platform-ci-apply"])
-      && length(setsubtract(["iam:PutRolePolicy", "iam:AttachRolePolicy", "iam:UpdateAssumeRolePolicy", "iam:PutRolePermissionsBoundary"], s.actions)) == 0
+      && length(setsubtract(flatten([for t in data.aws_iam_policy_document.ci_apply.statement : tolist(t.actions) if contains(["ChangeBoundedRoles", "TagRoles"], t.sid)]), s.actions)) == 0
+      && contains(s.actions, "iam:DeleteRolePermissionsBoundary")
     ])
     error_message = "It never changes its own policies, trust or boundary."
   }

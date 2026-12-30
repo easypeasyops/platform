@@ -1,8 +1,8 @@
 # The role an approved apply of this configuration acts as (PT-381): a job in the GitHub
 # environment below, which only the owner approves. It changes the budget and the platform's
-# roles, and nothing that would lift its own limits: not itself, not the boundary, not the
-# OIDC provider, not the state bucket or the account's defaults (account.tf). Those stay
-# applied from the laptop (RUNBOOK.md, The AWS foundation).
+# roles, who may assume them included, and nothing that would lift a limit: not itself, not
+# the boundary, not the OIDC provider, not the state bucket or the account's defaults
+# (account.tf). Those stay applied from the laptop (RUNBOOK.md, The AWS foundation).
 locals {
   apply_environment = "foundation-apply"
   apply_role_arn    = "arn:aws:iam::${var.account_id}:role/platform-ci-apply"
@@ -10,26 +10,89 @@ locals {
   platform_roles    = "arn:aws:iam::${var.account_id}:role/platform-*"
 }
 
-# The most any other role here can ever do, whatever its own policies say: everything but
-# changing IAM and the state bucket's settings. A boundary grants nothing by itself. Without
-# it, a role that edits roles could make one with more rights than its own.
+# The most any other role here can ever do, whatever its own policies say: what today's roles
+# use between them (ci.tf, pod-identity.tf and AWS's policies attached there), and nothing
+# else. An approved apply may make a role and choose who assumes it, so this is what keeps
+# that role from more than the roles here already have. A boundary grants nothing by itself.
+# A role that needs a new service gets it here first, from the laptop.
 data "aws_iam_policy_document" "boundary" {
   statement {
-    sid         = "AllButIam"
-    not_actions = ["iam:*"]
-    resources   = ["*"]
+    sid       = "RunInTheRegion"
+    actions   = ["ec2:*", "eks:*", "elasticloadbalancing:*", "autoscaling:*"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.region]
+    }
   }
 
   statement {
-    sid       = "ReadIam"
-    actions   = ["iam:Get*", "iam:List*", "iam:Generate*", "iam:Simulate*"]
+    sid    = "Read"
+    effect = "Allow"
+    # What a plan, a run's checks, the nodes and the load balancer controller read. No secret
+    # value and no object: those are below.
+    actions = [
+      "iam:Get*", "iam:List*", "budgets:Describe*", "budgets:List*", "budgets:View*",
+      "s3:GetAccountPublicAccessBlock", "s3:GetBucket*", "s3:GetEncryptionConfiguration", "s3:GetLifecycleConfiguration",
+      "s3:GetReplicationConfiguration", "s3:GetAccelerateConfiguration", "s3:List*",
+      "secretsmanager:DescribeSecret", "secretsmanager:GetResourcePolicy", "secretsmanager:ListSecrets",
+      "kms:Describe*", "kms:List*", "ecr:BatchCheckLayerAvailability", "ecr:BatchGet*", "ecr:Describe*", "ecr:Get*", "ecr:List*",
+      "acm:DescribeCertificate", "acm:ListCertificates", "cognito-idp:DescribeUserPoolClient",
+    ]
     resources = ["*"]
   }
 
   statement {
-    sid       = "PassThePlatformsRoles"
+    sid = "LoadBalancerControllersFirewall"
+    # The controller's documented policy (policies/aws-load-balancer-controller.json).
+    actions = [
+      "waf-regional:AssociateWebACL", "waf-regional:DisassociateWebACL", "waf-regional:GetWebACL*",
+      "wafv2:AssociateWebACL", "wafv2:DisassociateWebACL", "wafv2:GetWebACL*",
+      "shield:CreateProtection", "shield:DeleteProtection", "shield:DescribeProtection", "shield:GetSubscriptionState",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "RunBackupBuckets"
+    actions   = ["s3:*"]
+    resources = ["arn:aws:s3:::${var.account_id}-platform-*-backups", "arn:aws:s3:::${var.account_id}-platform-*-backups/*"]
+  }
+
+  statement {
+    sid       = "StateObjects"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.state.arn}/*"]
+  }
+
+  statement {
+    sid = "RunSecrets"
+    actions = [
+      "secretsmanager:CreateSecret", "secretsmanager:TagResource", "secretsmanager:UntagResource",
+      "secretsmanager:PutSecretValue", "secretsmanager:UpdateSecret", "secretsmanager:DeleteSecret",
+      "secretsmanager:GetSecretValue",
+    ]
+    resources = ["arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:*"]
+  }
+
+  statement {
+    sid       = "BecomeTheSecretStore"
+    actions   = ["sts:AssumeRole", "sts:TagSession"]
+    resources = [local.secret_store_arn]
+  }
+
+  statement {
+    sid       = "NodesPodIdentity"
+    actions   = ["eks-auth:AssumeRoleForPodIdentity"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "PassTheRunsRoles"
     actions   = ["iam:PassRole"]
-    resources = [local.platform_roles]
+    resources = ["arn:aws:iam::${var.account_id}:role/platform-eks-*"]
   }
 
   statement {
@@ -39,17 +102,17 @@ data "aws_iam_policy_document" "boundary" {
   }
 
   statement {
-    sid    = "NotTheStateBucketItself"
+    sid    = "NotTheAccountsDefaults"
     effect = "Deny"
-    # Its objects stay writable: CI keeps its runs' state in it.
-    actions   = ["s3:DeleteBucket*", "s3:PutBucket*", "s3:PutLifecycleConfiguration", "s3:PutEncryptionConfiguration", "s3:DeleteObjectVersion"]
-    resources = [aws_s3_bucket.state.arn, "${aws_s3_bucket.state.arn}/*"]
+    # account.tf's encryption by default is inside ec2:* above.
+    actions   = ["ec2:DisableEbsEncryptionByDefault", "ec2:ModifyEbsDefaultKmsKeyId", "ec2:ResetEbsDefaultKmsKeyId"]
+    resources = ["*"]
   }
 }
 
 resource "aws_iam_policy" "boundary" {
   name        = "platform-boundary"
-  description = "The most a platform role can do: no IAM changes, whatever its policies say"
+  description = "The most a platform role can do, whatever its policies say"
   policy      = data.aws_iam_policy_document.boundary.json
 }
 
@@ -98,7 +161,7 @@ data "aws_iam_policy_document" "ci_apply" {
     # Only while the role has the boundary, or is made with it. Taking the boundary off
     # (DeleteRolePermissionsBoundary) isn't here, and setting another doesn't match.
     actions = [
-      "iam:CreateRole", "iam:DeleteRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy",
+      "iam:CreateRole", "iam:DeleteRole", "iam:UpdateRole", "iam:UpdateRoleDescription", "iam:UpdateAssumeRolePolicy",
       "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy",
       "iam:PutRolePermissionsBoundary",
     ]
@@ -132,7 +195,7 @@ data "aws_iam_policy_document" "ci_apply" {
 
   statement {
     sid       = "Budget"
-    actions   = ["budgets:ModifyBudget"]
+    actions   = ["budgets:ModifyBudget", "budgets:TagResource", "budgets:UntagResource"]
     resources = ["arn:aws:budgets::${var.account_id}:budget/platform monthly"]
   }
 

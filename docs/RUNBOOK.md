@@ -3616,11 +3616,25 @@ pull request's token may assume only `platform-ci-plan` (`ci-plan.tf`, PT-342), 
 ReadOnlyAccess and nothing else: IAM can't check which workflow or base branch asks, so a
 same-repository PR's workflow gets read, never write. A fork's PR gets no token. A refused one fails `configure-aws-credentials` with "Not authorized to perform
 sts:AssumeRoleWithWebIdentity". `platform-ci` can't make or change IAM roles, so a run that
-needs another role, or more for this one, is a change here, applied first. Every role made
+needs another role, or more for this one, is a change here, applied first. Every other role made
 here is named `platform-*` and has `permissions_boundary = aws_iam_policy.boundary.arn`
 (`ci-apply.tf`, PT-381): `platform-ci-apply` can't change one without it. A role refused
 something its policy allows (`no permissions boundary allows the ... action`) has met that
-boundary: widen it there only if every role may do it.
+boundary: widen it there, only by what a role needs, since every role may then be given it.
+
+Before the apply that first makes `platform-ci-apply`, make the GitHub environment it trusts,
+`foundation-apply`: GitHub makes a missing one with no protection for any workflow that names
+it, and AWS sees only its name. The owner approves; only main may use it.
+
+```sh
+repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+jq -n --argjson me "$(gh api user --jq .id)" '{
+  reviewers: [{type: "User", id: $me}], prevent_self_review: false,
+  deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
+  gh api -X PUT "repos/$repo/environments/foundation-apply" --input -
+gh api "repos/$repo/environments/foundation-apply/deployment-branch-policies" -f name=main
+gh api "repos/$repo/environments/foundation-apply" --jq '.protection_rules[].type'   # required_reviewers, branch_policy
+```
 
 ### Tear it all down
 
