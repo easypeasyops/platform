@@ -2193,7 +2193,7 @@
     "result": []
    }
   },
-  "count(rollout_info{phase=\"Healthy\"}) or vector(0)": {
+  "count(rollout_info{phase=\"Completed\"}) or vector(0)": {
    "status": "success",
    "data": {
     "resultType": "vector",
