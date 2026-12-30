@@ -280,6 +280,7 @@ def test_a_tile_is_yellow_for_a_budget_at_a_tenth_left_or_less(healthy: Cluster)
         series["value"][1] = left  # prod's latency, staging's latency, then availability
     text = page()
     assert mark(text, "aipostit-prod") == ("warn", "Near a limit")
+    assert "<b>10% (near its limit)</b>" in rows(text)["aipostit-prod"]
     assert mark(text, "aipostit-staging") == ("ok", "Healthy")
     # The tile's colour only: the namespace is still Healthy, and not counted as needing you.
     assert tiles(text)["aipostit-prod"][0] == "ok"

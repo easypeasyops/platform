@@ -70,7 +70,7 @@ The Overview opens with a sentence on what needs you ("3 namespaces and 1 platfo
 need you.", or "Nothing needs you" when every namespace and component is Healthy), then a line
 for each namespace and component that is Down or Alert, Down first, with why: targets not up,
 a monitor without targets, pods short, restarts, a CronJob late or failed, the alerts firing
-on it, an SLO whose budget is spent. Below it, the Unknown ones by name; the Healthy ones aren't listed, their tiles say so (PT-398).
+on it, an SLO whose budget is spent. Below it, the Unknown ones by name; the Healthy ones aren't listed (PT-398).
 An item with an alert of its own firing also has a line on what changed before it
 (`app/changes.py`, PT-362): the last Argo CD sync in its namespace (or of the Application an
 `ArgoCD*` alert names) in the 24 hours before the alert started, and the pull requests merged

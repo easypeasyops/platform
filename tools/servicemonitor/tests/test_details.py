@@ -70,7 +70,7 @@ def test_its_alerts_are_the_ones_its_tile_counts_with_their_runbook() -> None:
     assert tiles()["argocd"]["detail"]["alerts"] == []
 
 
-def test_every_budget_of_the_namespace_is_listed_and_the_tile_names_the_ones_near_spent(
+def test_every_budget_of_the_namespace_is_listed_and_the_ones_near_spent_are_marked(
     cluster: Cluster,
 ) -> None:
     for series in cluster.budgets:

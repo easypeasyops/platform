@@ -18,7 +18,7 @@
 @font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 600; font-display: swap; src: url("/static/fonts/ibm-plex-sans-condensed-600.woff2") format("woff2") }
 @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url("/static/fonts/ibm-plex-mono-400.woff2") format("woff2") }
 @font-face { font-family: "IBM Plex Mono"; font-weight: 600; font-display: swap; src: url("/static/fonts/ibm-plex-mono-600.woff2") format("woff2") }
-/* Colour is for what needs you: Down and Alert are the only loud tones, healthy stays quiet. */
+/* Colour is for what needs you: Down (black with no pod ready) and Alert are the only loud tones, healthy stays quiet. */
 :root {
   color-scheme: light dark;
   --sans: "IBM Plex Sans Condensed", system-ui, sans-serif;
@@ -142,6 +142,7 @@ a.alert.dim, a.alert.dim:hover { font-weight: 400; color: var(--muted); backgrou
 .mtile .mono { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .mtile .state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px }
 .mtile b { font-weight: 600; color: var(--ink-2) }
+.mtile.down .loud { font-weight: 600; color: var(--down-ink) } .mtile.warn .loud { font-weight: 600; color: var(--warn-ink) }
 .squares { display: flex; flex-wrap: wrap; gap: 2px }
 /* A target as the Overview draws it: up is a quiet outline, down is solid with a mark. */
 .squares { align-items: center }
