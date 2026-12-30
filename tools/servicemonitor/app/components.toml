@@ -1,5 +1,6 @@
-# The Overview's platform components: one line each, in this order (app/components.py
-# loads and checks this file at startup; a mistake stops the app with what is wrong).
+# The Overview's platform components: one line each, in this order within
+# their box (app/components.py loads and checks this file at startup; a mistake stops the
+# app with what is wrong).
 #
 # name       What the line says.
 # group      The [[group]] below whose box it is in.

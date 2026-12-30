@@ -272,6 +272,12 @@ def test_a_box_is_marked_by_the_worst_of_its_tiles_and_lines(
     assert found["tone"] == box
 
 
+def test_a_box_with_an_alert_says_so_over_a_limit_that_is_near() -> None:
+    near = {"name": "kyverno", "mark": {"word": "Near a limit", "tone": "warn"}}
+    (found,) = pages._platform([near], [{"group": "Kyverno", "word": "Alert", "tone": "warn"}])
+    assert found["word"] == "Alert"
+
+
 def parts(detail: str) -> list[tuple[str, str]]:
     """A namespace's details: each part's heading and what it says."""
     return [

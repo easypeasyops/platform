@@ -111,8 +111,6 @@ main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12p
 details { border-bottom: 1px solid var(--border-soft) }
 summary { min-height: 28px; cursor: pointer; font-size: 12px; color: var(--ink-2); list-style: none }
 summary::-webkit-details-marker { display: none }
-summary svg { justify-self: center; color: var(--muted); transition: transform 120ms }
-details[open] summary svg { transform: rotate(90deg) }
 .pill { justify-self: start; font-weight: 600; border-radius: 999px; padding: 0 8px; color: var(--muted); background: var(--group) }
 .pill.ok { color: var(--ink-2); background: none; box-shadow: inset 0 0 0 1px var(--border) }
 .pill.down { color: var(--down-ink); background: var(--down-bg) }
@@ -194,7 +192,7 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 }
 /* The Overview's namespaces: a tile each (PT-394), apps first; green when healthy,
    and every tile's state is also a word, hovered or read aloud. */
-/* The Overview's tiles in a box for each Argo CD project (PT-407): the small ones share a row. */
+/* The apps' tiles in a box for each Argo CD project (PT-407): the small ones share a row. */
 .projects { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 4px }
 .proj { flex: var(--n) 1 calc(var(--n) * 176px + 14px); min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--head) }
 .proj.wide { flex: 1 1 100% }

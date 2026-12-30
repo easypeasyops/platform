@@ -20,7 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 from playwright.sync_api import Browser, Page, Route, ViewportSize, expect, sync_playwright
 
-from app import components, profile
+from app import components, pages, profile
 from app.main import app
 from tests import test_status
 from tests.test_details import APPLICATION, profiled, vector
@@ -141,12 +141,26 @@ def test_the_overview_s_boxes_lay_out(page: Page, cluster: Cluster, width: str) 
 
 
 @pytest.mark.parametrize("width", WIDTHS)
+def test_a_box_of_many_apps_tiles_lays_out(
+    page: Page, cluster: Cluster, monkeypatch: pytest.MonkeyPatch, width: str
+) -> None:
+    """More than four take a whole row: the recording's two, three times."""
+    projects = pages._projects
+    monkeypatch.setattr(pages, "_projects", lambda tiles, found: projects(tiles * 3, found))
+    page.set_viewport_size(WIDTHS[width])
+    page.goto(ORIGIN)
+    page.evaluate("document.fonts.ready")
+    assert page.locator(".proj.wide a.tile").count() == 6
+    assert page.evaluate(PROBLEMS) == []
+
+
+@pytest.mark.parametrize("width", WIDTHS)
 @pytest.mark.parametrize("down", [False, True])
-def test_the_overview_folded_and_unfolded_lays_out(
+def test_the_overview_and_its_details_lay_out(
     page: Page, healthy: Cluster, down: bool, width: str
 ) -> None:
-    """Everything healthy, and one namespace Down; each as it is served, then with every
-    panel open, then with each of two namespaces' details open."""
+    """Everything healthy, and one namespace Down; each as it is served, then with
+    each of two namespaces' details open."""
     if down:
         healthy.targets[0]["health"] = "down"
     page.set_viewport_size(WIDTHS[width])
@@ -154,8 +168,6 @@ def test_the_overview_folded_and_unfolded_lays_out(
     page.evaluate("document.fonts.ready")
     assert page.locator(".nstiles").first.is_visible()  # the tiles never fold
     assert page.locator(".detail:visible").count() == 0
-    assert page.evaluate(PROBLEMS) == []
-    page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true })")
     assert page.evaluate(PROBLEMS) == []
     for namespace in ("aipostit-prod", "argocd"):
         page.locator(f'a.tile[href="#d-{namespace}"]').click()

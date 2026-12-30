@@ -819,7 +819,9 @@ def _platform(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> list[
         components = [line for line in lines if line["group"] == name]
         marks = [tile["mark"] for tile in namespaces] + components
         if marks:
-            worst = min(marks, key=lambda mark: WORST.index(mark["tone"]))
+            worst = min(  # an alert before a limit that is only near
+                marks, key=lambda m: (WORST.index(m["tone"]), m["word"] == "Near a limit")
+            )
             boxes.append(
                 {
                     "name": name,

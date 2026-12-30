@@ -343,7 +343,7 @@ the Overview's verdict says since when it is out of date, and the tab turns unkn
 answer. Colour marks what needs you: Down and Alert are the only
 loud tones, and a healthy namespace's tile is green. Text has four sizes, 12px the smallest
 (a drawing that shrinks to fit shrinks its own). Up to 760px wide, the
-Overview's tiles are two across, the problems first among the apps' and among the platform's, and a tile's details are one part under another. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
+Overview's tiles are two across, the problems first in each box, and a tile's details are one part under another. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
 the OFL), are served by the app at `/static`, so a page asks nothing of a font CDN.
 
 ## `/api/problems`
