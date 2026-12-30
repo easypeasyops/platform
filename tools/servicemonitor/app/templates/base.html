@@ -33,6 +33,7 @@
   --warn-ink: #7A4A00; --warn-bg: #FDF0DA; --warn-dot: #C07F12; --warn-row: #FFFBF2; --warn-border: #EFD3A2;
   --square-up: #B4D3C5; --square-mark: #FFFFFF; --down-2: #7A140D; --warn-2: #8A4F00;
   --app-ink: #1A418F; --app-bg: #E4EBFA; --platform-ink: #3A4555; --platform-bg: #E3E7ED;
+  --warn-fill: #FFD84D; --down-fill: #F2948B; --fatal-border: #000000;
   --on-bg: #18202C; --on-ink: #FFFFFF;
 }
 @media (prefers-color-scheme: dark) {
@@ -46,6 +47,7 @@
     --warn-ink: #F0BC68; --warn-bg: #33270F; --warn-dot: #E0A03A; --warn-row: #211F1E; --warn-border: #5E4718;
     --square-up: #264037; --square-mark: #0E1420; --down-2: #FF8F84; --warn-2: #F6D29A;
     --app-ink: #A8C4FF; --app-bg: #1C2A48; --platform-ink: #B4BFCF; --platform-bg: #243044;
+    --warn-fill: #6E5200; --down-fill: #8E2822; --fatal-border: #DCE3EE;
     --on-bg: #DCE3EE; --on-ink: #0E1420;
   }
 }
@@ -196,7 +198,7 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
   .needs li { grid-template-columns: auto minmax(0, 1fr) } .needs .kind { display: none } .needs .why { grid-column: 1 / -1 }
 }
 /* The Overview's namespaces: a tile each (PT-394), apps first; only a problem tile is coloured,
-   and every tile says its state in a word, not by its colour alone. */
+   and every tile's state is also a word, hovered or read aloud. */
 /* The Overview's tiles in a box for each Argo CD project (PT-407): the small ones share a row. */
 .projects { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 4px }
 .proj { flex: var(--n) 1 calc(var(--n) * 176px + 14px); min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--head) }
@@ -211,25 +213,21 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 a.tile.down, a.tile.down:hover { border-color: var(--down-dot); background: var(--down-row); box-shadow: inset 3px 0 var(--down-dot) }
 a.tile.warn, a.tile.warn:hover { border-color: var(--warn-dot); background: var(--warn-row); box-shadow: inset 3px 0 var(--warn-dot) }
 a.tile.unknown, a.tile.unknown:hover { border-style: dashed; border-color: var(--border-strong) }
-.thead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px }
-.thead .mono { font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere }
+/* A namespace's tile is its name and a colour, so its colour is a fill (a monitor's says more). */
+.nstiles .mono { font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere }
+.nstiles a.tile.warn, .nslegend .warn { border-color: var(--warn-dot); background: var(--warn-fill) }
+.nstiles a.tile.down, .nslegend .down { border-color: var(--down-dot); background: var(--down-fill) }
+.nstiles a.tile.fatal, .nslegend .fatal { border-color: var(--fatal-border); background: #000000 }
+.nstiles .fatal .mono { color: #FFFFFF }
+.nslegend .unknown { border-style: dashed; border-color: var(--border-strong) }
 a.tile.ok:hover { border-color: var(--link) }
 /* The one whose details are open below. */
 a.tile.picked, a.tile.picked:hover { outline: 2px solid var(--link); outline-offset: 1px }
-.tile .pill.ok { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } /* said, not drawn */
-.facts { display: flex; flex-wrap: wrap; gap: 0 10px }
-.facts span { white-space: nowrap }
-.facts .near { font-weight: 600; color: var(--ink) }
-.tile.down .loud { font-weight: 600; color: var(--down-ink) } .tile.warn .loud { font-weight: 600; color: var(--warn-ink) }
-.facts .error { color: var(--down-ink); white-space: normal }
-.tmem { margin-top: auto; display: flex; align-items: center; gap: 8px; color: var(--muted) }
-.tmem .bar { flex: 1 }
-.tmem .bar span { background: var(--muted) }
 .tile.swatch { display: inline-block; width: 14px; height: 10px; padding: 0; border-radius: 3px; margin-right: 1px }
 @media (max-width: 760px) {
   .nstiles { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .proj { border: 0; background: none } .nstiles { padding-inline: 0 } .owner { padding-inline: 0 }
-  .nstiles li { order: 3 } .nstiles li:has(.down) { order: 0 } .nstiles li:has(.warn) { order: 1 } .nstiles li:has(.unknown) { order: 2 }
+  .nstiles li { order: 4 } .nstiles li:has(.fatal) { order: 0 } .nstiles li:has(.down) { order: 1 } .nstiles li:has(.warn) { order: 2 } .nstiles li:has(.unknown) { order: 3 }
 }
 /* A namespace's details: shown for the tile that was picked (the page's script, or its
    link's target without one), six parts in the same places for every namespace. */

@@ -6,8 +6,8 @@ objective, which the budgets (app/status.py) are counted against.
 The requests are the apps' own `http_requests_total` (the service chart's contract: the SLO
 rules count the same metric), without the routes no user asks for: the kubelet's probes
 (`/healthz`, `/readyz`) and Prometheus's scrape (`/metrics`). The chart's dashboard leaves
-out the same three, the apps' SLOs the probes; a pod that isn't ready shows in its tile's
-pods. A series'
+out the same three, the apps' SLOs the probes; a pod that isn't ready shows in its
+details' pods. A series'
 first sample has nothing before it to count from, so a count can be one short for each pod
 that started in the window. A namespace whose app doesn't export the metric has no row here,
 which the page says as "no request metrics", not as no failures.
