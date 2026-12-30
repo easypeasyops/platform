@@ -1,0 +1,79 @@
+name: Dependency auto-merge (reusable)
+
+# On an app repo's Dependabot PR (PT-422): turns on squash auto-merge when every change in it is
+# low risk, so it merges once the repo's required `ci` passes. scripts/low-risk-update.py, at
+# the caller's platform.lock commit, holds the rule; one comment on the PR says what it found.
+# Other PRs, Renovate's included, and other events skip the job.
+#
+# Auto-merge goes off before each push is checked and on only after, so a check that fails
+# leaves it off. That also undoes an auto-merge a person turned on, when Dependabot pushes
+# again: what they looked at has changed.
+#
+# The repo must require `ci` on main: without a required check, auto-merge doesn't wait. The
+# merge is made with GITHUB_TOKEN, so it starts no workflow on main. Never another token here.
+on:
+  workflow_call:
+
+permissions:
+  contents: write # merge the PR
+  pull-requests: write # turn on its auto-merge, and comment
+
+jobs:
+  auto-merge:
+    name: dependency auto-merge
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PR_URL: ${{ github.event.pull_request.html_url }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash # -eo pipefail
+    steps:
+      - name: Turn off auto-merge until this push is checked
+        run: |
+          on=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')
+          if [[ "$on" == true ]]; then gh pr merge --disable-auto "$PR_URL"; fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the merge commit and main as it was
+          persist-credentials: false
+
+      - name: Which platform (platform.lock on main, so the PR can't pick its own rule)
+        id: platform
+        run: |
+          lock=$(git show HEAD^1:platform.lock | grep -E '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+@[0-9a-f]{40}$' || true)
+          [[ -n "$lock" ]] || { echo "::error::platform.lock names no <org>/<repo>@<sha>"; exit 1; }
+          echo "repository=${lock%@*}" >>"$GITHUB_OUTPUT"
+          echo "sha=${lock#*@}" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.platform.outputs.repository }}
+          ref: ${{ steps.platform.outputs.sha }}
+          path: .platform
+          persist-credentials: false
+
+      - name: Is every change low risk?
+        id: risk
+        env:
+          COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
+        run: |
+          gh api --paginate "$COMMITS" \
+            --jq '.[] | [.author.login // "", .committer.login // "", .commit.verification.verified] | @tsv' >"$RUNNER_TEMP/commits.tsv"
+          .platform/scripts/low-risk-update.py --commits "$RUNNER_TEMP/commits.tsv" >"$RUNNER_TEMP/comment.md"
+          cat "$RUNNER_TEMP/comment.md" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Comment it on the PR
+        run: gh pr comment "$PR_URL" --edit-last --create-if-none --body-file "$RUNNER_TEMP/comment.md"
+
+      - name: Turn on auto-merge
+        if: steps.risk.outputs.merge == 'true'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"

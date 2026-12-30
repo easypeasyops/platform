@@ -4,10 +4,10 @@
     scripts/dependency-diff.py   # from the repo root, on CI's merge commit (fetch-depth: 2)
 
 Reads the lockfiles the change touches, at the merge commit's first parent (main as it was)
-and at the merge commit: every uv.lock (each package, transitive ones included) and every
-.terraform.lock.hcl (each provider). Prints the diff as Markdown, and in a workflow writes
-`added=<n>` to GITHUB_OUTPUT: the packages new to a lockfile, which dependabot-auto-merge.yml
-won't auto-merge.
+and at the merge commit: every uv.lock and Cargo.lock (each package, transitive ones
+included) and every .terraform.lock.hcl (each provider). Prints the diff as Markdown, and in
+a workflow writes `added=<n>` to GITHUB_OUTPUT: the packages new to a lockfile, which
+dependabot-auto-merge.yml won't auto-merge.
 
 Not GitHub's dependency review: that needs the repo's dependency graph turned on.
 """
@@ -42,7 +42,7 @@ def packages(path: str, text: str) -> dict[str, str]:
 
 def lockfiles(base: str) -> list[str]:
     changed = git("diff", "--name-only", base, "HEAD").split()
-    return [p for p in changed if p.endswith(("uv.lock", ".terraform.lock.hcl"))]
+    return [p for p in changed if p.endswith(("uv.lock", "Cargo.lock", ".terraform.lock.hcl"))]
 
 
 def diff(base: str) -> tuple[str, int]:

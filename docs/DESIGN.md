@@ -81,8 +81,9 @@ app-template's `java-template` and `rust-template`.
 | `reusable-image.yml` | Builds the image, scans it with Trivy (HIGH and CRITICAL with a fix available: failing on unfixable ones trains people to ignore the scanner), runs the app's smoke test against it | `context`, `smoke-command` (the image's tag is in `$IMAGE`) |
 | `reusable-kind-e2e.yml` | One app in one environment on the platform its repo pins (`scripts/kind-e2e.sh`): kind with the platform at the caller's `platform.lock` commit (`cluster.sh up`, no backups), the image built from the app's repo, its namespace as the `apps` ApplicationSet makes it, placeholders for the keys its pods read, the chart at the caller's pin with the values files `apps/<app>/envs/<env>.yaml` lists (a database's backups off: there is no bucket). Checks every workload Ready, the front door on each hostname, every metrics target up and the PrometheusRules loaded. About 15 minutes: an app runs it on lock and chart pin PRs, not every PR. A caller that isn't the app (the platform's own CI) names the app's repo and commit, the platform commit and, for an app the platform doesn't deploy, its values files | `app`, `env`, `context`, `chart`; optional `platform-ref`, `app-repository`, `app-ref`, `values-files` |
 | `reusable-sbom-diff.yml` | On a PR that moves an env file's `image.digest`: what changed between the two releases' bills of materials (`scripts/sbom-diff.py`, PT-261), as one comment replaced on each push. It also checks the packages a release adds or changes for a critical CVE with a fix (Trivy) or a licence off `scripts/sbom-policy.yaml`'s allowlist (PT-307); `fail-on` says whether they fail the job. servicemonitor's deploy PRs here call it (`sbom-diff.yml`) | `files` (the env files, one per line), `repository` (the image, when the env files don't name it), `platform-ref`, `fail-on` (`findings`, the default: fails; `nothing`: a report) |
+| `reusable-dependency-auto-merge.yml` | On an app repo's Dependabot PR: turns on squash auto-merge when every change is low risk (below), and says in one comment why it merges itself or what makes it wait (`scripts/low-risk-update.py`, PT-422) | none |
 
-Each takes `run`: with `run: false` the job reports success without doing the work. A
+Each check takes `run`: with `run: false` the job reports success without doing the work. A
 docs-only PR then passes its required checks in seconds; a workflow-level paths filter
 would leave them pending forever. The caller decides what counts as docs-only.
 
@@ -111,6 +112,18 @@ Renovate merges only the chart pins itself. A merge by its token starts the work
 to main starts, and an action bump in a cloud run's workflow would start a paid run with
 nobody watching. So `dependabot-auto-merge.yml` merges the rest with `GITHUB_TOKEN`, whose
 merge starts none, and knows them by their branch, which only `renovate.json5` names.
+
+In an app repo, Dependabot opens the PRs and `reusable-dependency-auto-merge.yml` (PT-422)
+decides, from the files the PR changes. What auto-merges on a green `ci`: a base image's new
+digest under the same tag, a patch update of a package or an action, and, in a `uv.lock`, a
+minor update of a package only the dev groups need. What waits for a person: every other
+minor, which is stricter than here because these are the packages the app runs on, a major, a
+new tag, a package new to a lockfile or to what the app runs on, one from another source, a
+version it can't compare (a pre-release), all of Maven's and any `Cargo.toml` change, and a PR
+with a commit that isn't Dependabot's. Dependabot's `cooldown` holds a release for a week. A
+lock can hold a newer release than the one Dependabot looked up, so the workflow also checks
+the upload times in a `uv.lock`; `Cargo.lock` has none, so crates rely on the cooldown alone.
+Renovate still merges the app repos' `platform.lock` and chart PRs itself.
 
 ## The service chart
 
