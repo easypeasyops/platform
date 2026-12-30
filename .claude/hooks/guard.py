@@ -190,27 +190,44 @@ def pre(payload: dict[str, Any], root: Path) -> dict[str, Any] | None:
     }
 
 
+def _checks(rel: str, root: Path) -> list[tuple[list[str], Path]]:
+    """The commands CI would run on this file, each with the folder of the project it is in."""
+    if rel.endswith(".sh"):
+        return [(["shellcheck", "-x", rel], root)]
+    if not rel.endswith(".py"):
+        return []
+    project, path, typed = root, rel, ("tests/",)
+    if rel.startswith("tools/"):  # each tool is a project of its own, if it is Python
+        _, tool, path = rel.split("/", 2)
+        project, typed = root / "tools" / tool, ("app/", "tests/")
+        if not (project / "pyproject.toml").exists():
+            return []
+    run = ["uv", "run", "--quiet"]
+    checks = [
+        [*run, "ruff", "check", "--output-format=concise", path],
+        [*run, "ruff", "format", "--check", path],
+    ]
+    if path.startswith(typed):  # what CI's typecheck-paths name
+        checks.append([*run, "mypy", path])
+    return [(cmd, project) for cmd in checks]
+
+
 def _lint(rel: str, root: Path) -> str | None:
-    if rel.endswith(".py") and not rel.startswith("tools/"):
-        cmd = ["uv", "run", "--quiet", "ruff", "check", "--output-format=concise", rel]
-    elif rel.endswith(".sh"):
-        cmd = ["shellcheck", "-x", rel]
-    else:
-        return None
-    try:
-        done = subprocess.run(  # noqa: S603 - fixed linters on a path in this repo
-            cmd, cwd=root, capture_output=True, text=True, timeout=30, check=False
-        )
-    except OSError:  # no uv or shellcheck on PATH
-        return None
-    except subprocess.TimeoutExpired:
-        return None
-    report = (done.stdout + done.stderr).strip()
-    return (
-        f"{cmd[0] if cmd[0] != 'uv' else 'ruff'} found:\n{report[:2000]}"
-        if (done.returncode and report)
-        else None
-    )
+    reports = []
+    for cmd, folder in _checks(rel, root):
+        try:
+            done = subprocess.run(  # noqa: S603 - fixed linters on a path in this repo
+                cmd, cwd=folder, capture_output=True, text=True, timeout=30, check=False
+            )
+        except OSError:  # no uv or shellcheck on PATH
+            continue
+        except subprocess.TimeoutExpired:
+            continue
+        report = (done.stdout + done.stderr).strip()
+        if done.returncode and report:
+            name = cmd[3] if cmd[0] == "uv" else cmd[0]
+            reports.append(f"{name} found:\n{report[:2000]}")
+    return "\n".join(reports) or None
 
 
 def post(payload: dict[str, Any], root: Path, lint: bool = True) -> dict[str, Any] | None:
