@@ -1,8 +1,5 @@
 # deploybot runbook
 
-**Not live yet (PT-417):** until `apps/deploybot/envs/ops.yaml` points here, the cluster reads
-hotel_social_posts' copy of these values: change them there.
-
 What deploybot is and why it is shaped this way: `docs/ARCHITECTURE.md`.
 
 ## Use it

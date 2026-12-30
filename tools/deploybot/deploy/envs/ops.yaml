@@ -1,13 +1,10 @@
-# Not live yet (PT-417): until apps/deploybot/envs/ops.yaml points here, the cluster reads
-# hotel_social_posts' copy of this file; change it there.
-#
 # deploybot's one environment, namespace deploybot-ops on the laptop cluster: a tool for
 # links' shortly releases (PT-177), not a stage of them, so no staging. The release it runs:
 # Argo CD deploys whatever is here on main. Set the digest from the release's notes in a PR
 # (docs/RUNBOOK.md, Release it).
 environment: ops
 image:
-  digest: "" # no release from this repo yet (PT-417)
+  digest: "sha256:d804179c6fa928a15b30ae04517a70bc9c1e83f17ec69295326f2a6c2ef904be" # deploybot v0.3.2
 config:
   app: shortly # /shortly, links' workflows and apps/shortly/deploy/envs/
   githubRepository: easypeasyops/links
