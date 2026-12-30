@@ -1179,25 +1179,29 @@ spec:
   metrics:
     # Too little traffic proves nothing: fail rather than pass a canary nobody used.
     # (`or vector(0)`: no series at all is 0 req/s, a clear failure, not a query error.)
-    # One miss is allowed: the first measurement can land before Prometheus has scraped the
-    # new pod twice (service discovery lags), which reads as 0 req/s.
+    # Until Prometheus has scraped a canary pod twice in the last minute (service discovery
+    # lags; it has just restarted) there is no answer, an error that is retried, not 0 req/s.
+    # One miss is allowed: the first requests can land between two scrapes.
     - name: traffic
       initialDelay: 60s
       interval: 30s
       count: 4
       failureLimit: 1
+      consecutiveErrorLimit: 12
       successCondition: result[0] >= 0.5
       provider:
         prometheus:
           address: http://kps-prometheus.monitoring.svc:9090
           query: |
-            sum(rate(http_requests_total{namespace="shortly-prod", rollouts_pod_template_hash="{{args.canary-hash}}", route!~"/healthz|/readyz"}[1m])) or vector(0)
+            (sum(rate(http_requests_total{namespace="shortly-prod", rollouts_pod_template_hash="{{args.canary-hash}}", route!~"/healthz|/readyz"}[1m])) or vector(0))
+            and on() (max(count_over_time(up{namespace="shortly-prod", rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])) >= 2)
     # Server errors, including 503 from load shedding: what the availability SLOs count.
     - name: error-ratio
       initialDelay: 60s
       interval: 30s
       count: 4
       failureLimit: 0
+      consecutiveErrorLimit: 12
       successCondition: result[0] <= 0.01
       provider:
         prometheus:
@@ -1206,13 +1210,14 @@ spec:
             (sum(rate(http_requests_total{namespace="shortly-prod", rollouts_pod_template_hash="{{args.canary-hash}}", route!~"/healthz|/readyz", status=~"5.."}[1m])) or vector(0))
             /
             sum(rate(http_requests_total{namespace="shortly-prod", rollouts_pod_template_hash="{{args.canary-hash}}", route!~"/healthz|/readyz"}[1m]))
-    # Not a check: the traffic the checks above judge. Lasts as long as the step's analysis.
+    # Not a check: the traffic the checks above judge. Outlasts them by the
+    # outage they may wait out, so it sets how long the step takes.
     - name: synthetic-traffic
       provider:
         job:
           spec:
             backoffLimit: 0
-            activeDeadlineSeconds: 280
+            activeDeadlineSeconds: 400
             template:
               metadata:
                 labels:
@@ -1234,7 +1239,7 @@ spec:
                       - { name: BASE_URL, value: "http://front-door.envoy-gateway-system.svc" }
                       - { name: HOST, value: "sho.rt.localhost" }
                       - { name: RATE, value: "20" }
-                      - { name: DURATION, value: "160s" }
+                      - { name: DURATION, value: "280s" }
                     resources:
                       requests: { cpu: 50m, memory: 64Mi }
                       limits: { memory: 256Mi }
@@ -1255,6 +1260,7 @@ spec:
       interval: 30s
       count: 4
       failureLimit: 1
+      consecutiveErrorLimit: 12
       successCondition: result[0] <= 0.25
       provider:
         prometheus:

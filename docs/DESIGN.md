@@ -283,6 +283,9 @@ the Gateway's traffic in turn, and moves on only if analysis passes.
 - **Synthetic traffic:** a k6 Job runs beside each analysis step, through the Gateway, with
   the app's script. Part of the analysis, so every canary gets it, whoever started it. A
   prod with real users turns it off.
+- **Prometheus may restart meanwhile.** A query without an answer is retried for as long as
+  the checks themselves take (`count` x `interval`, 120 s), and the k6 Job runs that much
+  longer, so a step takes 280 s. Away for longer, and the canary aborts, unjudged (PT-414).
 - **No monitoring, no analysis.** Without the ServiceMonitor kind in Helm's API list, the
   chart renders plain pauses (`canary.pauseWithoutAnalysis`), so it installs on a cluster
   without Prometheus. Under Argo CD that list is the application controller's, which can

@@ -16,6 +16,12 @@ upgrades. A database with one instance renders as before. The operator refuses a
 changes both `imageName` and PostgreSQL parameters while this is set; the chart sets no
 PostgreSQL parameters. Nothing for an app to change.
 
+A canary waits out a Prometheus restart of up to `canary.analysis.count` x `interval` (120 s by
+default; `interval` in seconds) instead of aborting after about 40 s (`consecutiveErrorLimit`,
+PT-414). The synthetic traffic lasts as much longer, so each canary step takes 280 s, not 160 s.
+A canary that answers 5xx is still aborted by its first bad measurement. One that Prometheus
+never scrapes now ends in `Error`, not `Failed`. Nothing for an app to change.
+
 ## 1.15.0
 
 `database.cluster.backup.sidecarCpu` sets the CPU a database's backup sidecar requests (PT-348).

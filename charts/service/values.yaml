@@ -212,7 +212,10 @@ canary:
     prometheusUrl: http://kps-prometheus.monitoring.svc:9090
     initialDelay: 60s # let Prometheus discover and scrape the new pods twice first
     interval: 30s
-    count: 4 # measurements per step, so a step lasts initialDelay + count x interval
+    # Measurements per step. With interval in seconds, the checks wait out a Prometheus that
+    # is away for up to count x interval, and the synthetic traffic lasts that much longer:
+    # a step with it takes 280 s.
+    count: 4
     # Judged on the CANARY's pods only (label rollouts_pod_template_hash), over [1m].
     minRequestRate: 0.5 # req/s: below this there's too little traffic to judge: fail
     maxErrorRatio: 0.01 # 5xx share of all non-probe requests; one bad measurement aborts
