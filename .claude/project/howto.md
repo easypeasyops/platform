@@ -5,7 +5,8 @@ loads it after `platform.yaml`, so `<space>` and `<context>` mean the same here.
 
 ## The apps and guides
 
-The apps are shortly, links, aipostit and rust-hello (each in its own repo). The guides
+The apps are the folders in `apps/`; an env file's `repoURL` names the app's repo where it
+has its own. The guides
 include Add a secret, Add a database, Add an SLO and its alerts, Add a CronJob, Send an
 app's alerts to Slack, Ship a release as a canary and Remove an app.
 
