@@ -145,6 +145,11 @@ alerts:
     class: propose
     reason: Why the last run didn't complete is in its Job, if kept; a run by hand is a hand-run command that causes an outage
 
+  # Node memory
+  KubeAPIServerGarbageCollecting:
+    class: propose
+    reason: Raising the API server's memory cap is a hand-run command on the node; ticket only
+
   # External Secrets alerts
   ExternalSecretNotSyncing:
     class: propose

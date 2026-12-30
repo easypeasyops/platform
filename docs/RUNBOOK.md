@@ -68,46 +68,6 @@ later one) and is Synced and Healthy, and otherwise prints the ones that aren't 
 (read only; `KUBE_CONTEXT` picks the cluster). For an app environment's deploy, its pods
 and its chart, `scripts/app-status.sh <app>-<env>`.
 
-**Node memory.** Docker Desktop's 12 GB setting gives the node 11902Mi (10 GB until PT-121,
-when the platform no longer fitted), and the node needs about 3 GiB of it free. The danger is swap, not running out: the VM swaps to a file on the
-disk that holds etcd's data, so a burst (several syncs in a row, `cluster.sh up`, a local test
-run) that reads swapped-out memory back stalls etcd, and kube-scheduler and
-kube-controller-manager lose their leases and restart. On 2026-11-18 that happened with 2.2
-GiB still available, at 13–17 MB/s of swap-in (PT-104). Signs: `docker exec
-shortly-control-plane vmstat 1 5` (the `si` column, KiB/s) and `cat /proc/pressure/io` in the
-node. What the cluster holds, by namespace: `sum by (namespace) (max by
-(namespace,pod,container) (container_memory_rss{container!=""}))` in Prometheus (the `max`
-drops restarted containers' leftover series). Cut first what nothing needs: an app that only
-proved a template (java-hello, PT-104), a sidecar that does a one-off job. Changing Docker
-Desktop's memory restarts the VM and the whole cluster with it. The Go processes hold far
-more than their live heap unless capped: Argo CD's controller has `GOMEMLIMIT=768MiB`
-(`deploy/kind/argocd-values.yaml`), Grafana `256MiB`
-(`deploy/kind/monitoring-values.yaml`). The biggest holder is the API server, so
-`deploy/kind/cluster.yaml` caps its Go heap with
-`GOMEMLIMIT=1536MiB` (uncapped, it held 1.8 GiB for a 0.8 GiB live heap). Too tight a cap costs
-CPU instead: at 1280MiB, kube-prometheus-stack 96's CRDs took it over the cap on 2026-12-28, and
-collecting garbage held it at 4.5 cores, not 0.4, until the cap was raised. Sign:
-`rate(go_gc_duration_seconds_count{job="apiserver"}[3m])` above 1, with few requests. The cap
-applies when the cluster is created. To give an older cluster the same, let the kubelet restart the API server from its
-edited manifest (the API is away for under a minute):
-`docker exec shortly-control-plane sed -i '/^    image: registry.k8s.io\/kube-apiserver/i\    env:\n    - name: GOMEMLIMIT\n      value: 1536MiB' /etc/kubernetes/manifests/kube-apiserver.yaml`
-(where it has a cap already, change its value there).
-How free the node is: `docker exec shortly-control-plane free -m` (`available`).
-
-`tests/test_memory_budget.py` (PT-107, PT-121) renders what the platform installs, as the CPU
-budget test does, and fails a PR when the platform's summed memory requests pass what the node
-leaves it with 3 GiB free, or its summed limits pass 120% of the node (14282Mi). The requests
-budget is derived from the node: 11902 - 3072 free - 2129 kind's own pods' peak (since the API
-server's GOMEMLIMIT, metrics-server left out) - 1280 the apps' 7-day peak = 5421Mi. On
-2026-11-19 the platform requested 5264Mi and peaked at 4875Mi (7 days). Each component's figure
-is in the failure message. A request is the component's median working set over 2 days plus
-10%, rounded up to 8Mi: the requests then add up to about the platform's real peak, where each
-container's own peak, summed, would count spikes that never coincide. The median, from
-Prometheus: `max by (namespace,container) (quantile_over_time(0.5,
-container_memory_working_set_bytes{container!=""}[2d]))`. To stay inside the budget, don't raise
-it: size the new request that way, or lower another to make room. A new peak for kind's own pods
-or the apps, or another VM size, changes the test's constants, each measured as the test says.
-
 **The CI node's CPU budget.** An app's kind e2e (links' "kind e2e (platform)") runs the
 whole platform and the app on one GitHub runner: 4000m CPU allocatable. The scheduler places
 a pod only where its CPU *request* fits, and prod's canary needs room for 2 old and 2 new
@@ -139,6 +99,53 @@ Argo CD installs the platform from `deploy/argocd/platform/` in sync waves:
 
 On a fresh cluster the waves overlap: a child that has never synced doesn't hold its wave,
 and what orders them is each child's sync retry (every 5 s, doubling to 30 s).
+
+### Node memory
+
+Docker Desktop's 12 GB setting gives the node 11902Mi (10 GB until PT-121,
+when the platform no longer fitted), and the node needs about 3 GiB of it free. The danger is swap, not running out: the VM swaps to a file on the
+disk that holds etcd's data, so a burst (several syncs in a row, `cluster.sh up`, a local test
+run) that reads swapped-out memory back stalls etcd, and kube-scheduler and
+kube-controller-manager lose their leases and restart. On 2026-11-18 that happened with 2.2
+GiB still available, at 13–17 MB/s of swap-in (PT-104). Signs: `docker exec
+shortly-control-plane vmstat 1 5` (the `si` column, KiB/s) and `cat /proc/pressure/io` in the
+node. What the cluster holds, by namespace: `sum by (namespace) (max by
+(namespace,pod,container) (container_memory_rss{container!=""}))` in Prometheus (the `max`
+drops restarted containers' leftover series). Cut first what nothing needs: an app that only
+proved a template (java-hello, PT-104), a sidecar that does a one-off job. Changing Docker
+Desktop's memory restarts the VM and the whole cluster with it. The Go processes hold far
+more than their live heap unless capped: Argo CD's controller has `GOMEMLIMIT=768MiB`
+(`deploy/kind/argocd-values.yaml`), Grafana `256MiB`
+(`deploy/kind/monitoring-values.yaml`). The biggest holder is the API server, so
+`deploy/kind/cluster.yaml` caps its Go heap with
+`GOMEMLIMIT=1536MiB` (uncapped, it held 1.8 GiB for a 0.8 GiB live heap). Too tight a cap costs
+CPU instead: at 1280MiB, kube-prometheus-stack 96's CRDs took it over the cap on 2026-12-28, and
+collecting garbage held it at 4.5 cores, not 0.4, until the cap was raised. Sign:
+`rate(go_gc_duration_seconds_count{job="apiserver"}[3m])` above 1, with few requests;
+`KubeAPIServerGarbageCollecting` (below) fires on it. The cap
+applies when the cluster is created. To give an older cluster the same, let the kubelet restart the API server from its
+edited manifest (the API is away for under a minute):
+`docker exec shortly-control-plane sed -i '/^    image: registry.k8s.io\/kube-apiserver/i\    env:\n    - name: GOMEMLIMIT\n      value: 1536MiB' /etc/kubernetes/manifests/kube-apiserver.yaml`
+(where it has a cap already, change its value there).
+How free the node is: `docker exec shortly-control-plane free -m` (`available`).
+
+`tests/test_memory_budget.py` (PT-107, PT-121) renders what the platform installs, as the CPU
+budget test does, and fails a PR when the platform's summed memory requests pass what the node
+leaves it with 3 GiB free, or its summed limits pass 120% of the node (14282Mi). The requests
+budget is derived from the node: 11902 - 3072 free - 2129 kind's own pods' peak (since the API
+server's GOMEMLIMIT, metrics-server left out) - 1280 the apps' 7-day peak = 5421Mi. On
+2026-11-19 the platform requested 5264Mi and peaked at 4875Mi (7 days). Each component's figure
+is in the failure message. A request is the component's median working set over 2 days plus
+10%, rounded up to 8Mi: the requests then add up to about the platform's real peak, where each
+container's own peak, summed, would count spikes that never coincide. The median, from
+Prometheus: `max by (namespace,container) (quantile_over_time(0.5,
+container_memory_working_set_bytes{container!=""}[2d]))`. To stay inside the budget, don't raise
+it: size the new request that way, or lower another to make room. A new peak for kind's own pods
+or the apps, or another VM size, changes the test's constants, each measured as the test says.
+
+| Alert | Means | First look |
+| --- | --- | --- |
+| `KubeAPIServerGarbageCollecting` (warning, #platform-alerts) | The API server has collected garbage more than once a second for 3 minutes (normal: under 0.9): its memory cap is probably too close to its live heap, and the node's CPU goes on staying under it. Everything that asks the API server gets slow. A laptop sleep doesn't hold it back: a sleep can't raise the rate | Its live heap, `min_over_time(go_memstats_heap_alloc_bytes{job="apiserver"}[30m])`, against the cap, `go_gc_gomemlimit_bytes{job="apiserver"}`. Near it: raise the cap with the command above, by hand, and in `deploy/kind/cluster.yaml`. What grew: a merge that added CRDs, or a client listing everything |
 
 ### Another run holds the lock
 

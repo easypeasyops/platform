@@ -205,3 +205,42 @@ tests:
       - eval_time: 193h
         alertname: ChaosDrillMissed
         exp_alerts: []
+
+  # PT-388: 4 collections a second, the API server at its memory cap on 2026-12-28. Pending
+  # for 3 minutes, then a warning with no namespace, so the platform's route takes it.
+  - name: an API server collecting garbage all the time warns
+    interval: 15s
+    input_series:
+      - series: 'go_gc_duration_seconds_count{job="apiserver",namespace="default",service="kubernetes",endpoint="https",instance="172.19.0.5:6443"}'
+        values: '0+60x40'
+    promql_expr_test:
+      - expr: ALERTS{alertname="KubeAPIServerGarbageCollecting"}
+        eval_time: 2m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="KubeAPIServerGarbageCollecting", alertstate="pending", severity="warning"}', value: 1}
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KubeAPIServerGarbageCollecting
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: KubeAPIServerGarbageCollecting
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: The API server is busy collecting garbage
+              description: "The API server collects garbage 4.0 times a second (normal: under 0.9). Its memory cap is probably too close to what it holds, and it spends the node's CPU staying under it."
+              runbook_url: docs/RUNBOOK.md#node-memory
+  # 0.15 a second, a normal rate under the old 1280 MiB cap: not even pending.
+  - name: an API server collecting garbage now and then is quiet
+    interval: 15s
+    input_series:
+      - series: 'go_gc_duration_seconds_count{job="apiserver",namespace="default",service="kubernetes",endpoint="https",instance="172.19.0.5:6443"}'
+        values: '0+2.25x80'
+    promql_expr_test:
+      - expr: ALERTS{alertname="KubeAPIServerGarbageCollecting"}
+        eval_time: 15m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: KubeAPIServerGarbageCollecting
+        exp_alerts: []
