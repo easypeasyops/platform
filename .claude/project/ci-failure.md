@@ -22,10 +22,9 @@ apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
 
 ## Known causes
 
-- **Real:** #274 (a test's namespace set), #430 (check-apps wanted a front-door probe). The
-  cloud runs' "The canary drill" step: `helm upgrade` refused with a field conflict with
-  `rollouts-controller` on `oncall-drill-stable`, after #931; #943 (PT-304) applies the
-  drill's releases client-side.
+- **Real:** the cloud runs' "The canary drill" step: `helm upgrade` refused with a field
+  conflict with `rollouts-controller` on `oncall-drill-stable`. #943 fixed it (the drill's
+  releases apply client-side): check that the run includes it.
 - **Flaky:** links' `GitOps: analysis runs for the canary: ''`, the drill's cleanup Job
   stuck Pending, an admission refusal reported by the other Kyverno policy.
 - **Infra:** a kind job's `failed to load image` into the node, then `No such container:
@@ -41,8 +40,6 @@ apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
   "aipostit's SLO rules match their spec" fails when the platform's generator changed:
   regenerate at the lock's commit (`/platform-lock-move`). A pin that must move is
   `/platform-lock-move`.
-- **Already fixed:** PT-158's three red EKS runs had two of these: PT-236's `/openapi/v2`
-  retry and PT-241's suspended oncall-drill.
 
 ## The owner's calls
 

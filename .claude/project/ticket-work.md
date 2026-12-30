@@ -15,8 +15,9 @@ expand, migrate, contract).
 
 ## Before the change
 
-Read `docs/DESIGN.md` and `docs/RUNBOOK.md` for the part you touch. A test to write RED then
-GREEN goes to the `platform-test-writer` agent (it edits only the tests).
+Read `docs/DESIGN.md` and `docs/RUNBOOK.md` for the part you touch. Write a small RED then
+GREEN test yourself; hand the `platform-test-writer` agent (it edits only the tests) one
+that needs its own long look at the code.
 
 A GIF for a wiki page: record it with Claude in Chrome's GIF recording; if Chrome isn't
 reachable, headless Playwright's `record_video_dir`, then ffmpeg (crop, `palettegen`,

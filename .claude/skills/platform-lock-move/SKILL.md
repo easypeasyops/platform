@@ -26,12 +26,9 @@ apps=$(gh repo list <org> --no-archived -L 200 --json name -q '.[].name' |
   while read -r r; do gh api "repos/<org>/$r/contents/platform.lock" --silent && echo "$r"; done)
 ```
 
-Renovate moves each lock weekly and merges it once green, except:
-
-| App repo | Who moves it | Who merges |
-|---|---|---|
-| hotel_social_posts | Renovate, early Monday | GitHub squash auto-merge, once green |
-| links | Renovate, weekly (Claude by hand when links has no Dependency Dashboard) | GitHub squash auto-merge, once `ci` is green |
+Renovate moves each lock weekly (hotel_social_posts early Monday), and GitHub squash
+auto-merges it once green. The one exception: when links has no Dependency Dashboard, move
+its lock by hand (section 3).
 
 Every app's lock PR auto-merges once green (the owner, 2026-12-09); a new app gets it from
 app-template. Each has a Dependency Dashboard (rust-hello's since 2026-12). Renovate's PR
