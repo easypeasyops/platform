@@ -16,7 +16,9 @@
 # that fails and says which; a version that was tagged is never re-tagged (the fix is a new
 # patch). Each line it prints is a step that finished.
 set -Eeuo pipefail
-trap 'echo "STOPPED: line $LINENO failed" >&2' ERR
+# Not in a $(...): the trap runs there even for a failure that an `if` or `||` handles, such as a
+# rollout check that is tried again. One that isn't handled fails its line out here too.
+trap '[ "$BASH_SUBSHELL" -gt 0 ] || echo "STOPPED: line $LINENO failed" >&2' ERR
 
 V=${1:?version, such as 0.22.1}
 NOTES=${2:?notes file}
