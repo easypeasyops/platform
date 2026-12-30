@@ -833,9 +833,11 @@ kubectl -n monitoring logs -l app.kubernetes.io/name=staging-status   # what it 
 gh api repos/easypeasyops/platform/commits/<sha>/statuses --jq '.[] | .context + " " + .state'
 ```
 
-It is on where `components.stagingStatus` is. `cluster.sh up` turns it on where the store has
-the App's key, which a person loads first, and again after a rebuild: until then `up` leaves
-the poster off without saying so, and prod chart pins wait.
+It is on where `components.stagingStatus` is: `cluster.sh up` turns it on where the store has
+the App's key. On a Mac, `up` copies the key from Keychain into a store that has none, so a
+rebuilt cluster posts again with no step by hand (PT-402). Where neither has it (Linux, a
+cloud), prod chart pins wait, and `up` ends with a line that starts `staging status poster:
+off`. To load it by hand, then run `scripts/cluster.sh up` to turn the poster on:
 
 ```bash
 scripts/load-staging-status-key.sh               # from Keychain; prints no value
@@ -929,7 +931,7 @@ When the status is missing:
   (`scripts/app-status.sh <app>-staging`); prod waits.
 - **Staging is Healthy but nothing posted:** the poster is off or can't post.
   `kubectl -n monitoring get cronjob staging-status` finds none where the store never got the
-  App's key; its log says why a run didn't post (Staging's deploy status, above). Then rerun
+  App's key (`cluster.sh up` said so in its last lines); its log says why a run didn't post (Staging's deploy status, above). Then rerun
   the PR's `apps` job.
 - **A Renovate prod PR, opened as soon as staging's pin merged:** red by design until
   staging is Healthy and the poster posts (up to 5 minutes, while the laptop is awake). Rerun
@@ -1996,7 +1998,7 @@ The source of every platform secret is a Secret in namespace `secret-store`
 | `grafana-github-login` | The same, `scripts/load-github-login.sh grafana` | `monitoring`, only with `components.githubLogin` |
 | `grafana-github-app` | `cluster.sh up`, from Keychain (`scripts/load-grafana-github-app.sh`; GitHub in Grafana, above) | `monitoring` (Grafana's GitHub data source: the App's ID, its installation's ID and its private key), only with `components.grafanaGithub` |
 | `alertmanager-slack` | `cluster.sh up`, from Keychain (`scripts/load-slack.sh`; Slack alerts, above) | `monitoring` |
-| `staging-status` | `scripts/load-staging-status-key.sh`, from Keychain or the App's `.pem` (Staging's deploy status, above) | `monitoring` (`staging-status-key`, which no pod mounts: External Secrets makes the token with it), only with `components.stagingStatus` |
+| `staging-status` | `cluster.sh create`, from Keychain (`scripts/load-staging-status-key.sh keychain`), or that script by hand from the App's `.pem` (Staging's deploy status, above) | `monitoring` (`staging-status-key`, which no pod mounts: External Secrets makes the token with it), only with `components.stagingStatus` |
 | `<app>` | `new-app.py staging <app> --env-file <dotenv file>`, once its platform PR (which adds the app's store) has merged; without `--env-file`, its last line gives the `scripts/load-app-env.sh <app> <dotenv file>` to run. Either saves the keys in Keychain too; after a rebuild, `cluster.sh up` copies them back from there. Without Keychain (Linux), run `load-app-env.sh` again after every rebuild | The app's namespaces, as `<release>-env`, through the app's own store |
 
 **Rotate a generated secret** (it leaked). Its source is immutable, so deleting it is the
