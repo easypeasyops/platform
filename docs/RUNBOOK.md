@@ -2207,7 +2207,7 @@ a day it was still scraped.
 - **More metrics, on purpose:** its team raises `monitoring.sampleLimit` in the app's
   `values.yaml` (service chart 1.16.0 or later). A series costs Prometheus about 10 KiB, for
   each pod that has it, and it had about 400 MiB to spare at its peak (2026-12-29): above
-  about 5000, check `container_memory_working_set_bytes` against its 1536Mi limit first.
+  about 4000, check `container_memory_working_set_bytes` against its 1536Mi limit first.
 
 **What the limit doesn't stop:** a label whose values change at every scrape. Each scrape stays
 under the limit, but the old series stay in Prometheus's memory for 2 to 3 hours

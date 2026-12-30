@@ -150,6 +150,11 @@ alerts:
     class: propose
     reason: Raising the API server's memory cap is a hand-run command on the node; ticket only
 
+  # App scrape alerts
+  AppScrapeOverSampleLimit:
+    class: propose
+    reason: The app's metrics; the fix (drop the label, or raise its limit) is in the app's repo
+
   # External Secrets alerts
   ExternalSecretNotSyncing:
     class: propose
