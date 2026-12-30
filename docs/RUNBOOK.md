@@ -1285,7 +1285,7 @@ check, `test_platform_config.py` and `test_bootstrap_check.py`.
   block the merge, but read it: `still names <org> after adopting as made-up-<run id>` with the
   file and line is a name an adopter would have to find by hand. Read it from
   `platform.yaml` (or the chart's `org`/`repoURL`). Only these may keep it: docs and
-  `*.md`, tests and fixtures, `apps/`, `tools/servicemonitor/`, `expiries.yaml`, the
+  `*.md`, tests and fixtures, `apps/`, `tools/servicemonitor/`, `tools/deploybot/`, `expiries.yaml`, the
   provenance canary and the label domain `<org>.github.io` (the script's comment says why).
 - **Weekly** (Thursdays at 03:43 in Los Angeles, 04:43 in summer; the cron is 11:43 UTC) and
   by hand (`gh workflow run adopter-e2e.yml`), the platform then comes up on the runner's kind

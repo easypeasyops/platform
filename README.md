@@ -8,11 +8,9 @@ its own code, values and the release each environment runs; this repo owns every
 ## Status
 
 Apps run on the platform each in its own namespaces and from its own repo's values:
-shortly ([easypeasyops/links](https://github.com/easypeasyops/links)); deploybot, shortly's
-`/shortly` Slack command
-([easypeasyops/hotel_social_posts](https://github.com/easypeasyops/hotel_social_posts));
-and the platform's own dbcanary and servicemonitor. aipostit and
-rust-hello ([easypeasyops/rust-hello](https://github.com/easypeasyops/rust-hello)) were taken
+shortly ([easypeasyops/links](https://github.com/easypeasyops/links)); and the
+platform's own deploybot (shortly's `/shortly` Slack command), dbcanary and servicemonitor.
+aipostit and rust-hello ([easypeasyops/rust-hello](https://github.com/easypeasyops/rust-hello)) were taken
 off the platform, their code kept in their repos. The first app started from
 [app-template](https://github.com/easypeasyops/app-template), java-hello, went from an empty
 repo to staging in 17 minutes and to prod 7 minutes later (PT-48); it was removed to give the

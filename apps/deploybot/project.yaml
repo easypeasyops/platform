@@ -1,7 +1,7 @@
-# deploybot's Argo CD project (hotel_social_posts apps/deploybot): the /shortly Slack command,
+# deploybot's Argo CD project (tools/deploybot in this repo): the /shortly Slack command,
 # a tool for links' shortly releases (PT-177). Least privilege, as an app's: the platform's
-# service chart, its repo's values (apps/deploybot/deploy/) and the platform's repo (the
-# namespace's baseline), its one namespace and that namespace itself.
+# service chart and this repo (its values and the namespace's baseline), its one
+# namespace and that namespace itself.
 
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -12,7 +12,6 @@ spec:
   description: deploybot's environment (apps/deploybot/envs)
   sourceRepos:
     - oci://ghcr.io/easypeasyops/charts/service
-    - https://github.com/easypeasyops/hotel_social_posts.git
     - https://github.com/easypeasyops/platform.git
   destinations:
     # One environment: it serves shortly's staging and prod releases, it isn't staged itself.

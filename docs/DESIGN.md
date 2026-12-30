@@ -362,8 +362,7 @@ admission policies.
   (`tests/test_release_workflows.py`).
 
 `tools/deploybot/` (PT-417) is the Slack bot behind `/shortly`, which starts links' release
-workflows (its `docs/ARCHITECTURE.md`). It came from hotel_social_posts, and the cluster runs
-that repo's copy until `apps/deploybot/envs/ops.yaml` points here.
+workflows (its `docs/ARCHITECTURE.md`).
 
 `tools/dbcanary/` (PT-106) is a tool with no code: only its `deploy/` values. It is a
 database the platform owns, so backups are proven without waiting for an app to need one.
