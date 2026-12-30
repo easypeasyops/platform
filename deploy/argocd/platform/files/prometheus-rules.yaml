@@ -76,8 +76,8 @@ groups:
     rules:
       # The API server's memory cap (GOMEMLIMIT, deploy/kind/cluster.yaml) is too close to its
       # live heap: Go collects garbage all the time instead of going over it (PT-388). On
-      # 2026-12-28 it ran up to 4.3 collections a second on 4.7 cores; in the 14 days around
-      # that the rate was otherwise under 0.8, wakes and cold starts included. 3 minutes: that
+      # 2026-12-28 it ran up to 4.3 collections a second on 4.7 cores; in the 11 days around
+      # that the rate was otherwise under 0.9, wakes and cold starts included. 3 minutes: that
       # night's rate dipped to 1 after three and a half, and this fires before the dip.
       # max() drops the labels: the series' namespace is `default`, which no route sends
       # anywhere, and its instance changes when the node restarts.
@@ -91,7 +91,7 @@ groups:
           severity: warning
         annotations:
           summary: The API server is busy collecting garbage
-          description: "The API server collects garbage {{ printf \"%.1f\" $value }} times a second (normal: under 0.8). Its memory cap is probably too close to what it holds, and it spends the node's CPU staying under it."
+          description: "The API server collects garbage {{ printf \"%.1f\" $value }} times a second (normal: under 0.9). Its memory cap is probably too close to what it holds, and it spends the node's CPU staying under it."
           runbook_url: docs/RUNBOOK.md#node-memory
   - name: platform-sleep
     rules:

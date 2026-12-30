@@ -145,7 +145,7 @@ or the apps, or another VM size, changes the test's constants, each measured as 
 
 | Alert | Means | First look |
 | --- | --- | --- |
-| `KubeAPIServerGarbageCollecting` (warning, #platform-alerts) | The API server has collected garbage more than once a second for 3 minutes (normal: under 0.8): its memory cap is probably too close to its live heap, and the node's CPU goes on staying under it. Everything that asks the API server gets slow. A laptop sleep doesn't hold it back: a sleep can't raise the rate | Its live heap, `min_over_time(go_memstats_heap_alloc_bytes{job="apiserver"}[30m])`, against the cap, `go_gc_gomemlimit_bytes{job="apiserver"}`. Near it: raise the cap with the command above, by hand, and in `deploy/kind/cluster.yaml`. What grew: a merge that added CRDs, or a client listing everything |
+| `KubeAPIServerGarbageCollecting` (warning, #platform-alerts) | The API server has collected garbage more than once a second for 3 minutes (normal: under 0.9): its memory cap is probably too close to its live heap, and the node's CPU goes on staying under it. Everything that asks the API server gets slow. A laptop sleep doesn't hold it back: a sleep can't raise the rate | Its live heap, `min_over_time(go_memstats_heap_alloc_bytes{job="apiserver"}[30m])`, against the cap, `go_gc_gomemlimit_bytes{job="apiserver"}`. Near it: raise the cap with the command above, by hand, and in `deploy/kind/cluster.yaml`. What grew: a merge that added CRDs, or a client listing everything |
 
 ### Another run holds the lock
 
