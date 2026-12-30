@@ -14,7 +14,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import components, cronjobs, history, monitors, profile, status
+from app import components, cronjobs, history, monitors, pages, profile, status
 from app.containers import HOUR, MEMORY, OOM, RESTARTS, UPTIME
 from app.main import app
 from tests import test_status
@@ -96,12 +96,27 @@ def cluster(monkeypatch: pytest.MonkeyPatch) -> Iterator[Cluster]:
     yield cluster
 
 
-def lines() -> list[str]:
-    """Each component's line, as it reads: no tags. Only grouped by component (PT-420)."""
-    response = TestClient(app).get("/?group=component")
+def lines(url: str = "/") -> list[str]:
+    """Each component's details (PT-421), as one line: its name, state, targets, dashboard,
+    monitors not found, signal and firing alerts, or that these are unknown."""
+    response = TestClient(app).get(url)
     assert response.status_code == 200
-    found = re.findall(r'<div class="component">(.*?)</div>', response.text, re.S)
-    return [" ".join(html.unescape(re.sub(r"<.*?>", " ", line)).split()) for line in found]
+    found = []
+    for detail in re.findall(r'<section class="detail component.*?</section>', response.text, re.S):
+        head, now, alerts, monitors = re.split(r'<div class="part">', detail)
+        said = [
+            *re.findall(r"<h3.*?</h3>|<span class=\"pill.*?</span>", head),
+            *re.findall(r'<h4>Monitors <span class="sub">(.*?)</span>', monitors),
+            *re.findall(r">Dashboard</a>", head),
+            *re.findall(r'<p class="error">.*?</p>', monitors),
+            *re.findall(r'<p class="(?:signal|error)">.*?</p>', now),
+            *re.findall(r'<a class="alert".*?</a>', alerts),
+        ]
+        if '<span class="sub">unknown</span>' in alerts:
+            said.append("alerts unknown")
+        text = " ".join(re.sub(r"^>|<.*?>", " ", part) for part in said)
+        found.append(" ".join(html.unescape(text).split()))
+    return found
 
 
 def line(name: str) -> str:
@@ -113,9 +128,40 @@ def test_a_line_per_component_from_the_recording() -> None:
     assert lines() == NINE
 
 
-@pytest.mark.parametrize("group", ["", "status", "environment", "project"])
-def test_the_lines_show_only_grouped_by_component(group: str) -> None:
-    assert 'class="component"' not in TestClient(app).get(f"/?group={group}").text
+@pytest.mark.parametrize("group", pages.GROUP_BY)
+def test_every_component_has_its_details_whatever_the_tiles_are_grouped_by(group: str) -> None:
+    assert lines(f"/?group={group}") == NINE
+
+
+def test_a_component_s_box_has_its_name_state_and_tiles_and_nothing_else() -> None:
+    text = TestClient(app).get("/?group=component").text
+    found = {}
+    for box in re.findall(r'<section class="proj.*?</section>', text, re.S):
+        said = " ".join(html.unescape(re.sub(r"<.*?>", " ", box)).split())
+        found[re.findall(r'aria-label="(.*?)"', box)[0]] = said
+    assert found["Front door"] == "Front door Healthy envoy-gateway-system , Healthy"
+    # Two components in one box, each with its own state.
+    assert found["Monitoring and logs"].startswith(
+        "Monitoring and logs Alert 4 namespaces Prometheus stack Alert Grafana Healthy "
+    )
+
+
+def test_a_component_s_name_opens_its_details_from_its_box_and_from_what_needs_you() -> None:
+    text = TestClient(app).get("/?group=component").text
+    assert '<a class="opens" href="#c-front-door">Front door</a>' in text
+    assert 'id="c-front-door"' in text
+    needs = text.split('<ul class="needs">')[1].split("</ul>")[0]
+    assert '<a href="#c-prometheus-stack">Prometheus stack</a>' in needs
+    assert '<a class="mono" href="#d-monitoring">monitoring</a>' in needs
+
+
+def test_a_component_s_details_have_its_namespaces_monitors_and_alerts() -> None:
+    text = html.unescape(TestClient(app).get("/").text)
+    detail = text.split('id="c-prometheus-stack"')[1].split("</section>")[0]
+    assert '<a class="mono" href="#d-monitoring">monitoring</a>' in detail
+    assert 'href="/monitors?q=monitoring#ServiceMonitor/monitoring/kps-prometheus"' in detail
+    assert detail.count('<a class="square up"') == 6
+    assert ">PrometheusDuplicateTimestamps</a>" in detail
 
 
 def test_a_firing_platform_alert_is_on_its_component_s_line(cluster: Cluster) -> None:
@@ -140,7 +186,7 @@ def test_a_firing_platform_alert_is_on_its_component_s_line(cluster: Cluster) ->
         else text
         for text in NINE
     ]
-    page = TestClient(app).get("/?group=component").text
+    page = TestClient(app).get("/").text
     href = "http://prometheus.localhost:8090/alerts?search=DatabaseBackupTooOld"
     assert f'<a class="alert" href="{href}">DatabaseBackupTooOld</a>' in page
 

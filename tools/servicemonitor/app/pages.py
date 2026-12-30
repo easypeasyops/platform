@@ -17,6 +17,7 @@ platform components' lines, over their monitors' rows and their own alerts.
 import hashlib
 import json
 import os
+import re
 from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
@@ -513,19 +514,28 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         "why": why,
         "problem_ids": problem_ids,
         "other": bool(cells["empty"] or mine["alerting"] or cron["problem"] or spent),
-        "href": monitors,
+        "href": f"#d-{ns['name']}",
         # None: unknown, Prometheus never said which targets there are.
         "squares": [
-            {
-                "label": f"{row['name']} · {t['endpoint']} · {t['health']}",
-                # Prometheus's own "unknown": a target it hasn't scraped yet.
-                "health": t["health"] if t["health"] in ("up", "down") else "unknown",
-                "href": f"{monitors}#{row['id']}",  # its monitor, picked on the Monitors tab
-            }
+            _square(row, t, f"{monitors}#{row['id']}")  # its monitor, on the Monitors tab
             for row in rows
             for t in row["targets"]
         ]
         if targets_known
+        else None,
+    }
+
+
+def _alert(a: dict[str, Any]) -> dict[str, Any]:
+    """A firing alert, as a namespace's or a component's details list it."""
+    return {
+        "name": a["name"],
+        "severity": a["severity"],
+        "summary": a["summary"],
+        "href": PROMETHEUS + a["prometheus_path"],
+        # A link only if it is a web address: an annotation can hold anything.
+        "runbook": a["runbook_url"]
+        if (a["runbook_url"] or "").startswith(("https://", "http://"))
         else None,
     }
 
@@ -540,19 +550,7 @@ def _detail(
     alerts = None
     if all(row["alerts"] is not None for row in rows):
         about = places.about(_firing(status), name, rows)
-        alerts = about and [
-            {
-                "name": a["name"],
-                "severity": a["severity"],
-                "summary": a["summary"],
-                "href": PROMETHEUS + a["prometheus_path"],
-                # A link only if it is a web address: an annotation can hold anything.
-                "runbook": a["runbook_url"]
-                if (a["runbook_url"] or "").startswith(("https://", "http://"))
-                else None,
-            }
-            for a in about
-        ]
+        alerts = about and [_alert(a) for a in about]
     budgets = None
     if all(row["slo"] is not None for row in rows):
         found = {
@@ -609,21 +607,32 @@ def _detail(
     }
 
 
+def _monitor(row_id: str) -> str:
+    """A monitor (Kind/namespace/name), picked on the Monitors tab."""
+    return f"/monitors?q={quote(row_id.split('/')[1])}#{row_id}"
+
+
+def _square(row: dict[str, Any], target: dict[str, Any], href: str) -> dict[str, Any]:
+    health = target["health"]
+    return {
+        "label": f"{row['name']} · {target['endpoint']} · {health}",
+        # Prometheus's own "unknown": a target it hasn't scraped yet.
+        "health": health if health in ("up", "down") else "unknown",
+        "href": href,
+    }
+
+
 def _component(
     component: dict[str, Any], rows: list[dict[str, Any]], firing: list[dict[str, Any]] | None
 ) -> dict[str, Any]:
-    """A platform component's line (app/components.py): its monitors' rows by their
-    Kind/namespace/name, the firing alerts with one of its names, and its signal."""
+    """A platform component (app/components.py), as its details show it (PT-421): its monitors'
+    rows by their Kind/namespace/name, the firing alerts with one of its names, its signal."""
     mine = [row for row in rows if any(fnmatchcase(row["id"], m) for m in component["monitors"])]
     missing = [
         m for m in component["monitors"] if not any(fnmatchcase(row["id"], m) for row in rows)
     ]
     alerts = firing and [
-        {
-            "name": alert["name"],
-            "href": PROMETHEUS + alert["prometheus_path"],
-            "id": _alert_id(alert["labels"]),
-        }
+        {**_alert(alert), "id": _alert_id(alert["labels"])}
         for alert in firing
         if any(fnmatchcase(alert["name"], name) for name in component["alerts"])
     ]
@@ -644,7 +653,18 @@ def _component(
         why.append("firing " + ", ".join(sorted({a["name"] for a in alerts})))
     return {
         "name": component["name"],
+        "href": "#c-" + re.sub(r"\W+", "-", component["name"].lower()),
         "group": component["group"],
+        "monitors": [
+            {
+                "name": row["name"],
+                "kind": row["kind"],
+                "status": row["status"],
+                "href": _monitor(row["id"]),
+                "squares": [_square(row, t, _monitor(row["id"])) for t in row["targets"]],
+            }
+            for row in mine
+        ],
         "why": why,
         "problem_ids": _down_ids(mine) | {a["id"] for a in alerts or []},  # as in _tile
         "other": bool(missing or empty),
@@ -775,7 +795,7 @@ def overview(
     group: str = "",
 ) -> dict[str, Any]:
     """The Overview tab: every namespace as a tile that opens its details, by name, or in
-    boxes by `group` (GROUP_BY; the platform components' lines are only in theirs).
+    boxes by `group` (GROUP_BY), and the platform's components, whose names open theirs.
     `past`: `now` is a past moment, whose problems aren't `/api/problems`' (and would change
     when those were first seen).
     `requests`: app/failed.py's answer, None: unknown. `profiles`: app/profile.py's, the same.
@@ -816,10 +836,15 @@ def overview(
         "tab": "overview",
         "near": round(NEAR * 100),
         "high": round(containers.HIGH * 100),
-        "verdict": _verdict(tiles, lines, _address("component", at) + "#namespaces"),
+        "verdict": _verdict(tiles, lines),
         "api_problems": [] if past else _problems(namespaces, status, firing, now),
         "namespaces": named,
         "boxes": boxes,
+        "components": [
+            line | {"namespaces": box["namespaces"]}
+            for box in _platform([t for t in named if t["owner"] == "platform"], lines)
+            for line in box["components"]
+        ],
         "projects_unknown": group == "project" and boxes is None,
         "chips": [
             {"label": label, "on": group == key, "href": _address(key, at)}
@@ -831,7 +856,7 @@ def overview(
 
 def _box(title: str, namespaces: list[dict[str, Any]], **more: Any) -> dict[str, Any]:
     """A box of the Overview's tiles, marked by the worst of them and of its components'
-    lines (`more`, with what else its heading has)."""
+    states (`more`, with what else its heading has)."""
     components = more.get("components", [])
     worst = min([tile["mark"] for tile in namespaces] + components, key=_badness)
     return {
@@ -877,7 +902,7 @@ def _components(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> lis
 
 def _platform(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The platform's boxes (PT-418), one per group of app/components.toml that has anything:
-    its components' lines and its namespaces' tiles."""
+    its components and its namespaces' tiles."""
     mine = _by(
         tiles,
         lambda tile: next(
@@ -1181,16 +1206,12 @@ def _count(n: int, what: str) -> str:
     return f"{n} {what}{'' if n == 1 else 's'}"
 
 
-def _verdict(
-    tiles: list[dict[str, Any]],
-    lines: list[dict[str, Any]],
-    by_component: str = "/?group=component#namespaces",
-) -> dict[str, Any]:
+def _verdict(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[str, Any]:
     """The top of the Overview: one sentence on what needs you, the namespaces and
     components that are Down or Alert (Down first) and why, and the rest by name.
-    `by_component`: the page that has the components' lines."""
+    Each one's name opens its details."""
     items = [{**t, "kind": "namespace"} for t in tiles] + [
-        {**c, "kind": "platform component", "href": c["dashboard"] or by_component} for c in lines
+        {**c, "kind": "platform component"} for c in lines
     ]
     needs = sorted(
         (item for item in items if item["tone"] in ("down", "warn")),

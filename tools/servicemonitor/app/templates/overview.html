@@ -32,24 +32,9 @@
 <div class="boxes">
 {% for box in boxes %}{% set n = box.namespaces | length %}
 <section class="proj{{ ' wide' if n > 6 }}" aria-label="{{ box.title }}">
-<h3 class="owner"><span>{{ box.title }}</span>{% if box.app %} <span class="tag app">App</span>{% endif %}{% if box.word %} <span class="pill {{ box.tone }}">{{ box.word }}</span>{% endif %}{% if n > 1 %} <span class="sub">{{ n }} namespaces</span>{% endif %}<span class="spacer"></span>{% if box.link %}<a href="{{ box.link }}" aria-label="Project {{ box.title }} in Argo CD">Argo CD</a>{% endif %}</h3>
-{% for c in box.components %}
-<div class="component">
-<span class="cname{{ " sr" if c.name == box.title }}">{{ c.name }}</span>
-<span class="pill {{ c.tone }}{{ " sr" if c.word == box.word and box.components | length == 1 }}">{{ c.word }}</span>
-<span class="ctargets">{{ c.targets }}</span>
-{% if c.dashboard %}<a href="{{ c.dashboard }}">Dashboard</a>{% endif %}
-<span class="alerts csignal">
-{% for monitor in c.missing %}<span class="error"><span class="mono">{{ monitor }}</span>: monitor not found</span>
-{% endfor %}
-{% if c.error %}<span class="error">signal unknown: <span class="mono">{{ c.error }}</span></span>
-{% else %}<span>{{ c.signal }}</span>{% endif %}
-{% if c.alerts is none %}<span class="note">alerts unknown</span>
-{% else %}{% for alert in c.alerts %}<a class="alert" href="{{ alert.href }}">{{ alert.name }}</a>
-{% endfor %}{% endif %}
-</span>
-</div>
-{% endfor %}
+{% set same = box.components | length == 1 and box.components[0].name == box.title %}
+<h3 class="owner"><span>{% if same %}<a class="opens" href="{{ box.components[0].href }}">{{ box.title }}</a>{% else %}{{ box.title }}{% endif %}</span>{% if box.app %} <span class="tag app">App</span>{% endif %}{% if box.word %} <span class="pill {{ box.tone }}">{{ box.word }}</span>{% endif %}{% if n > 1 %} <span class="sub">{{ n }} namespaces</span>{% endif %}<span class="spacer"></span>{% if box.link %}<a href="{{ box.link }}" aria-label="Project {{ box.title }} in Argo CD">Argo CD</a>{% endif %}</h3>
+{% if box.components and not same %}<p class="parts">{% for c in box.components %}<span><a class="opens" href="{{ c.href }}">{{ c.name }}</a> <span class="pill {{ c.tone }}">{{ c.word }}</span></span>{% endfor %}</p>{% endif %}
 {% if box.namespaces %}{{ tiles(box.namespaces) }}{% endif %}
 </section>
 {% endfor %}
@@ -61,9 +46,10 @@
 <span><span class="tile swatch down" aria-hidden="true"></span>Down</span>
 <span><span class="tile swatch fatal" aria-hidden="true"></span>Down, no pod ready</span>
 <span><span class="tile swatch unknown" aria-hidden="true"></span>Unknown</span>
-<span>Near a limit: an error budget with {{ near }}% left or less, or a container at {{ high }}% of its memory or more. A namespace opens its details below, which say what is wrong.</span>
+<span>Near a limit: an error budget with {{ near }}% left or less, or a container at {{ high }}% of its memory or more. A namespace's or a component's name opens its details below, which say what is wrong.</span>
 </div>
 {% for ns in namespaces %}{% include "_detail.html" %}{% endfor %}
+{% for c in components %}{% include "_component.html" %}{% endfor %}
 </section>
 
 <div class="board">

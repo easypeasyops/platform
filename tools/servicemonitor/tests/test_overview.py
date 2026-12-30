@@ -446,7 +446,8 @@ def test_every_target_is_a_square_that_names_its_monitor_endpoint_and_state() ->
     # argocd's monitors scrape Kyverno, CloudNativePG and the front door (PT-361).
     scraped = ("cnpg-system", "envoy-gateway-system", "kyverno")
     assert [len(squares(text, ns)) for ns in (*MONITORED, *scraped)] == [2, 1, 0, 5, 1, 2, 3]
-    assert text.count('<a class="square ') == 14  # the summary line's 14 targets
+    tiles_details = "".join(rows(text).values())  # a component's details have them too
+    assert tiles_details.count('<a class="square ') == 14  # the summary line's 14 targets
     # Hovering shows what the link says.
     assert all(
         title == said

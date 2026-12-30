@@ -1,18 +1,18 @@
-# The Overview's platform components: one line each, in this order within
+# The Overview's platform components, each with its details, in this order within
 # their box (app/components.py loads and checks this file at startup; a mistake stops the
 # app with what is wrong).
 #
-# name       What the line says.
+# name       What it is called.
 # group      The [[group]] below whose box it is in.
 # monitors   Its monitors, as Kind/namespace/name; `*` matches any run of characters
 #            (the front door gets a Probe per hostname). One that matches nothing shows
-#            "monitor not found" and marks the line Down.
+#            "monitor not found" and marks it Down.
 # alerts     Its alerts, by alert name; `*` as above. The platform's rule files
 #            (deploy/argocd/platform/files/*-rules.yaml) and kube-prometheus-stack's own.
 # dashboard  A Grafana dashboard's UID, if it has one (under GRAFANA_LINK_URL).
 # queries    PromQL, each answering one number (one series), by a name `signal` uses.
-# signal     The line's key signal: a Python format string over the queries' numbers.
-# empty      What the line says when a query answers no series because there is
+# signal     Its key signal: a Python format string over the queries' numbers.
+# empty      What the signal says when a query answers no series because there is
 #            nothing to measure. Without it, no series is unknown.
 
 # The boxes they are in, in this order, each with its namespaces' tiles (PT-418), when the
