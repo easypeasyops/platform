@@ -182,7 +182,9 @@ def test_queries_that_never_answered_show_unknown_not_no_alerts_or_a_full_budget
 def test_a_query_that_went_down_keeps_its_last_answer_and_says_since_when(
     cluster: Cluster, uncached: None
 ) -> None:
-    (as_of,) = set(re.findall(r'Live · updated <time datetime="(.*?)">', page()))
+    page()
+    # The alerts' own answer, not the page's oldest: another source's can be a second earlier.
+    as_of = status._last_good["alerts"][0]
     cluster.down = {"alerts"}
     text = page()
     assert f'Prometheus\'s alerts API has not answered since <time datetime="{as_of}">' in text

@@ -326,7 +326,8 @@ def test_the_monitor_s_panel_is_the_same_place_and_size_whichever_tile_is_picked
     assert len(tiles) == 9
     for tile in tiles:
         tile.click()
-        expect(page.locator(".mdetail:visible")).to_have_count(1)
+        # Its own details: the tile picked before it has one visible too, until the page swaps them.
+        expect(page.locator(".mdetail:visible")).to_have_id(str(tile.get_attribute("href"))[1:])
         seen.add(tuple(page.locator(".mpanel").evaluate(box)))
         within.add(tuple(page.locator(".mdetail:visible").evaluate(inside)))
         assert page.evaluate(PROBLEMS) == []
