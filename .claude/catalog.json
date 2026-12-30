@@ -215,7 +215,7 @@
       "name": "platform-release",
       "kind": "skill",
       "path": ".claude/skills/platform-release/SKILL.md",
-      "summary": "Release the service chart (service/vX.Y.Z) or servicemonitor (servicemonitor/vX.Y.Z). Open the version PR, push the tag on the owner's go-ahead, confirm the release published and verifies, then hand the chart's digest to /platform-chart-pin or deploy servicemonitor to ops.",
+      "summary": "Release the service chart (service/vX.Y.Z) or a tool that lives in this repo (tools/<tool>, such as servicemonitor or deploybot: <tool>/vX.Y.Z). Open the version PR, push the tag on the owner's go-ahead, confirm the release published and verifies, then hand the chart's digest to /platform-chart-pin or deploy the tool to ops.",
       "triggers": [
         "release the chart",
         "cut a chart release",
