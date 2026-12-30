@@ -135,6 +135,7 @@ HELM_RELEASES=(monitoring/monitoring kyverno/kyverno envoy-gateway-system/eg arg
 on() { [[ "${!1:-1}" != 0 ]]; } # on MONITORING: the knob is unset or anything but 0
 bool() { if on "$1"; then echo true; else echo false; fi; }
 SLACK_MISSING=0 # set by platform(): Slack on, but no bot token anywhere
+STAGING_OFF=0 # set by platform(): monitoring on, but no staging-status App key in the store
 
 up() {
   create
@@ -143,8 +144,8 @@ up() {
 
 # What only kind needs: the cluster itself, its LoadBalancer implementation, the
 # forwarders to the laptop's ports, the backup bucket beside it (with its keys in the
-# store), as a cloud's create step makes its bucket, and the admin logins from Keychain, as
-# a cloud's makes Grafana's. Nothing else on the cluster.
+# store), as a cloud's create step makes its bucket, the admin logins from Keychain, as
+# a cloud's makes Grafana's, and the staging-status App's key. Nothing else on the cluster.
 create() {
   if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
     kind create cluster --config "$ROOT/deploy/kind/cluster.yaml" --wait 120s
@@ -154,6 +155,7 @@ create() {
   if on FRONT_DOOR; then front_door; fi
   if on BACKUPS; then bucket_up "kind-$CLUSTER"; fi
   admin_logins "kind-$CLUSTER"
+  staging_key_restore "kind-$CLUSTER" # after admin_logins, which makes the namespace
 }
 
 # The platform and the apps, on any cluster: the kube context CONTEXT, or the current one.
@@ -222,6 +224,7 @@ install() {
     check_canary_analysis
   fi
 
+  if ((STAGING_OFF)); then staging_poster_off; fi
   # Last of all, so everything else is up: Slack on without its token is an error.
   if ((SLACK_MISSING)); then
     slack_token_missing
@@ -645,6 +648,26 @@ staging_key_in_store() {
     -o go-template='{{if index .data "private-key"}}found{{end}}'
 }
 
+# The staging-status App's key from Keychain into the store of kube context $1, so a rebuilt
+# cluster posts staging's status with no step by hand (PT-402). A store that has one keeps it.
+# A key that can't be loaded only warns: nothing else needs it, and `install` then says the
+# poster is off. A failed lookup stops here (set -e).
+staging_key_restore() {
+  local found
+  command -v security >/dev/null || return 0
+  found=$(staging_key_in_store "$1")
+  [[ -z "$found" ]] || return 0
+  security find-generic-password -s "$PLATFORM_PREFIX-staging-status-key.0" >/dev/null 2>&1 || return 0
+  CONTEXT=$1 "$ROOT/scripts/load-staging-status-key.sh" \
+    || echo "WARNING: Keychain's staging-status key wasn't loaded into the store (above)" >&2
+}
+
+# What `install` says, before its closing reports, where the store has no key: without the poster, no prod chart pin's
+# check goes green.
+staging_poster_off() {
+  echo "staging status poster: off, no App key in the store, so prod chart pins wait. On kind: scripts/load-staging-status-key.sh keychain <file.pem> (without Keychain: <file.pem> alone), then scripts/cluster.sh up (RUNBOOK, Staging's deploy status)"
+}
+
 # Apply the platform's root Application and wait until every child is Synced and Healthy.
 # Its Helm parameters are root_params: the node's architecture, which commit to
 # deploy, which components this cluster wants, and platform.yaml's org and repo URL.
@@ -668,8 +691,12 @@ platform() {
   # Grafana's read-only login (PT-345) only where the store has its password: kind's, from
   # create (admin_logins). Elsewhere it stays off, for the same reason as Slack.
   if on MONITORING && [[ -n "$(grafana_viewer_in_store "$CONTEXT")" ]]; then viewer=true; fi
-  # Staging's deploy status (PT-353), the same way: only where a person loaded the App's key.
-  if on MONITORING && [[ -n "$(staging_key_in_store "$CONTEXT")" ]]; then staging=true; fi
+  # Staging's deploy status (PT-353), the same way: kind's key, from create
+  # (staging_key_restore), or one a person loaded. Without it, `install` says so.
+  if on MONITORING; then
+    found=$(staging_key_in_store "$CONTEXT")
+    if [[ -n "$found" ]]; then staging=true; else STAGING_OFF=1; fi
+  fi
   # The databases' copy off the laptop (PT-350) only where the store has its keys, for the
   # same reason: kind's, from Keychain above.
   if on BACKUPS && [[ -n "$(backup_copy_in_store "$CONTEXT")" ]]; then copy=true; fi

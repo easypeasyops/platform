@@ -65,9 +65,9 @@ components:
   # for it; cluster.sh's TRACES=1 sets it (the kind e2e, the cloud run).
   traces: false
   # Staging's deploy status posted from this cluster (PT-353; deploy/platform/staging-status/).
-  # Off by default: it needs the GitHub App's key in the store, which a person loads
-  # (scripts/load-staging-status-key.sh); cluster.sh sets it only where the store has it. It
-  # runs in monitoring's namespace, so with it.
+  # Off by default: it needs the GitHub App's key in the store, which cluster.sh create copies
+  # from Keychain on kind (or a person loads, scripts/load-staging-status-key.sh); cluster.sh
+  # sets it only where the store has it. It runs in monitoring's namespace, so with it.
   stagingStatus: false
   # People sign in to Argo CD and Grafana through GitHub (PT-382; DESIGN, Signing in to the
   # tools). Off by default: it needs two OAuth apps' secrets in the store, which a person
