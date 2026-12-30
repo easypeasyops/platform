@@ -360,6 +360,94 @@ def test_a_real_faults_alert_is_drilled_right_after_the_watchdog_apps_or_not() -
     assert step["timeout-minutes"] == 20
 
 
+def test_the_watchdog_check_waits_for_the_service_account_before_its_pod(tmp_path: Path) -> None:
+    """PT-415: Kubernetes makes a new namespace's default service account a moment later, and
+    EKS run 52505450928 failed with `serviceaccount "default" not found`. The fake kubectl
+    refuses the pod's apply until that account was waited for."""
+    calls, waited = tmp_path / "calls", tmp_path / "waited"
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text(
+        "#!/usr/bin/env bash\n"
+        f'echo "$*" >>{calls}\n'
+        'case "$*" in\n'
+        '  "create namespace "*) echo "kind: Namespace" ;;\n'
+        f'  *" wait "*"serviceaccount/default"*) touch {waited} ;;\n'
+        '  "apply -f "*)\n'
+        f'    if grep -q \'"Pod"\' "$3" && [[ ! -f {waited} ]]; then\n'
+        "      echo 'error: serviceaccount \"default\" not found' >&2\n"
+        "      exit 1\n"
+        "    fi ;;\n"
+        '  *"wait pod/watchdog-probe"*) ;;\n'
+        '  *"logs pod/watchdog-probe"*) echo "delivered probe Watchdog firing" ;;\n'
+        "  *) exit 1 ;;\n"
+        "esac\n"
+    )
+    kubectl.chmod(0o755)
+    run = subprocess.run(
+        [
+            "bash",
+            "-c",
+            "set -euo pipefail; sleep() { SECONDS=$((SECONDS + 100)); };"
+            f" source {ROOT}/scripts/lib/e2e-checks.sh; watchdog_check",
+        ],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "KUBECONFIG": str(tmp_path / "no-kubeconfig"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    made = calls.read_text().splitlines()
+    namespace, pod = [i for i, c in enumerate(made) if c.startswith("apply -f ")]
+    (wait,) = [i for i, c in enumerate(made) if " wait " in c and "serviceaccount/default" in c]
+    assert namespace < wait < pod
+
+
+def test_the_netpol_probe_waits_for_the_service_account_before_its_pod(tmp_path: Path) -> None:
+    """PT-415: the probe is a bare pod in a namespace just made, so the same race. The fake
+    refuses the pod until the namespace's default service account was waited for."""
+    waited, kubectl = tmp_path / "waited", tmp_path / "kubectl"
+    kubectl.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in\n'
+        '  *"get service"*\'"http"\'*) echo 80 ;;\n'
+        '  *"get service"*\'"metrics"\'*) echo 9090 ;;\n'
+        '  "create namespace "*) echo "kind: Namespace" ;;\n'
+        '  "apply -f -") cat >/dev/null ;;\n'
+        f'  *" wait "*"serviceaccount/default"*) touch {waited} ;;\n'
+        '  *" run probe-"*)\n'
+        f"    if [[ ! -f {waited} ]]; then\n"
+        "      echo 'error: serviceaccount \"default\" not found' >&2\n"
+        "      exit 1\n"
+        "    fi\n"
+        '    printf "80 open\\n9090 closed timed out\\n" ;;\n'
+        '  *"get networkpolicy"*) echo \'{"items": []}\' ;;\n'
+        "  *) exit 1 ;;\n"
+        "esac\n"
+    )
+    kubectl.chmod(0o755)
+    run = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f"set -euo pipefail; source {ROOT}/scripts/lib/e2e-checks.sh;"
+            " netpol_probe app-staging app",
+        ],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "KUBECONFIG": str(tmp_path / "no-kubeconfig"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+
+
 RULES = ROOT / "deploy/argocd/platform/files/external-secrets-rules.yaml"
 
 
