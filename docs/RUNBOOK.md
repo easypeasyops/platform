@@ -3618,6 +3618,44 @@ same-repository PR's workflow gets read, never write. A fork's PR gets no token.
 sts:AssumeRoleWithWebIdentity". CI can't make or change IAM roles, so a run that needs
 another role, or more for this one, is a change here, applied from the laptop first.
 
+### Approve an apply
+
+A merge that changes `infra/aws/foundation` starts `foundation-apply.yml` (PT-381). Its `plan`
+job lists what would change; when CI may apply it, `apply` waits for you.
+
+1. Open the run (`gh run list --workflow foundation-apply.yml`), read the plan in `plan`'s log,
+   and compare it with the PR's "Terraform plan" comment.
+2. **Review deployments**, `foundation-apply`, **Approve and deploy**. It plans again, applies
+   that plan, and starts `terraform-plan.yml`, whose clean plan closes "Terraform plan awaits
+   apply". Rejecting it, or leaving it, applies nothing.
+
+- **"needs an apply from the laptop"**: the plan changes something `platform-ci-apply` may not,
+  named in the run. Apply main as in the Bootstrap, the whole plan: CI applies none of it.
+- **"not the one approved"**: AWS or its state changed since the plan you read. Nothing was
+  applied: `gh workflow run foundation-apply.yml`, and read the new plan.
+- **"main has a newer AWS foundation"**: approve the newer merge's run instead.
+- **"asks nobody's approval", "admits more than main", "doesn't exist"**: the environment lost
+  its protection. Set it again (below) before anything else.
+- **The apply failed halfway**: what it did is in the state. Fix the cause and run the workflow
+  again, or apply from the laptop, which always works.
+
+Turning it on, once, in this order: GitHub makes a missing environment with no protection, so
+it comes before the role that trusts it.
+
+```sh
+repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+jq -n --argjson me "$(gh api user --jq .id)" '{
+  reviewers: [{type: "User", id: $me}], prevent_self_review: false,
+  deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
+  gh api -X PUT "repos/$repo/environments/foundation-apply" --input -
+gh api "repos/$repo/environments/foundation-apply/deployment-branch-policies" -f name=main
+# then apply main from the laptop, which makes the role, and:
+gh variable set AWS_CI_APPLY_ROLE_ARN --body "$(terraform output -raw ci_apply_role_arn)"
+gh workflow run foundation-apply.yml   # "no changes", and apply is skipped
+```
+
+`gh variable delete AWS_CI_APPLY_ROLE_ARN` turns it off: every apply is from the laptop again.
+
 ### Tear it all down
 
 The bucket holds the state, so the state comes back to the laptop first. Destroying turns
@@ -3656,7 +3694,9 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
   `gh issue list --search "Terraform plan in:title"`.
 - **"Terraform plan awaits apply of <sha>"** is a merge that changed a foundation: its own
   run plans main against what the cloud has, which differs until you apply (PT-342). The
-  PR showed the same plan as a comment (below). Apply main from the laptop, as in
+  PR showed the same plan as a comment (below). For AWS, approve the merge's
+  `foundation-apply.yml` run (The AWS foundation, Approve an apply): it closes the issue. For
+  GCP, or where that run says the laptop must, apply main from the laptop, as in
   the foundation's Bootstrap, then `gh workflow run terraform-plan.yml`: the clean plan
   closes the issue. A later merge before the apply closes it for one naming the newer
   commit; the weekly run comments on it rather than opening "Terraform plan is red".
