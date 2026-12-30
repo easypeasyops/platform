@@ -650,7 +650,7 @@ staging_key_in_store() {
 
 # The staging-status App's key from Keychain into the store of kube context $1, so a rebuilt
 # cluster posts staging's status with no step by hand (PT-402). A store that has one keeps it.
-# A key that can't be loaded only warns: nothing else needs it, and `up` ends by saying the
+# A key that can't be loaded only warns: nothing else needs it, and `install` then says the
 # poster is off. A failed lookup stops here (set -e).
 staging_key_restore() {
   local found
@@ -662,7 +662,7 @@ staging_key_restore() {
     || echo "WARNING: Keychain's staging-status key wasn't loaded into the store (above)" >&2
 }
 
-# What `up` ends with where the store has no key: without the poster, no prod chart pin's
+# What `install` says, before its closing reports, where the store has no key: without the poster, no prod chart pin's
 # check goes green.
 staging_poster_off() {
   echo "staging status poster: off, no App key in the store, so prod chart pins wait. On kind: scripts/load-staging-status-key.sh keychain <file.pem> (without Keychain: <file.pem> alone), then scripts/cluster.sh up (RUNBOOK, Staging's deploy status)"
@@ -692,7 +692,7 @@ platform() {
   # create (admin_logins). Elsewhere it stays off, for the same reason as Slack.
   if on MONITORING && [[ -n "$(grafana_viewer_in_store "$CONTEXT")" ]]; then viewer=true; fi
   # Staging's deploy status (PT-353), the same way: kind's key, from create
-  # (staging_key_restore), or one a person loaded. Without it, `up` says so at the end.
+  # (staging_key_restore), or one a person loaded. Without it, `install` says so.
   if on MONITORING; then
     found=$(staging_key_in_store "$CONTEXT")
     if [[ -n "$found" ]]; then staging=true; else STAGING_OFF=1; fi

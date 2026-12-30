@@ -836,15 +836,16 @@ gh api repos/easypeasyops/platform/commits/<sha>/statuses --jq '.[] | .context +
 It is on where `components.stagingStatus` is: `cluster.sh up` turns it on where the store has
 the App's key. On a Mac, `up` copies the key from Keychain into a store that has none, so a
 rebuilt cluster posts again with no step by hand (PT-402). Where neither has it (Linux, a
-cloud), prod chart pins wait, and `up` ends with a line that starts `staging status poster:
-off`. To load it by hand, then run `scripts/cluster.sh up` to turn the poster on:
+cloud), prod chart pins wait, and `up` prints a line that starts `staging status poster: off`,
+before its closing reports. Load the key, then run `scripts/cluster.sh up` to turn the poster on:
 
 ```bash
-scripts/load-staging-status-key.sh               # from Keychain; prints no value
+scripts/load-staging-status-key.sh keychain <file.pem>   # Mac: GitHub's file into Keychain; `up` copies it
+scripts/load-staging-status-key.sh               # from Keychain into the store now; prints no value
 scripts/load-staging-status-key.sh <file.pem>    # without Keychain (Linux): GitHub's file
 ```
 
-Both are for kind, whose store is the namespace `secret-store`. On GKE or EKS the store is the
+The last two write kind's store, the namespace `secret-store`. On GKE or EKS the store is the
 cloud's secret manager: the key goes there, as `staging-status` with the key `private-key`.
 
 Before that, check in GitHub that the App can do no more than post: its settings, Permissions,
@@ -931,7 +932,7 @@ When the status is missing:
   (`scripts/app-status.sh <app>-staging`); prod waits.
 - **Staging is Healthy but nothing posted:** the poster is off or can't post.
   `kubectl -n monitoring get cronjob staging-status` finds none where the store never got the
-  App's key (`cluster.sh up` said so in its last lines); its log says why a run didn't post (Staging's deploy status, above). Then rerun
+  App's key (`cluster.sh up` said so); its log says why a run didn't post (Staging's deploy status, above). Then rerun
   the PR's `apps` job.
 - **A Renovate prod PR, opened as soon as staging's pin merged:** red by design until
   staging is Healthy and the poster posts (up to 5 minutes, while the laptop is awake). Rerun
