@@ -102,6 +102,38 @@ def test_a_prod_values_edit_needs_emrah() -> None:
     assert decision("Write", {"file_path": str(ROOT / "apps/links/envs/staging.yaml")}) is None
 
 
+def test_an_edit_in_another_worktree_is_guarded_too(tmp_path: Path) -> None:
+    """Tickets are worked in worktrees beside the session's own checkout; another repo's files
+    aren't this guard's."""
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path / "main"), *args], check=True)
+
+    def ask(file_path: Path) -> str:
+        payload = {
+            "cwd": str(tmp_path / "main"),
+            "tool_name": "Write",
+            "tool_input": {"file_path": str(file_path)},
+        }
+        return subprocess.run(
+            [sys.executable, GUARD, "pre"],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    for repo in ("main", "other"):
+        subprocess.run(["git", "init", "-q", str(tmp_path / repo)], check=True)
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com")
+    git(*identity, "commit", "-q", "--allow-empty", "-m", "x")
+    git("worktree", "add", "-q", str(tmp_path / "wt"))
+    prod = "apps/new/envs/prod.yaml"  # its folders don't exist yet
+    assert '"ask"' in ask(tmp_path / "main" / prod)
+    assert '"ask"' in ask(tmp_path / "wt" / prod)
+    assert ask(tmp_path / "other" / prod) == ""
+
+
 def context(file_path: str) -> str:
     answer = guard.post({"tool_input": {"file_path": str(ROOT / file_path)}}, ROOT, lint=False)
     return str(answer["hookSpecificOutput"]["additionalContext"]) if answer else ""

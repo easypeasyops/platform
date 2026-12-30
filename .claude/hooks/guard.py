@@ -231,18 +231,33 @@ def post(payload: dict[str, Any], root: Path, lint: bool = True) -> dict[str, An
     }
 
 
-def main() -> None:
-    payload = json.load(sys.stdin)
-    root = Path(payload.get("cwd") or ".")
+def _checkout(folder: Path) -> tuple[Path, str] | None:
+    """The top of the git checkout `folder` is in, and the repository its worktrees share."""
+    while not folder.is_dir():  # a new file's folders may not exist yet
+        folder = folder.parent
     git = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],  # noqa: S607
-        cwd=root,
+        ["git", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],  # noqa: S607
+        cwd=folder,
         capture_output=True,
         text=True,
         check=False,
     )
-    if git.returncode == 0:
-        root = Path(git.stdout.strip())
+    if git.returncode:
+        return None
+    top, common = git.stdout.splitlines()
+    return Path(top), common
+
+
+def main() -> None:
+    payload = json.load(sys.stdin)
+    root = Path(payload.get("cwd") or ".")
+    if here := _checkout(root):
+        root = here[0]
+        # An edit in another worktree of this repo is judged by that worktree's paths.
+        file_path = (payload.get("tool_input") or {}).get("file_path")
+        there = _checkout(Path(file_path).parent) if file_path else None
+        if there and there[1] == here[1]:
+            root = there[0]
     answer = pre(payload, root) if sys.argv[1:] == ["pre"] else post(payload, root)
     if answer:
         print(json.dumps(answer))
