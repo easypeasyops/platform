@@ -440,8 +440,9 @@ jobs:
             -var "state_bucket=$STATE_BUCKET" -var "run_id=$RUN_ID"
 
       # Since the run began; without that (its runner was lost before saying so), since
-      # the longest a run job lasts. Every attempt's: a rerun that made a cluster of its own
-      # destroys only that one, and is red if an earlier attempt's is still up.
+      # the longest a run job lasts. Every attempt's run ID: a rerun that made a cluster of
+      # its own destroys only that one, and is red if an earlier attempt's is still up. (GKE's
+      # load balancers and disks carry no run ID: an earlier attempt's are the reaper's.)
       - name: Nothing left in the cloud
         if: always() && steps.init.outcome == 'success'
         run: |
