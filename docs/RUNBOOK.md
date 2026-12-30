@@ -1027,6 +1027,28 @@ download, say); the run's log has the error. A red job with a finding: upgrade t
 in the app and release again, or add an exception (above) in a platform PR, then move the
 app's lock to it.
 
+## An app repo's dependency PRs merge themselves
+
+`reusable-dependency-auto-merge.yml` turns on auto-merge for an app repo's low-risk Dependabot
+PRs; DESIGN (Reusable workflows) says which those are. To turn it on in a repo:
+
+1. The repo requires the `ci` check on `main` and allows auto-merge. Without a required
+   check, GitHub merges at once, before CI has run.
+2. Each entry in `.github/dependabot.yaml` gets `cooldown: { default-days: 7 }`, and its groups
+   keep dev, patch and minor updates apart: a PR waits if any update in it does.
+3. A job in `ci.yml`, beside the others and not in `ci`'s `needs`:
+
+   ```yaml
+     dependency-auto-merge:
+       if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+       uses: easypeasyops/platform/.github/workflows/reusable-dependency-auto-merge.yml@<platform.lock's SHA> # platform.lock
+       permissions: { contents: write, pull-requests: write }
+   ```
+
+Its comment on the PR gives the reasons when one waits: read them, then merge it by hand or
+close it. A new push from Dependabot turns auto-merge off until it is checked again, one you
+turned on yourself included. To stop it all, remove the job.
+
 ## CI on main
 
 Every push to main runs `ci.yml` to the end: each push run has its own concurrency group
