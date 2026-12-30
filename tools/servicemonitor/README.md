@@ -95,8 +95,8 @@ the next, once all of it has been Healthy.
 The Overview tab is the same data at a glance: a tile per namespace that has a
 monitor, a scrape target, a workload or a CronJob (PT-360), the apps' first, marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
 an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy). A tile
-shows only its name and a colour: yellow for Alert, red for Down, black when a workload has
-no pod ready, a dashed border for Unknown, none for Healthy. It is yellow too for an alert
+shows only its name and a colour: green for Healthy, yellow for Alert, red for Down, black when a workload has
+no pod ready, a dashed border and no colour for Unknown. It is yellow too for an alert
 that is only in the namespace, an error budget at 10% left or less (`NEAR` in `app/pages.py`)
 and a container at 90% of its memory or more (`HIGH` in `app/containers.py`): these don't
 change the namespace's state, so the verdict and the heading don't count them. The colour's
@@ -336,7 +336,7 @@ title starts with how many namespaces and components need you, or `(?)` when som
 unknown, and its icon has a shape per state (`templates/_icon.html`). When a refresh fails,
 the Overview's verdict says since when it is out of date, and the tab turns unknown, until the next
 answer. Colour marks what needs you: Down and Alert are the only
-loud tones. Text has four sizes, 12px the smallest
+loud tones, and a healthy namespace's tile is green. Text has four sizes, 12px the smallest
 (a drawing that shrinks to fit shrinks its own). Up to 760px wide, the
 Overview's tiles are two across, the problems first among the apps' and among the platform's, and a tile's details are one part under another. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
 the OFL), are served by the app at `/static`, so a page asks nothing of a font CDN.
