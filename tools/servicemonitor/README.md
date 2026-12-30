@@ -19,6 +19,7 @@ From `tools/servicemonitor`:
 ```bash
 uv run pytest                 # tests, with coverage
 uv run playwright install --only-shell chromium && uv run pytest tests/test_layout.py  # layout, in Chromium
+SHOTS=<dir> uv run pytest tests/test_layout.py -k nothing_overlaps  # each tab as a PNG: desktop and phone, light and dark
 uv run ruff format --check . && uv run ruff check . && uv run mypy app tests
 docker build -t servicemonitor:dev . && scripts/smoke.sh
 ```

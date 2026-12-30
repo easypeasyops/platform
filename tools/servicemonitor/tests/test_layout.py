@@ -9,9 +9,11 @@ routing into a TestClient: no port, no cluster, no Docker. It needs Chromium
 (`uv run playwright install --only-shell chromium`), so `uv run pytest` leaves it out (pyproject's
 addopts) and CI runs it in its own job: `uv run pytest tests/test_layout.py`."""
 
+import os
 import re
 import time
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Literal
 
 import pytest
@@ -98,10 +100,15 @@ def serve(route: Route) -> None:
 
 
 @pytest.fixture
-def page(browser: Browser) -> Iterator[Page]:
+def page(browser: Browser, request: pytest.FixtureRequest) -> Iterator[Page]:
     page = browser.new_page()
     page.route(f"{ORIGIN}/**", serve)
     yield page
+    if folder := os.environ.get("SHOTS"):  # what each test ended on, to look at
+        name = re.sub(r"\W+", "-", request.node.name).strip("-")
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            page.screenshot(path=Path(folder) / f"{name}-{scheme}.png", full_page=True)
     page.close()
 
 
