@@ -301,3 +301,4 @@ def test_the_dbcanary_insert_is_bounded_and_the_job_deadline_is_a_backstop(
     deadline = values["cronJobs"]["write"]["activeDeadlineSeconds"]
     assert deadline >= 12 * 3600
     assert deadline > 3 * (BOUND + budgets["psql"])
+# PT-378 demo, never merge

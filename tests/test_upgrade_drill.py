@@ -241,3 +241,4 @@ def test_a_front_door_that_is_not_ready_fails_before_the_move(tmp_path: Path) ->
     assert "answers 503 before the upgrade" in run.stderr
     assert not [c for c in calls if " patch " in f" {c} "]
     assert status == []
+# PT-378 demo, never merge
