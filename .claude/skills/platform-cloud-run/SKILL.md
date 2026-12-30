@@ -2,7 +2,7 @@
 name: platform-cloud-run
 scope: platform
 stage: ship
-description: Start, watch and read the GKE and EKS runs (gke-e2e.yml, eks-e2e.yml), confirm each run's teardown and its reaper left nothing in GCP or AWS, and read what a run cost. Use when the owner says "yes, start the GKE run now", "start the EKS run", "run both clouds", "start the second GKE run", "why did it fail", "why did the EKS run fail", "meanwhile, start KEY-143's cost run", "is my cluster running in gce now?", "is anything still up in AWS?" or "how can I see a webpage running inside my gke cluster". KEY is the project's Jira key (atlassian.project in platform.yaml).
+description: Start, watch and read the GKE and EKS runs (gke-e2e.yml, eks-e2e.yml), confirm each run's teardown and its reaper left nothing in GCP or AWS, and read what a run cost. Use when the owner asks to start a GKE, EKS or cost run, why a cloud run failed, whether anything is still up in GCP or AWS, or how to see a page on a run's cluster ("run both clouds", "is anything still up in AWS?"). KEY is the project's Jira key (atlassian.project in platform.yaml).
 ---
 
 # The cloud runs

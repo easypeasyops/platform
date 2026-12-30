@@ -2,7 +2,7 @@
 name: platform-ticket
 scope: generic
 stage: plan
-description: File, start, track and close single Jira tickets outside the ideas flow: the Jira side. Search for a duplicate first, write it in the house format, assign the owner, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done. Use when the owner says "file a ticket for the Kyverno policy migration", "make a ticket for the CI node CPU headroom", "create a task in jira and move to sprint and then fix it", "yes, file it", "create an epic related to this", "add KEY-78 to the sprint", "add it to KEY-36", "close KEY-39 if #167 finished it", "close it with comment", "close KEY-116 and KEY-121" or "delete KEY-89". KEY is the project's Jira key (atlassian.project in platform.yaml).
+description: File, start, track and close single Jira tickets outside the ideas flow: the Jira side. Search for a duplicate first, write it in the house format, assign the owner, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done. Use when the owner asks to file or create one ticket or epic, put a ticket in the sprint or under an epic, or close or delete one ("yes, file it", "add KEY-78 to the sprint", "close KEY-39 if #167 finished it"). KEY is the project's Jira key (atlassian.project in platform.yaml).
 ---
 
 # One ticket

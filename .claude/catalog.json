@@ -94,11 +94,6 @@
       "summary": "Find out why a PR's CI failed in one of the org's repos (the platform's, or an app's: any repo holding a platform.lock), classify it (a broken main, a real failure from the change, a flaky check, a runner or infra hiccup, a stale branch or platform pin), then fix it on the PR's branch, rerun the failed jobs, or report.",
       "triggers": [
         "274 ci failed",
-        "430 failed",
-        "ci 181 failed",
-        "$164 failed",
-        "kind e2e failed on 157",
-        "merged 174, 175 fails ci",
         "check 185 and 186 CI"
       ],
       "stage": "build",
@@ -113,16 +108,8 @@
       "path": ".claude/skills/platform-cloud-run/SKILL.md",
       "summary": "Start, watch and read the GKE and EKS runs (gke-e2e.yml, eks-e2e.yml), confirm each run's teardown and its reaper left nothing in GCP or AWS, and read what a run cost.",
       "triggers": [
-        "yes, start the GKE run now",
-        "start the EKS run",
         "run both clouds",
-        "start the second GKE run",
-        "why did it fail",
-        "why did the EKS run fail",
-        "meanwhile, start KEY-143's cost run",
-        "is my cluster running in gce now?",
-        "is anything still up in AWS?",
-        "how can I see a webpage running inside my gke cluster"
+        "is anything still up in AWS?"
       ],
       "stage": "ship",
       "scope": "platform",
@@ -289,17 +276,9 @@
       "path": ".claude/skills/platform-ticket/SKILL.md",
       "summary": "File, start, track and close single Jira tickets outside the ideas flow: the Jira side. Search for a duplicate first, write it in the house format, assign the owner, put it in the sprint when asked, leave a trail of comments while it is worked, and close with an evidence comment before Done.",
       "triggers": [
-        "file a ticket for the Kyverno policy migration",
-        "make a ticket for the CI node CPU headroom",
-        "create a task in jira and move to sprint and then fix it",
         "yes, file it",
-        "create an epic related to this",
         "add KEY-78 to the sprint",
-        "add it to KEY-36",
-        "close KEY-39 if #167 finished it",
-        "close it with comment",
-        "close KEY-116 and KEY-121",
-        "delete KEY-89"
+        "close KEY-39 if #167 finished it"
       ],
       "stage": "plan",
       "scope": "generic",
