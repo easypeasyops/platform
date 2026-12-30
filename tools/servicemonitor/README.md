@@ -88,11 +88,10 @@ or a monitor without targets keeps it on its own line. After 30 minutes awake si
 problem isn't the wake's any more. Nor is a target or a pod grouped that this servicemonitor
 first saw in its first 10 minutes: it may be older. The headline counts them all, and
 `/api/problems` doesn't group.
-Then the namespaces' tiles, the apps' and the platform's, and under them the environments and
-the last 24 hours. A refresh keeps what the reader opened.
+Then the namespaces' tiles, and under them the environments and the last 24 hours. A refresh keeps what the reader opened.
 
 The Overview tab is the same data at a glance: a tile per namespace that has a
-monitor, a scrape target, a workload or a CronJob (PT-360), the apps' first, marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
+monitor, a scrape target, a workload or a CronJob (PT-360), marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
 an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy). A tile
 shows only its name and a colour: green for Healthy, yellow for Alert, red for Down, black when a workload has
 no pod ready, a dashed border and no colour for Unknown. It is yellow too for an alert
@@ -102,17 +101,23 @@ change the namespace's state, so the verdict and the heading don't count them. T
 word shows on hover and is read aloud by a screen reader; what is wrong is in the details:
 pods ready and memory under Workload, "N/M up" beside Monitors, "N/M on time" beside CronJobs.
 
-The apps' tiles are in a box for each Argo CD project (PT-407), by name, then the ones no
-Application deploys into ("No Argo CD project"). A namespace is in the project with the most
-Applications deploying into it, read from the Argo CD metrics the profile already has. When
-those are unknown the one box is "Apps" and a line says so: no namespace is said to have no
-project.
+The tiles are one list, by name, until the reader picks a "Group by" above them (PT-420). The
+choice is in the address (`/?group=status`), so it stays over a refresh and can be linked to;
+any other value is the one list. A box has a pill for the worst state in it, except by status, where its title says it. The choices
+(`GROUP_BY` in `app/pages.py`):
 
-The platform's tiles are in a box for each group of its components (PT-418), with the
-components' lines above them: "Front door" has the front door's line and
-`envoy-gateway-system`. A box takes the worst state of its lines and tiles, so one that says
-Healthy has nothing wrong in it. The groups are the `[[group]]`s of `app/components.toml`; a
-platform namespace none of them names is in the last, "Kubernetes and other tools".
+- **Status** (`status`): a box per state, the worst first; no pod ready is in Down.
+- **Component** (`component`): a box per app, then one per group of the platform's components
+  (PT-418), the only place their lines show: "Front door" has the front door's line and
+  `envoy-gateway-system`, and its pill counts both. The groups are the `[[group]]`s of
+  `app/components.toml`; a platform namespace none of them names is in the last, "Kubernetes
+  and other tools".
+- **Environment** (`environment`): by the namespaces' label, prod first and the platform's,
+  which have none, last.
+- **Argo CD project** (`project`, PT-407): by name, then the namespaces no Application deploys
+  into ("No Argo CD project"). A namespace is in the project with the most Applications
+  deploying into it, read from the Argo CD metrics the profile already has. When those are
+  unknown it is the one list and a line says so: no namespace is said to have no project.
 
 A tile opens the namespace's details under the tiles (`templates/_detail.html`). They open
 with its profile (PT-401), three groups of facts: what it is (its app and its environment,
@@ -232,7 +237,7 @@ a problem (PT-267). That lasts about 2h15m after the wake, and also after a Prom
 restart: a job whose next run comes later shows late again until it runs. One that has never succeeded is
 Unknown, never on time; a suspended one is named, not counted. A next run in the past means the run before it was missed.
 
-The Overview's platform boxes have a line per component (Argo CD, the front
+Grouped by component, the Overview's platform boxes have a line per component (Argo CD, the front
 door, Kyverno, ...): its monitors' targets up, its alerts firing, a dashboard link and one
 key signal, a PromQL query's number (`app/components.py`). Which monitors, alerts, dashboard
 and queries are a component's is `app/components.toml`, not code: a new component is a new
@@ -343,7 +348,7 @@ the Overview's verdict says since when it is out of date, and the tab turns unkn
 answer. Colour marks what needs you: Down and Alert are the only
 loud tones, and a healthy namespace's tile is green. Text has four sizes, 12px the smallest
 (a drawing that shrinks to fit shrinks its own). Up to 760px wide, the
-Overview's tiles are two across, the problems first in each box, and a tile's details are one part under another. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
+Overview's tiles are two across, the problems first in a box, and a tile's details are one part under another. The fonts, IBM Plex Sans Condensed and IBM Plex Mono (`app/static/fonts`, under
 the OFL), are served by the app at `/static`, so a page asks nothing of a font CDN.
 
 ## `/api/problems`

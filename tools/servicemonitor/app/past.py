@@ -119,7 +119,7 @@ async def read(at: datetime) -> tuple[dict[str, Any], dict[str, Any]]:
     return model, found
 
 
-async def overview(at: datetime) -> dict[str, Any]:
+async def overview(at: datetime, group: str = "") -> dict[str, Any]:
     """The Overview's view at `at`, without what only the page as it is now has."""
     model, found = await read(at)
     parts, hours, envs, requests, profiles = await asyncio.gather(
@@ -135,7 +135,15 @@ async def overview(at: datetime) -> dict[str, Any]:
         envs = {"rows": environments.table(labels, None, None), "errors": [NO_DATA]}
         requests = profiles = None
     view = pages.overview(
-        model, found, parts, at, past=True, requests=requests, profiles=profiles, labels=labels
+        model,
+        found,
+        parts,
+        at,
+        past=True,
+        requests=requests,
+        profiles=profiles,
+        labels=labels,
+        group=group,
     )
     view["folded"] = groups.fold(view["verdict"]["needs"], [], [], at)  # no problems: no group
     return {**view, "at": at.isoformat(), "history": hours, "environments": envs}

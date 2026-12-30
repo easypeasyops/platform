@@ -79,11 +79,12 @@ def _moment(at: str, now: datetime) -> datetime:
 
 
 @api.get("/", response_class=HTMLResponse)
-async def overview_tab(request: Request, at: str | None = None) -> HTMLResponse:
-    """`at`: the page as it was at that time (app/past.py)."""
+async def overview_tab(request: Request, at: str | None = None, group: str = "") -> HTMLResponse:
+    """`at`: the page as it was at that time (app/past.py). `group`: what its tiles are grouped
+    by (pages.GROUP_BY); anything else is one list."""
     now = datetime.now(UTC)
     if at is not None:
-        view = await past.overview(_moment(at, now))
+        view = await past.overview(_moment(at, now), group)
         return templates.TemplateResponse(request, "overview.html", view)
     # The monitors first: the status joins them, and the environments read their namespaces'
     # labels. Then the rest at once, so the page waits on the slowest, not on their sum.
@@ -105,6 +106,7 @@ async def overview_tab(request: Request, at: str | None = None) -> HTMLResponse:
         requests=requests,
         profiles=await profiles,
         labels=(monitors.last_good("kubernetes") or {}).get("labels"),
+        group=group,
     )
     view["history"] = hours
     view["environments"] = envs
