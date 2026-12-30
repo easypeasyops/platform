@@ -46,14 +46,14 @@ echo "adopt-as: platform.yaml and its copies now name $new_org/$new_repo, prefix
 #   *.md, docs/        what the docs and the changelog quote (an adopter rewrites them by hand)
 #   tests and fixtures tests/, tools/*/tests/, charts/*/tests/: data, not configuration
 #   apps/              app data, which new-app.py writes for the adopter's own apps
-#   tools/servicemonitor/  an app, deployed from apps/servicemonitor like any other
+#   tools/servicemonitor/, tools/deploybot/  apps, deployed from apps/ like any other
 #   expiries.yaml      the owner's record of their own secrets
 #   deploy/kind/provenance-canary.yaml  a release of one of our apps, which an adopter
 #                      replaces with one of theirs once they have one (DESIGN)
 #   charts/service/Chart.yaml's line on where the chart was copied from: history
 allowed=(':!*.md' ':!docs/' ':!tests/' ':(exclude,glob)tools/*/tests/**'
-  ':(exclude,glob)charts/*/tests/**' ':!apps/' ':!tools/servicemonitor/' ':!expiries.yaml'
-  ':!deploy/kind/provenance-canary.yaml')
+  ':(exclude,glob)charts/*/tests/**' ':!apps/' ':!tools/servicemonitor/' ':!tools/deploybot/'
+  ':!expiries.yaml' ':!deploy/kind/provenance-canary.yaml')
 left=$(git grep -n -I -F "$old_org" -- . "${allowed[@]}" \
   | OLD=$old_org perl -ne '
       ($loc, $text) = /^([^:]+:\d+):(.*)$/ or next;

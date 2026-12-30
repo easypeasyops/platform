@@ -373,6 +373,24 @@ jobs:
       context: tools/servicemonitor
       smoke-command: tools/servicemonitor/scripts/smoke.sh # reads $IMAGE
 
+  # deploybot's (PT-417). It needs Slack to start, so its smoke test is that the image
+  # imports its code.
+  deploybot-check:
+    needs: tools-scope
+    uses: ./.github/workflows/reusable-python-check.yml
+    with:
+      run: ${{ needs.tools-scope.outputs.run == 'true' }}
+      working-directory: tools/deploybot
+      typecheck-paths: app tests
+
+  deploybot-image:
+    needs: tools-scope
+    uses: ./.github/workflows/reusable-image.yml
+    with:
+      run: ${{ needs.tools-scope.outputs.run == 'true' }}
+      context: tools/deploybot
+      smoke-command: docker run --rm "$IMAGE" python -c "import app.main"
+
   # servicemonitor's tabs laid out by headless Chromium (tests/test_layout.py, PT-207): no
   # cards overlap, nothing spills out or widens the page. Its own job: the check above runs
   # without a browser and leaves this file out.
@@ -806,6 +824,8 @@ jobs:
       - servicemonitor-check
       - servicemonitor-image
       - servicemonitor-browser
+      - deploybot-check
+      - deploybot-image
       - tools-deploy
       - app-e2e-scope
       - app-e2e

@@ -361,6 +361,10 @@ admission policies.
   keeps `release-chart.yml` and its `service/v*` tags, which `release.yml` leaves out
   (`tests/test_release_workflows.py`).
 
+`tools/deploybot/` (PT-417) is the Slack bot behind `/shortly`, which starts links' release
+workflows (its `docs/ARCHITECTURE.md`). It came from hotel_social_posts, and the cluster runs
+that repo's copy until `apps/deploybot/envs/ops.yaml` points here.
+
 `tools/dbcanary/` (PT-106) is a tool with no code: only its `deploy/` values. It is a
 database the platform owns, so backups are proven without waiting for an app to need one.
 Its writer runs `psql` from the database's own image, which the image allowlist admits
