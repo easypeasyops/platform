@@ -63,12 +63,12 @@ longer.
 | Seen | Becomes |
 |---|---|
 | A skill step wrong, stale or missing | An edit to that skill (`.claude/skills/<name>/SKILL.md`, or its `.claude/project/` file for a repo specific) |
-| A skill that didn't trigger | Its `description`: the owner's words as a trigger phrase |
+| A skill that didn't trigger | Its `description`: the kind of request it missed, in general words; not one more example phrase |
 | A rule needed only in one area | A line in `.claude/rules/<area>.md`, or a new file with `paths:` |
 | A "never" broken or nearly broken | A rule in `.claude/hooks/guard.py` plus a case in `tests/test_claude_hooks.py` |
 | Something a subagent got wrong | Its agent file, or the brief the skill gives it |
 | The same workflow done by hand 2+ times | A new skill: name, trigger phrases, steps |
-| A fact about the owner or the project | A memory file (global CLAUDE.md, "Memory") |
+| A fact about the owner or the project | A file in the session's memory directory |
 | A skill not owned here (`~/.claude/skills`, a plugin) | The exact change, proposed only |
 
 Give each item a confidence:
