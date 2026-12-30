@@ -10,6 +10,7 @@ database:
   secretKey: uri
   cluster:
     enabled: true
+    instances: 2 # as deploy/profiles/gke/platform.yaml sets
     backup:
       credentials: workloadIdentity
       destinationPath: gs://example-backups-run1/notes-staging

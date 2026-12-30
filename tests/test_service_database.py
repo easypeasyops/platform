@@ -165,7 +165,7 @@ DATABASE_FIXTURES = [  # (app, env): every chart fixture with database.cluster o
 ]
 
 
-def _render_database(app: str, env: str) -> list[dict[str, Any]]:
+def _render_database(app: str, env: str, *extra: str) -> list[dict[str, Any]]:
     """What templates/database.yaml renders for a fixture, layered as chart-golden.sh does."""
     if shutil.which("helm") is None:
         if os.environ.get("CI"):
@@ -192,6 +192,7 @@ def _render_database(app: str, env: str) -> list[dict[str, Any]]:
             "monitoring.coreos.com/v1/PodMonitor",
             "--show-only",
             "templates/database.yaml",
+            *extra,
         ],
         capture_output=True,
         text=True,
@@ -220,6 +221,19 @@ def test_everything_the_database_template_renders_outlives_the_database_s_values
             assert options == {"Delete=false"}, what
         else:
             assert {"Prune=false", "Delete=false"} <= options, what
+
+
+@pytest.mark.parametrize(("instances", "method"), [(1, None), (2, "switchover")])
+def test_a_database_with_a_replica_updates_its_primary_by_switchover(
+    instances: int, method: str | None
+) -> None:
+    """PT-413: CloudNativePG's default, `restart`, restarts the primary in place (staging's
+    /readyz unanswered for 42 to 45 s, GKE runs 52408926013 and 52505450825). With a replica
+    the chart switches over to it; alone there is none, so the key is left out."""
+    docs = _render_database("notes", "staging", "--set", f"database.cluster.instances={instances}")
+    (cluster,) = [d for d in docs if d["kind"] == "Cluster"]
+    assert cluster["spec"]["instances"] == instances
+    assert cluster["spec"].get("primaryUpdateMethod") == method
 
 
 def test_a_suspended_database_has_no_scheduled_backup() -> None:

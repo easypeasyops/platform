@@ -37,6 +37,11 @@ spec:
     size: {{ .storage }}
   resources:
     {{- toYaml .resources | nindent 4 }}
+  {{- if gt (int .instances) 1 }}
+  # Replacing the pods ends with a switchover to an updated replica. The operator's default,
+  # restart, takes the primary away until its own pod is back (45 s on GKE, PT-413).
+  primaryUpdateMethod: switchover
+  {{- end }}
   # A PodDisruptionBudget on a lone primary would block every node drain.
   enablePDB: {{ gt (int .instances) 1 }}
   bootstrap:

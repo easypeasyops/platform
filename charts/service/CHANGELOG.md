@@ -7,6 +7,15 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## Unreleased
+
+A database with two or more instances switches over to an updated replica when its pods are
+replaced (`primaryUpdateMethod: switchover`, PT-413). The operator's default restarted the
+primary in place, and the app had no database until that pod was back: 42 and 45 s in two GKE
+upgrades. A database with one instance renders as before. The operator refuses an update that
+changes both `imageName` and PostgreSQL parameters while this is set; the chart sets no
+PostgreSQL parameters. Nothing for an app to change.
+
 ## 1.15.0
 
 `database.cluster.backup.sidecarCpu` sets the CPU a database's backup sidecar requests (PT-348).
