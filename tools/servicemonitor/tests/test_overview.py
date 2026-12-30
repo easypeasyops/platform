@@ -72,7 +72,7 @@ def tiles(text: str) -> dict[str, tuple[str, str, str]]:
             )
             return f"{part} {found[0]}" if found else None
 
-        owner = re.findall(r'<h3 class="owner"><span>(\w+?)s?</span>', text[: text.index(tile)])[-1]
+        owner = "Platform" if 'id="platform"' in text[: text.index(tile)] else "App"
         empty = re.findall(r'<p class="error">(.*?)</p>', detail)
         up = head("Monitors") or ""
         targets = (
@@ -184,17 +184,7 @@ def test_the_side_bar_sets_what_is_not_the_cluster_s_state_apart() -> None:
 
 def test_the_overview_is_the_verdict_then_the_namespaces_and_the_last_day_at_the_end() -> None:
     found = re.findall(r'<h2 id="(\w+)"', page())
-    assert found == ["verdict", "namespaces", "components", "environments", "history"]
-
-
-def folds(text: str) -> dict[str, tuple[bool, str]]:
-    """The Overview's panels that fold: whether each is open, and what its line says."""
-    return {
-        name: (bool(opened), text_of(line))
-        for name, opened, line in re.findall(
-            r'<details class="fold" id="fold-(\w+)"( open)?>\s*<summary>(.*?)</summary>', text, re.S
-        )
-    }
+    assert found == ["verdict", "namespaces", "environments", "history"]
 
 
 def counted(text: str) -> str:
@@ -202,11 +192,8 @@ def counted(text: str) -> str:
     return text_of(re.findall(r'<h2 id="namespaces" class="title">(.*?)</h2>', text)[0])
 
 
-def test_the_tiles_are_always_shown_and_the_components_fold_when_all_are_healthy(
-    healthy: Cluster,
-) -> None:
+def test_the_heading_counts_the_tiles_when_all_are_healthy(healthy: Cluster) -> None:
     text = page()
-    assert folds(text) == {"components": (False, "Platform components 0, all Healthy")}
     assert counted(text) == "Namespaces 16, all Healthy"
     assert len(rows(text)) == 16
     assert "<table" not in text.split('id="namespaces"')[1].split('id="d-')[0]  # tiles, no table
@@ -216,7 +203,6 @@ def test_the_namespaces_heading_counts_the_ones_not_healthy(healthy: Cluster) ->
     next(t for t in healthy.targets if t["labels"]["job"] == "aipostit")["health"] = "down"
     text = page()
     assert counted(text) == "Namespaces 1 of 16 not healthy"
-    assert folds(text) == {"components": (False, "Platform components 0, all Healthy")}
 
 
 def test_an_unknown_namespace_is_counted_as_not_healthy(healthy: Cluster) -> None:
@@ -224,11 +210,72 @@ def test_an_unknown_namespace_is_counted_as_not_healthy(healthy: Cluster) -> Non
     assert counted(page()) == "Namespaces 16 of 16 not healthy"
 
 
-def test_the_apps_tiles_come_first_under_their_own_heading() -> None:
+def boxes(text: str) -> dict[str, tuple[str, list[str]]]:
+    """The platform's boxes, in order: each one's status and its namespaces."""
+    found = {}
+    for box in re.findall(
+        r'<section class="proj" aria.*?</section>', text.split('id="platform"')[1], re.S
+    ):
+        name, tone = re.findall(
+            r'<h3 class="owner"><span>(.*?)</span> <span class="pill (\w+)"', box
+        )[0]
+        found[name] = (tone, re.findall(r'href="#d-([\w-]+)"', box))
+    return found
+
+
+def test_the_apps_tiles_come_first_then_the_platform_s_by_component(healthy: Cluster) -> None:
     text = page()
-    assert re.findall(r'<h3 class="owner"><span>(\w+)</span>', text) == ["Apps", "Platform"]
-    apps = text.split('<h3 class="owner"><span>Platform</span>')[0]
+    apps, platform = text.split('id="platform"')
     assert re.findall(r'href="#d-(aipostit-\w+)"', apps) == ["aipostit-prod", "aipostit-staging"]
+    assert "#d-aipostit" not in platform.split('class="legend')[0]
+    assert boxes(text) == {
+        "Argo CD": ("ok", ["argocd"]),
+        "Front door": ("ok", ["envoy-gateway-system"]),
+        "Kyverno": ("ok", ["kyverno"]),
+        "Databases and backups": ("ok", ["backups", "cnpg-system"]),
+        "Argo Rollouts": ("ok", ["argo-rollouts"]),
+        "cert-manager": ("ok", ["cert-manager"]),
+        "External Secrets": ("ok", ["external-secrets"]),
+        "Monitoring and logs": ("ok", ["event-exporter", "monitoring"]),
+        # The recording is from before the ops namespaces had an app's label.
+        "Kubernetes and other tools": (
+            "ok",
+            ["deploybot-ops", "kube-system", "local-path-storage", "servicemonitor-ops"],
+        ),
+    }
+
+
+def test_a_namespace_no_group_names_is_in_the_last_box() -> None:
+    tile = {"name": "brand-new", "mark": {"word": "Healthy", "tone": "ok"}}
+    (box,) = pages._platform([tile], [])
+    assert (box["name"], box["namespaces"]) == ("Kubernetes and other tools", [tile])
+
+
+@pytest.mark.parametrize(
+    ("tile", "line", "box"),
+    [
+        ("ok", "ok", "ok"),
+        ("warn", "ok", "warn"),  # cert-manager on 2026-12-30: its tile yellow, its line Healthy
+        ("ok", "down", "down"),
+        ("unknown", "ok", "unknown"),
+        ("unknown", "warn", "warn"),
+        ("fatal", "warn", "down"),
+    ],
+)
+def test_a_box_is_marked_by_the_worst_of_its_tiles_and_lines(
+    tile: str, line: str, box: str
+) -> None:
+    (found,) = pages._platform(
+        [{"name": "kyverno", "mark": {"word": tile, "tone": tile}}],
+        [{"group": "Kyverno", "word": line, "tone": line}],
+    )
+    assert found["tone"] == box
+
+
+def test_a_box_with_an_alert_says_so_over_a_limit_that_is_near() -> None:
+    near = {"name": "kyverno", "mark": {"word": "Near a limit", "tone": "warn"}}
+    (found,) = pages._platform([near], [{"group": "Kyverno", "word": "Alert", "tone": "warn"}])
+    assert found["word"] == "Alert"
 
 
 def parts(detail: str) -> list[tuple[str, str]]:
@@ -299,11 +346,6 @@ def test_the_details_list_the_failed_requests_by_route_with_every_window(
     assert dict(parts(rows(page())["aipostit-prod"]))["Requests without probes and scrapes"] == (
         "5xx in the last 5 min 15 min 1 h 24 h 500 /{code} 3 3 3 3 all requests 3 3 3 3"
     )
-
-
-def test_a_component_that_is_not_healthy_opens_the_components() -> None:
-    opened, line = folds(page())["components"]  # the recording has none of most's monitors
-    assert opened and line.endswith("not healthy")
 
 
 def test_the_fonts_are_served_by_the_app_itself() -> None:

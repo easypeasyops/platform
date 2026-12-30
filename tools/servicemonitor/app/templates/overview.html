@@ -1,11 +1,9 @@
 {% extends "base.html" %}
 
-{# A panel that needs reading only when a row in it isn't Healthy: folded otherwise. The
-   panel closes the <details>. #}
-{% macro fold(key, title, rows) %}{% set wrong = rows | rejectattr("tone", "equalto", "ok") | list | length %}
-<details class="fold" id="fold-{{ key }}"{% if wrong %} open{% endif %}>
-<summary><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg><h2 id="{{ key }}" class="title">{{ title }} <span class="sub">{% if wrong %}{{ wrong }} of {{ rows | length }} not healthy{% else %}{{ rows | length }}, all Healthy{% endif %}</span></h2></summary>
-{% endmacro %}
+{% macro tiles(namespaces) %}<ul class="nstiles">
+{% for ns in namespaces %}
+<li><a class="tile {{ ns.mark.tone }}" href="#d-{{ ns.name }}" title="{{ ns.mark.word }}"><span class="mono">{{ ns.name }}</span><span class="sr">, {{ ns.mark.word }}</span></a></li>
+{% endfor %}</ul>{% endmacro %}
 
 {% block lead %}
 {% set v = verdict %}
@@ -24,15 +22,38 @@
 <section class="panel" aria-labelledby="namespaces">
 {% set wrong = namespaces | rejectattr("tone", "equalto", "ok") | list | length %}
 <h2 id="namespaces" class="title">Namespaces <span class="sub">{% if wrong %}{{ wrong }} of {{ namespaces | length }} not healthy{% else %}{{ namespaces | length }}, all Healthy{% endif %}</span></h2>
-{% if not projects.known %}<p class="note projnote">Argo CD projects unknown: the tiles are grouped as apps and platform until Prometheus answers with Argo CD's metrics.</p>{% endif %}
+{% if not projects.known %}<p class="note projnote">Argo CD projects unknown: the apps' tiles are in one group until Prometheus answers with Argo CD's metrics.</p>{% endif %}
 <div class="projects">
 {% for group in projects.groups %}{% set n = group.namespaces | length %}
 <section class="proj{{ ' wide' if n > 4 }}" style="--n: {{ n }}" aria-label="{{ group.title }}">
-<h3 class="owner"><span{% if group.name %} class="mono"{% endif %}>{{ group.title }}</span>{% if projects.known and group.owner %} <span class="tag {{ group.owner }}">{{ group.owner | capitalize }}</span>{% endif %}{% if n > 1 %} <span class="sub">{{ n }} namespaces</span>{% endif %}<span class="spacer"></span>{% if group.link %}<a href="{{ group.link }}" aria-label="Project {{ group.name }} in Argo CD">Argo CD</a>{% endif %}</h3>
-<ul class="nstiles">
-{% for ns in group.namespaces %}
-<li><a class="tile {{ ns.mark.tone }}" href="#d-{{ ns.name }}" title="{{ ns.mark.word }}"><span class="mono">{{ ns.name }}</span><span class="sr">, {{ ns.mark.word }}</span></a></li>
-{% endfor %}</ul>
+<h3 class="owner"><span{% if group.name %} class="mono"{% endif %}>{{ group.title }}</span>{% if projects.known %} <span class="tag app">App</span>{% endif %}{% if n > 1 %} <span class="sub">{{ n }} namespaces</span>{% endif %}<span class="spacer"></span>{% if group.link %}<a href="{{ group.link }}" aria-label="Project {{ group.name }} in Argo CD">Argo CD</a>{% endif %}</h3>
+{{ tiles(group.namespaces) }}
+</section>
+{% endfor %}
+</div>
+<h3 id="platform" class="bycomponent">Platform <span class="sub">by component</span></h3>
+<div class="projects boxes">
+{% for group in platform %}
+<section class="proj" aria-label="{{ group.name }}">
+<h3 class="owner"><span>{{ group.name }}</span> <span class="pill {{ group.tone }}">{{ group.word }}</span></h3>
+{% for c in group.components %}
+<div class="component">
+<span class="cname{{ " sr" if c.name == group.name }}">{{ c.name }}</span>
+<span class="pill {{ c.tone }}{{ " sr" if c.word == group.word and group.components | length == 1 }}">{{ c.word }}</span>
+<span class="ctargets">{{ c.targets }}</span>
+{% if c.dashboard %}<a href="{{ c.dashboard }}">Dashboard</a>{% endif %}
+<span class="alerts csignal">
+{% for monitor in c.missing %}<span class="error"><span class="mono">{{ monitor }}</span>: monitor not found</span>
+{% endfor %}
+{% if c.error %}<span class="error">signal unknown: <span class="mono">{{ c.error }}</span></span>
+{% else %}<span>{{ c.signal }}</span>{% endif %}
+{% if c.alerts is none %}<span class="note">alerts unknown</span>
+{% else %}{% for alert in c.alerts %}<a class="alert" href="{{ alert.href }}">{{ alert.name }}</a>
+{% endfor %}{% endif %}
+</span>
+</div>
+{% endfor %}
+{% if group.namespaces %}{{ tiles(group.namespaces) }}{% endif %}
 </section>
 {% endfor %}
 </div>
@@ -45,28 +66,6 @@
 <span>Near a limit: an error budget with {{ near }}% left or less, or a container at {{ high }}% of its memory or more. A namespace opens its details below, which say what is wrong.</span>
 </div>
 {% for ns in namespaces %}{% include "_detail.html" %}{% endfor %}
-</section>
-
-<section class="panel" aria-labelledby="components">
-{{ fold("components", "Platform components", components) }}
-{% for c in components %}
-<div class="component">
-<span class="cname">{{ c.name }}</span>
-<span class="pill {{ c.tone }}">{{ c.word }}</span>
-<span class="ctargets">{{ c.targets }}</span>
-<span class="cdash">{% if c.dashboard %}<a href="{{ c.dashboard }}">Dashboard</a>{% endif %}</span>
-<span class="alerts csignal">
-{% for monitor in c.missing %}<span class="error"><span class="mono">{{ monitor }}</span>: monitor not found</span>
-{% endfor %}
-{% if c.error %}<span class="error">signal unknown: <span class="mono">{{ c.error }}</span></span>
-{% else %}<span>{{ c.signal }}</span>{% endif %}
-{% if c.alerts is none %}<span class="note">alerts unknown</span>
-{% else %}{% for alert in c.alerts %}<a class="alert" href="{{ alert.href }}">{{ alert.name }}</a>
-{% endfor %}{% endif %}
-</span>
-</div>
-{% endfor %}
-</details>
 </section>
 
 <div class="board">

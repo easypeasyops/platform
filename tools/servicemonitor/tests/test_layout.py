@@ -20,7 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 from playwright.sync_api import Browser, Page, Route, ViewportSize, expect, sync_playwright
 
-from app import components, profile
+from app import components, pages, profile
 from app.main import app
 from tests import test_status
 from tests.test_details import APPLICATION, profiled, vector
@@ -29,7 +29,6 @@ from tests.test_status import Cluster
 cluster = test_status.cluster  # the monitors' recording behind every tab
 healthy = test_status.healthy
 ORIGIN = "http://servicemonitor.test"
-COMPONENTS = components.COMPONENTS  # the real list, which `healthy` empties
 TABS = ["/", "/monitors", "/graph", "/skills", "/radar", "/learn"]
 WIDTHS: dict[str, ViewportSize] = {
     "desktop": {"width": 1440, "height": 900},
@@ -123,35 +122,45 @@ def test_nothing_overlaps_or_overflows(page: Page, tab: str, width: str) -> None
 
 
 @pytest.mark.parametrize("width", WIDTHS)
-def test_the_overview_s_project_boxes_lay_out(page: Page, cluster: Cluster, width: str) -> None:
-    """PT-407: a two-tile box, a wide one and the last box, their headings included."""
+def test_the_overview_s_boxes_lay_out(page: Page, cluster: Cluster, width: str) -> None:
+    """An app's box (PT-407), and the platform's with their components' lines (PT-418)."""
     profiled(cluster)
     cluster.bodies["profile"][profile.APPLICATIONS] = vector(
         (APPLICATION, 1),
         (APPLICATION | {"dest_namespace": "aipostit-staging", "name": "staging"}, 1),
-        *[
-            (APPLICATION | {"dest_namespace": name, "name": name, "project": "platform"}, 1)
-            for name in ("argocd", "monitoring", "kyverno", "cert-manager", "kube-system")
-        ],
     )
     page.set_viewport_size(WIDTHS[width])
     page.goto(ORIGIN)
     page.evaluate("document.fonts.ready")
     titles = page.locator(".proj h3 > span:first-child").all_inner_texts()
-    assert titles == ["aipostit", "platform", "No Argo CD project"]
-    assert page.locator(".proj.wide").count() == 2
+    assert titles == ["aipostit", *(group["name"] for group in components.GROUPS)]
     assert page.evaluate(PROBLEMS) == []
-    page.locator("a.tile").first.click()
+    page.locator(".boxes a.tile").first.click()
+    expect(page.locator(".detail:visible")).to_have_count(1)
+    assert page.evaluate(PROBLEMS) == []
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_box_of_many_apps_tiles_lays_out(
+    page: Page, cluster: Cluster, monkeypatch: pytest.MonkeyPatch, width: str
+) -> None:
+    """More than four take a whole row: the recording's two, three times."""
+    projects = pages._projects
+    monkeypatch.setattr(pages, "_projects", lambda tiles, found: projects(tiles * 3, found))
+    page.set_viewport_size(WIDTHS[width])
+    page.goto(ORIGIN)
+    page.evaluate("document.fonts.ready")
+    assert page.locator(".proj.wide a.tile").count() == 6
     assert page.evaluate(PROBLEMS) == []
 
 
 @pytest.mark.parametrize("width", WIDTHS)
 @pytest.mark.parametrize("down", [False, True])
-def test_the_overview_folded_and_unfolded_lays_out(
+def test_the_overview_and_its_details_lay_out(
     page: Page, healthy: Cluster, down: bool, width: str
 ) -> None:
-    """Everything healthy, and one namespace Down; each as it is served, then with every
-    panel open, then with each of two namespaces' details open."""
+    """Everything healthy, and one namespace Down; each as it is served, then with
+    each of two namespaces' details open."""
     if down:
         healthy.targets[0]["health"] = "down"
     page.set_viewport_size(WIDTHS[width])
@@ -159,8 +168,6 @@ def test_the_overview_folded_and_unfolded_lays_out(
     page.evaluate("document.fonts.ready")
     assert page.locator(".nstiles").first.is_visible()  # the tiles never fold
     assert page.locator(".detail:visible").count() == 0
-    assert page.evaluate(PROBLEMS) == []
-    page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true })")
     assert page.evaluate(PROBLEMS) == []
     for namespace in ("aipostit-prod", "argocd"):
         page.locator(f'a.tile[href="#d-{namespace}"]').click()
@@ -213,19 +220,20 @@ def test_a_down_square_stands_out_from_an_up_one(
 def test_on_a_phone_the_tiles_are_two_across_problems_first_in_their_group(
     page: Page, healthy: Cluster
 ) -> None:
-    down = next(t for t in healthy.targets if t["labels"]["job"] == "kyverno-svc-metrics")
-    down["health"] = "down"  # kyverno's, which the platform's tiles have after eleven others
+    down = next(t for t in healthy.targets if t["labels"]["job"] == "kps-alertmanager")
+    down["health"] = "down"  # monitoring's, which its box has after event-exporter
     page.set_viewport_size(WIDTHS["phone"])
     page.goto(ORIGIN)
-    platform = page.locator(".nstiles").nth(1).locator("a.tile")
+    box = page.locator(".proj", has=page.locator("a[href='#d-monitoring']"))
+    platform = box.locator("a.tile")
     boxes = [(tile.bounding_box() or {"x": 0, "y": 0}, tile) for tile in platform.all()]
     top = min(boxes, key=lambda box: (box[0]["y"], box[0]["x"]))[1]
-    assert top.locator(".mono").inner_text() == "kyverno"
+    assert top.locator(".mono").inner_text() == "monitoring"
     assert "Down" in top.inner_text()
     assert len({box["x"] for box, _ in boxes}) == 2
     # Its details' six parts are one under another, in the same order as on a desktop.
     top.click()
-    expect(page.locator(".detail:visible")).to_have_id("d-kyverno")
+    expect(page.locator(".detail:visible")).to_have_id("d-monitoring")
     parts = page.locator(".detail:visible .part")
     assert len({(part.bounding_box() or {"x": 0})["x"] for part in parts.all()}) == 1
     assert [part.locator("h4").inner_text().split()[0] for part in parts.all()] == [
@@ -461,43 +469,19 @@ def refreshed(page: Page) -> None:
     expect(page.locator("#live")).not_to_have_attribute("data-old", "")
 
 
-def test_a_refresh_keeps_what_the_reader_opened_and_folds_the_rest(
-    page: Page, healthy: Cluster, uncached: None, monkeypatch: pytest.MonkeyPatch
+def test_a_refresh_keeps_what_the_reader_opened_and_closed(
+    page: Page, healthy: Cluster, uncached: None
 ) -> None:
-    """The platform components' panel: the recording has none of their monitors, so with
-    the real list of them (`wrong`) every one is not healthy."""
-    fold = page.locator("#fold-components")
-
-    def wrong(yes: bool) -> None:
-        monkeypatch.setattr(components, "COMPONENTS", COMPONENTS if yes else [])
-        monkeypatch.setattr(components, "_cache", None)
-
+    fold = page.locator("#live details").first
     page.clock.install()
-    page.goto(ORIGIN)
+    page.goto(ORIGIN + "/graph")
     expect(fold).not_to_have_attribute("open", "")
     fold.locator("summary").click()
     refreshed(page)
-    expect(fold).to_have_attribute("open", "")  # the reader's, over the page's fold
-
-    wrong(True)
+    expect(fold).to_have_attribute("open", "")  # the reader's, over the page's
+    fold.locator("summary").click()
     refreshed(page)
-    expect(fold).to_have_attribute("open", "")  # a problem opens it
-    fold.locator("summary").first.click()
-    refreshed(page)
-    expect(fold).not_to_have_attribute("open", "")  # the reader closed it
-
-    wrong(False)
-    refreshed(page)
-    wrong(True)
-    refreshed(page)
-    expect(fold).to_have_attribute("open", "")  # a new problem opens it again
-
-    wrong(False)
-    refreshed(page)
-    expect(fold).not_to_have_attribute("open", "")  # healthy again, not the reader's
-    fold.locator("summary").first.click()
-    refreshed(page)
-    expect(fold).to_have_attribute("open", "")  # the reader's, over the page's fold
+    expect(fold).not_to_have_attribute("open", "")
 
 
 def test_a_page_that_stopped_refreshing_says_so_until_the_next_answer(page: Page) -> None:

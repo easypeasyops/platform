@@ -111,8 +111,6 @@ main.wrap { box-sizing: border-box; width: 100%; max-width: 1600px; padding: 12p
 details { border-bottom: 1px solid var(--border-soft) }
 summary { min-height: 28px; cursor: pointer; font-size: 12px; color: var(--ink-2); list-style: none }
 summary::-webkit-details-marker { display: none }
-summary svg { justify-self: center; color: var(--muted); transition: transform 120ms }
-details[open] summary svg { transform: rotate(90deg) }
 .pill { justify-self: start; font-weight: 600; border-radius: 999px; padding: 0 8px; color: var(--muted); background: var(--group) }
 .pill.ok { color: var(--ink-2); background: none; box-shadow: inset 0 0 0 1px var(--border) }
 .pill.down { color: var(--down-ink); background: var(--down-bg) }
@@ -188,25 +186,22 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .rest { margin: 0; font-size: 14px; color: var(--muted) } .rest a { color: var(--ink-2) }
 /* Under the verdict, side by side: what each environment runs, and what happened. */
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 10px; align-items: start }
-/* A panel that folds: its heading is the line that opens it. */
-.fold { border-bottom: none }
-.fold > summary { display: flex; align-items: center; background: var(--head); border-radius: 8px }
-.fold > summary svg { flex: none; margin-left: 12px }
-.fold > summary h2 { background: none; border: none; padding-left: 8px }
-.fold[open] > summary { border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0 }
 .drawing summary { padding: 0 12px 6px; font-size: 14px; color: var(--link); cursor: pointer }
 @media (max-width: 760px) {
   .needs li { grid-template-columns: auto minmax(0, 1fr) } .needs .kind { display: none } .needs .why { grid-column: 1 / -1 }
 }
 /* The Overview's namespaces: a tile each (PT-394), apps first; green when healthy,
    and every tile's state is also a word, hovered or read aloud. */
-/* The Overview's tiles in a box for each Argo CD project (PT-407): the small ones share a row. */
+/* The apps' tiles in a box for each Argo CD project (PT-407): the small ones share a row. */
 .projects { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 4px }
 .proj { flex: var(--n) 1 calc(var(--n) * 176px + 14px); min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--head) }
 .proj.wide { flex: 1 1 100% }
 .owner { margin: 0; padding: 5px 8px 0; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap }
 .owner > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .owner .mono { font-size: 14px } .owner .sub, .owner a { font-size: 12px; font-weight: 400 } .owner .sub { color: var(--muted) } .owner .spacer { flex: 1 }
+/* The platform's, a box for each group of components (PT-418). */
+.bycomponent { margin: 0; padding: 8px 12px 0; font-size: 14px; font-weight: 600; color: var(--ink) } .bycomponent .sub { font-size: 12px; font-weight: 400; color: var(--muted) }
+.boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)) }
 .projnote { margin: 0; padding: 6px 12px 0 }
 .nstiles { margin: 0; padding: 5px 6px 6px; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px }
 .nstiles li { display: grid; min-width: 0 }
@@ -228,7 +223,7 @@ a.tile.picked, a.tile.picked:hover { outline: 2px solid var(--link); outline-off
 .tile.swatch { display: inline-block; width: 14px; height: 10px; padding: 0; border-radius: 3px; margin-right: 1px }
 @media (max-width: 760px) {
   .nstiles { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .proj { border: 0; background: none } .nstiles { padding-inline: 0 } .owner { padding-inline: 0 }
+  .proj { border: 0; background: none } .nstiles { padding-inline: 0 } .owner, .proj .component { padding-inline: 0 }
   .nstiles li { order: 4 } .nstiles li:has(.fatal) { order: 0 } .nstiles li:has(.down) { order: 1 } .nstiles li:has(.warn) { order: 2 } .nstiles li:has(.unknown) { order: 3 }
 }
 /* A namespace's details: shown for the tile that was picked (the page's script, or its
@@ -280,17 +275,12 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 /* Up is a quiet outline, down solid and larger: it is what the eye should land on. */
 .square.up, a.square.up:hover { box-sizing: border-box; border: 1px solid var(--square-up); background: none }
 .square.down, a.square.down:hover { width: 16px; height: 16px; color: var(--square-mark); background: var(--down-dot) }
-.component { display: grid; grid-template-columns: 110px 64px 64px minmax(0, 1fr) 72px; grid-template-areas: "name pill targets signal dash"; gap: 2px 10px; align-items: center; padding: 4px 12px; border-bottom: 1px solid var(--border-soft); font-size: 12px; color: var(--ink-2) }
-.component:last-child { border-bottom: none }
-.component .cname { grid-area: name; font-weight: 600; color: var(--ink) }
-.component .pill { grid-area: pill; font-size: 12px }
-.component .ctargets { grid-area: targets; white-space: nowrap }
-.component .csignal { grid-area: signal; align-items: center; padding-right: 0 }
-.component .cdash { grid-area: dash }
+/* A platform component's line, in its box: its signal under its name. */
+.component { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; padding: 4px 8px 0; font-size: 12px; color: var(--ink-2) }
+.component .cname { font-weight: 600; color: var(--ink) }
+.component .pill { font-size: 12px }
+.component .csignal { flex: 1 1 100%; align-items: center; padding-right: 0 }
 .component .error { color: var(--down-ink); overflow-wrap: anywhere }
-@media (max-width: 600px) {
-  .component { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name pill" "targets dash" "signal signal" }
-}
 .legend, .legend span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px }
 .legend { gap: 4px 14px; padding-top: 2px; font-size: 12px; color: var(--muted) }
 .legend .square { width: 10px; height: 10px; border-radius: 2px; margin-right: 1px }
@@ -478,8 +468,6 @@ setInterval(async () => {
     status.replaceWith(fresh.getElementById("status"));
     document.getElementById("problems").replaceWith(fresh.getElementById("problems"));
     folds().forEach((d) => {
-      // Closed while something was wrong, and it no longer is: the next problem opens it.
-      if (!d.open && chosen.get(d.id) === false) chosen.delete(d.id);
       d.open = chosen.get(d.id) ?? d.open;
     });
     notePut();
