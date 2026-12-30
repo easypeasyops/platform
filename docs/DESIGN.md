@@ -124,7 +124,7 @@ to it (its name, image, env list, hostnames); the chart's defaults are productio
 | `networkPolicy` | Ingress to the app port from `httpFrom`, to the metrics port from Prometheus only; egress to DNS, the database, the platform's trace collector when `otel.endpoint` is set (`otelTo`, PT-174) and `extraEgress`, nothing else |
 | `gateway` | An HTTPRoute attaching the release to the platform's Gateway by hostname |
 | `canary` | An Argo Rollout in place of the Deployment (below) |
-| `monitoring` | A ServiceMonitor; from the one `clusterWide` release per cluster (prod), the app's PrometheusRules and dashboards, the platform's SLO dashboard among them |
+| `monitoring` | A ServiceMonitor, with a limit on the series one pod may expose (`sampleLimit`, below); from the one `clusterWide` release per cluster (prod), the app's PrometheusRules and dashboards, the platform's SLO dashboard among them |
 | `migrations` | A Job running the app's migration command before new pods start; a failure stops the release. Its pod gets the app pod's `imagePullSecrets`, `nodeSelector`, `tolerations` and writable `/tmp` (PT-327) |
 | `database.cluster` | The app's own Postgres on CloudNativePG: a `Cluster` `<release>-db`, WAL archived continuously and a base backup hourly to the platform's bucket, network rules both ways. The app reads its URL from the Secret `<release>-db-app`. Argo CD never prunes or deletes the Cluster or what keeps it archiving and reachable (PT-326): turned off, it stays until removed by hand (RUNBOOK); only its base-backup schedule goes |
 | `cronJobs`, `workers` | A CronJob or a Deployment per entry from the release image, with the app's env, pull secrets, node selector, tolerations and writable `/tmp`; labelled apart, so the HPA and the PDB don't count them; a network policy of their own |
@@ -263,6 +263,14 @@ rules' reads of their own recorded series (`slo:*{slo="..."}`, in the burn alert
 budget) come from `scripts/gen_slo_rules.py`: it copies the SLI selector's `namespace`
 matcher (`=` or `=~`) onto them, so two apps whose SLOs share a name don't read each other's
 series. A selector without one leaves them unscoped, and step 9 fails on both.
+
+One Prometheus for every app also means one app could fill it. So each app's scrape has a
+limit (`monitoring.sampleLimit`, PT-379), 3000 series a pod: over it Prometheus refuses that
+pod's scrape, and only that app goes blind, with a ticket in its channel (RUNBOOK, App scrape
+alerts). 3000 is three times the largest app (servicemonitor, 918 at its peak), and an app at
+its most pods with every one at the limit (nine: 4 stable, 4 canary, 1 staging) still fits in
+the memory Prometheus has to spare. The databases' PodMonitors have no limit: their
+metrics are the operator's, not the app's.
 
 ### Canary releases
 

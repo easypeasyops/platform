@@ -225,3 +225,62 @@ tests:
       - eval_time: 30m
         alertname: CronJobRunFailedInhibitor
         exp_alerts: []
+
+  # PT-379: a pod over its limit, from 10m to 30m. Its neighbours fail for other reasons, or
+  # don't fail: a pod that is down (no samples), a body that stops parsing under the limit,
+  # one near its limit, and a platform target with no limit (0).
+  - name: only an app whose scrape is over its sample limit is a ticket
+    interval: 1m
+    input_series:
+      - series: 'scrape_samples_post_metric_relabeling{job="shortly",namespace="shortly-prod",pod="shortly-a"}'
+        values: '49x9 3050x20 49x20'
+      - series: 'scrape_sample_limit{job="shortly",namespace="shortly-prod",pod="shortly-a"}'
+        values: '3000x50'
+      - series: 'up{job="shortly",namespace="shortly-prod",pod="shortly-a"}'
+        values: '1x9 0x20 1x20'
+      - series: 'scrape_samples_post_metric_relabeling{job="shortly",namespace="shortly-prod",pod="shortly-b"}'
+        values: '49x9 3100x20 49x20'
+      - series: 'scrape_sample_limit{job="shortly",namespace="shortly-prod",pod="shortly-b"}'
+        values: '3000x50'
+      - series: 'up{job="shortly",namespace="shortly-prod",pod="shortly-b"}'
+        values: '1x9 0x20 1x20'
+      - series: 'scrape_samples_post_metric_relabeling{job="shortly",namespace="shortly-staging",pod="shortly-c"}'
+        values: '0x50'
+      - series: 'scrape_sample_limit{job="shortly",namespace="shortly-staging",pod="shortly-c"}'
+        values: '3000x50'
+      - series: 'up{job="shortly",namespace="shortly-staging",pod="shortly-c"}'
+        values: '0x50'
+      - series: 'scrape_samples_post_metric_relabeling{job="oncall-drill",namespace="oncall-drill-staging",pod="oncall-drill-a"}'
+        values: '40x50'
+      - series: 'scrape_sample_limit{job="oncall-drill",namespace="oncall-drill-staging",pod="oncall-drill-a"}'
+        values: '3000x50'
+      - series: 'up{job="oncall-drill",namespace="oncall-drill-staging",pod="oncall-drill-a"}'
+        values: '0x50'
+      - series: 'scrape_samples_post_metric_relabeling{job="servicemonitor",namespace="servicemonitor-ops",pod="servicemonitor-a"}'
+        values: '3000x50'
+      - series: 'scrape_sample_limit{job="servicemonitor",namespace="servicemonitor-ops",pod="servicemonitor-a"}'
+        values: '3000x50'
+      - series: 'up{job="servicemonitor",namespace="servicemonitor-ops",pod="servicemonitor-a"}'
+        values: '1x50'
+      - series: 'scrape_samples_post_metric_relabeling{job="kube-state-metrics",namespace="monitoring",pod="kube-state-metrics-a"}'
+        values: '6934x50'
+      - series: 'scrape_sample_limit{job="kube-state-metrics",namespace="monitoring",pod="kube-state-metrics-a"}'
+        values: '0x50'
+      - series: 'up{job="kube-state-metrics",namespace="monitoring",pod="kube-state-metrics-a"}'
+        values: '0x50'
+    alert_rule_test:
+      # Refused for 1 minute: not yet 2.
+      - eval_time: 11m
+        alertname: AppScrapeOverSampleLimit
+        exp_alerts: []
+      # One alert for the app's two pods, with the larger count.
+      - eval_time: 15m
+        alertname: AppScrapeOverSampleLimit
+        exp_alerts:
+          - exp_labels: {namespace: shortly-prod, job: shortly, severity: ticket}
+            exp_annotations:
+              summary: "Prometheus refuses shortly's metrics in shortly-prod: a pod exposes 3100 series, over its limit"
+              runbook_url: docs/RUNBOOK.md#app-scrape-alerts
+      - eval_time: 35m
+        alertname: AppScrapeOverSampleLimit
+        exp_alerts: []

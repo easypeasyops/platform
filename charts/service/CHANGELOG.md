@@ -22,6 +22,12 @@ PT-414). The synthetic traffic lasts as much longer, so each canary step takes 2
 A canary that answers 5xx is still aborted by its first bad measurement. One that Prometheus
 never scrapes now ends in `Error`, not `Failed`. Nothing for an app to change.
 
+`monitoring.sampleLimit` caps the samples (series) Prometheus takes from one pod's `/metrics`,
+3000 by default (PT-379). Over it Prometheus refuses the pod's whole scrape: only that app
+loses its metrics, and the platform's `AppScrapeOverSampleLimit` goes to its channel. The
+largest app exposed 918 on 2026-12-29, so nothing for an app to change. A canary over the
+limit has no metrics for its analysis, so it is aborted. One that needs more raises the value.
+
 ## 1.15.0
 
 `database.cluster.backup.sidecarCpu` sets the CPU a database's backup sidecar requests (PT-348).

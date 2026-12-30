@@ -38,7 +38,8 @@ those routes name no app without apps/<app>/envs: a removed app leaves them too 
 app's own namespaces (PT-336): `=` one of them, or `=~` a regex starting `<app>-` that matches
 one of them and no other app's. Without it a rule reads every app's series of that name, and
 fires for their namespaces under this app's name. The platform's cluster-wide series
-(`platform:*`) need none.
+(`platform:*`) need none. 10. Every ServiceMonitor has a sampleLimit (PT-379), once the app pins
+a chart that sets one.
 """
 
 import argparse
@@ -96,6 +97,8 @@ PROMQL_WORDS = frozenset(
 PLATFORM_SERIES = "platform:"
 # The first service chart with `suspended`, which an env file's `enabled: false` sets.
 SUSPENDED_SINCE = (1, 9, 0)
+# The first service chart whose ServiceMonitor has a sampleLimit (PT-379).
+SAMPLE_LIMIT_SINCE = (1, 16, 0)
 errors: list[str] = []
 # Every app route's hostname: the listener it is on, and the env file that serves it.
 hostnames: dict[str, tuple[str, str]] = {}
@@ -151,6 +154,13 @@ def check_cluster_read(where: str, app: str, project: dict[str, Any], docs: list
             fail(where, f"renders {what} (rbac.clusterRead), but {app} isn't in CLUSTER_READ_APPS")
         elif {"group": RBAC, "kind": doc["kind"], "name": doc["metadata"]["name"]} not in allowed:
             fail(where, f"project {app} doesn't allow {what}: Argo CD would refuse the sync")
+
+
+def check_sample_limit(where: str, docs: list[Any]) -> None:
+    """10. Prometheus refuses a scrape over a limit, on every ServiceMonitor (PT-379)."""
+    for doc in (d for d in docs if d["kind"] == "ServiceMonitor"):
+        if not doc["spec"].get("sampleLimit"):
+            fail(where, f"ServiceMonitor {doc['metadata']['name']} has no sampleLimit")
 
 
 def unscoped_selectors(expr: str, app: str, own: set[str], others: set[str]) -> list[str]:
@@ -262,7 +272,8 @@ def check(env_file: Path, out: Path) -> None:
     enabled = spec.get("enabled", True)
     if not isinstance(enabled, bool):
         return fail(where, f"enabled must be true or false, not {enabled!r}")
-    if not enabled and tuple(int(n) for n in str(version).split(".")) < SUSPENDED_SINCE:
+    release = tuple(int(n) for n in str(version).split("."))
+    if not enabled and release < SUSPENDED_SINCE:
         since = ".".join(map(str, SUSPENDED_SINCE))
         fail(where, f"enabled: false needs service chart {since} or later, not {version}")
 
@@ -322,6 +333,8 @@ def check(env_file: Path, out: Path) -> None:
     (out / f"{namespace}.yaml").write_text(rendered)
     docs = [d for d in yaml.safe_load_all(rendered) if d]
     check_cluster_read(where, app, project, docs)
+    if release >= SAMPLE_LIMIT_SINCE:
+        check_sample_limit(where, docs)
     every = {f"{f.parent.parent.name}-{f.stem}" for f in ROOT.glob("apps/*/envs/*.yaml")}
     own = {f"{app}-{f.stem}" for f in env_file.parent.glob("*.yaml")}
     check_rule_scope(where, app, docs, own, every - own)

@@ -271,6 +271,10 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
             ["alertname=CronJobLastRunFailed", "namespace=shortly-prod", "severity=ticket"],
             "apps",
         ),
+        (
+            ["alertname=AppScrapeOverSampleLimit", "namespace=shortly-prod", "severity=ticket"],
+            "apps",
+        ),
         # Only an inhibit rule's source: never sent.
         (
             ["alertname=CronJobRunFailedInhibitor", "namespace=shortly-prod", "severity=none"],
