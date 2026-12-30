@@ -67,6 +67,19 @@ def test_no_ticket_15_minutes_after_the_settle_time_is_red() -> None:
     assert f"no ticket from the agent by {drill.local(MERGED + 32 * MIN)}" in why
 
 
+def test_the_deadline_counts_from_the_newest_problem() -> None:
+    """Seen 2026-12-29: a problem cleared by itself 5 minutes after it showed, another came 15
+    minutes later, and the drill went red 5 seconds before the agent could start on that one."""
+    state = _state(MERGED + 2 * MIN)
+    entry = {"id": "8d15", "kind": "alert", "namespace": None, "name": "ArgoCDAppUnhealthy"}
+    second = {"first_seen": (MERGED + 17 * MIN).isoformat(), "entry": entry}
+    state["problems"]["8d15"] = second
+    assert _verdict(MERGED + 33 * MIN, state, listed=[entry])[0] == "wait"
+    colour, why = _verdict(MERGED + 48 * MIN, state, listed=[entry])
+    assert colour == "red"
+    assert f"no ticket from the agent by {drill.local(MERGED + 47 * MIN)}" in why
+
+
 def test_a_paused_agent_goes_red() -> None:
     """Paused, the check starts no run: there is never a ticket."""
     assert _verdict(MERGED + 60 * MIN, _state(MERGED + 2 * MIN))[0] == "red"
