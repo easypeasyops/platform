@@ -222,7 +222,7 @@ a.tile.picked, a.tile.picked:hover { outline: 2px solid var(--link); outline-off
 .tile.swatch { display: inline-block; width: 14px; height: 10px; padding: 0; border-radius: 3px; margin-right: 1px }
 @media (max-width: 760px) {
   .nstiles { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .proj { border: 0; background: none } .nstiles { padding-inline: 0 } .onelist { padding-inline: 12px } .owner, .proj .component { padding-inline: 0 }
+  .proj { border: 0; background: none } .nstiles { padding-inline: 0 } .onelist { padding-inline: 12px } .owner, .proj .parts { padding-inline: 0 }
   .proj li { order: 4 } .proj li:has(.fatal) { order: 0 } .proj li:has(.down) { order: 1 } .proj li:has(.warn) { order: 2 } .proj li:has(.unknown) { order: 3 }
 }
 /* A namespace's details: shown for the tile that was picked (the page's script, or its
@@ -274,12 +274,11 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 /* Up is a quiet outline, down solid and larger: it is what the eye should land on. */
 .square.up, a.square.up:hover { box-sizing: border-box; border: 1px solid var(--square-up); background: none }
 .square.down, a.square.down:hover { width: 16px; height: 16px; color: var(--square-mark); background: var(--down-dot) }
-/* A platform component's line, in its box: its signal under its name. */
-.component { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; padding: 4px 8px 0; font-size: 12px; color: var(--ink-2) }
-.component .cname { font-weight: 600; color: var(--ink) }
-.component .pill { font-size: 12px }
-.component .csignal { flex: 1 1 100%; align-items: center; padding-right: 0 }
-.component .error { color: var(--down-ink); overflow-wrap: anywhere }
+/* A component's name opens its details, as a namespace's tile does (PT-421). */
+.owner a.opens { font-size: 14px; font-weight: 600 } a.opens { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong) } a.opens:hover { text-decoration-color: currentColor }
+.parts { margin: 0; padding: 4px 8px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px }
+@media (min-width: 901px) { .component .dgrid { grid-template-rows: 176px } }
+.component .signal { font-size: 14px; font-weight: 600; color: var(--ink) }
 .legend, .legend span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px }
 .legend { gap: 4px 14px; padding-top: 2px; font-size: 12px; color: var(--muted) }
 .legend .square { width: 10px; height: 10px; border-radius: 2px; margin-right: 1px }

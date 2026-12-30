@@ -1,0 +1,2 @@
+{# A firing alert in a namespace's or a component's details. #}
+<p><a class="alert" href="{{ a.href }}">{{ a.name }}</a>{% if a.severity %} <span class="note">{{ a.severity }}</span>{% endif %}{% if a.summary %}<br>{{ a.summary }}{% endif %}{% if a.runbook %} <a href="{{ a.runbook }}">Runbook</a>{% endif %}</p>

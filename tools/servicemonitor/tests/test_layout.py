@@ -152,6 +152,31 @@ def test_a_refresh_keeps_what_the_tiles_are_grouped_by(
     expect(page.locator(".detail:visible")).to_have_id("d-kyverno")
 
 
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_name_opens_its_own_details_a_component_s_or_a_namespace_s(
+    page: Page, cluster: Cluster, uncached: None, width: str
+) -> None:
+    """PT-421: in "needs you", then in its box; and they stay open over a refresh."""
+    page.set_viewport_size(WIDTHS[width])
+    page.clock.install()
+    page.goto(ORIGIN)
+    page.evaluate("document.fonts.ready")
+    opened = page.locator(".detail:visible")
+    needs = page.locator(".needs")
+    needs.get_by_role("link", name="Front door", exact=True).click()
+    expect(opened).to_have_id("c-front-door")
+    expect(opened).to_be_in_viewport()
+    assert page.evaluate(PROBLEMS) == []
+    needs.get_by_role("link", name="monitoring", exact=True).click()
+    expect(opened).to_have_id("d-monitoring")
+    page.goto(ORIGIN + "/?group=component")
+    page.locator(".boxes").get_by_role("link", name="Grafana", exact=True).click()
+    expect(opened).to_have_id("c-grafana")
+    refreshed(page)
+    expect(opened).to_have_id("c-grafana")
+    assert page.evaluate(PROBLEMS) == []
+
+
 def test_the_one_list_is_by_name_on_a_phone_too(page: Page, healthy: Cluster) -> None:
     """Only a box puts its problems first there."""
     healthy.targets[0]["health"] = "down"

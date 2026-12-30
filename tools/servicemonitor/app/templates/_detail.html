@@ -23,7 +23,7 @@
 <h4>Alerts firing <span class="sub">{{ ns.cells.alerts }}</span></h4>
 {% if d.alerts is none %}<p class="none">unknown: Prometheus has not said which alerts fire</p>
 {% elif not d.alerts %}<p class="none">none</p>
-{% else %}{% for a in d.alerts %}<p><a class="alert" href="{{ a.href }}">{{ a.name }}</a>{% if a.severity %} <span class="note">{{ a.severity }}</span>{% endif %}{% if a.summary %}<br>{{ a.summary }}{% endif %}{% if a.runbook %} <a href="{{ a.runbook }}">Runbook</a>{% endif %}</p>
+{% else %}{% for a in d.alerts %}{% include "_alert.html" %}
 {% endfor %}{% endif %}
 </div>
 
@@ -85,7 +85,7 @@
 {% if not d.monitors %}<p class="none">{{ "no monitor: Prometheus scrapes nothing here" if ns.owner == "app" else "none" }}</p>{% endif %}
 {% if ns.cells.empty %}<p class="error">{{ ns.cells.empty }}</p>{% endif %}
 {% if ns.squares is none %}<p class="none">targets unknown</p>
-{% elif ns.squares %}<p class="sq">{% for square in ns.squares %}<a class="square {{ square.health }}" href="{{ square.href }}" title="{{ square.label }}"><span class="sr">{{ square.label }}</span>{% if square.health != "up" %}<span aria-hidden="true">{{ "×" if square.health == "down" else "?" }}</span>{% endif %}</a>{% endfor %}</p>{% endif %}
+{% elif ns.squares %}{% with squares = ns.squares %}{% include "_squares.html" %}{% endwith %}{% endif %}
 {% for m in d.monitors %}<p><a class="mono" href="{{ m.href }}">{{ m.name }}</a> <span class="note">{{ m.kind }}</span> {{ m.status }}{% if m.slowest %} <span class="note">slowest scrape {{ m.slowest }}</span>{% endif %}</p>
 {% endfor %}
 </div>

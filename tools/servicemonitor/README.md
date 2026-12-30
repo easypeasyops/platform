@@ -108,8 +108,7 @@ any other value is the one list. A box has a pill for the worst state in it, exc
 
 - **Status** (`status`): a box per state, the worst first; no pod ready is in Down.
 - **Component** (`component`): a box per app, then one per group of the platform's components
-  (PT-418), the only place their lines show: "Front door" has the front door's line and
-  `envoy-gateway-system`, and its pill counts both. The groups are the `[[group]]`s of
+  (PT-418). Its pill is the worst of its components and its tiles. The groups are the `[[group]]`s of
   `app/components.toml`; a platform namespace none of them names is in the last, "Kubernetes
   and other tools".
 - **Environment** (`environment`): by the namespaces' label, prod first and the platform's,
@@ -119,7 +118,8 @@ any other value is the one list. A box has a pill for the worst state in it, exc
   deploying into it, read from the Argo CD metrics the profile already has. When those are
   unknown it is the one list and a line says so: no namespace is said to have no project.
 
-A tile opens the namespace's details under the tiles (`templates/_detail.html`). They open
+A namespace's name opens its details under the tiles, on its tile and in the list of what needs
+you (`templates/_detail.html`); a platform component's opens the component's (PT-421, below). A namespace's open
 with its profile (PT-401), three groups of facts: what it is (its app and its environment,
 a row each, from its labels (PT-405); a platform namespace has neither and says so; its age, the image digests its `app` containers run), where it comes from
 (the Argo CD projects and Applications that deploy into it, whether each is Synced and
@@ -237,13 +237,15 @@ a problem (PT-267). That lasts about 2h15m after the wake, and also after a Prom
 restart: a job whose next run comes later shows late again until it runs. One that has never succeeded is
 Unknown, never on time; a suspended one is named, not counted. A next run in the past means the run before it was missed.
 
-Grouped by component, the Overview's platform boxes have a line per component (Argo CD, the front
-door, Kyverno, ...): its monitors' targets up, its alerts firing, a dashboard link and one
-key signal, a PromQL query's number (`app/components.py`). Which monitors, alerts, dashboard
+A platform component (Argo CD, the front door, Kyverno, ...) has details of its own
+(`templates/_component.html`), whatever the tiles are grouped by: one key signal, a PromQL
+query's number (`app/components.py`), its box's namespaces, its alerts firing, its monitors with
+a square per target, and a dashboard link. Its name opens them, in the list of what needs you
+and in its box, which has only names, states and tiles (PT-421). Which monitors, alerts, dashboard
 and queries are a component's is `app/components.toml`, not code: a new component is a new
 `[[component]]` there, naming its `[[group]]`. The app checks the file when it starts and stops on a mistake,
-saying what it is. A line is marked by the rows' rules (Down also for a monitor the file
-names that doesn't exist); a query that fails leaves its line Unknown, with the error.
+saying what it is. It is marked by the rows' rules (Down also for a monitor the file
+names that doesn't exist); a query that fails leaves it Unknown, with the error.
 
 The Overview's environments panel (`app/environments.py`, `templates/environments.html`)
 has a row per app and a cell per environment (the namespaces with the app and env labels):

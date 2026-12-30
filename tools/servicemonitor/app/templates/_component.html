@@ -1,0 +1,36 @@
+{# What a platform component's name opens (PT-421), as a namespace's tile does (_detail.html):
+   its key number and its namespaces, its alerts, its monitors. #}
+<section class="detail component {{ c.tone }}" id="{{ c.href[1:] }}" aria-labelledby="{{ c.href[1:] }}-name">
+<div class="dhead">
+<h3 id="{{ c.href[1:] }}-name">{{ c.name }}</h3>
+<span class="pill {{ c.tone }}">{{ c.word }}</span>
+<span class="why">{{ c.why | join(", ") }}</span>
+<span class="links">{% if c.dashboard %}<a href="{{ c.dashboard }}">Dashboard</a>{% endif %}</span>
+<a class="close" href="#namespaces" aria-label="Close {{ c.name }}'s details">×</a>
+</div>
+<div class="dgrid">
+
+<div class="part">
+<h4>Right now</h4>
+{% if c.error %}<p class="error">signal unknown: <span class="mono">{{ c.error }}</span></p>
+{% else %}<p class="signal">{{ c.signal }}</p>{% endif %}
+{% if c.namespaces %}<p>Namespaces: {% for ns in c.namespaces %}<a class="mono" href="{{ ns.href }}">{{ ns.name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+</div>
+
+<div class="part">
+<h4>Alerts firing <span class="sub">{{ "unknown" if c.alerts is none else c.alerts | length }}</span></h4>
+{% if c.alerts is none %}<p class="none">unknown: Prometheus has not said which alerts fire</p>
+{% else %}{% for a in c.alerts %}{% include "_alert.html" %}{% else %}<p class="none">none</p>{% endfor %}{% endif %}
+</div>
+
+<div class="part">
+<h4>Monitors <span class="sub">{{ c.targets }}</span></h4>
+{% for monitor in c.missing %}<p class="error"><span class="mono">{{ monitor }}</span>: monitor not found</p>
+{% endfor %}
+{% for m in c.monitors %}<p><a class="mono" href="{{ m.href }}">{{ m.name }}</a> <span class="note">{{ m.kind }}</span> {{ m.status }}</p>
+{% if m.squares %}{% with squares = m.squares %}{% include "_squares.html" %}{% endwith %}{% endif %}
+{% endfor %}
+</div>
+
+</div>
+</section>
