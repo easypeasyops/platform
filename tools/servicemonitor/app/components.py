@@ -22,7 +22,7 @@ import httpx
 from app import monitors, refresh, upstream
 
 CONFIG = Path(__file__).with_name("components.toml")
-FIELDS = {"name", "monitors", "alerts", "dashboard", "queries", "signal", "empty"}
+FIELDS = {"name", "group", "monitors", "alerts", "dashboard", "queries", "signal", "empty"}
 REQUIRED = FIELDS - {"dashboard", "empty"}
 MONITOR = re.compile(rf"({'|'.join(monitors.KINDS)})/[^/\s]+/[^/\s]+")
 
@@ -50,9 +50,10 @@ def _check(component: Any) -> str | None:
     if not isinstance(queries, dict) or not queries or not _strings(list(queries.values())):
         return "queries must be a table of PromQL strings"
     if not all(
-        isinstance(component.get(k, ""), str) for k in ("name", "signal", "dashboard", "empty")
+        isinstance(component.get(k, ""), str)
+        for k in ("name", "group", "signal", "dashboard", "empty")
     ):
-        return "name, signal, dashboard and empty must be strings"
+        return "name, group, signal, dashboard and empty must be strings"
     try:
         used = {field for _, field, _, _ in string.Formatter().parse(component["signal"]) if field}
         if used == queries.keys():
@@ -78,7 +79,23 @@ def load(path: Path = CONFIG) -> list[dict[str, Any]]:
     return components
 
 
+def load_groups(path: Path = CONFIG) -> list[dict[str, Any]]:
+    """The boxes the components and the platform's namespaces are in (PT-418)."""
+    groups: list[dict[str, Any]] = tomllib.loads(path.read_text()).get("group", [])
+    for i, group in enumerate(groups, 1):
+        if group.keys() != {"name", "namespaces"} or not _strings(group["namespaces"]):
+            raise ValueError(f"{path}: group {i} must have a name and a list of namespaces")
+    if not groups or groups[-1]["namespaces"] != ["*"]:
+        raise ValueError(f'{path}: the last [[group]] must take the rest: namespaces = ["*"]')
+    names = {group["name"] for group in groups}
+    for component in load(path):
+        if component["group"] not in names:
+            raise ValueError(f"{path}: {component['name']}: no [[group]] {component['group']!r}")
+    return groups
+
+
 COMPONENTS = load()
+GROUPS = load_groups()
 
 
 async def _number(

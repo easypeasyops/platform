@@ -2,6 +2,7 @@
 # loads and checks this file at startup; a mistake stops the app with what is wrong).
 #
 # name       What the line says.
+# group      The [[group]] below whose box it is in.
 # monitors   Its monitors, as Kind/namespace/name; `*` matches any run of characters
 #            (the front door gets a Probe per hostname). One that matches nothing shows
 #            "monitor not found" and marks the line Down.
@@ -13,8 +14,48 @@
 # empty      What the line says when a query answers no series because there is
 #            nothing to measure. Without it, no series is unknown.
 
+# The boxes they are in, in this order, each with its namespaces' tiles (PT-418). A platform
+# namespace is in the first group that names it (`*` as above); the last group takes the rest.
+
+[[group]]
+name = "Argo CD"
+namespaces = ["argocd"]
+
+[[group]]
+name = "Front door"
+namespaces = ["envoy-gateway-system", "gateway"]
+
+[[group]]
+name = "Kyverno"
+namespaces = ["kyverno", "provenance-canary"]
+
+[[group]]
+name = "Databases and backups"
+namespaces = ["cnpg-system", "backups", "restore-drill"]
+
+[[group]]
+name = "Argo Rollouts"
+namespaces = ["argo-rollouts"]
+
+[[group]]
+name = "cert-manager"
+namespaces = ["cert-manager"]
+
+[[group]]
+name = "External Secrets"
+namespaces = ["external-secrets", "secret-store"]
+
+[[group]]
+name = "Monitoring and logs"
+namespaces = ["monitoring", "log-collector", "node-exporter", "event-exporter", "traces"]
+
+[[group]]
+name = "Kubernetes and other tools"
+namespaces = ["*"]
+
 [[component]]
 name = "Argo CD"
+group = "Argo CD"
 monitors = [
     "ServiceMonitor/argocd/argocd-application-controller",
     "ServiceMonitor/argocd/argocd-applicationset-controller",
@@ -28,6 +69,7 @@ applications = 'count(argocd_app_info)'
 
 [[component]]
 name = "Front door"
+group = "Front door"
 monitors = [
     "ServiceMonitor/argocd/envoy-gateway",
     "PodMonitor/argocd/envoy-proxy",
@@ -43,6 +85,7 @@ hostnames = 'count(max by (hostname, listener) (probe_success{job="front-door"})
 
 [[component]]
 name = "Kyverno"
+group = "Kyverno"
 monitors = ["ServiceMonitor/argocd/kyverno"]
 alerts = ["Kyverno*", "ProvenanceCanaryFailing"]
 signal = "{checked:.0f} images checked for provenance in 1 h, {refused:.0f} refused or errored"
@@ -52,6 +95,7 @@ refused = 'sum(increase(kyverno_image_validating_policy_results_total{policy_nam
 
 [[component]]
 name = "CloudNativePG"
+group = "Databases and backups"
 monitors = ["PodMonitor/argocd/cloudnative-pg"]
 alerts = ["CloudNativePGOperatorDown", "DatabaseBackupTooOld"]
 signal = "newest database backup {hours:.0f} h old"
@@ -62,6 +106,7 @@ hours = '(time() - max(barman_cloud_cloudnative_pg_io_last_available_backup_time
 
 [[component]]
 name = "Argo Rollouts"
+group = "Argo Rollouts"
 monitors = ["ServiceMonitor/argocd/argo-rollouts"]
 alerts = ["ArgoRollouts*", "Canary*"]
 signal = "{healthy:.0f}/{rollouts:.0f} Rollouts healthy"
@@ -72,6 +117,7 @@ rollouts = 'count(rollout_info)'
 
 [[component]]
 name = "cert-manager"
+group = "cert-manager"
 monitors = ["ServiceMonitor/cert-manager/cert-manager"]
 alerts = ["CertManagerDown", "Certificate*"]
 signal = "{ready:.0f}/{certificates:.0f} certificates ready"
@@ -81,6 +127,7 @@ certificates = 'count(certmanager_certificate_ready_status{condition="True"})'
 
 [[component]]
 name = "External Secrets"
+group = "External Secrets"
 monitors = ["ServiceMonitor/external-secrets/external-secrets-*"]
 alerts = ["ExternalSecret*"]
 signal = "{ready:.0f}/{secrets:.0f} ExternalSecrets synced"
@@ -90,6 +137,7 @@ secrets = 'count(externalsecret_status_condition{condition="Ready",status="True"
 
 [[component]]
 name = "Prometheus stack"
+group = "Monitoring and logs"
 monitors = [
     "ServiceMonitor/monitoring/kps-prometheus",
     "ServiceMonitor/monitoring/kps-alertmanager",
@@ -105,6 +153,7 @@ failed = 'sum(increase(prometheus_rule_evaluation_failures_total{job="kps-promet
 
 [[component]]
 name = "Grafana"
+group = "Monitoring and logs"
 monitors = ["ServiceMonitor/monitoring/grafana"]
 alerts = [] # no rule is about Grafana; its hostname's probe is the front door's
 dashboard = "6be0s85Mk" # Grafana Overview

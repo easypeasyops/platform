@@ -223,6 +223,7 @@ def test_adding_a_component_to_the_config_adds_its_line(
         + """
 [[component]]
 name = "Logs"
+group = "Monitoring and logs"
 monitors = ["ServiceMonitor/monitoring/victoria-logs", "PodMonitor/log-collector/*"]
 alerts = ["Log*"]
 signal = "{streams:.0f} log streams"
@@ -241,44 +242,52 @@ streams = 'sum(vl_streams_created_total)'
 @pytest.mark.parametrize(
     ("entry", "problem"),
     [
-        ('name = "X"', "component 1 (X) has no alerts, monitors, queries, signal"),
+        ('name = "X"', "component 1 (X) has no alerts, group, monitors, queries, signal"),
         (
-            'name = "X"\nmonitors = ["argocd/kyverno"]\nalerts = []\nsignal = ""\n'
+            'name = "X"\ngroup = "G"\n'
+            'monitors = ["argocd/kyverno"]\nalerts = []\nsignal = ""\n'
             "[component.queries]\nq = 'up'",
             "monitors must be a list of Kind/namespace/name, not ['argocd/kyverno']",
         ),
         (
-            'name = "X"\nmonitors = ["Probe/a/b"]\nalerts = []\nsignal = "{n}"\n'
+            'name = "X"\ngroup = "G"\n'
+            'monitors = ["Probe/a/b"]\nalerts = []\nsignal = "{n}"\n'
             "[component.queries]\nq = 'up'",
             "signal uses ['n'], the queries are ['q']",
         ),
         (
-            'name = "X"\nmonitors = ["Probe/a/b"]\nalerts = []\nsignal = "{q"\n'
+            'name = "X"\ngroup = "G"\n'
+            'monitors = ["Probe/a/b"]\nalerts = []\nsignal = "{q"\n'
             "[component.queries]\nq = 'up'",
             "signal is not a format string",
         ),
         (
-            'name = "X"\nmonitors = ["Probe/a/b"]\nalerts = []\nsignal = "{q:d}"\n'
+            'name = "X"\ngroup = "G"\n'
+            'monitors = ["Probe/a/b"]\nalerts = []\nsignal = "{q:d}"\n'
             "[component.queries]\nq = 'up'",
             "signal is not a format string for the queries' numbers: Unknown format code 'd'",
         ),
         (
-            'name = "X"\nmonitors = ["Probe/a/b"]\nalerts = "A"\nsignal = "{q}"\n'
+            'name = "X"\ngroup = "G"\n'
+            'monitors = ["Probe/a/b"]\nalerts = "A"\nsignal = "{q}"\n'
             "[component.queries]\nq = 'up'",
             "alerts must be a list of alert names",
         ),
         (
-            'name = "X"\nmonitors = ["Probe/a/b"]\nalerts = []\nsignal = "{q}"\ndashbord = "d"\n'
+            'name = "X"\ngroup = "G"\n'
+            'monitors = ["Probe/a/b"]\nalerts = []\nsignal = "{q}"\ndashbord = "d"\n'
             "[component.queries]\nq = 'up'",
             "has unknown keys dashbord",
         ),
         (
-            'name = "X"\nmonitors = ["Probe/a/b"]\nalerts = []\nsignal = "{q}"\nempty = 0\n'
+            'name = "X"\ngroup = "G"\n'
+            'monitors = ["Probe/a/b"]\nalerts = []\nsignal = "{q}"\nempty = 0\n'
             "[component.queries]\nq = 'up'",
-            "name, signal, dashboard and empty must be strings",
+            "name, group, signal, dashboard and empty must be strings",
         ),
         (
-            'name = "X"\nmonitors = ["Probe/a/b"]\nalerts = []\nsignal = "{q}"\nqueries = {}',
+            'name = "X"\ngroup = "G"\n'
+            'monitors = ["Probe/a/b"]\nalerts = []\nsignal = "{q}"\nqueries = {}',
             "queries must be a table of PromQL strings",
         ),
     ],
@@ -305,3 +314,20 @@ def test_a_config_without_components_stops_the_app(tmp_path: Path, text: str, pr
     config.write_text(text)
     with pytest.raises(ValueError, match=re.escape(problem)):
         components.load(config)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        ('group = "Kyverno"', 'group = "Kyvrno"', "Kyverno: no [[group]] 'Kyvrno'"),
+        ('namespaces = ["*"]', 'namespaces = ["default"]', "the last [[group]] must take the rest"),
+        ('namespaces = ["argocd"]', 'namespace = "argocd"', "group 1 must have a name and a list"),
+    ],
+)
+def test_a_broken_group_stops_the_app(tmp_path: Path, old: str, new: str, problem: str) -> None:
+    config = tmp_path / "components.toml"
+    text = components.CONFIG.read_text()
+    assert old in text
+    config.write_text(text.replace(old, new))
+    with pytest.raises(ValueError, match=re.escape(problem)):
+        components.load_groups(config)
