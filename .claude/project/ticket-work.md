@@ -59,7 +59,7 @@ A merge that broke something reaches prod at once: undo it with a revert PR
 hand change on the cluster. An app environment that broke after a platform change it
 pinned: `/platform-rollback`. If it touches what apps run, trigger their lock PRs now
 (`/platform-lock-move`). A ticket that ends in a release and an ops deploy: tag and deploy
-it with `/platform-release` (step 4 for servicemonitor to ops).
+it with `/platform-release` (step 4 for a tool to ops).
 
 ## Measuring on the laptop
 

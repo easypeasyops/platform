@@ -2,10 +2,10 @@
 name: platform-release
 scope: platform
 stage: ship
-description: Release the service chart (service/vX.Y.Z) or servicemonitor (servicemonitor/vX.Y.Z). Open the version PR, push the tag on the owner's go-ahead, confirm the release published and verifies, then hand the chart's digest to /platform-chart-pin or deploy servicemonitor to ops. Use when they say "release the chart", "cut a chart release", "release 0.3.0", "Yes, release 0.8.0", "show me the command to tag", "push the tag", "tag the release" or "tag is pushed, continue".
+description: Release the service chart (service/vX.Y.Z) or a tool that lives in this repo (tools/<tool>, such as servicemonitor or deploybot: <tool>/vX.Y.Z). Open the version PR, push the tag on the owner's go-ahead, confirm the release published and verifies, then hand the chart's digest to /platform-chart-pin or deploy the tool to ops. Use when they say "release the chart", "cut a chart release", "release 0.3.0", "Yes, release 0.8.0", "show me the command to tag", "push the tag", "tag the release" or "tag is pushed, continue".
 ---
 
-# Release the chart or servicemonitor
+# Release the chart or a tool
 
 The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
@@ -13,16 +13,17 @@ The owner and the Atlassian values, from `platform.yaml` as this skill loads:
 
 In commands below, `<org>` is `github.org` and `<platform>` is `<github.org>/<github.repo>`, `<key>` is `atlassian.project` (lowercase in branch and ref names).
 
-Which one: the request names it ("the chart", "servicemonitor"); a bare version that fits
-both, ask.
+Which one: the request names it ("the chart", "servicemonitor", "deploybot"); a bare version
+that fits more than one, ask. `<tool>` is a folder of `tools/` with a `pyproject.toml`
+(dbcanary has none: nothing to release).
 
-| | Service chart | servicemonitor |
+| | Service chart | A tool |
 |---|---|---|
-| Path | `charts/service` | `tools/servicemonitor` |
+| Path | `charts/service` | `tools/<tool>` |
 | Version | `Chart.yaml` `version` | `pyproject.toml` `version`, then `uv lock -q` there |
-| Branch, PR title | `release-chart-<v>`, `service chart <v>` | `servicemonitor-<v>`, `servicemonitor <v>: <what it ships> (<key>-n, …)` |
-| Tag, workflow | `service/v<v>`, `release-chart.yml` | `servicemonitor/v<v>`, `release.yml` |
-| Verify the digest | `gh attestation verify oci://ghcr.io/<org>/charts/service@<digest> --owner <org> --signer-workflow <platform>/.github/workflows/release-chart.yml` | `scripts/verify-image.sh ghcr.io/<platform>/servicemonitor@<digest>` |
+| Branch, PR title | `release-chart-<v>`, `service chart <v>` | `<tool>-<v>`, `<tool> <v>: <what it ships> (<key>-n, …)` |
+| Tag, workflow | `service/v<v>`, `release-chart.yml` | `<tool>/v<v>`, `release.yml` |
+| Verify the digest | `gh attestation verify oci://ghcr.io/<org>/charts/service@<digest> --owner <org> --signer-workflow <platform>/.github/workflows/release-chart.yml` | `scripts/verify-image.sh ghcr.io/<platform>/<tool>@<digest>` |
 | Then | `/platform-chart-pin`, app by app | the ops deploy, step 4 |
 
 ## 1. Version PR
@@ -56,9 +57,10 @@ After the merge, check:
 - Chart: in a worktree detached at the merge commit,
   `scripts/release-chart.sh check service/v<v>` (the workflow's own gate: tag matches
   `Chart.yaml`, commit on `origin/main`, goldens match, version not in the registry).
-- servicemonitor: the merge commit is on `origin/main`, and
-  `git show <merge-sha>:tools/servicemonitor/pyproject.toml | grep ^version` says `<v>`
-  (release.yml refuses a tag that disagrees).
+- A tool: the merge commit is on `origin/main`, and
+  `git show "<merge-sha>:tools/<tool>/pyproject.toml" | grep ^version` says `<v>`
+  (release.yml refuses a tag that disagrees). With the sha in a variable, write `${sha}:`:
+  zsh reads the `:t` of `$sha:tools` as a modifier.
 - `git ls-remote --tags origin <tag>` is empty.
 
 Then show:
@@ -76,33 +78,37 @@ is a new patch.
 
 1. `gh run list --repo <platform> --workflow <workflow> -L 3`, then
    `gh run watch <id> --exit-status` in the background. If it fails, quote the failing
-   step (servicemonitor's Trivy scan fails a fixable HIGH or CRITICAL before anything is
+   step (a tool's Trivy scan fails a fixable HIGH or CRITICAL before anything is
    published).
 2. The digest: the `sha256:` line of `gh release view <tag> --repo <platform>`.
 3. Verify it with the table's command: exit 0 means verified (the attestation prints
    nothing when it passes).
+4. A tool's first release: its GHCR package must be public, or the pod can't pull it. Private:
+   the owner changes it in the package's settings.
 
 **Chart:** report the version, digest, release link and verify result, and the apps whose
 `apps/*/envs/*.yaml` `chart.version` is older. End with `wrap_up`,
 `/platform-chart-pin <app> <v>` for staging first.
 
-## 4. servicemonitor: deploy to ops
+## 4. A tool: deploy to ops
 
-1. Branch `servicemonitor-ops-<v>`: set `image.digest` in
-   `tools/servicemonitor/deploy/envs/ops.yaml`, commented `# servicemonitor/v<v>`, and
+1. Branch `<tool>-ops-<v>`: set `image.digest` in `tools/<tool>/deploy/envs/ops.yaml`,
+   keeping the form of its comment (`# servicemonitor/v<v>`, `# deploybot v<v>`), and
    nothing else. A release that needs a newer chart (0.9.0 needed 1.10.0, #424) also needs
-   `/platform-chart-pin servicemonitor <chart>`: say so.
-2. Title `servicemonitor-ops: release <v>, <summary> (<key>-n)`; the description gives from
-   and to, the digest and its release run, and that on merge servicemonitor-ops rolls to
+   `/platform-chart-pin <tool> <chart>`: say so.
+2. Title `<tool>-ops: release <v>, <summary> (<key>-n)`; the description gives from
+   and to, the digest and its release run, and that on merge `<tool>-ops` rolls to
    the new image. Squash auto-merge (ops isn't prod).
-3. After the merge, `scripts/app-status.sh servicemonitor-ops --expect <digest>` exits 0
-   (recheck for a minute or two) and http://servicemonitor.localhost:8090/ answers. A new
+3. After the merge, `scripts/app-status.sh <tool>-ops --expect <digest>` exits 0
+   (recheck for a minute or two) and the tool works: servicemonitor,
+   http://servicemonitor.localhost:8090/ answers; deploybot, its pod is Ready (connected to
+   Slack) and the owner's `/shortly status` answers. servicemonitor: a new
    field in `/api/problems` may not show live: an empty `[]` is a healthy answer, and the
    digest built from the tagged commit carries its tests. Still failing after a few
-   minutes, or the page broken: revert the ops PR (`git revert` on a branch, squash
+   minutes, or the tool broken: revert the ops PR (`git revert` on a branch, squash
    auto-merge), confirm with `--expect <old digest>`, then read why. The tag stays; the fix
    is a new patch. Then
-   check each ticket's "Done when" on the live page, close it (`/platform-ticket`), and
+   check each ticket's "Done when" on the live tool, close it (`/platform-ticket`), and
    delete both branches.
 
 Report the version, digest, release link, verify result, both PRs and when ops rolled.
