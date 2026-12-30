@@ -1029,6 +1029,29 @@ and is never cancelled; only a PR's newer push cancels its older run (PT-339).
 - Push runs can finish out of order: a newer commit's green run can close the issue before
   an older commit's red run opens it again. Read the commit the issue's last entry names.
 
+### Changed tests run many times
+
+A PR that adds or changes a test file runs it many times before it merges (`ci.yml`'s
+`stress-tests` job, `scripts/stress-tests.py`, PT-378), so a test that depends on timing goes
+red there and not on main. Each file gets 60 runs, four at once per CPU so that tests wait for
+it as on a busy runner. No run starts that is expected to end after 180 seconds, going by the
+file's slowest run so far. A test that fails 1 time in 20 gets past 60 runs about 1 time in
+20. The files are shared out over up to six runners; a PR that changes no test file skips the
+job.
+
+- **Red:** the log's last lines name each failing test and how often it failed
+  (`tests/test_x.py::test_y: 3 of 60`); one failing run's output is above them. A failure in
+  every run is a broken test, and `tests` is red too. In some runs, the test depends on
+  timing: wait for the condition it needs, not for a fixed time, and don't let two processes
+  share a half-written file (#1063, #1064 and #1144 are examples). Don't rerun the job until
+  it is green: the test would fail on main.
+- **A warning "time for 12 of 60 runs"**: the file is slow, or the PR changes more than six
+  test files and some share a runner, so the job proves less about it. It doesn't fail the
+  job.
+- **Not run:** `integration` tests, servicemonitor's `test_layout.py` (it needs a browser), and
+  tests that a PR breaks by changing only a script or `conftest.py`.
+- **Not on the laptop:** it loads every CPU. There, run the one test file as usual.
+
 ## A platform PR's app e2e
 
 `ci.yml`'s `app-e2e` runs app-template's python-template in staging through

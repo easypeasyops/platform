@@ -265,6 +265,71 @@ jobs:
       coverage-min: 0 # no package to cover: the tests check manifests and scripts
       helm-version: v4.3.1 # tests render the platform chart
 
+  # The test files a PR adds or changes, each run many times at once, so a timing-dependent
+  # test fails here and not on main after the merge (PT-378): scripts/stress-tests.py. Their
+  # Docker-free tests only, and not servicemonitor's layout tests, which need a browser. 60
+  # runs of a slow file keep a runner's CPUs busy for about three minutes, so the files are
+  # shared out over up to six runners. Skipped when a PR changes no test file, on a push to
+  # main and on a manual run (the gate counts that as passed).
+  stress-scope:
+    name: changed tests scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      shards: ${{ steps.scope.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the PR merge commit and its first parent
+      - name: Which test files does this change add or change?
+        id: scope
+        run: |
+          files=""
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            files=$(git diff --name-only --diff-filter=d HEAD^1 HEAD -- 'tests/test_*.py' \
+              'tools/*/tests/test_*.py' ':!tools/servicemonitor/tests/test_layout.py')
+          fi
+          # A list of at most six strings, each some files with spaces between them.
+          shards=$(jq -Rnc '[inputs | select(. != "")] | to_entries | group_by(.key % 6)
+            | map(map(.value) | join(" "))' <<<"$files")
+          echo "shards=$shards" | tee -a "$GITHUB_OUTPUT"
+
+  stress-tests:
+    name: many runs (${{ matrix.files }})
+    needs: stress-scope
+    if: needs.stress-scope.outputs.shards != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false # one red file mustn't hide the others
+      matrix:
+        files: ${{ fromJSON(needs.stress-scope.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - name: Run each file many times
+        env:
+          FILES: ${{ matrix.files }}
+          GH_TOKEN: ${{ github.token }} # as the tests job: provenance checks with gh
+        run: |
+          read -ra files <<<"$FILES"
+          uv sync --locked --quiet
+          for tool in $(printf '%s\n' "${files[@]}" | sed -n 's|^\(tools/[^/]*\)/.*|\1|p' | sort -u); do
+            uv sync --locked --quiet --project "$tool"
+          done
+          uv run python scripts/stress-tests.py "${files[@]}"
+
   # The tools that live in this repo (tools/<app>/, docs/DESIGN.md): their checks run only
   # when a pull request changes them or what the checks use. The jobs below still run and
   # report success when it doesn't (`run: false`), so `ci` never waits on a skipped job. A
@@ -719,11 +784,12 @@ jobs:
 
   # The one required status check (ruleset main-rules requires `ci` only). It passes when
   # every job above passed, so jobs can be split, renamed or added without a ruleset change.
-  # Add a new job to `needs` or it isn't gating anything. Five jobs may be skipped:
+  # Add a new job to `needs` or it isn't gating anything. Six jobs may be skipped:
   # tools-deploy and servicemonitor-browser, when tools-scope (which must itself pass) says
   # the change doesn't touch the tools, dbcanary-e2e, when app-e2e-scope says it doesn't
-  # touch its paths, touched-apps-e2e, when it says the change touches no app, and
-  # drills-e2e, when it says the change touches no drill.
+  # touch its paths, touched-apps-e2e, when it says the change touches no app,
+  # drills-e2e, when it says the change touches no drill, and stress-tests, when stress-scope
+  # (which must itself pass) says the change touches no test file.
   gate:
     name: ci
     if: always()
@@ -734,6 +800,8 @@ jobs:
       - chart-release
       - apps
       - tests
+      - stress-scope
+      - stress-tests
       - tools-scope
       - servicemonitor-check
       - servicemonitor-image
@@ -757,7 +825,8 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
           jq -e 'all(to_entries[]; .value.result == "success"
             or ((.key == "tools-deploy" or .key == "dbcanary-e2e" or .key == "touched-apps-e2e"
-              or .key == "drills-e2e" or .key == "servicemonitor-browser") and .value.result == "skipped"))' <<<"$NEEDS" >/dev/null
+              or .key == "drills-e2e" or .key == "servicemonitor-browser"
+              or .key == "stress-tests") and .value.result == "skipped"))' <<<"$NEEDS" >/dev/null
 
   # A red push to main opens the issue "CI is red on main", or comments on it while it's open
   # (scripts/run-issue.sh); a green one closes it (PT-339). A cancelled run reports nothing.
