@@ -168,12 +168,14 @@ data:
     # CloudNativePG's webhook may not be up yet: a drill missed in a sleep starts on the wake, as
     # the operator does (PT-368). Only a webhook that can't be reached is tried again: 36 tries,
     # about 3 minutes when it refuses, longer when it times out. Tries, as the clock runs while
-    # the laptop sleeps. Anything else fails at once.
+    # the laptop sleeps. Anything else fails at once. One object a call, and `create`: applying an
+    # object an earlier try made downloads the cluster's whole OpenAPI schema, more than the
+    # drill pod's 128Mi (PT-416).
     create_copy() {
       local yaml error try
       yaml=$(cat)
       for try in $(seq 1 36); do
-        error=$(kubectl -n "$NS" apply -f - 2>&1 >/dev/null <<<"$yaml") && return 0
+        error=$(kubectl -n "$NS" create -f - 2>&1 >/dev/null <<<"$yaml") && return 0
         [[ $error == *"failed calling webhook"* ]] || break
         [[ $try -gt 1 ]] || echo "wait:  CloudNativePG's webhook doesn't answer yet" >&2
         sleep 5
@@ -189,7 +191,8 @@ data:
       configuration:
         destinationPath: $dest
         $creds
-    ---
+    YAML
+    create_copy <<YAML
     apiVersion: postgresql.cnpg.io/v1
     kind: Cluster
     metadata: { name: $COPY }

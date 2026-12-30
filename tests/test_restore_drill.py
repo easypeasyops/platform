@@ -101,8 +101,9 @@ REFUSED = (
 def _drill(
     tmp_path: Path, failures: int, error: str
 ) -> tuple[subprocess.CompletedProcess[str], int]:
-    """The drill with a fake kubectl whose first `failures` creations of the copy fail with
-    `error`, and a sleep that doesn't. Returns the run and how many times it tried."""
+    """The drill with a fake kubectl whose first `failures` creations of the copy's Cluster fail
+    with `error`, and a sleep that doesn't. Returns the run and how many times it tried; what
+    was sent is kept in `sent`."""
     bin_, tries = tmp_path / "bin", tmp_path / "tries"
     bin_.mkdir()
     tries.touch()
@@ -110,7 +111,9 @@ def _drill(
     (bin_ / "kubectl").write_text(f"""#!/bin/bash
 case "$*" in
   *" -f -")
-    grep -q "kind: Cluster" || exit 3
+    doc=$(cat)
+    echo "$doc" >>"{tmp_path}/sent"
+    grep -q "kind: Cluster" <<<"$doc" || {{ grep -q "kind: ObjectStore" <<<"$doc"; exit; }}
     echo x >>"{tries}"
     [[ $(grep -c x "{tries}") -gt {failures} ]] || {{ cat "{tmp_path}/error" >&2; exit 1; }} ;;
   *.status.phase*) echo -n "Cluster in healthy state" ;;
@@ -137,6 +140,16 @@ def test_a_webhook_not_up_yet_is_tried_again(tmp_path: Path) -> None:
     assert run.returncode == 0, run.stderr
     assert tries == 4
     assert "ok:    shortly-prod/shortly-db restored" in run.stdout
+
+
+def test_an_object_already_created_is_not_sent_again(tmp_path: Path) -> None:
+    """PT-416: sending the ObjectStore again, once it exists, makes kubectl download the
+    cluster's whole OpenAPI schema to diff it, which the 128Mi drill pod has no memory for."""
+    run, _ = _drill(tmp_path, failures=3, error=REFUSED)
+    assert run.returncode == 0, run.stderr
+    sent = (tmp_path / "sent").read_text()
+    assert sent.count("kind: ObjectStore") == 1
+    assert sent.count("kind: Cluster") == 4
 
 
 def test_a_webhook_that_stays_down_fails_the_drill_with_its_error(tmp_path: Path) -> None:
@@ -169,7 +182,8 @@ def test_the_copys_drill_restores_prods_database_from_the_copy_alone(tmp_path: P
     (tmp_path / "kubectl").write_text(f"""#!/bin/bash
 echo "$*" >>"{tmp_path}/calls"
 case "$*" in
-  *" -f -") cat >"{tmp_path}/created" ;;
+  *" -f -") [[ -s "{tmp_path}/created" ]] && echo --- >>"{tmp_path}/created"
+    cat >>"{tmp_path}/created" ;;
   *destinationPath*) echo -n s3://cnpg-backups/shortly-prod ;;
   *endpointURL*) echo -n http://seaweedfs.backups.svc:8333 ;;
   *.spec.imageName*) echo -n postgres@sha256:0 ;;
