@@ -114,6 +114,42 @@ def test_an_edit_names_what_changes_with_it() -> None:
     assert context("README.md") == ""
 
 
+@pytest.mark.parametrize(
+    ("rel", "folder", "typed"),
+    [
+        ("tests/test_x.py", ".", True),
+        ("scripts/x.py", ".", False),  # its dependencies are its own (uv run --script)
+        ("tools/servicemonitor/app/pages.py", "tools/servicemonitor", True),
+        ("tools/servicemonitor/tests/test_x.py", "tools/servicemonitor", True),
+        ("tools/servicemonitor/scripts/x.py", "tools/servicemonitor", False),
+    ],
+)
+def test_an_edited_python_file_gets_its_own_projects_checks(
+    rel: str, folder: str, typed: bool
+) -> None:
+    checks = guard._checks(rel, ROOT)
+    assert {cwd for _, cwd in checks} == {ROOT / folder}
+    names = [" ".join(cmd) for cmd, _ in checks]
+    assert any("ruff check" in name for name in names)
+    assert any("ruff format --check" in name for name in names)
+    assert any("mypy" in name for name in names) is typed
+
+
+def test_a_failing_check_is_reported_and_a_passing_one_is_silent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def python(code: str) -> tuple[list[str], Path]:
+        return [sys.executable, "-c", code], ROOT
+
+    found = python("print('x.py:1: error: bad type'); raise SystemExit(1)")
+    monkeypatch.setattr(guard, "_checks", lambda rel, root: [python("print('fine')"), found])
+    report = guard._lint("tests/test_x.py", ROOT)
+    assert "bad type" in report
+    assert "fine" not in report
+    monkeypatch.setattr(guard, "_checks", lambda rel, root: [python("print('fine')")])
+    assert guard._lint("tests/test_x.py", ROOT) is None
+
+
 def test_the_hook_answers_on_stdout_as_claude_code_runs_it() -> None:
     payload = {
         "cwd": str(ROOT),
