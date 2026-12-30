@@ -18,7 +18,7 @@
 @font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 600; font-display: swap; src: url("/static/fonts/ibm-plex-sans-condensed-600.woff2") format("woff2") }
 @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url("/static/fonts/ibm-plex-mono-400.woff2") format("woff2") }
 @font-face { font-family: "IBM Plex Mono"; font-weight: 600; font-display: swap; src: url("/static/fonts/ibm-plex-mono-600.woff2") format("woff2") }
-/* Colour is for what needs you: Down (black with no pod ready) and Alert are the only loud tones, healthy stays quiet. */
+/* Colour is for what needs you: Down (black with no pod ready) and Alert are the only loud tones, healthy stays quiet but for its namespace's tile. */
 :root {
   color-scheme: light dark;
   --sans: "IBM Plex Sans Condensed", system-ui, sans-serif;
@@ -33,7 +33,7 @@
   --warn-ink: #7A4A00; --warn-bg: #FDF0DA; --warn-dot: #C07F12; --warn-row: #FFFBF2; --warn-border: #EFD3A2;
   --square-up: #B4D3C5; --square-mark: #FFFFFF; --down-2: #7A140D; --warn-2: #8A4F00;
   --app-ink: #1A418F; --app-bg: #E4EBFA; --platform-ink: #3A4555; --platform-bg: #E3E7ED;
-  --warn-fill: #FFD84D; --down-fill: #F2948B; --fatal-border: #000000;
+  --ok-fill: #A8DCBA; --warn-fill: #FFD84D; --down-fill: #F2948B; --fatal-border: #000000;
   --on-bg: #18202C; --on-ink: #FFFFFF;
 }
 @media (prefers-color-scheme: dark) {
@@ -47,7 +47,7 @@
     --warn-ink: #F0BC68; --warn-bg: #33270F; --warn-dot: #E0A03A; --warn-row: #211F1E; --warn-border: #5E4718;
     --square-up: #264037; --square-mark: #0E1420; --down-2: #FF8F84; --warn-2: #F6D29A;
     --app-ink: #A8C4FF; --app-bg: #1C2A48; --platform-ink: #B4BFCF; --platform-bg: #243044;
-    --warn-fill: #6E5200; --down-fill: #8E2822; --fatal-border: #DCE3EE;
+    --ok-fill: #1F5A3E; --warn-fill: #6E5200; --down-fill: #8E2822; --fatal-border: #DCE3EE;
     --on-bg: #DCE3EE; --on-ink: #0E1420;
   }
 }
@@ -198,7 +198,7 @@ h2.title .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 @media (max-width: 760px) {
   .needs li { grid-template-columns: auto minmax(0, 1fr) } .needs .kind { display: none } .needs .why { grid-column: 1 / -1 }
 }
-/* The Overview's namespaces: a tile each (PT-394), apps first; only a problem tile is coloured,
+/* The Overview's namespaces: a tile each (PT-394), apps first; green when healthy,
    and every tile's state is also a word, hovered or read aloud. */
 /* The Overview's tiles in a box for each Argo CD project (PT-407): the small ones share a row. */
 .projects { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 4px }
@@ -216,6 +216,7 @@ a.tile.warn, a.tile.warn:hover { border-color: var(--warn-dot); background: var(
 a.tile.unknown, a.tile.unknown:hover { border-style: dashed; border-color: var(--border-strong) }
 /* A namespace's tile is its name and a colour, so its colour is a fill (a monitor's says more). */
 .nstiles .mono { font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere }
+.nstiles a.tile.ok, .nslegend .ok { border-color: var(--ok-dot); background: var(--ok-fill) }
 .nstiles a.tile.warn, .nslegend .warn { border-color: var(--warn-dot); background: var(--warn-fill) }
 .nstiles a.tile.down, .nslegend .down { border-color: var(--down-dot); background: var(--down-fill) }
 .nstiles a.tile.fatal, .nslegend .fatal { border-color: var(--fatal-border); background: #000000 }

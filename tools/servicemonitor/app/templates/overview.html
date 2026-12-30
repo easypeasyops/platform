@@ -37,11 +37,12 @@
 {% endfor %}
 </div>
 <div class="legend nslegend">
+<span><span class="tile swatch ok" aria-hidden="true"></span>Nothing wrong</span>
 <span><span class="tile swatch warn" aria-hidden="true"></span>Alert, or near a limit</span>
 <span><span class="tile swatch down" aria-hidden="true"></span>Down</span>
 <span><span class="tile swatch fatal" aria-hidden="true"></span>Down, no pod ready</span>
 <span><span class="tile swatch unknown" aria-hidden="true"></span>Unknown</span>
-<span>A tile with no colour has nothing wrong. Near a limit: an error budget with {{ near }}% left or less, or a container at {{ high }}% of its memory or more. A namespace opens its details below, which say what is wrong.</span>
+<span>Near a limit: an error budget with {{ near }}% left or less, or a container at {{ high }}% of its memory or more. A namespace opens its details below, which say what is wrong.</span>
 </div>
 {% for ns in namespaces %}{% include "_detail.html" %}{% endfor %}
 </section>
