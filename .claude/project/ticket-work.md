@@ -34,7 +34,7 @@ Docker-free checks on the touched files only; CI runs the rest.
 | You touched | Run |
 |---|---|
 | `tests/`, Python | `uv run pytest -n 0 -m "not integration" <test files>` (pytest doesn't deselect `integration` by default, and those start Docker), `uv run ruff check` and `ruff format --check`, `uv run mypy` on them |
-| `tools/servicemonitor/` | from that folder, `uv run pytest <test files>` (it has no pytest-xdist, so no `-n 0`) |
+| `tools/servicemonitor/` | from that folder, `uv run pytest <test files>` (it has no pytest-xdist, so no `-n 0`). Changed what a page shows: also `SHOTS=<scratch dir> uv run pytest tests/test_layout.py -k <test>`, then read the PNGs, light and dark, desktop and phone, before the PR |
 | `scripts/*.sh`, `tools/*/scripts/*.sh` | `shellcheck -x <file>` |
 | `charts/service/` | `scripts/chart-golden.sh` (intended change: `UPDATE=1` first) |
 | `apps/` | `uv run --script scripts/check-apps.py --out <scratch dir>` |
