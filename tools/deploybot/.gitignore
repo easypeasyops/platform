@@ -1,0 +1,3 @@
+# The bot's keys, for a local run and for scripts/load-app-env.sh (docs/RUNBOOK.md).
+.env
+.env.*
