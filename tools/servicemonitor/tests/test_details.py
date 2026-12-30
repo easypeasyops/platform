@@ -521,18 +521,7 @@ def test_several_applications_lead_to_their_project_s_list_and_the_page_links_ea
     assert '<a href="http://argocd.localhost:8090/settings/projects/aipostit">' in text
 
 
-def boxes(text: str) -> list[tuple[str, str, list[str]]]:
-    """The apps' groups of tiles, in order: title, its tag (or ""), its namespaces."""
-    found = []
-    apps = text.split('id="platform"')[0]
-    for box in re.findall(r'<section class="proj.*?</section>', apps, re.S):
-        title = re.findall(r'<h3 class="owner"><span[^>]*>(.*?)</span>', box)[0]
-        tag = re.findall(r'<span class="tag \w+">(\w+)</span>', box)
-        found.append((title, tag[0] if tag else "", re.findall(r'href="#d-([\w-]+)"', box)))
-    return found
-
-
-def test_the_apps_tiles_are_grouped_under_their_argo_cd_project(cluster: Cluster) -> None:
+def test_by_project_the_tiles_are_under_their_argo_cd_project(cluster: Cluster) -> None:
     """PT-407: by name, the namespaces of no project last; a namespace two projects deploy
     into is in the one with more Applications."""
     profiled(cluster)
@@ -545,11 +534,11 @@ def test_the_apps_tiles_are_grouped_under_their_argo_cd_project(cluster: Cluster
         application("aipostit-prod", "aipostit-prod", "aipostit"),
         application("aipostit-prod", "aipostit-prod-db", "aipostit"),
     )
-    text = test_overview.page()
-    assert boxes(text) == [
-        ("aipostit", "App", ["aipostit-prod"]),
-        ("No Argo CD project", "App", ["aipostit-staging"]),
-    ]
+    text = test_overview.page("/?group=project")
+    found = test_overview.boxes(text)
+    assert list(found) == ["aipostit", "No Argo CD project"]
+    assert found["aipostit"][1] == ["aipostit-prod"]
+    assert {"aipostit-staging", "kube-system"} < set(found["No Argo CD project"][1])
     assert '<a href="http://argocd.localhost:8090/settings/projects/aipostit" aria-label' in text
     assert "Argo CD projects unknown" not in text
 
@@ -559,7 +548,9 @@ def test_a_missing_project_label_is_unknown_and_comes_last() -> None:
         return {"applications": [{"project": project}]}
 
     found = {"a": into("zeta"), "b": into("alpha"), "c": into("")}
-    groups = pages._projects([{"name": name} for name in found], {"namespaces": found})["groups"]
+    ok = {"word": "Healthy", "tone": "ok"}
+    groups = pages._projects([{"name": n, "mark": ok} for n in found], {"namespaces": found})
+    assert groups is not None
     assert [(g["title"], g["link"] is not None) for g in groups] == [
         ("alpha", True),
         ("zeta", True),
@@ -567,14 +558,14 @@ def test_a_missing_project_label_is_unknown_and_comes_last() -> None:
     ]
 
 
-def test_with_argo_cd_s_metrics_unknown_the_apps_are_in_one_group(cluster: Cluster) -> None:
+def test_with_argo_cd_s_metrics_unknown_the_tiles_are_in_one_list(cluster: Cluster) -> None:
     """No namespace is said to have no project when the projects aren't known."""
     for answered in (True, False):  # Prometheus has no Argo CD series; it didn't answer
         profile._cache = None
         profiled(cluster)
         cluster.bodies["profile"][profile.APPLICATIONS] = vector()
         cluster.down = set() if answered else {"profile"}
-        text = test_overview.page()
-        assert [title for title, *_ in boxes(text)] == ["Apps"]
+        text = test_overview.page("/?group=project")
+        assert test_overview.boxes(text) == {} and len(test_overview.listed(text)) == 16
         assert "No Argo CD project" not in text and "Argo CD projects unknown" in text
-        assert "/settings/projects/" not in text.split('class="projects"')[1].split("legend")[0]
+        assert "Argo CD projects unknown" not in test_overview.page()

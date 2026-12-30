@@ -47,7 +47,7 @@ def test_every_namespace_with_workloads_has_a_row_and_an_app_s_says_no_monitor()
     # The platform's that nothing scrapes: not said.
     assert shown["backups"][::2] == ("ok", "backups Platform · Healthy · pods 1/1 · alerts 0")
     assert "cnpg-system" in shown and "local-path-storage" in shown
-    assert list(shown)[:3] == ["aipostit-prod", "aipostit-staging", "deploybot-ops"]
+    assert list(shown) == sorted(shown)
 
 
 def test_no_monitor_is_a_note_never_a_problem(cluster: Cluster) -> None:

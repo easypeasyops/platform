@@ -97,8 +97,8 @@ def cluster(monkeypatch: pytest.MonkeyPatch) -> Iterator[Cluster]:
 
 
 def lines() -> list[str]:
-    """Each component's line, as it reads: no tags."""
-    response = TestClient(app).get("/")
+    """Each component's line, as it reads: no tags. Only grouped by component (PT-420)."""
+    response = TestClient(app).get("/?group=component")
     assert response.status_code == 200
     found = re.findall(r'<div class="component">(.*?)</div>', response.text, re.S)
     return [" ".join(html.unescape(re.sub(r"<.*?>", " ", line)).split()) for line in found]
@@ -111,6 +111,11 @@ def line(name: str) -> str:
 
 def test_a_line_per_component_from_the_recording() -> None:
     assert lines() == NINE
+
+
+@pytest.mark.parametrize("group", ["", "status", "environment", "project"])
+def test_the_lines_show_only_grouped_by_component(group: str) -> None:
+    assert 'class="component"' not in TestClient(app).get(f"/?group={group}").text
 
 
 def test_a_firing_platform_alert_is_on_its_component_s_line(cluster: Cluster) -> None:
@@ -135,7 +140,7 @@ def test_a_firing_platform_alert_is_on_its_component_s_line(cluster: Cluster) ->
         else text
         for text in NINE
     ]
-    page = TestClient(app).get("/").text
+    page = TestClient(app).get("/?group=component").text
     href = "http://prometheus.localhost:8090/alerts?search=DatabaseBackupTooOld"
     assert f'<a class="alert" href="{href}">DatabaseBackupTooOld</a>' in page
 

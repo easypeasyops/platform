@@ -52,6 +52,14 @@ PROBLEM_SOURCES = ("kubernetes", "prometheus", "alerts", "replicas", "cronjobs")
 SEVERITY = {"down": "critical", "warn": "warning"}
 RUNBOOK = "/docs/RUNBOOK.md#"
 WORST = ("fatal", "down", "warn", "unknown", "ok")  # tones, in the order a box takes them
+# The Overview's `group`: what its tiles are grouped by, "" for one list by name (PT-420).
+GROUP_BY = {
+    "": "None",
+    "status": "Status",
+    "component": "Component",
+    "environment": "Environment",
+    "project": "Argo CD project",
+}
 NEAR = 0.1  # of an error budget left, or less: its namespace's tile is yellow
 # When this process first saw each problem that has no start time of its own (all but an
 # alert's): its `since`. Forgotten once the problem is gone, and on a restart.
@@ -497,6 +505,7 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         "detail": detail,
         "name": ns["name"],
         "owner": ns["owner"],
+        "app": ns["app"],
         "word": word,
         "tone": tone,
         "cells": cells,
@@ -763,10 +772,12 @@ def overview(
     requests: dict[str, Any] | None = None,
     profiles: dict[str, Any] | None = None,
     labels: dict[str, dict[str, str]] | None = None,
+    group: str = "",
 ) -> dict[str, Any]:
-    """The Overview tab: every namespace as a tile that opens its details, the
-    platform's in a box with their components' lines. `past`: `now` is a past moment, whose
-    problems aren't `/api/problems`' (and would change when those were first seen).
+    """The Overview tab: every namespace as a tile that opens its details, by name, or in
+    boxes by `group` (GROUP_BY; the platform components' lines are only in theirs).
+    `past`: `now` is a past moment, whose problems aren't `/api/problems`' (and would change
+    when those were first seen).
     `requests`: app/failed.py's answer, None: unknown. `profiles`: app/profile.py's, the same.
     `labels`: each namespace's, None: the Kubernetes API never answered."""
     namespaces = _namespaces(model, status, now, placed=True)
@@ -788,87 +799,159 @@ def overview(
             now,
         )
     lines = [_component(c, every, firing) for c in components]
+    group = group if group in GROUP_BY else ""
+    at = now.isoformat() if past else None
+    named = _named(tiles)
+    boxes = None  # one list
+    if group == "status":
+        boxes = _statuses(named)
+    elif group == "component":
+        boxes = _components(named, lines)
+    elif group == "environment":
+        boxes = _environments(named, labels)
+    elif group == "project":
+        boxes = _projects(named, profiles)
     return {
         **_shell(model, status, every),
         "tab": "overview",
         "near": round(NEAR * 100),
         "high": round(containers.HIGH * 100),
-        "verdict": _verdict(tiles, lines),
+        "verdict": _verdict(tiles, lines, _address("component", at) + "#namespaces"),
         "api_problems": [] if past else _problems(namespaces, status, firing, now),
-        "namespaces": tiles,
-        "projects": _projects([t for t in tiles if t["owner"] == "app"], profiles),
-        "platform": _platform([t for t in tiles if t["owner"] == "platform"], lines),
+        "namespaces": named,
+        "boxes": boxes,
+        "projects_unknown": group == "project" and boxes is None,
+        "chips": [
+            {"label": label, "on": group == key, "href": _address(key, at)}
+            for key, label in GROUP_BY.items()
+        ],
         "cluster": _cluster(profiles),
     }
 
 
+def _box(title: str, namespaces: list[dict[str, Any]], **more: Any) -> dict[str, Any]:
+    """A box of the Overview's tiles, marked by the worst of them and of its components'
+    lines (`more`, with what else its heading has)."""
+    components = more.get("components", [])
+    worst = min([tile["mark"] for tile in namespaces] + components, key=_badness)
+    return {
+        "title": title,
+        "word": worst["word"],
+        "tone": "down" if worst["tone"] == "fatal" else worst["tone"],
+        "namespaces": namespaces,
+        "components": components,
+        **more,
+    }
+
+
+def _badness(mark: dict[str, Any]) -> tuple[int, bool]:
+    """The worst first; an alert before a limit that is only near."""
+    return WORST.index(mark["tone"]), mark["word"] == "Near a limit"
+
+
+def _by(
+    tiles: list[dict[str, Any]], title: Callable[[dict[str, Any]], str]
+) -> dict[str, list[dict[str, Any]]]:
+    """The tiles by what `title` says of each, in the order first met."""
+    found: dict[str, list[dict[str, Any]]] = {}
+    for tile in tiles:
+        found.setdefault(title(tile), []).append(tile)
+    return found
+
+
+def _statuses(tiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A box per state, the worst first; no pod ready is Down too."""
+    worst = sorted(tiles, key=lambda tile: _badness(tile["mark"]))
+    states = _by(worst, lambda tile: tile["mark"]["word"].removesuffix(", no pod ready"))
+    # The title is the state: no word beside it.
+    return [_box(state, _named(mine)) | {"word": None} for state, mine in states.items()]
+
+
+def _components(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A box per app, by name, then the platform's."""
+    apps = _by([t for t in tiles if t["owner"] == "app"], lambda tile: tile["app"])
+    return [_box(app, apps[app], app=True) for app in sorted(apps)] + _platform(
+        [t for t in tiles if t["owner"] == "platform"], lines
+    )
+
+
 def _platform(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The platform's boxes (PT-418), one per group of app/components.toml that has anything:
-    its components' lines and its namespaces' tiles, marked by the worst of them."""
-    mine: dict[str, list[dict[str, Any]]] = {group["name"]: [] for group in GROUPS}
-    for tile in tiles:
-        mine[
-            next(
-                group["name"]
-                for group in GROUPS
-                if any(fnmatchcase(tile["name"], name) for name in group["namespaces"])
-            )
-        ].append(tile)
+    its components' lines and its namespaces' tiles."""
+    mine = _by(
+        tiles,
+        lambda tile: next(
+            group["name"]
+            for group in GROUPS
+            if any(fnmatchcase(tile["name"], name) for name in group["namespaces"])
+        ),
+    )
     boxes = []
-    for name, namespaces in mine.items():
-        components = [line for line in lines if line["group"] == name]
-        marks = [tile["mark"] for tile in namespaces] + components
-        if marks:
-            worst = min(  # an alert before a limit that is only near
-                marks, key=lambda m: (WORST.index(m["tone"]), m["word"] == "Near a limit")
-            )
-            boxes.append(
-                {
-                    "name": name,
-                    "word": worst["word"],
-                    "tone": "down" if worst["tone"] == "fatal" else worst["tone"],
-                    "components": components,
-                    "namespaces": namespaces,
-                }
-            )
+    for group in GROUPS:
+        namespaces = mine.get(group["name"], [])
+        components = [line for line in lines if line["group"] == group["name"]]
+        if namespaces or components:
+            boxes.append(_box(group["name"], namespaces, components=components))
     return boxes
 
 
-def _projects(tiles: list[dict[str, Any]], profiles: dict[str, Any] | None) -> dict[str, Any]:
-    """The apps' tiles in groups (PT-407): one per Argo CD project, by name, then the
-    namespaces no Application deploys into. A namespace is in the project with the most
-    Applications deploying into it, and one whose Applications name no project is under
-    "Project unknown", not "No Argo CD project". `known` False: Prometheus didn't answer or
-    has no Argo CD metrics, so they are in one group: none is said to have no project."""
-    found = None if profiles is None else profiles["namespaces"]
-    known = found is not None and any("applications" in n for n in found.values())
-    groups: dict[str | None, list[dict[str, Any]]] = {}
-    for tile in tiles:
-        if found is not None and known:
-            # "": an Application deploys there and its project label is missing, so unknown.
-            count = Counter(
-                a["project"] for a in found.get(tile["name"], {}).get("applications", [])
-            )
-            if len(count) > 1:
-                count.pop("", None)
-            project = min(count, key=lambda p: (-count[p], p), default=None)
-        else:
-            project = "Apps"
-        groups.setdefault(project, []).append(tile)
-    made = []
-    for project, mine in groups.items():
-        made.append(
-            {
-                "name": project if known else None,
-                "title": "No Argo CD project" if project is None else project or "Project unknown",
-                "link": f"{ARGOCD}/settings/projects/{quote(project)}"
-                if known and project
-                else None,
-                "namespaces": mine,
-            }
+def _environments(
+    tiles: list[dict[str, Any]], labels: dict[str, dict[str, str]] | None
+) -> list[dict[str, Any]]:
+    """A box per environment, prod first, by the namespaces' label. The platform's namespaces
+    have none, and are last."""
+
+    def environment(tile: dict[str, Any]) -> str:
+        none = "platform" if tile["owner"] == "platform" else "No environment"
+        return (labels or {}).get(tile["name"], {}).get(status.ENV_LABEL, none)
+
+    found = _by(tiles, environment)
+    first, last = ("prod", "staging", "ops"), ("No environment", "platform")
+    return [
+        _box(env, found[env])
+        for env in sorted(
+            found, key=lambda e: (e in last, first.index(e) if e in first else len(first), e)
         )
-    made.sort(key=lambda g: (known and not g["name"], g["title"]))
-    return {"known": known, "groups": made}
+    ]
+
+
+def _projects(
+    tiles: list[dict[str, Any]], profiles: dict[str, Any] | None
+) -> list[dict[str, Any]] | None:
+    """A box per Argo CD project (PT-407), by name, then the namespaces no Application deploys
+    into. A namespace is in the project with the most Applications deploying into it, and one
+    whose Applications name no project is under "Project unknown", not "No Argo CD project".
+    None: Prometheus didn't answer or has no Argo CD metrics, so none is said to have no
+    project."""
+    found = None if profiles is None else profiles["namespaces"]
+    if found is None or not any("applications" in n for n in found.values()):
+        return None
+    projects: dict[str | None, list[dict[str, Any]]] = {}
+    for tile in tiles:
+        # "": an Application deploys there and its project label is missing, so unknown.
+        count = Counter(a["project"] for a in found.get(tile["name"], {}).get("applications", []))
+        if len(count) > 1:
+            count.pop("", None)
+        project = min(count, key=lambda p: (-count[p], p), default=None)
+        projects.setdefault(project, []).append(tile)
+    return [
+        _box(
+            "No Argo CD project" if project is None else project or "Project unknown",
+            projects[project],
+            link=f"{ARGOCD}/settings/projects/{quote(project)}" if project else None,
+        )
+        for project in sorted(projects, key=lambda p: (not p, p is None, p or ""))
+    ]
+
+
+def _named(tiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(tiles, key=lambda tile: tile["name"])
+
+
+def _address(group: str, at: str | None) -> str:
+    """The Overview grouped by `group`, at the same moment."""
+    query = {k: v for k, v in (("at", at), ("group", group)) if v}
+    return "/" + "?" * bool(query) + urlencode(query)
 
 
 def _cluster(profiles: dict[str, Any] | None) -> list[tuple[str, str]]:
@@ -1098,11 +1181,16 @@ def _count(n: int, what: str) -> str:
     return f"{n} {what}{'' if n == 1 else 's'}"
 
 
-def _verdict(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[str, Any]:
+def _verdict(
+    tiles: list[dict[str, Any]],
+    lines: list[dict[str, Any]],
+    by_component: str = "/?group=component#namespaces",
+) -> dict[str, Any]:
     """The top of the Overview: one sentence on what needs you, the namespaces and
-    components that are Down or Alert (Down first) and why, and the rest by name."""
+    components that are Down or Alert (Down first) and why, and the rest by name.
+    `by_component`: the page that has the components' lines."""
     items = [{**t, "kind": "namespace"} for t in tiles] + [
-        {**c, "kind": "platform component", "href": c["dashboard"] or "#platform"} for c in lines
+        {**c, "kind": "platform component", "href": c["dashboard"] or by_component} for c in lines
     ]
     needs = sorted(
         (item for item in items if item["tone"] in ("down", "warn")),

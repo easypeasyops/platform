@@ -57,6 +57,13 @@ def test_a_moment_without_data_is_unknown_never_healthy(then: Then) -> None:
     assert past.NO_DATA in text
 
 
+def test_a_past_page_can_be_grouped_and_stays_at_its_moment() -> None:
+    text = page(URL + "&group=component")
+    assert 'aria-label="Kyverno"' in text
+    assert "As it was at" in text
+    assert '<a href="/?at=2026-11-16T12%3A00%3A00%2B00%3A00&group=status">Status</a>' in text
+
+
 def test_the_live_page_is_unchanged_after_a_past_one(cluster: Cluster) -> None:
     cluster.targets[0]["health"] = "down"  # a problem since the live page first saw it
 

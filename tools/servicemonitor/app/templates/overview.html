@@ -22,24 +22,21 @@
 <section class="panel" aria-labelledby="namespaces">
 {% set wrong = namespaces | rejectattr("tone", "equalto", "ok") | list | length %}
 <h2 id="namespaces" class="title">Namespaces <span class="sub">{% if wrong %}{{ wrong }} of {{ namespaces | length }} not healthy{% else %}{{ namespaces | length }}, all Healthy{% endif %}</span></h2>
-{% if not projects.known %}<p class="note projnote">Argo CD projects unknown: the apps' tiles are in one group until Prometheus answers with Argo CD's metrics.</p>{% endif %}
-<div class="projects">
-{% for group in projects.groups %}{% set n = group.namespaces | length %}
-<section class="proj{{ ' wide' if n > 4 }}" style="--n: {{ n }}" aria-label="{{ group.title }}">
-<h3 class="owner"><span{% if group.name %} class="mono"{% endif %}>{{ group.title }}</span>{% if projects.known %} <span class="tag app">App</span>{% endif %}{% if n > 1 %} <span class="sub">{{ n }} namespaces</span>{% endif %}<span class="spacer"></span>{% if group.link %}<a href="{{ group.link }}" aria-label="Project {{ group.name }} in Argo CD">Argo CD</a>{% endif %}</h3>
-{{ tiles(group.namespaces) }}
-</section>
-{% endfor %}
-</div>
-<h3 id="platform" class="bycomponent">Platform <span class="sub">by component</span></h3>
-<div class="projects boxes">
-{% for group in platform %}
-<section class="proj" aria-label="{{ group.name }}">
-<h3 class="owner"><span>{{ group.name }}</span> <span class="pill {{ group.tone }}">{{ group.word }}</span></h3>
-{% for c in group.components %}
+<nav class="chips groupby" aria-label="Group by"><span aria-hidden="true">Group by</span>
+{% for chip in chips %}<a href="{{ chip.href }}"{% if chip.on %} aria-current="true"{% endif %}>{{ chip.label }}</a>
+{% endfor %}</nav>
+{% if projects_unknown %}<p class="note projnote">Argo CD projects unknown: the namespaces are in one list until Prometheus answers with Argo CD's metrics.</p>{% endif %}
+{% if boxes is none %}
+<div class="onelist">{{ tiles(namespaces) }}</div>
+{% else %}
+<div class="boxes">
+{% for box in boxes %}{% set n = box.namespaces | length %}
+<section class="proj{{ ' wide' if n > 6 }}" aria-label="{{ box.title }}">
+<h3 class="owner"><span>{{ box.title }}</span>{% if box.app %} <span class="tag app">App</span>{% endif %}{% if box.word %} <span class="pill {{ box.tone }}">{{ box.word }}</span>{% endif %}{% if n > 1 %} <span class="sub">{{ n }} namespaces</span>{% endif %}<span class="spacer"></span>{% if box.link %}<a href="{{ box.link }}" aria-label="Project {{ box.title }} in Argo CD">Argo CD</a>{% endif %}</h3>
+{% for c in box.components %}
 <div class="component">
-<span class="cname{{ " sr" if c.name == group.name }}">{{ c.name }}</span>
-<span class="pill {{ c.tone }}{{ " sr" if c.word == group.word and group.components | length == 1 }}">{{ c.word }}</span>
+<span class="cname{{ " sr" if c.name == box.title }}">{{ c.name }}</span>
+<span class="pill {{ c.tone }}{{ " sr" if c.word == box.word and box.components | length == 1 }}">{{ c.word }}</span>
 <span class="ctargets">{{ c.targets }}</span>
 {% if c.dashboard %}<a href="{{ c.dashboard }}">Dashboard</a>{% endif %}
 <span class="alerts csignal">
@@ -53,10 +50,11 @@
 </span>
 </div>
 {% endfor %}
-{% if group.namespaces %}{{ tiles(group.namespaces) }}{% endif %}
+{% if box.namespaces %}{{ tiles(box.namespaces) }}{% endif %}
 </section>
 {% endfor %}
 </div>
+{% endif %}
 <div class="legend nslegend">
 <span><span class="tile swatch ok" aria-hidden="true"></span>Nothing wrong</span>
 <span><span class="tile swatch warn" aria-hidden="true"></span>Alert, or near a limit</span>

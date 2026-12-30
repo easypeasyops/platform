@@ -20,10 +20,10 @@ import pytest
 from fastapi.testclient import TestClient
 from playwright.sync_api import Browser, Page, Route, ViewportSize, expect, sync_playwright
 
-from app import components, pages, profile
+from app import pages
 from app.main import app
 from tests import test_status
-from tests.test_details import APPLICATION, profiled, vector
+from tests.test_details import profiled
 from tests.test_status import Cluster
 
 cluster = test_status.cluster  # the monitors' recording behind every tab
@@ -122,36 +122,47 @@ def test_nothing_overlaps_or_overflows(page: Page, tab: str, width: str) -> None
 
 
 @pytest.mark.parametrize("width", WIDTHS)
-def test_the_overview_s_boxes_lay_out(page: Page, cluster: Cluster, width: str) -> None:
-    """An app's box (PT-407), and the platform's with their components' lines (PT-418)."""
+@pytest.mark.parametrize("group", [key for key in pages.GROUP_BY if key])
+def test_the_overview_s_boxes_lay_out(page: Page, cluster: Cluster, group: str, width: str) -> None:
+    """Grouped with its chip (PT-420), then with a tile's details open."""
     profiled(cluster)
-    cluster.bodies["profile"][profile.APPLICATIONS] = vector(
-        (APPLICATION, 1),
-        (APPLICATION | {"dest_namespace": "aipostit-staging", "name": "staging"}, 1),
-    )
     page.set_viewport_size(WIDTHS[width])
     page.goto(ORIGIN)
     page.evaluate("document.fonts.ready")
-    titles = page.locator(".proj h3 > span:first-child").all_inner_texts()
-    assert titles == ["aipostit", *(group["name"] for group in components.GROUPS)]
+    expect(page.locator(".proj")).to_have_count(0)
+    page.get_by_role("link", name=pages.GROUP_BY[group], exact=True).click()
+    page.wait_for_url(f"{ORIGIN}/?group={group}")
+    page.evaluate("document.fonts.ready")
+    assert page.locator(".proj a.tile").count() == 16
     assert page.evaluate(PROBLEMS) == []
     page.locator(".boxes a.tile").first.click()
     expect(page.locator(".detail:visible")).to_have_count(1)
     assert page.evaluate(PROBLEMS) == []
 
 
-@pytest.mark.parametrize("width", WIDTHS)
-def test_a_box_of_many_apps_tiles_lays_out(
-    page: Page, cluster: Cluster, monkeypatch: pytest.MonkeyPatch, width: str
+def test_a_refresh_keeps_what_the_tiles_are_grouped_by(
+    page: Page, healthy: Cluster, uncached: None
 ) -> None:
-    """More than four take a whole row: the recording's two, three times."""
-    projects = pages._projects
-    monkeypatch.setattr(pages, "_projects", lambda tiles, found: projects(tiles * 3, found))
-    page.set_viewport_size(WIDTHS[width])
+    page.clock.install()
+    page.goto(ORIGIN + "/?group=component")
+    page.locator('a.tile[href="#d-kyverno"]').click()
+    refreshed(page)
+    expect(page.locator(".proj", has_text="Kyverno").first).to_be_visible()
+    expect(page.locator('.chips a[aria-current="true"]')).to_have_text("Component")
+    expect(page.locator(".detail:visible")).to_have_id("d-kyverno")
+
+
+def test_the_one_list_is_by_name_on_a_phone_too(page: Page, healthy: Cluster) -> None:
+    """Only a box puts its problems first there."""
+    healthy.targets[0]["health"] = "down"
+    page.set_viewport_size(WIDTHS["phone"])
     page.goto(ORIGIN)
-    page.evaluate("document.fonts.ready")
-    assert page.locator(".proj.wide a.tile").count() == 6
-    assert page.evaluate(PROBLEMS) == []
+    drawn = [
+        (tile.bounding_box() or {"x": 0, "y": 0}, tile) for tile in page.locator("a.tile").all()
+    ]
+    drawn.sort(key=lambda one: (one[0]["y"], one[0]["x"]))
+    names = [tile.locator(".mono").inner_text() for _, tile in drawn]
+    assert len(names) == 16 and names == sorted(names)
 
 
 @pytest.mark.parametrize("width", WIDTHS)
@@ -223,7 +234,7 @@ def test_on_a_phone_the_tiles_are_two_across_problems_first_in_their_group(
     down = next(t for t in healthy.targets if t["labels"]["job"] == "kps-alertmanager")
     down["health"] = "down"  # monitoring's, which its box has after event-exporter
     page.set_viewport_size(WIDTHS["phone"])
-    page.goto(ORIGIN)
+    page.goto(ORIGIN + "/?group=component")
     box = page.locator(".proj", has=page.locator("a[href='#d-monitoring']"))
     platform = box.locator("a.tile")
     boxes = [(tile.bounding_box() or {"x": 0, "y": 0}, tile) for tile in platform.all()]

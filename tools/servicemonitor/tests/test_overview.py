@@ -13,7 +13,7 @@ from prometheus_client import REGISTRY
 
 from app import pages
 from app.main import app
-from tests import test_status
+from tests import test_details, test_status
 from tests.conftest import Prometheus
 from tests.test_status import Cluster
 
@@ -72,7 +72,7 @@ def tiles(text: str) -> dict[str, tuple[str, str, str]]:
             )
             return f"{part} {found[0]}" if found else None
 
-        owner = "Platform" if 'id="platform"' in text[: text.index(tile)] else "App"
+        owner = "Platform" if "none: a platform namespace" in detail else "App"
         empty = re.findall(r'<p class="error">(.*?)</p>', detail)
         up = head("Monitors") or ""
         targets = (
@@ -128,7 +128,7 @@ def squares(text: str, namespace: str) -> list[tuple[str, str, str, str]]:
     ]
 
 
-def test_one_tile_per_namespace_apps_first_marked_by_its_worst_monitor() -> None:
+def test_one_tile_per_namespace_marked_by_its_worst_monitor() -> None:
     text = page()
     shown = tiles(text)
     assert {name: shown[name] for name in MONITORED} == {
@@ -175,7 +175,7 @@ def test_the_side_bar_has_every_tab_and_marks_the_one_shown() -> None:
 
 
 def test_the_side_bar_sets_what_is_not_the_cluster_s_state_apart() -> None:
-    groups = re.findall(r'<nav class=".*?" aria-label="(.*?)">(.*?)</nav>', page(), re.S)
+    groups = re.findall(r'<nav class="tabs.*?" aria-label="(.*?)">(.*?)</nav>', page(), re.S)
     assert [(name, re.findall(r'<a href="(.*?)"', links)) for name, links in groups] == [
         ("The cluster now", ["/", "/monitors", "/graph"]),
         ("About the platform", ["/skills", "/radar", "/learn"]),
@@ -211,24 +211,51 @@ def test_an_unknown_namespace_is_counted_as_not_healthy(healthy: Cluster) -> Non
 
 
 def boxes(text: str) -> dict[str, tuple[str, list[str]]]:
-    """The platform's boxes, in order: each one's status and its namespaces."""
+    """The boxes, in order: each one's status ("" when its title says it), its namespaces."""
     found = {}
-    for box in re.findall(
-        r'<section class="proj" aria.*?</section>', text.split('id="platform"')[1], re.S
-    ):
-        name, tone = re.findall(
-            r'<h3 class="owner"><span>(.*?)</span> <span class="pill (\w+)"', box
-        )[0]
-        found[name] = (tone, re.findall(r'href="#d-([\w-]+)"', box))
+    for box in re.findall(r'<section class="proj.*?</section>', text, re.S):
+        heading = re.findall(r'<h3 class="owner"><span>(.*?)</span>(.*?)</h3>', box)
+        ((name, rest),) = heading
+        tone = re.findall(r'<span class="pill (\w+)"', rest)
+        found[name] = (tone[0] if tone else "", re.findall(r'href="#d-([\w-]+)"', box))
     return found
 
 
-def test_the_apps_tiles_come_first_then_the_platform_s_by_component(healthy: Cluster) -> None:
-    text = page()
-    apps, platform = text.split('id="platform"')
-    assert re.findall(r'href="#d-(aipostit-\w+)"', apps) == ["aipostit-prod", "aipostit-staging"]
-    assert "#d-aipostit" not in platform.split('class="legend')[0]
+def listed(text: str) -> list[str]:
+    """The namespaces' tiles, in order."""
+    return re.findall(r'<li><a class="tile \w+" href="#d-([\w-]+)"', text)
+
+
+ENV = "easypeasyops.github.io/env"
+
+
+@pytest.mark.parametrize("url", ["/", "/?group=", "/?group=nonsense"])
+def test_the_tiles_are_one_list_by_name_until_grouped(url: str) -> None:
+    text = page(url)
+    names = listed(text)
+    assert len(names) == 16 and names == sorted(names)
+    assert names[2:4] == ["argo-rollouts", "argocd"]  # the platform's among the apps'
+    assert boxes(text) == {}
+    assert '<a href="/" aria-current="true">None</a>' in text
+
+
+@pytest.mark.parametrize("group", ["status", "component", "environment", "project"])
+def test_every_namespace_is_in_one_box_whatever_they_are_grouped_by(
+    cluster: Cluster, group: str
+) -> None:
+    test_details.profiled(cluster)
+    text = page(f"/?group={group}")
+    assert boxes(text)
+    grouped = [name for _, names in boxes(text).values() for name in names]
+    assert sorted(grouped) == listed(page())
+    assert re.findall(r'aria-current="true">(.*?)</a>', text) == [pages.GROUP_BY[group]]
+
+
+def test_by_component_the_apps_come_first_then_the_platform_s(healthy: Cluster) -> None:
+    text = page("/?group=component")
+    assert '<span>aipostit</span> <span class="tag app">App</span>' in text
     assert boxes(text) == {
+        "aipostit": ("ok", ["aipostit-prod", "aipostit-staging"]),
         "Argo CD": ("ok", ["argocd"]),
         "Front door": ("ok", ["envoy-gateway-system"]),
         "Kyverno": ("ok", ["kyverno"]),
@@ -245,10 +272,50 @@ def test_the_apps_tiles_come_first_then_the_platform_s_by_component(healthy: Clu
     }
 
 
+def test_by_status_the_worst_box_is_first() -> None:
+    def tile(name: str, word: str, tone: str) -> dict[str, Any]:
+        return {"name": name, "mark": {"word": word, "tone": tone}}
+
+    found = pages._statuses(
+        [
+            tile("a", "Healthy", "ok"),
+            tile("b", "Near a limit", "warn"),
+            tile("c", "Unknown", "unknown"),
+            tile("d", "Down", "down"),
+            tile("e", "Alert", "warn"),
+            tile("f", "Down, no pod ready", "fatal"),
+            tile("g", "Alert", "warn"),
+        ]
+    )
+    assert [(box["title"], [t["name"] for t in box["namespaces"]]) for box in found] == [
+        ("Down", ["d", "f"]),
+        ("Alert", ["e", "g"]),
+        ("Near a limit", ["b"]),
+        ("Unknown", ["c"]),
+        ("Healthy", ["a"]),
+    ]
+
+
+def test_by_environment_prod_is_first_and_the_platform_last() -> None:
+    owners = {"kyverno": "platform", "a-ops": "app", "a-prod": "app", "a-dev": "app", "b": "app"}
+    ok = {"word": "Healthy", "tone": "ok"}
+    found = pages._environments(
+        [{"name": name, "owner": owner, "mark": ok} for name, owner in owners.items()],
+        {"a-ops": {ENV: "ops"}, "a-prod": {ENV: "prod"}, "a-dev": {ENV: "dev"}, "kyverno": {}},
+    )
+    assert [(box["title"], [t["name"] for t in box["namespaces"]]) for box in found] == [
+        ("prod", ["a-prod"]),
+        ("ops", ["a-ops"]),
+        ("dev", ["a-dev"]),
+        ("No environment", ["b"]),
+        ("platform", ["kyverno"]),
+    ]
+
+
 def test_a_namespace_no_group_names_is_in_the_last_box() -> None:
     tile = {"name": "brand-new", "mark": {"word": "Healthy", "tone": "ok"}}
     (box,) = pages._platform([tile], [])
-    assert (box["name"], box["namespaces"]) == ("Kubernetes and other tools", [tile])
+    assert (box["title"], box["namespaces"]) == ("Kubernetes and other tools", [tile])
 
 
 @pytest.mark.parametrize(
