@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/changed-drills.sh"
-ALL = ["alert", "slack", "canary", "new-app", "priority"]
+ALL = ["alert", "slack", "canary", "sample-limit", "new-app", "priority"]
 # The drills only a cloud runs: kind has no second node to drain and no base to upgrade from.
 CLOUD_ONLY = {"scripts/node-drill.sh", "scripts/upgrade-drill.sh"}
 
@@ -36,6 +36,7 @@ def _run(*args: str, paths: str = "") -> list[str]:
         ("scripts/cloud-run.sh", ["alert", "slack"]),
         ("scripts/cloud/kind.sh", ["alert", "slack"]),
         ("scripts/canary-drill.sh", ["canary"]),
+        ("scripts/sample-limit-drill.sh", ["sample-limit"]),
         ("scripts/cloud-new-app.sh", ["new-app"]),
         ("scripts/priority-drill.sh", ["priority"]),
         ("deploy/platform/priority-classes/priority-classes.yaml", ["priority"]),
@@ -66,6 +67,7 @@ def test_drills_come_once_each_in_a_fixed_order() -> None:
     paths = [
         "scripts/cloud-new-app.sh",
         "docs/RUNBOOK.md",
+        "scripts/sample-limit-drill.sh",
         "scripts/canary-drill.sh",
         "scripts/cloud-run.sh",
         "scripts/cloud/kind.sh",

@@ -3,14 +3,14 @@ name: Drill e2e
 # A cloud run's drills on kind, before they merge (PT-349): a cloud run takes main only, so a
 # broken drill used to show up after its merge, on a paid cluster. ci.yml's drills-e2e calls
 # this on a PR that changes a drill, with the drills to run (scripts/changed-drills.sh), each
-# with the command cloud-run.yml gives it (priority, PT-380: only here). One kind cluster for all of them; about 19 minutes
-# for the first four. Which drills run here and which only on a cloud: RUNBOOK, A platform PR's
+# with the command cloud-run.yml gives it (priority, PT-380: only here). One kind cluster for all of them; about 23 minutes
+# for the first five. Which drills run here and which only on a cloud: RUNBOOK, A platform PR's
 # drills on kind.
 on:
   workflow_call:
     inputs:
       drills:
-        description: "The drills to run, a JSON list: alert, slack, canary, new-app, priority"
+        description: "The drills to run, a JSON list: alert, slack, canary, sample-limit, new-app, priority"
         type: string
         required: true
       platform-ref:
@@ -92,6 +92,11 @@ jobs:
         if: "!cancelled() && steps.platform.outcome == 'success' && contains(fromJSON(inputs.drills), 'canary')"
         timeout-minutes: 15
         run: scripts/canary-drill.sh
+
+      - name: The sample limit drill
+        if: "!cancelled() && steps.platform.outcome == 'success' && contains(fromJSON(inputs.drills), 'sample-limit')"
+        timeout-minutes: 12
+        run: scripts/sample-limit-drill.sh
 
       # The drill reads the cluster's apps ApplicationSet. The one a cloud gets: the platform
       # chart's, with a cloud profile and a create step's values, whose template patch broke

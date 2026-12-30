@@ -1165,6 +1165,7 @@ CI run runs them all.
 |---|---|---|
 | A real fault's alert, a refused Slack send (The chaos drill) | yes, both | `scripts/lib/alert-drill.sh`, `scripts/cloud-run.sh`, `scripts/cloud/kind.sh` |
 | The canary drill | yes | `scripts/canary-drill.sh` |
+| The sample limit drill (App scrape alerts) | yes | `scripts/sample-limit-drill.sh` |
 | A new app's first deploy | yes, with `new-app.py --local` | `scripts/cloud-new-app.sh` |
 | The priority drill (`scripts/priority-drill.sh`): prod takes staging's place on a full node | yes; no cloud runs it | the script, `deploy/platform/priority-classes/` |
 | All of the above | yes | `scripts/lib/e2e-checks.sh`, `scripts/changed-drills.sh`, `drill-e2e.yml` |
@@ -2251,6 +2252,11 @@ a day it was still scraped.
 **What the limit doesn't stop:** a label whose values change at every scrape. Each scrape stays
 under the limit, but the old series stay in Prometheus's memory for 2 to 3 hours
 (`scrape_series_added` for the app shows it).
+
+**The drill** (`scripts/sample-limit-drill.sh`), on kind when a PR changes it and on every
+cloud run with apps: two releases of oncall-drill v0.1.0 in `oncall-drill-limit`, one with a
+limit of 10. Red unless Prometheus refuses that one's scrape with `sample limit exceeded`, the
+alert reaches Alertmanager for it alone, and the other's target stays up.
 
 ## External Secrets alerts
 
@@ -3858,7 +3864,8 @@ Alertmanager delivering the Watchdog (as kind's e2e, PT-287), the chaos drill's 
 (`scripts/canary-drill.sh`, PT-304: oncall-drill v0.1.0 with canary on, in
 `oncall-drill-canary`, then v0.2.0, whose `/` answers 500; red unless its AnalysisRun is
 `Failed`, the Rollout aborted, the front door answers 20 of 20 after it and a k6 Job's probes
-of `oncall-drill-stable` all succeed; its log quotes each), a new app's first deploy
+of `oncall-drill-stable` all succeed; its log quotes each), the sample limit drill
+(`scripts/sample-limit-drill.sh`, PT-379; App scrape alerts), a new app's first deploy
 (`scripts/cloud-new-app.sh`, PT-305, PT-341: below), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
 the node drill (`scripts/node-drill.sh`, PT-301: the node holding shortly-staging's database
 primary drained while shortly's `/readyz` is asked through the front door every second;
@@ -3882,7 +3889,7 @@ It is dormant until the foundation is bootstrapped: it skips without
   is GCP's (auth and `gcloud`) is in the GKE hooks, `scripts/cloud/gke.sh` and
   `.github/actions/setup-gke`. DESIGN.md, The GKE run, lists the hooks.
 - **A merge starts one** (PT-139) when it changes what the run tests: `infra/gcp/**`,
-  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/upgrade-drill.sh`, `scripts/cloud/gke.sh`,
+  `deploy/profiles/gke/**`, `scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/sample-limit-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/upgrade-drill.sh`, `scripts/cloud/gke.sh`,
   `scripts/lib/e2e-checks.sh`, `scripts/lib/alert-drill.sh`, `.github/actions/setup-gke/**`,
   `.github/workflows/cloud-run.yml` or `.github/workflows/gke-e2e.yml`, apps on. Everything else
   on main waits for a slot (next) or Monday. One run at a time (the `gke-e2e` concurrency group): merges during a run queue as one run, the
@@ -4076,7 +4083,7 @@ skips without the repository variable `AWS_CI_ROLE_ARN` (The AWS foundation, abo
 CI role admits a token from main only. Target: under 45 minutes, teardown included. Not
 part of the `ci` gate. Mondays at the GKE run's time (13:41 UTC), so both run on the same
 commit, and on a merge that changes what it tests: `infra/aws/**`, `deploy/profiles/eks/**`,
-`scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/upgrade-drill.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
+`scripts/cloud-run.sh`, `scripts/canary-drill.sh`, `scripts/sample-limit-drill.sh`, `scripts/cloud-new-app.sh`, `scripts/node-drill.sh`, `scripts/upgrade-drill.sh`, `scripts/cloud/eks.sh`, `scripts/lib/e2e-checks.sh`,
 `scripts/lib/alert-drill.sh`, `.github/actions/setup-eks/**`, `.github/workflows/cloud-run.yml` or
 `.github/workflows/eks-e2e.yml`. One at a time (the `eks-e2e` concurrency group). A cluster
 made by hand in the account (a laptop run) collides with it on the secrets' names, and the

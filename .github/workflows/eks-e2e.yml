@@ -21,6 +21,7 @@ on:
       - deploy/profiles/eks/**
       - scripts/cloud-run.sh
       - scripts/canary-drill.sh
+      - scripts/sample-limit-drill.sh
       - scripts/cloud-new-app.sh
       - scripts/node-drill.sh
       - scripts/upgrade-drill.sh

@@ -275,6 +275,14 @@ jobs:
         timeout-minutes: 15
         run: scripts/canary-drill.sh
 
+      # An app over its sample limit loses its own scrape and no other (PT-379): Prometheus
+      # refuses it, AppScrapeOverSampleLimit reaches Alertmanager for it alone, and its
+      # neighbour's target stays up. In a namespace of its own. About 4 minutes.
+      - name: The sample limit drill
+        if: '!cancelled() && inputs.apps && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && steps.apps.outcome == ''success'''
+        timeout-minutes: 12
+        run: scripts/sample-limit-drill.sh
+
       # Onboarding on the cloud (PT-305): the ztest- app the caller's other job takes through
       # GitHub and Slack (PT-341), or without one new-app.py --local's. Argo CD deploys it, and
       # it must be Synced, Healthy and answer through the front door
