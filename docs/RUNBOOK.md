@@ -3881,7 +3881,9 @@ It is dormant until the foundation is bootstrapped: it skips without
     `UPGRADE_DRILL_WAIT` (20 minutes); `scripts/platform-status.py`'s lines above it name
     each one and why, and *Argo CD state (on failure)* has the sync's error (an immutable
     field shows there). `unanswered for <n>s in one stretch`: shortly's `/readyz` failed
-    longer than the node drill allows (30 s) while the platform moved. *The commit to
+    longer than the node drill allows (30 s) while the platform moved. Look first at
+    staging's database: `/readyz` pings it, and before `primaryUpdateMethod: switchover`
+    (PT-413) its primary restarted in place, 42 and 45 s on GKE. *The commit to
     upgrade from* says which commit was installed first.
   - *The node drill*: the `FAIL:` line says which limit broke. Not 2 ready instances or
     one node: the profile's `appValues`/`frontDoorReplicas` didn't reach the cluster, or the

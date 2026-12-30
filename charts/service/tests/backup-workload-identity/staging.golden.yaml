@@ -320,7 +320,7 @@ metadata:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
     argocd.argoproj.io/sync-wave: "-2"
 spec:
-  instances: 1
+  instances: 2
   imageName: ghcr.io/cloudnative-pg/postgresql:17.11-minimal-trixie@sha256:87f97b9a922e469b91faaaa36ced7c2092cf890efd3622f29095d252b70b9718
   storage:
     size: 1Gi
@@ -330,8 +330,11 @@ spec:
     requests:
       cpu: 50m
       memory: 256Mi
+  # Replacing the pods ends with a switchover to an updated replica. The operator's default,
+  # restart, takes the primary away until its own pod is back (45 s on GKE, PT-413).
+  primaryUpdateMethod: switchover
   # A PodDisruptionBudget on a lone primary would block every node drain.
-  enablePDB: false
+  enablePDB: true
   bootstrap:
     initdb:
       database: notes
