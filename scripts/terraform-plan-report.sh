@@ -6,7 +6,7 @@
 #                                      # AWS_KIND, AWS_PLAN, GITHUB_SHA, and run-issue.sh's
 #
 # A plan's kind is scripts/terraform-drift.sh's: pending (a merge changed the foundation
-# and waits for its by-hand apply), changes (it differs from main), failed.
+# and waits for its apply), changes (it differs from main), failed.
 # - Nothing red: closes "Terraform plan is red" and any "Terraform plan awaits apply of
 #   <sha>".
 # - Only changes, one of them pending: "Terraform plan awaits apply of <this sha>", closing

@@ -19,7 +19,10 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 FOUNDATION = "infra/aws/foundation"
 EMAIL = "owner@example.com"
-REVIEWED = {"protection_rules": [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}]}
+REVIEWED = {
+    "protection_rules": [{"type": "required_reviewers", "reviewers": [{"type": "User"}]}],
+    "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
+}
 GIT = ["git", "-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@example.com"]
 
 
@@ -68,13 +71,16 @@ class Run:
     ) -> tuple[int, dict[str, str], str]:
         (self.tmp / "plan.json").write_text(json.dumps({"resource_changes": changes}))
         (self.tmp / "rules.json").write_text(json.dumps(rules))
+        names = {"branch_policies": [{"name": n} for n in branches.split(",")]}
+        (self.tmp / "branches.json").write_text(json.dumps(names))
         fakes = {
             "terraform": (
                 f'case "$1" in plan) exit {plan_exit} ;; show) cat {self.tmp}/plan.json ;; '
                 f'apply) echo "$@" >{self.applied} ;; esac\n'
             ),
             "gh": (
-                f'case "$2" in */deployment-branch-policies) echo "{branches}" ;; '
+                'case "$2" in */deployment-branch-policies) '
+                f'jq -r "$4" {self.tmp}/branches.json ;; '
                 f"*) {'exit 1' if rules is None else f'cat {self.tmp}/rules.json'} ;; esac\n"
             ),
         }
@@ -120,7 +126,7 @@ def test_the_approved_plan_is_applied(run: Run) -> None:
     _, out, _ = run("plan")
     code, _, text = run("apply", out["digest"])
     assert code == 0, text
-    assert run.applied.read_text().strip() == "apply -input=false tfplan"
+    assert run.applied.read_text().strip() == "apply -input=false -lock-timeout=60s tfplan"
 
 
 def test_a_plan_that_differs_from_the_approved_one_is_not_applied(run: Run) -> None:
@@ -172,8 +178,9 @@ def test_a_plan_with_something_only_the_laptop_may_change_is_left_to_it(
         ({"rules": None}, "doesn't exist"),
         ({"rules": {"protection_rules": [{"type": "branch_policy"}]}}, "nobody's approval"),
         ({"branches": "main,feature/*"}, "more than main"),
+        ({"rules": {**REVIEWED, "deployment_branch_policy": None}}, "more than main"),
     ],
-    ids=["no environment", "no reviewer", "another branch"],
+    ids=["no environment", "no reviewer", "another branch", "any branch"],
 )
 def test_an_environment_that_doesnt_wait_for_the_owner_applies_nothing(
     run: Run, setup: dict[str, Any], why: str
@@ -198,6 +205,21 @@ def test_a_run_main_has_moved_past_applies_nothing(run: Run) -> None:
     assert not run.applied.exists()
 
 
+@pytest.mark.parametrize(
+    "extra", [{"previous_address": "aws_s3_bucket.old"}, {"importing": {"id": "x"}}]
+)
+def test_a_move_or_an_import_is_a_change_too(run: Run, extra: dict[str, Any]) -> None:
+    """Terraform calls it a no-op, and it still changes the state."""
+    change = _change("aws_s3_bucket.state", actions=("no-op",))
+    if "importing" in extra:
+        change["change"] |= extra
+    else:
+        change |= extra
+    _, out, text = run("plan", changes=(BUDGET, change))
+    assert out["kind"] == "laptop"
+    assert "- `aws_s3_bucket.state`" in text
+
+
 def test_no_changes_needs_no_approval_and_a_failed_plan_is_red(run: Run) -> None:
     assert run("plan", changes=(), plan_exit=0)[1]["kind"] == "none"
     assert run("plan", plan_exit=1)[0] == 1
@@ -211,3 +233,5 @@ def test_only_the_approved_job_gets_the_apply_role() -> None:
     assert jobs["apply"]["environment"] == "foundation-apply"
     assert jobs["apply"]["if"] == "needs.plan.outputs.kind == 'apply'"
     assert "environment" not in jobs["plan"]
+    dormant = "vars.AWS_CI_APPLY_ROLE_ARN != '' && github.ref == 'refs/heads/main'"
+    assert jobs["plan"]["if"] == dormant

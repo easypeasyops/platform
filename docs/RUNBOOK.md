@@ -3517,8 +3517,8 @@ meanwhile: applying again in a project that wasn't deleted, within that time, ne
 `infra/aws/foundation/` (PT-154) is the AWS account's Terraform: the bucket that holds
 Terraform's state, the role GitHub Actions assumes (GitHub's OIDC provider, no key), the EKS
 run's cluster, node and pod roles, a monthly budget, and two account-wide defaults (S3 Block
-Public Access, EBS encryption by default). It is applied from Emrah's laptop with his own
-credentials: CI checks the code offline (ci.yml, `terraform`) and, once bootstrapped, plans
+Public Access, EBS encryption by default). It is first applied from the owner's laptop, and a
+later change by CI once the owner approves it (Approve an apply, below). CI checks the code offline (ci.yml, `terraform`) and, once bootstrapped, plans
 it on every merge to main and weekly (`terraform-plan.yml`, which fails on any change: The
 weekly foundation plan).
 
@@ -3639,17 +3639,10 @@ job lists what would change; when CI may apply it, `apply` waits for you.
 - **The apply failed halfway**: what it did is in the state. Fix the cause and run the workflow
   again, or apply from the laptop, which always works.
 
-Turning it on, once, in this order: GitHub makes a missing environment with no protection, so
-it comes before the role that trusts it.
+Turning it on, once: make the environment and only then apply main from the laptop, which makes
+the role (above), then:
 
 ```sh
-repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-jq -n --argjson me "$(gh api user --jq .id)" '{
-  reviewers: [{type: "User", id: $me}], prevent_self_review: false,
-  deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
-  gh api -X PUT "repos/$repo/environments/foundation-apply" --input -
-gh api "repos/$repo/environments/foundation-apply/deployment-branch-policies" -f name=main
-# then apply main from the laptop, which makes the role, and:
 gh variable set AWS_CI_APPLY_ROLE_ARN --body "$(terraform output -raw ci_apply_role_arn)"
 gh workflow run foundation-apply.yml   # "no changes", and apply is skipped
 ```
@@ -3673,6 +3666,8 @@ terraform destroy                            # the bucket too, with every versio
 rm backend_override.tf terraform.tfstate*
 gh variable delete AWS_CI_ROLE_ARN           # terraform-plan.yml's AWS job goes dormant again
 gh variable delete AWS_CI_PLAN_ROLE_ARN
+gh variable delete AWS_CI_APPLY_ROLE_ARN     # foundation-apply.yml goes dormant again
+gh api -X DELETE "repos/$TF_VAR_github_repository/environments/foundation-apply"
 gh variable delete AWS_ACCOUNT_ID
 gh secret delete AWS_BUDGET_EMAIL
 aws budgets describe-budgets --account-id <account_id>   # no "platform monthly"
@@ -3710,7 +3705,8 @@ own, shows within a week. Each foundation's job is dormant until it is bootstrap
   and address, no values. Read the run's plan for the attributes, then either:
   - *the change in the cloud is wanted:* bring it into git (a PR to `infra/<cloud>/foundation`
     that makes the plan say "No changes"; the merge's run closes the issue), or
-  - *it isn't:* apply main from the laptop, as in the foundation's Bootstrap
+  - *it isn't:* for AWS, `gh workflow run foundation-apply.yml` and approve it (Approve an
+    apply). For GCP, or where that run says so, apply main from the laptop, as in the foundation's Bootstrap
     (`terraform -chdir=infra/<cloud>/foundation apply`, with the exports its "From then on"
     names), then
     `gh workflow run terraform-plan.yml` to close the issue.

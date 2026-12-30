@@ -27,8 +27,9 @@ check_environment() {
   jq -e '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length > 0' <<<"$rules" >/dev/null ||
     die "The environment $environment asks nobody's approval: nothing is applied."
   # AWS sees the environment, not the branch: only this keeps another branch's job out.
-  [[ "$(gh api "repos/$GITHUB_REPOSITORY/environments/$environment/deployment-branch-policies" \
-    --jq '[.branch_policies[].name] | join(",")')" == main ]] ||
+  jq -e '.deployment_branch_policy.custom_branch_policies == true' <<<"$rules" >/dev/null &&
+    [[ "$(gh api "repos/$GITHUB_REPOSITORY/environments/$environment/deployment-branch-policies" \
+      --jq '[.branch_policies[].name] | join(",")')" == main ]] ||
     die "The environment $environment admits more than main: nothing is applied."
 }
 
@@ -38,9 +39,11 @@ make_plan() {
   code=0
   terraform plan -input=false -lock-timeout=60s -detailed-exitcode -out=tfplan || code=$?
   ((code == 0 || code == 2)) || die "The $foundation's plan failed (exit $code)."
+  # A move or an import alone is a `no-op`, but it changes the state.
   json=$(terraform show -json tfplan | jq -cS '{
-    resources: [.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])
-      | {address, type, actions: .change.actions, change: .change}],
+    resources: [.resource_changes[]?
+      | select((.change.actions != ["no-op"] and .change.actions != ["read"]) or .previous_address or .change.importing)
+      | {address, type, previous_address, actions: .change.actions, change: .change}],
     outputs: [.output_changes // {} | to_entries[] | select(.value.actions != ["no-op"])]}')
   if [[ -n "${TF_VAR_budget_email:-}" ]]; then json=${json//"$TF_VAR_budget_email"/<budget email>}; fi
   digest=$(sha256sum <<<"$json" | cut -d' ' -f1)
@@ -87,7 +90,7 @@ case $1 in
     [[ "$digest" == "$2" ]] ||
       die "The plan is not the one approved (${digest:0:12}, approved ${2:0:12}): nothing was applied. Run the workflow again and read its plan."
     [[ -z "$laptop" ]] || die "The plan changes what only the laptop may: nothing was applied."
-    ((code == 0)) || terraform apply -input=false tfplan
+    ((code == 0)) || terraform apply -input=false -lock-timeout=60s tfplan
     ;;
   *) usage ;;
 esac

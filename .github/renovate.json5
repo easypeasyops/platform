@@ -70,8 +70,7 @@
     },
     {
       // The Terraform that ci.yml's terraform job, terraform-plan.yml, foundation-apply.yml and
-      // cloud-run.yml install,
-      // and (next) the tflint that ci.yml installs.
+      // cloud-run.yml install, and (next) the tflint that ci.yml installs.
       customType: "regex",
       managerFilePatterns: ["/^\\.github/workflows/(ci|terraform-plan|foundation-apply|cloud-run)\\.yml$/"],
       matchStrings: ["TERRAFORM_VERSION: (?<currentValue>\\S+)"],
