@@ -72,6 +72,27 @@ groups:
           summary: No chaos drill has completed for over a week
           description: "The last chaos drill ({{ $labels.namespace }}/{{ $labels.cronjob }}) to complete did so {{ $value | humanizeDuration }} ago: nothing has shown since that ExternalSecretsDown still fires and resolves."
           runbook_url: docs/RUNBOOK.md#the-chaos-drill
+  - name: platform-api-server
+    rules:
+      # The API server's memory cap (GOMEMLIMIT, deploy/kind/cluster.yaml) is too close to its
+      # live heap: Go collects garbage all the time instead of going over it (PT-388). On
+      # 2026-12-28 it ran up to 4.3 collections a second on 4.7 cores; in the 14 days around
+      # that the rate was otherwise under 0.8, wakes and cold starts included. 3 minutes: that
+      # night's rate dipped to 1 after three and a half, and this fires before the dip.
+      # max() drops the labels: the series' namespace is `default`, which no route sends
+      # anywhere, and its instance changes when the node restarts.
+      # A laptop sleep doesn't hold it back: a frozen API server collects nothing, so the hole
+      # in the scrapes can only lower the rate, and the signal is also 1 for 2h15m after a
+      # Prometheus restart, which a monitoring update that causes this can bring along.
+      - alert: KubeAPIServerGarbageCollecting
+        expr: max(rate(go_gc_duration_seconds_count{job="apiserver"}[3m])) > 1
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: The API server is busy collecting garbage
+          description: "The API server collects garbage {{ printf \"%.1f\" $value }} times a second (normal: under 0.8). Its memory cap is probably too close to what it holds, and it spends the node's CPU staying under it."
+          runbook_url: docs/RUNBOOK.md#node-memory
   - name: platform-sleep
     rules:
       # 1 when the laptop slept 45 minutes or more in the last 3 hours, else 0 (PT-266): for

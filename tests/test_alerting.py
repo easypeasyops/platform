@@ -310,6 +310,7 @@ def test_alertmanager_config_is_valid(alertmanager_config: Path) -> None:
         (["namespace=monitoring", "severity=warning"], "platform"),
         (["namespace=kube-system", "severity=critical"], "platform"),
         (["alertname=KubeAPIDown", "severity=critical"], "platform"),
+        (["alertname=KubeAPIServerGarbageCollecting", "severity=warning"], "platform"),
         # The log pipeline's (files/logs-rules.yaml), by the namespace each carries.
         (["alertname=LogsNotArriving", "namespace=monitoring", "severity=warning"], "platform"),
         (["namespace=log-collector", "severity=critical"], "platform"),
@@ -505,6 +506,7 @@ SENT = [
     ([SLEPT], _alert("CloudNativePGOperatorDown", "warning", namespace="cnpg-system")),
     ([SLEPT], _alert("DatabaseArchivingFailing", "warning", namespace="cnpg-system")),
     ([SLEPT], _alert("ProvenanceCanaryFailing", "warning", namespace="kyverno")),
+    ([SLEPT], _alert("KubeAPIServerGarbageCollecting", "warning")),
 ]
 
 
