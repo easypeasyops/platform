@@ -2,6 +2,14 @@
 {{- $a := .Values.canary.analysis }}
 {{- /* Argo's own placeholders, kept away from Helm's template engine. */}}
 {{- $hash := "{{args.canary-hash}}" }}
+{{- /* How long Prometheus may be away (a restart) before the canary is aborted: as long as the
+       checks take, count x interval. A query without an answer is retried every 10 s and
+       doesn't use up `count`, so the checks then end that much later (PT-414). */}}
+{{- $outage := 0 }}
+{{- if regexMatch "^[0-9]+s$" (toString $a.interval) }}
+{{- $outage = mul (int $a.count) (atoi (trimSuffix "s" (toString $a.interval))) }}
+{{- end }}
+{{- $errorLimit := max 4 (div $outage 10) }}
 {{- $sel := printf "namespace=%q, rollouts_pod_template_hash=%q" .Release.Namespace $hash }}
 # What a canary step checks, on the canary's pods only. Prometheus scrapes each pod with its
 # rollouts-pod-template-hash label (the ServiceMonitor's podTargetLabels), so the canary's
@@ -20,25 +28,29 @@ spec:
   metrics:
     # Too little traffic proves nothing: fail rather than pass a canary nobody used.
     # (`or vector(0)`: no series at all is 0 req/s, a clear failure, not a query error.)
-    # One miss is allowed: the first measurement can land before Prometheus has scraped the
-    # new pod twice (service discovery lags), which reads as 0 req/s.
+    # Until Prometheus has scraped a canary pod twice in the last minute (service discovery
+    # lags; it has just restarted) there is no answer, an error that is retried, not 0 req/s.
+    # One miss is allowed: the first requests can land between two scrapes.
     - name: traffic
       initialDelay: {{ $a.initialDelay }}
       interval: {{ $a.interval }}
       count: {{ $a.count }}
       failureLimit: 1
+      consecutiveErrorLimit: {{ $errorLimit }}
       successCondition: result[0] >= {{ $a.minRequestRate }}
       provider:
         prometheus:
           address: {{ $a.prometheusUrl }}
           query: |
-            sum(rate(http_requests_total{ {{- $sel }}, route!~"/healthz|/readyz"}[1m])) or vector(0)
+            (sum(rate(http_requests_total{ {{- $sel }}, route!~"/healthz|/readyz"}[1m])) or vector(0))
+            and on() (max(count_over_time(up{ {{- $sel -}} }[1m])) >= 2)
     # Server errors, including 503 from load shedding: what the availability SLOs count.
     - name: error-ratio
       initialDelay: {{ $a.initialDelay }}
       interval: {{ $a.interval }}
       count: {{ $a.count }}
       failureLimit: 0
+      consecutiveErrorLimit: {{ $errorLimit }}
       successCondition: result[0] <= {{ $a.maxErrorRatio }}
       provider:
         prometheus:
@@ -48,15 +60,17 @@ spec:
             /
             sum(rate(http_requests_total{ {{- $sel }}, route!~"/healthz|/readyz"}[1m]))
 {{- with $a.syntheticTraffic }}{{ if .enabled }}
-    # Not a check: the traffic the checks above judge. Lasts as long as the step's analysis.
+    # Not a check: the traffic the checks above judge. Outlasts them by the
+    # outage they may wait out, so it sets how long the step takes.
     {{- $delay := trimSuffix "s" (toString $a.initialDelay) }}
     {{- $interval := trimSuffix "s" (toString $a.interval) }}
     {{- if not (and (regexMatch "^[0-9]+s$" (toString $a.initialDelay)) (regexMatch "^[0-9]+s$" (toString $a.interval))) }}
     {{- fail "canary.analysis.initialDelay and .interval must be in seconds (\"60s\") when syntheticTraffic is enabled" }}
     {{- end }}
-    {{- /* Until the step's last measurement (initialDelay + (count-1) x interval), plus 10 s:
-           the step ends when every metric has, this one included. */}}
-    {{- $seconds := add (atoi $delay) (mul (atoi $interval) (sub (int $a.count) 1)) 10 }}
+    {{- /* Until the step's last measurement (initialDelay + (count-1) x interval), plus 10 s,
+           plus the outage the checks wait out: a k6 that stopped before them would read as no
+           traffic. The step ends when every metric has, this one included. */}}
+    {{- $seconds := add (atoi $delay) (mul (atoi $interval) (sub (int $a.count) 1)) 10 $outage }}
     - name: synthetic-traffic
       provider:
         job:
@@ -107,6 +121,7 @@ spec:
       interval: {{ $a.interval }}
       count: {{ $a.count }}
       failureLimit: {{ .failureLimit | default 1 }}
+      consecutiveErrorLimit: {{ $errorLimit }}
       successCondition: result[0] <= {{ required "canary.analysis.latencyChecks[].maxP99Seconds" .maxP99Seconds }}
       provider:
         prometheus:

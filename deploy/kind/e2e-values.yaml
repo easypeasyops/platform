@@ -10,7 +10,7 @@
 #     its first measurements, over a pod a few seconds old, read lower still (0.25 and 0.42
 #     in links #136's first run). At 0.5 the `traffic` check aborted healthy canaries in 3
 #     of 6 runs; 0.2 still proves traffic reaches the canary.
-# Together they take a canary step from about 2 minutes to about 20 s.
+# Together they take a canary step from 280 s to 40 s.
 monitoring:
   scrapeInterval: 5s
 canary:

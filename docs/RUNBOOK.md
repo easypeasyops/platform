@@ -3296,7 +3296,8 @@ errored too; the current release's runs carry the Rollout's `currentPodHash`.
 | What you find | Cause | Fix |
 | --- | --- | --- |
 | Run `Failed`: `traffic`, `error-ratio` or a latency check `Failed` | The release: it measured, and missed a threshold | The app's team: the canary did its job. Nothing for the platform |
-| Run `Error`, a Prometheus measurement's message a connection error or timeout | The analysis couldn't query Prometheus (`canary.analysis.prometheusUrl`) | `kubectl -n monitoring get pods`; Prometheus data, above |
+| Run `Error`, a Prometheus measurement's message a connection error or timeout | The analysis couldn't query Prometheus (`canary.analysis.prometheusUrl`) for longer than the checks wait it out (120 s by default) | `kubectl -n monitoring get pods`; Prometheus data, above |
+| Run `Error` on `traffic`, its message an index out of range | Prometheus answers, but hasn't scraped a canary pod twice in a minute | Prometheus's Targets page, the app's ServiceMonitor |
 | Run `Error` on `synthetic-traffic` | The k6 Job didn't start or didn't finish: refused at admission, its image, its deadline | `kubectl -n <ns> get jobs,pods -l app.kubernetes.io/name=canary-traffic`; `kubectl -n <ns> describe job <job>`; Admission policy refuses pods, above |
 
 Once the cause is fixed, propose a retry (Moving a canary by hand, below): the canary
