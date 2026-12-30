@@ -70,7 +70,7 @@ The Overview opens with a sentence on what needs you ("3 namespaces and 1 platfo
 need you.", or "Nothing needs you" when every namespace and component is Healthy), then a line
 for each namespace and component that is Down or Alert, Down first, with why: targets not up,
 a monitor without targets, pods short, restarts, a CronJob late or failed, the alerts firing
-on it, an SLO whose budget is spent. Below it, the Unknown ones by name; the Healthy ones aren't listed, their tiles say so (PT-398).
+on it, an SLO whose budget is spent. Below it, the Unknown ones by name; the Healthy ones aren't listed (PT-398).
 An item with an alert of its own firing also has a line on what changed before it
 (`app/changes.py`, PT-362): the last Argo CD sync in its namespace (or of the Application an
 `ArgoCD*` alert names) in the 24 hours before the alert started, and the pull requests merged
@@ -95,14 +95,13 @@ the next, once all of it has been Healthy.
 The Overview tab is the same data at a glance: a tile per namespace that has a
 monitor, a scrape target, a workload or a CronJob (PT-360), the apps' first, marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
 an alert on a job a monitor scrapes, or an SLO with no budget left; else Healthy). A tile
-(PT-394) says little: its state in a word and only what isn't normal (PT-409), so a tile
-with nothing to say is its name and "Healthy". Its alerts when there are any; its pods when not all are
-ready; its targets when one isn't up; its CronJobs when one counted isn't on time; its
-memory as a bar (the container closest to its limit) at 90% or more (`HIGH` in
-`app/containers.py`); and any of them when it is unknown. Its details say the rest: pods
-ready and memory under Workload, "N/M up" beside Monitors, "N/M on time" beside CronJobs. It names
-an error budget only at 10% left or less (`NEAR` in `app/pages.py`), in plain ink: a budget
-that is spent already makes the tile Alert.
+shows only its name and a colour: yellow for Alert, red for Down, black when a workload has
+no pod ready, a dashed border for Unknown, none for Healthy. It is yellow too for an alert
+that is only in the namespace, an error budget at 10% left or less (`NEAR` in `app/pages.py`)
+and a container at 90% of its memory or more (`HIGH` in `app/containers.py`): these don't
+change the namespace's state, so the verdict and the heading don't count them. The colour's
+word shows on hover and is read aloud by a screen reader; what is wrong is in the details:
+pods ready and memory under Workload, "N/M up" beside Monitors, "N/M on time" beside CronJobs.
 
 The tiles are in a box for each Argo CD project (PT-407): an app's projects first, by name,
 then the platform's, then the namespaces no Application deploys into ("No Argo CD project").
@@ -166,7 +165,7 @@ monitor is: Kyverno's are kyverno's, though argocd holds the monitor (PT-361). T
 door's probes, whose targets are hostnames, are in envoy-gateway-system's, where its proxies
 run (and so are the alerts on them, though `/api/problems` gives an alert's own `namespace`
 label). A monitor without targets is in the one namespace it selects, else in its own
-(`app/places.py`). A tile counts the alerts about its namespace, and those with no namespace
+(`app/places.py`). A namespace's alerts are the ones about it, and those with no namespace
 on a job scraped there. The Monitors tab groups by
 the monitor's own namespace; filtered to a namespace, it also shows the monitors that scrape
 it from elsewhere.
@@ -177,7 +176,7 @@ it isn't in `/api/problems`. The Monitors tab names it in one line under the car
 with no monitor of its own; its pods, restarts, memory and CronJobs are in its details on the Overview.
 
 Each namespace's details say its pods ready against
-desired, and its tile does when they differ: its Deployments', StatefulSets' and Argo Rollouts' replicas and its CloudNativePG
+desired: its Deployments', StatefulSets' and Argo Rollouts' replicas and its CloudNativePG
 databases' instances, from kube-state-metrics and the Rollouts controller in Prometheus
 (four queries, `REPLICAS` in `app/status.py`; Jobs and CronJobs are left out, and so are a
 suspended app's database and a restore drill's scratch one, which has nothing ready while
@@ -188,8 +187,8 @@ brief dip shows in the count only.
 Its details also say "restarts N in 1 h", "OOM killed" when a container's last end was an OOM kill
 in the hour, and "memory P% of limit": the container closest to its memory limit
 (`app/containers.py`: kube-state-metrics and cAdvisor in Prometheus, four queries). A
-restart or an OOM kill in the hour makes its tile Alert; memory near the limit (90%) is shown,
-not alerted on. The laptop's node reboots after a night asleep and every pod restarts with
+restart or an OOM kill in the hour makes its tile Alert; memory near the limit (90%) turns the tile yellow
+and is not alerted on. The laptop's node reboots after a night asleep and every pod restarts with
 it, so restarts are counted from 10 minutes after the node's boot (node-exporter's
 `node_boot_time_seconds`), over at most the last hour.
 
@@ -199,7 +198,7 @@ requests over the same windows, and each SLO's objective. They come from the app
 `http_requests_total`, the metric the SLO rules count, in nine queries kept for a minute.
 The kubelet's probes (`/healthz`, `/readyz`) and Prometheus's scrape (`/metrics`) are left
 out: no user asks for them. The chart's dashboard leaves out the same three, the apps' SLOs
-the probes; a pod that isn't ready shows in its tile's pods. A count can be one short for
+the probes; a pod that isn't ready shows in its details' pods. A count can be one short for
 each pod that started in the window, whose first sample has nothing before it to count from. A namespace whose app exports no such series
 has none to show, which is not the same as no failure; Prometheus not answering is unknown.
 
@@ -217,7 +216,7 @@ cluster's two facts from the same read: how long until its first certificate exp
 full its fullest node's memory is, "?" when unknown. The owner, the alert channel, the
 hostname and the secrets aren't shown: nothing records the first two, and reading the others needs a wider role.
 
-A namespace with CronJobs says "S/N on time" beside CronJobs in its details (and "cron S/N on time" on its tile when one isn't), and its details
+A namespace with CronJobs says "S/N on time" beside CronJobs in its details, which
 list each one: its state, last success, next run, schedule and a latest Job that failed (the Monitors tab leaves them to the Overview, PT-404; `app/cronjobs.py`, six
 kube-state-metrics queries and the platform's sleep signal; no Kubernetes API call). One is late when its last success is
 older than two schedule intervals (worked out from its schedule), and failed when its

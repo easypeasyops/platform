@@ -70,7 +70,7 @@ def test_its_alerts_are_the_ones_its_tile_counts_with_their_runbook() -> None:
     assert tiles()["argocd"]["detail"]["alerts"] == []
 
 
-def test_every_budget_of_the_namespace_is_listed_and_the_tile_names_the_ones_near_spent(
+def test_every_budget_of_the_namespace_is_listed_and_the_ones_near_spent_are_marked(
     cluster: Cluster,
 ) -> None:
     for series in cluster.budgets:
@@ -86,7 +86,6 @@ def test_every_budget_of_the_namespace_is_listed_and_the_tile_names_the_ones_nea
         {"name": "aipostit-freshness", "left": "11%", "width": 11, "spent": False, "near": False},
         {"name": "aipostit-latency", "left": "-1501%", "width": 0, "spent": True, "near": True},
     ]
-    assert [b["name"] for b in tile["near"]] == ["aipostit-availability", "aipostit-latency"]
     # Another namespace's budget is not this one's.
     assert [b["left"] for b in tiles()["aipostit-staging"]["detail"]["budgets"]] == ["10%", "-769%"]
 
@@ -99,12 +98,11 @@ def test_a_budget_over_too_few_requests_has_no_number_and_is_not_near(cluster: C
         {"name": slo, "left": None, "width": 0, "spent": False, "near": False, "objective": None}
         for slo in ("aipostit-availability", "aipostit-latency")
     ]
-    assert tile["near"] == []
 
 
 def test_a_namespace_without_an_slo_has_no_budget_and_none_near() -> None:
     tile = tiles()["argocd"]
-    assert (tile["detail"]["budgets"], tile["near"]) == ([], [])
+    assert tile["detail"]["budgets"] == []
 
 
 def test_what_prometheus_never_said_is_unknown_not_empty(cluster: Cluster) -> None:

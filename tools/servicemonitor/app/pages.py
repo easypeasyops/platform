@@ -50,7 +50,7 @@ NO_PODS = {"ready": 0, "desired": 0, "short": 0, "none": 0}  # no workload
 PROBLEM_SOURCES = ("kubernetes", "prometheus", "alerts", "replicas", "cronjobs")
 SEVERITY = {"down": "critical", "warn": "warning"}
 RUNBOOK = "/docs/RUNBOOK.md#"
-NEAR = 0.1  # of an error budget left, or less: its namespace's tile says so (PT-394)
+NEAR = 0.1  # of an error budget left, or less: its namespace's tile is yellow
 # When this process first saw each problem that has no start time of its own (all but an
 # alert's): its `since`. Forgotten once the problem is gone, and on a restart.
 _SEEN: dict[str, str] = {}
@@ -368,8 +368,7 @@ def _pods(replicas: dict[str, dict[str, int]] | None, namespace: str) -> dict[st
 def _cron(crons: dict[str, list[dict[str, Any]]] | None, namespace: str) -> dict[str, Any]:
     """A namespace's CronJobs (app/cronjobs.py; None: unknown): their rows, what its details
     say (None: it has none), whether one is late or failed, and whether all are known. A
-    suspended one is left out of the count. `late`: its tile says it, as not all that are
-    counted are on time, or they are unknown (PT-409)."""
+    suspended one is left out of the count."""
     rows = None if crons is None else crons.get(namespace, [])
     counted = [row for row in rows or [] if row["state"] != "suspended"]
     on_time = sum(row["state"] == "on time" for row in counted)
@@ -381,7 +380,6 @@ def _cron(crons: dict[str, list[dict[str, Any]]] | None, namespace: str) -> dict
         "text": "cron unknown"
         if rows is None
         else rows and "cron " + " · ".join(filter(None, parts)),
-        "late": rows is None or on_time != len(counted),
         "problem": any(row["tone"] in ("down", "warn") for row in counted),
         "known": rows is not None and all(row["tone"] != "unknown" for row in counted),
     }
@@ -418,7 +416,7 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         pods,
     )
 
-    # What the Overview's tile and details say, None where there is nothing to say.
+    # What the Overview's details say, None where there is nothing to say.
     targets = [t for row in rows for t in row["targets"]]
     empty = sum(row["tone"] == "warn" for row in rows)
     counts = pods
@@ -479,29 +477,28 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         "restarts": mine["restarts"],
         **detail["work"],
     }
-    # What the tile itself says of these: only what isn't normal or is unknown (PT-409). Its
-    # details say the rest.
+    # The tile itself shows only its name and a colour: black for a workload with no pod ready,
+    # and yellow also for what isn't the namespace's state: an alert that is only in it, and a
+    # budget or memory near its limit. Its word is hovered or read aloud.
     used = ((status["containers"] or {}).get("namespaces", {}).get(ns["name"]) or {}).get("memory")
-    says = {
-        "pods": (counts is None or counts["ready"] != counts["desired"]) and cells["pods"],
-        "targets": bool(rows)
-        and (not targets_known or any(t["health"] != "up" for t in targets))
-        and cells["targets"],
-        "cron": cron["late"] and cells["cron"],
-        "memory": detail["work"]["memory"]
-        if status["containers"] is None or (used and used["used"] >= containers.HIGH)
-        else None,
-    }
+    near = any(b["near"] for b in detail["budgets"] or []) or (
+        used and used["used"] >= containers.HIGH
+    )
+    mark = {"word": word, "tone": tone}
+    if counts and counts["none"]:
+        mark = {"word": "Down, no pod ready", "tone": "fatal"}
+    elif tone in ("ok", "unknown") and alerts:
+        mark = {"word": "Alert", "tone": "warn"}
+    elif tone in ("ok", "unknown") and near:
+        mark = {"word": "Near a limit", "tone": "warn"}
     return {
         "detail": detail,
-        # The budgets its tile names: the rest are in its details only.
-        "near": [b for b in detail["budgets"] or [] if b["near"]],
         "name": ns["name"],
         "owner": ns["owner"],
         "word": word,
         "tone": tone,
         "cells": cells,
-        "says": says,
+        "mark": mark,
         "why": why,
         "problem_ids": problem_ids,
         "other": bool(cells["empty"] or mine["alerting"] or cron["problem"] or spent),

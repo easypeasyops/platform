@@ -7,8 +7,9 @@ still empty), none ready (`none` answers it)."""
 
 from typing import Any
 
+from app import status
 from tests import test_status
-from tests.test_overview import facts, page, tiles
+from tests.test_overview import mark, page, tiles
 from tests.test_status import Cluster, read
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
@@ -68,18 +69,24 @@ def test_one_short_past_the_grace_period_turns_the_tile_alert(cluster: Cluster) 
     )
 
 
-def test_a_tile_says_its_pods_only_when_not_all_are_ready(
+def test_a_tile_is_black_when_a_workload_has_no_pod_ready_and_yellow_when_one_is_short(
     cluster: Cluster,
 ) -> None:
-    answer(cluster, "ready", "argocd", 4)  # inside the grace period too
+    answer(cluster, "ready", "argocd", 4)
+    assert mark(page(), "argocd") == ("ok", "Healthy")  # inside the grace period
+    status._cache = None  # the next refresh
+    answer(cluster, "short", "argocd", 1)
+    assert mark(page(), "argocd") == ("warn", "Alert")
+    status._cache = None
+    answer(cluster, "none", "argocd", 1)
     text = page()
-    assert facts(text, "argocd") == ["pods 4/5"]
-    assert "pods 7/7" not in facts(text, "monitoring")  # its details say so (PT-409)
+    assert mark(text, "argocd") == ("fatal", "Down, no pod ready")
+    assert tiles(text)["argocd"][0] == "down"  # everywhere else it is Down, as before
 
 
-def test_a_tile_whose_pods_are_unknown_says_so(cluster: Cluster) -> None:
+def test_a_tile_whose_pods_are_unknown_is_unknown(cluster: Cluster) -> None:
     cluster.down = {"replicas"}
-    assert facts(page(), "argocd") == ["pods unknown"]
+    assert mark(page(), "argocd") == ("unknown", "Unknown")
 
 
 def test_a_brief_dip_inside_the_grace_period_shows_in_the_count_only(cluster: Cluster) -> None:

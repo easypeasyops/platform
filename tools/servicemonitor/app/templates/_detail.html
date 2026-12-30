@@ -44,7 +44,7 @@
 <h4>Error budget left <span class="sub">last 30 days</span></h4>
 {% if d.budgets is none %}<p class="none">unknown: Prometheus has not answered</p>
 {% elif not d.budgets %}<p class="none">no SLO here</p>
-{% else %}{% for b in d.budgets %}<p class="budget{{ ' spent' if b.spent }}" title="{{ b.name }}: {{ "objective " ~ b.objective ~ " of requests good over 30 days" if b.objective else "objective unknown" }}"><span class="mono">{{ b.name }}</span><span class="bar" aria-hidden="true"><span style="width: {{ b.width }}%"></span></span><b>{{ b.left or "not counted yet" }}</b>{% if b.objective %}<span class="note">objective {{ b.objective }}</span>{% endif %}</p>
+{% else %}{% for b in d.budgets %}<p class="budget{{ ' spent' if b.spent }}" title="{{ b.name }}: {{ "objective " ~ b.objective ~ " of requests good over 30 days" if b.objective else "objective unknown" }}"><span class="mono">{{ b.name }}</span><span class="bar" aria-hidden="true"><span style="width: {{ b.width }}%"></span></span><b>{{ b.left or "not counted yet" }}{{ " (near its limit)" if b.near and not b.spent }}</b>{% if b.objective %}<span class="note">objective {{ b.objective }}</span>{% endif %}</p>
 {% endfor %}{% endif %}
 </div>
 
