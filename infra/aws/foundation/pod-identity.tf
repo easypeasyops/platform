@@ -128,9 +128,10 @@ data "aws_iam_policy_document" "secret_store" {
 resource "aws_iam_role" "pods" {
   for_each = local.pod_roles
 
-  name               = "platform-eks-${each.key}"
-  description        = each.value
-  assume_role_policy = each.key == "secret-store" ? data.aws_iam_policy_document.secret_store.json : data.aws_iam_policy_document.pods.json
+  name                 = "platform-eks-${each.key}"
+  description          = each.value
+  assume_role_policy   = each.key == "secret-store" ? data.aws_iam_policy_document.secret_store.json : data.aws_iam_policy_document.pods.json
+  permissions_boundary = aws_iam_policy.boundary.arn # ci-apply.tf
 }
 
 # The EBS CSI driver's documented policy: it makes, tags and deletes volumes only where

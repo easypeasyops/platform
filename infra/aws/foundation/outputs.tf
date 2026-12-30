@@ -37,3 +37,8 @@ output "ci_plan_role_arn" {
   description = "The read-only role a pull request's plan assumes (repository variable AWS_CI_PLAN_ROLE_ARN)."
   value       = aws_iam_role.ci_plan.arn
 }
+
+output "ci_apply_role_arn" {
+  description = "The role an approved apply of this configuration assumes (repository variable AWS_CI_APPLY_ROLE_ARN)."
+  value       = aws_iam_role.ci_apply.arn
+}

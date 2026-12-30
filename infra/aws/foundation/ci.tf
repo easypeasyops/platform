@@ -1,12 +1,12 @@
 # The role CI acts as: it will build, test and destroy the EKS run (PT-155, PT-157) and plans
 # this configuration on main. It can't create or change IAM roles or policies, so it can't
-# widen its own access: this configuration is applied from the laptop (RUNBOOK.md, The AWS
-# foundation).
+# widen its own access: an approved apply acts as a role of its own (ci-apply.tf).
 resource "aws_iam_role" "ci" {
   name                 = "platform-ci"
   description          = "GitHub Actions in ${var.github_repository}, through OIDC"
   assume_role_policy   = data.aws_iam_policy_document.ci_trust.json
-  max_session_duration = 7200 # a run's create, install, checks and destroy
+  max_session_duration = 7200                        # a run's create, install, checks and destroy
+  permissions_boundary = aws_iam_policy.boundary.arn # ci-apply.tf
 }
 
 # Read everything, to plan this configuration and to check a run left nothing behind. The
@@ -135,9 +135,10 @@ data "aws_iam_policy_document" "assume" {
 }
 
 resource "aws_iam_role" "eks_cluster" {
-  name               = "platform-eks-cluster"
-  description        = "The EKS run's control plane"
-  assume_role_policy = data.aws_iam_policy_document.assume["eks"].json
+  name                 = "platform-eks-cluster"
+  description          = "The EKS run's control plane"
+  assume_role_policy   = data.aws_iam_policy_document.assume["eks"].json
+  permissions_boundary = aws_iam_policy.boundary.arn # ci-apply.tf
 }
 
 resource "aws_iam_role_policy_attachment" "eks_cluster" {
@@ -146,9 +147,10 @@ resource "aws_iam_role_policy_attachment" "eks_cluster" {
 }
 
 resource "aws_iam_role" "eks_nodes" {
-  name               = "platform-eks-nodes"
-  description        = "The EKS run's nodes"
-  assume_role_policy = data.aws_iam_policy_document.assume["ec2"].json
+  name                 = "platform-eks-nodes"
+  description          = "The EKS run's nodes"
+  assume_role_policy   = data.aws_iam_policy_document.assume["ec2"].json
+  permissions_boundary = aws_iam_policy.boundary.arn # ci-apply.tf
 }
 
 resource "aws_iam_role_policy_attachment" "eks_nodes" {

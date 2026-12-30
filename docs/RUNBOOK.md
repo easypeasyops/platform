@@ -3615,8 +3615,12 @@ Only a token from this repository's main branch may assume `platform-ci` (`oidc.
 pull request's token may assume only `platform-ci-plan` (`ci-plan.tf`, PT-342), which has
 ReadOnlyAccess and nothing else: IAM can't check which workflow or base branch asks, so a
 same-repository PR's workflow gets read, never write. A fork's PR gets no token. A refused one fails `configure-aws-credentials` with "Not authorized to perform
-sts:AssumeRoleWithWebIdentity". CI can't make or change IAM roles, so a run that needs
-another role, or more for this one, is a change here, applied from the laptop first.
+sts:AssumeRoleWithWebIdentity". `platform-ci` can't make or change IAM roles, so a run that
+needs another role, or more for this one, is a change here, applied first. Every role made
+here is named `platform-*` and has `permissions_boundary = aws_iam_policy.boundary.arn`
+(`ci-apply.tf`, PT-381): `platform-ci-apply` can't change one without it. A role refused
+something its policy allows (`no permissions boundary allows the ... action`) has met that
+boundary: widen it there only if every role may do it.
 
 ### Tear it all down
 
