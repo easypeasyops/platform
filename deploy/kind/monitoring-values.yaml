@@ -327,6 +327,9 @@ prometheus:
   prometheusSpec:
     scrapeInterval: 15s
     evaluationInterval: 15s
+    # Three more series per target, its limits among them: scrape_sample_limit is what
+    # AppScrapeOverSampleLimit compares a refused scrape with (PT-379).
+    extraScrapeMetrics: true
     # 30 days, the SLO rules' window (PT-393), on a volume of its own, so the data outlives
     # the pod (an emptyDir lost it at every recreation). About 0.14 GB a day as the laptop
     # is awake, 0.24 GB if it never sleeps (2026-12-28); retentionSize keeps it inside the

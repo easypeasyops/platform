@@ -221,9 +221,11 @@
     "monitoring": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["sampleLimit"],
       "properties": {
         "enabled": { "type": "boolean" },
         "scrapeInterval": { "type": "string" },
+        "sampleLimit": { "type": "integer", "minimum": 1 },
         "clusterWide": { "type": "boolean" },
         "rules": { "type": "object", "additionalProperties": { "type": "string" } },
         "dashboards": { "type": "object", "additionalProperties": { "type": "string" } },

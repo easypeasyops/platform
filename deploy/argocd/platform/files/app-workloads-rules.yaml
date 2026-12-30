@@ -3,7 +3,7 @@
 # #<app>-alerts-<env> (deploy/kind/monitoring-values.yaml, the `apps` routes). The ops
 # namespaces stay out, as in the routes. A failed Job is KubeJobFailed,
 # routed there too, except a CronJob's run: CronJobLastRunFailed says that, and stops once
-# a later run succeeds (PT-64).
+# a later run succeeds (PT-64). And on every app's scrape (PT-379), the app-scrapes group.
 groups:
   - name: app-workloads
     rules:
@@ -74,3 +74,25 @@ groups:
         annotations:
           summary: "Holds back KubeJobFailed on {{ $labels.namespace }}/{{ $labels.job_name }}, a CronJob's run"
           runbook_url: docs/RUNBOOK.md#app-cronjob-and-job-alerts
+  - name: app-scrapes
+    rules:
+      # Prometheus refused an app's scrape for having more samples than the service chart's
+      # monitoring.sampleLimit: nothing of that pod is stored, so its alerts and SLOs are
+      # blind. Any other failed scrape (a pod down, a timeout, a body that doesn't parse) has
+      # up at 0 too, but not more samples than the limit: Prometheus counts them all, and
+      # reports the count, before it refuses. Its own counter of refused scrapes names no
+      # target. Only a target with a limit counts (0 is none), which is what the service
+      # chart scrapes. Every namespace, an ops one's too: that alert stays in Alertmanager,
+      # as the routes send it. max(): one alert for an app's pods, with the largest count.
+      - alert: AppScrapeOverSampleLimit
+        expr: |
+          max by (namespace, job) (
+            scrape_samples_post_metric_relabeling > (scrape_sample_limit > 0)
+            and up == 0
+          )
+        for: 2m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Prometheus refuses {{ $labels.job }}'s metrics in {{ $labels.namespace }}: a pod exposes {{ $value }} series, over its limit"
+          runbook_url: docs/RUNBOOK.md#app-scrape-alerts

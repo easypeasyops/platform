@@ -115,3 +115,24 @@ def test_an_app_repos_values_are_fetched_at_their_revision(
     env_file = _repo(tmp_path, "https://github.com/someorg/someapp.git")
     assert _render(monkeypatch, tmp_path, env_file) == ["replicas: 1 # the app repo's\n"]
     assert fetched == [f"https://raw.githubusercontent.com/someorg/someapp/main/{VALUES}"]
+
+
+@pytest.mark.parametrize(("version", "errors"), [("1.15.0", 0), ("1.16.0", 1)])
+def test_a_chart_with_a_sample_limit_must_render_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, version: str, errors: int
+) -> None:
+    """PT-379: an app on an older chart has no limit to render, so it isn't held to one."""
+    env_file = _repo(tmp_path, check_apps.PLATFORM)
+    env_file.write_text(env_file.read_text().replace("1.12.2", version))
+
+    def helm(*cmd: str) -> str:
+        if cmd[1] == "show":
+            return f"version: {version}\n"
+        return "kind: ServiceMonitor\nmetadata:\n  name: sometool\nspec: {}\n"
+
+    monkeypatch.setattr(check_apps, "ROOT", tmp_path)
+    monkeypatch.setattr(check_apps, "run", helm)
+    out = tmp_path / "out"
+    out.mkdir()
+    check_apps.check(env_file, out)
+    assert len(check_apps.errors) == errors, check_apps.errors

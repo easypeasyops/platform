@@ -2176,6 +2176,43 @@ fail then too, and one that starts with no data marks every failed Job there is.
 - **A new alert on a job** goes on the list. An app's own rule can use the signal instead: add
   `unless on () platform:slept_last_3h == 1` to its expression.
 
+## App scrape alerts
+
+To the app's own channel, as the alerts above; an ops namespace's stays in Alertmanager. Rule:
+the `app-scrapes` group of `deploy/argocd/platform/files/app-workloads-rules.yaml`.
+
+| Alert | Means | First look |
+| --- | --- | --- |
+| `AppScrapeOverSampleLimit` (ticket) | A pod of the app has exposed more series than its limit (the service chart's `monitoring.sampleLimit`, 3000 by default) for 2 minutes. Prometheus refuses that pod's whole scrape, so the app's own alerts and SLOs are blind to it, and a canary over the limit is aborted. Other apps' scrapes are untouched (PT-379) | Prometheus's Targets page (http://prometheus.localhost:8090/targets): the pod is down with `sample limit exceeded` |
+
+A scrape that fails for another reason (the pod down, a timeout) doesn't fire it: that is a
+`TargetDown` without this alert.
+
+**Find the series that grew.** Prometheus has none of the refused scrape, so ask the pod:
+
+```bash
+kubectl -n <ns> port-forward pod/<pod> 9100:9100 &   # the chart's metrics port
+curl -s localhost:9100/metrics | grep -v '^#' | sed 's/[{ ].*//' | sort | uniq -c | sort -rn | head
+curl -s localhost:9100/metrics | grep '^<metric>{' | head -50   # which label has a value per user, path or ID
+```
+
+How it grew, in Prometheus:
+`scrape_samples_post_metric_relabeling{namespace="<ns>",job="<app>"}` (counted for a refused
+scrape too), and `topk(10, count by (__name__) ({namespace="<ns>",job="<app>"} offset 1d))` for
+a day it was still scraped.
+
+- **A label without a bound** (a user ID, a raw path, an error's text): the app's bug. Its team
+  drops the label or groups its values; rolling back to the last release stops it meanwhile.
+  Raising the limit only moves the date.
+- **More metrics, on purpose:** its team raises `monitoring.sampleLimit` in the app's
+  `values.yaml` (service chart 1.16.0 or later). A series costs Prometheus about 10 KiB, for
+  each pod that has it, and it had about 400 MiB to spare at its peak (2026-12-29): above
+  about 4000, check `container_memory_working_set_bytes` against its 1536Mi limit first.
+
+**What the limit doesn't stop:** a label whose values change at every scrape. Each scrape stays
+under the limit, but the old series stay in Prometheus's memory for 2 to 3 hours
+(`scrape_series_added` for the app shows it).
+
 ## External Secrets alerts
 
 Warnings, to the platform's channel whichever app the ExternalSecret belongs to: a failed

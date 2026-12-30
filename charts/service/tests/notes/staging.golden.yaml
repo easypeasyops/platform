@@ -505,6 +505,9 @@ spec:
   # Copied from each pod onto its series: tells a canary's metrics from the stable pods'
   # (templates/analysistemplate.yaml). Pods without it (no Rollout) just don't get it.
   podTargetLabels: [rollouts-pod-template-hash]
+  # Prometheus refuses a pod's whole scrape over this many samples (the platform's alert
+  # AppScrapeOverSampleLimit), so one app's runaway series can't fill it for every app.
+  sampleLimit: 3000
   endpoints:
     - port: metrics
       path: /metrics

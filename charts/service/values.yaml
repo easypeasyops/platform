@@ -262,6 +262,11 @@ podDisruptionBudget:
 monitoring:
   enabled: false # a ServiceMonitor: Prometheus scrapes /metrics on every pod
   scrapeInterval: 15s
+  # The most samples (series) one pod's /metrics may expose. Over it Prometheus refuses that
+  # pod's whole scrape, so one app's runaway label can't fill the Prometheus every app shares;
+  # the platform's alert AppScrapeOverSampleLimit then goes to the app's channel. Raise it for
+  # an app that needs more (docs/RUNBOOK.md, App scrape alerts); 0, no limit, is refused.
+  sampleLimit: 3000
   # The alert rules and the SLO dashboard are cluster-wide: every rule already aggregates
   # `by (namespace)`, so they cover all environments. Exactly ONE release per cluster may
   # ship them (prod); two copies would evaluate every recording rule twice and collide.
