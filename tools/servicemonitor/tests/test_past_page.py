@@ -57,7 +57,7 @@ def test_a_moment_without_data_is_unknown_never_healthy(then: Then) -> None:
 
 
 def test_a_past_page_can_be_grouped_and_stays_at_its_moment() -> None:
-    text = page(URL + "&group=component")
+    text = page(URL + "&group=app")
     assert 'aria-label="Kyverno"' in text
     assert "As it was at" in text
     assert '<a href="/?at=2026-11-16T12%3A00%3A00%2B00%3A00&group=status">Status</a>' in text

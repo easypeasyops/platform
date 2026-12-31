@@ -57,7 +57,7 @@ WORST = ("fatal", "down", "warn", "unknown", "ok")  # tones, in the order a box 
 GROUP_BY = {
     "": "None",
     "status": "Status",
-    "component": "Component",
+    "app": "App",
     "environment": "Environment",
     "project": "Argo CD project",
 }
@@ -826,8 +826,8 @@ def overview(
     boxes = None  # one list
     if group == "status":
         boxes = _statuses(named)
-    elif group == "component":
-        boxes = _components(named, lines)
+    elif group == "app":
+        boxes = _apps(named, lines)
     elif group == "environment":
         boxes = _environments(named, labels)
     elif group == "project":
@@ -893,7 +893,7 @@ def _statuses(tiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [_box(state, _named(mine)) | {"word": None} for state, mine in states.items()]
 
 
-def _components(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _apps(tiles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A box per app, by name, then the platform's."""
     apps = _by([t for t in tiles if t["owner"] == "app"], lambda tile: tile["app"])
     return [_box(app, apps[app], app=True) for app in sorted(apps)] + _platform(

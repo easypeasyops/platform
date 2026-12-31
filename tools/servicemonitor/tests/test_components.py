@@ -134,7 +134,7 @@ def test_every_component_has_its_details_whatever_the_tiles_are_grouped_by(group
 
 
 def test_a_component_s_box_has_its_name_state_and_tiles_and_nothing_else() -> None:
-    text = TestClient(app).get("/?group=component").text
+    text = TestClient(app).get("/?group=app").text
     found = {}
     for box in re.findall(r'<section class="proj.*?</section>', text, re.S):
         said = " ".join(html.unescape(re.sub(r"<.*?>", " ", box)).split())
@@ -147,7 +147,7 @@ def test_a_component_s_box_has_its_name_state_and_tiles_and_nothing_else() -> No
 
 
 def test_a_component_s_name_opens_its_details_from_its_box_and_from_what_needs_you() -> None:
-    text = TestClient(app).get("/?group=component").text
+    text = TestClient(app).get("/?group=app").text
     assert '<a class="opens" href="#c-front-door">Front door</a>' in text
     assert 'id="c-front-door"' in text
     needs = text.split('<ul class="needs">')[1].split("</ul>")[0]

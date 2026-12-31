@@ -16,7 +16,7 @@
 #            nothing to measure. Without it, no series is unknown.
 
 # The boxes they are in, in this order, each with its namespaces' tiles (PT-418), when the
-# Overview is grouped by component. A platform
+# Overview is grouped by app. A platform
 # namespace is in the first group that names it (`*` as above); the last group takes the rest.
 
 [[group]]

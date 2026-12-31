@@ -238,7 +238,7 @@ def test_the_tiles_are_one_list_by_name_until_grouped(url: str) -> None:
     assert '<a href="/" aria-current="true">None</a>' in text
 
 
-@pytest.mark.parametrize("group", ["status", "component", "environment", "project"])
+@pytest.mark.parametrize("group", ["status", "app", "environment", "project"])
 def test_every_namespace_is_in_one_box_whatever_they_are_grouped_by(
     cluster: Cluster, group: str
 ) -> None:
@@ -250,8 +250,8 @@ def test_every_namespace_is_in_one_box_whatever_they_are_grouped_by(
     assert re.findall(r'aria-current="true">(.*?)</a>', text) == [pages.GROUP_BY[group]]
 
 
-def test_by_component_the_apps_come_first_then_the_platform_s(healthy: Cluster) -> None:
-    text = page("/?group=component")
+def test_by_app_the_apps_come_first_then_the_platform_s(healthy: Cluster) -> None:
+    text = page("/?group=app")
     assert '<span>aipostit</span> <span class="tag app">App</span>' in text
     assert boxes(text) == {
         "aipostit": ("ok", ["aipostit-prod", "aipostit-staging"]),
