@@ -53,7 +53,6 @@ def test_a_moment_without_data_is_unknown_never_healthy(then: Then) -> None:
     text = page(URL)
     assert {tone for tone, _, _ in tiles(text).values()} == {"unknown"}
     assert "Healthy" not in text
-    assert "no pod runs" not in text  # the environments: unknown, not empty
     assert past.NO_DATA in text
 
 

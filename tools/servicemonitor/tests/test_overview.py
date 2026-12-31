@@ -14,7 +14,6 @@ from prometheus_client import REGISTRY
 from app import pages
 from app.main import app
 from tests import test_details, test_status
-from tests.conftest import Prometheus
 from tests.test_status import Cluster
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
@@ -184,7 +183,7 @@ def test_the_side_bar_sets_what_is_not_the_cluster_s_state_apart() -> None:
 
 def test_the_overview_is_the_verdict_then_the_namespaces_and_the_last_day_at_the_end() -> None:
     found = re.findall(r'<h2 id="(\w+)"', page())
-    assert found == ["verdict", "namespaces", "environments", "history"]
+    assert found == ["verdict", "namespaces", "history"]
 
 
 def counted(text: str) -> str:
@@ -538,11 +537,8 @@ def test_every_row_says_its_state_and_every_square_is_a_link_that_does(cluster: 
     assert sorted({said.split()[-1] for said in squares_said}) == ["down", "unknown", "up"]
 
 
-def test_prometheus_never_answering_shows_nothing_as_healthy(
-    cluster: Cluster, env_prometheus: Prometheus
-) -> None:
+def test_prometheus_never_answering_shows_nothing_as_healthy(cluster: Cluster) -> None:
     cluster.down = {"targets", "alerts", "slo_budget", "replicas"}
-    env_prometheus.down = {"images", "applications"}  # the environments' (app/environments.py)
     text = page()
     assert "Stale: see the notice" in text
     assert "Prometheus has not answered yet: the targets are unknown." in text

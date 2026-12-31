@@ -25,7 +25,7 @@ from fnmatch import fnmatchcase
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from app import containers, failed, places, status
+from app import containers, failed, monitors, places, status
 from app.components import GROUPS
 
 # Where a browser reaches the tools: the front door's `tools` listener on the laptop.
@@ -818,6 +818,7 @@ def overview(
             profiles,
             now,
         )
+        tile["detail"]["behind_staging"] = _behind_staging(ns["name"], labels or {}, profiles)
     lines = [_component(c, every, firing) for c in components]
     group = group if group in GROUP_BY else ""
     at = now.isoformat() if past else None
@@ -1057,6 +1058,24 @@ def _published(where: str) -> str | None:
     if host == "ghcr.io":
         return f"https://github.com/orgs/{owner}/packages/container/package/{quote(name, safe='')}"
     return None
+
+
+def _behind_staging(
+    name: str, labels: dict[str, dict[str, str]], profiles: dict[str, Any] | None
+) -> bool:
+    """Whether a prod namespace runs other images than its app's staging: prod waits for a
+    promote, or one is in progress. False too when either side's images are unknown."""
+    mine = labels.get(name, {})
+    if profiles is None or mine.get(status.ENV_LABEL) != "prod":
+        return False
+    staging = mine | {status.ENV_LABEL: "staging"}
+    keys = (monitors.APP_LABEL, status.ENV_LABEL)
+    images = [profiles["namespaces"].get(name, {}).get("images")] + [
+        profiles["namespaces"].get(other, {}).get("images")
+        for other, theirs in labels.items()
+        if all(theirs.get(key) == staging.get(key) for key in keys)
+    ]
+    return len(images) == 2 and None not in images and images[0] != images[1]
 
 
 def _profile(

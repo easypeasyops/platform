@@ -8,9 +8,9 @@ from typing import Any
 import httpx
 import pytest
 
-from app import components, environments, history, monitors, past, status
+from app import components, history, monitors, past, status
 from tests import test_status
-from tests.conftest import GitHub, Prometheus
+from tests.conftest import GitHub
 from tests.test_status import Cluster
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
@@ -60,30 +60,17 @@ def test_the_alerts_then_leave_out_the_helpers_and_ask_prometheus_only(
     assert firing in [url.params["query"] for url in sent]
 
 
-def test_the_environments_too(env_prometheus: Prometheus, monkeypatch: pytest.MonkeyPatch) -> None:
-    sent: list[httpx.Request] = []
-
-    def answer(request: httpx.Request) -> httpx.Response:
-        sent.append(request)
-        return env_prometheus(request)
-
-    monkeypatch.setattr(environments, "transport", httpx.MockTransport(answer))
-    asyncio.run(environments.read(AT))
-    assert {r.url.params.get("time") for r in sent} == {str(AT.timestamp())}
-
-
 def test_a_past_answer_is_neither_from_the_cache_nor_into_it(cluster: Cluster) -> None:
     async def live_then_past() -> None:
-        now = await components.read(), await environments.read(), await history.read(AT)
-        kept = components._cache, environments._cache, history._cache
+        now = await components.read(), await history.read(AT)
+        kept = components._cache, history._cache
         assert all(kept)
         cluster.requests.clear()
         await components.read(AT)
-        await environments.read(AT)
         await history.read(AT, past=True)
         assert {r.url.path for r in cluster.requests} == {"/api/v1/query", "/api/v1/query_range"}
-        assert (components._cache, environments._cache, history._cache) == kept
-        assert now == (await components.read(), await environments.read(), await history.read(AT))
+        assert (components._cache, history._cache) == kept
+        assert now == (await components.read(), await history.read(AT))
 
     asyncio.run(live_then_past())
 

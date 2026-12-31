@@ -25,7 +25,7 @@ from typing import Any
 
 import httpx
 
-from app import components, environments, failed, groups, history, monitors, pages, profile, status
+from app import components, failed, groups, history, monitors, pages, profile, status
 
 NO_DATA = "Prometheus has no data for this moment"
 # What names a target's endpoint of its monitor, whichever pod it was then.
@@ -122,17 +122,15 @@ async def read(at: datetime) -> tuple[dict[str, Any], dict[str, Any]]:
 async def overview(at: datetime, group: str = "") -> dict[str, Any]:
     """The Overview's view at `at`, without what only the page as it is now has."""
     model, found = await read(at)
-    parts, hours, envs, requests, profiles = await asyncio.gather(
+    parts, hours, requests, profiles = await asyncio.gather(
         components.read(at),
         history.read(at, past=True),
-        environments.read(at),
         failed.read(at),
         profile.read(at),
     )
     labels = (monitors.last_good("kubernetes") or {}).get("labels")  # today's: none are kept
     if model["sources"]["prometheus"]["error"] == NO_DATA:  # their queries answer no series
         parts = [{**c, "reading": {"text": None, "error": NO_DATA}} for c in parts]
-        envs = {"rows": environments.table(labels, None, None), "errors": [NO_DATA]}
         requests = profiles = None
     view = pages.overview(
         model,
@@ -146,4 +144,4 @@ async def overview(at: datetime, group: str = "") -> dict[str, Any]:
         group=group,
     )
     view["folded"] = groups.fold(view["verdict"]["needs"], [], [], at)  # no problems: no group
-    return {**view, "at": at.isoformat(), "history": hours, "environments": envs}
+    return {**view, "at": at.isoformat(), "history": hours}
