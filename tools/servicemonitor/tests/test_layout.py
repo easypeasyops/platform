@@ -148,7 +148,7 @@ def test_a_refresh_keeps_what_the_tiles_are_grouped_by(
     page.locator('a.tile[href="#d-kyverno"]').click()
     refreshed(page)
     expect(page.locator(".proj", has_text="Kyverno").first).to_be_visible()
-    expect(page.locator('.chips a[aria-current="true"]')).to_have_text("Component")
+    expect(page.locator('.chips a[aria-current="true"]')).to_have_text("App")
     expect(page.locator(".detail:visible")).to_have_id("d-kyverno")
 
 
