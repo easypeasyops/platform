@@ -158,6 +158,7 @@ spec:
           labels: { app.kubernetes.io/name: provenance-canary }
         spec:
           serviceAccountName: provenance-canary
+          priorityClassName: batch
           restartPolicy: Never
           securityContext:
             runAsNonRoot: true

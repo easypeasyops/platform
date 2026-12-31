@@ -53,6 +53,7 @@ spec:
             app.kubernetes.io/name: restore-drill
         spec:
           serviceAccountName: restore-drill
+          priorityClassName: batch
           restartPolicy: Never
           securityContext:
             runAsNonRoot: true

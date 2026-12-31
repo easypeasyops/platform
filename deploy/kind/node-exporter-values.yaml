@@ -23,6 +23,7 @@ hostNetwork: false
 # The node's /proc already lists every process; its PID namespace adds nothing we read.
 hostPID: false
 
+priorityClassName: platform
 resources:
   requests: { cpu: 10m, memory: 32Mi }
 

@@ -81,6 +81,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: event-exporter }
     spec:
+      priorityClassName: platform
       serviceAccountName: event-exporter
       securityContext:
         runAsNonRoot: true

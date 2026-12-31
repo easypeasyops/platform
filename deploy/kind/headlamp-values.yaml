@@ -21,6 +21,7 @@ serviceAccount: { name: headlamp }
 clusterRoleBinding: { create: false }
 # Not measured yet (RUNBOOK, Node memory, says how): a Go server that passes each request on
 # to the API server. The laptop's node has no memory to spare.
+priorityClassName: platform
 resources:
   requests: { cpu: 10m, memory: 64Mi }
   limits: { memory: 192Mi }
