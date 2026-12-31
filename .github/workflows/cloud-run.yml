@@ -318,7 +318,7 @@ jobs:
       # while the node is still cordoned (PT-302). Then uncordoned. scripts/node-drill.sh.
       - name: The node drill
         if: '!cancelled() && inputs.apps && steps.create.outcome == ''success'' && steps.install.outcome == ''success'' && steps.apps.outcome == ''success'''
-        timeout-minutes: 15
+        timeout-minutes: 20 # its own limits add up to about 14
         run: scripts/node-drill.sh
 
       - name: Argo CD state (on failure)

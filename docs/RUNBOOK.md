@@ -3882,7 +3882,8 @@ of `oncall-drill-stable` all succeed; its log quotes each), the sample limit dri
 (`scripts/sample-limit-drill.sh`, PT-379; App scrape alerts), a new app's first deploy
 (`scripts/cloud-new-app.sh`, PT-305, PT-341: below), dbcanary's restore drill from the run's bucket (`scripts/cloud-run.sh gke drill`, PT-137),
 the node drill (`scripts/node-drill.sh`, PT-301: the node holding shortly-staging's database
-primary drained while shortly's `/readyz` is asked through the front door every second;
+primary drained while shortly's `/readyz` is asked through the front door every second, the
+other node full of batch pods that must make way, PT-380;
 then a sync of shortly-staging with the node still cordoned, PT-302; its last line quotes
 the probes, the failed ones, the failover time and the sync's),
 then the teardown, a job of its own (the job *Cloud run* is the verdict, minutes before
@@ -4024,7 +4025,8 @@ It is dormant until the foundation is bootstrapped: it skips without
     node pool isn't two (PR #931). No new primary: CloudNativePG didn't switch over off the
     cordoned node (the operator's log). `unanswered for <n>s in one stretch`: shortly's
     `/readyz` failed for longer than `NODE_DRILL_MAX_OUTAGE` (30 s; the switchovers that
-    passed took 11 to 16 s, PT-316), almost always the switchover itself. The operator's
+    passed took 11 to 16 s, PT-316), almost always the switchover itself. `no batch pod was
+    evicted`: the priority classes or the drill's filler (DESIGN, Priority classes). The operator's
     `Error loading plugins` lines: it couldn't reach the Barman Cloud plugin, and stops
     reconciling until it can (the profiles run two of it, one a node). `labelled` long
     after `new primary` on the `moments` line: the operator was slow to point the
