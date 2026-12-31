@@ -4,7 +4,7 @@
 # merged PR IS the deploy. The digest is in the release's notes.
 environment: ops
 image:
-  digest: sha256:93f229ff364074483818f29f58d8f766b7cbd74f53b624444235a333f7407b62 # servicemonitor/v0.27.0
+  digest: sha256:da9fa138e26930fccfde973d3af2b2c5e117a741697c4c79d02cb6aa9681b94c # servicemonitor/v0.28.0
 gateway:
   # The tools listener (the laptop's port 8090), not the users': it admits this namespace
   # by name (the platform's deploy/kind/gateway/gateway.yaml).
