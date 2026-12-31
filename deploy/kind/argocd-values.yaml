@@ -6,6 +6,7 @@
 # team. The UI is at http://argocd.localhost:8090, through the Gateway's tools listener
 # (deploy/kind/tools/argocd.yaml).
 global:
+  priorityClassName: platform
   domain: argocd.localhost:8090
 
 crds:

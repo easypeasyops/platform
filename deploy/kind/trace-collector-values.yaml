@@ -44,6 +44,7 @@ ports:
   zipkin: { enabled: false }
   metrics: { enabled: false }
 # A first guess, not a measurement, as Tempo's: measure it on a run before it shares a node.
+priorityClassName: platform
 resources:
   requests: { cpu: 20m, memory: 64Mi }
   limits: { memory: 192Mi }

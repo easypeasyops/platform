@@ -12,6 +12,7 @@ fullnameOverride: kps # predictable Service names: kps-prometheus, kps-alertmana
 # resources to be healthy, which they never are without the operator. (The CRDs come from
 # the chart's crds/ directory, which takes no annotation: they stay in wave 0.)
 prometheusOperator:
+  priorityClassName: platform
   annotations: { argocd.argoproj.io/sync-wave: "1" }
   # Its admission webhook's certificate from cert-manager (wave -1 of the platform), not from
   # the chart's kube-webhook-certgen Jobs. Those ran as a PreSync hook, so on a fresh cluster
@@ -96,6 +97,7 @@ defaultRules:
       dashboard_url: /d/7d57716318ee0dddbac5a7f451fb7753
 
 kube-state-metrics:
+  priorityClassName: platform
   fullnameOverride: kube-state-metrics
   resources:
     requests: { memory: 160Mi } # memory: median +10% (PT-121)
@@ -325,6 +327,7 @@ kube-state-metrics:
 prometheus:
   annotations: { argocd.argoproj.io/sync-wave: "1" } # with the operator (prometheusOperator)
   prometheusSpec:
+    priorityClassName: platform
     scrapeInterval: 15s
     evaluationInterval: 15s
     # Three more series per target, its limits among them: scrape_sample_limit is what
@@ -360,6 +363,7 @@ prometheus:
 alertmanager:
   annotations: { argocd.argoproj.io/sync-wave: "1" } # with the operator (prometheusOperator)
   alertmanagerSpec:
+    priorityClassName: platform
     externalUrl: http://alertmanager.localhost:8090 # links in notifications point here
     # Slack's bot token (deploy/secrets/alertmanager-slack.yaml), mounted at
     # /etc/alertmanager/secrets/alertmanager-slack/bot-token for the receivers' app_token_file.
@@ -599,6 +603,7 @@ alertmanager:
       {{- end }}
 
 grafana:
+  priorityClassName: platform
   fullnameOverride: grafana
   admin:
     existingSecret: grafana-admin # from the secret store (deploy/secrets/monitoring.yaml)

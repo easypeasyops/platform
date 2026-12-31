@@ -15,6 +15,7 @@ networkPolicy:
       ports: [{ port: 9428, protocol: TCP }]
 
 server:
+  priorityClassName: platform
   fullnameOverride: victoria-logs # the Service the collector and Grafana name, port 9428
   # 30 days, or less if the logs outgrow 800 MiB first: the oldest day goes, whatever its
   # age, so the volume never fills. The disk is what a cloud bills for, so it is sized to the

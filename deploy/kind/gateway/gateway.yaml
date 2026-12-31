@@ -59,6 +59,7 @@ spec:
         externalTrafficPolicy: Cluster
       envoyDeployment:
         replicas: 1
+        pod: { priorityClassName: platform }
         container:
           resources:
             requests: { cpu: 50m, memory: 64Mi }
