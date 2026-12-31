@@ -189,6 +189,7 @@ kind: Cluster
 metadata: { name: $COPY }
 spec:
   instances: 1
+  priorityClassName: batch
   imageName: $image
   storage: { size: 1Gi }
   resources:

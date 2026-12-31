@@ -1,6 +1,7 @@
 # Argo Rollouts for the kind cluster (Argo CD, deploy/argocd/platform/). It runs prod's canary releases:
 # a Rollout shifts traffic on the HTTPRoute step by step and checks Prometheus before each.
 controller:
+  priorityClassName: platform
   replicas: 1 # a real cluster runs 2 (leader election); here one is enough
   resources:
     # Uses 8m at its peak on the laptop (5-minute rate, a day of use, 2026-11-17): 20m is

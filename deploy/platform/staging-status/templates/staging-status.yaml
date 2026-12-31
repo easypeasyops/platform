@@ -171,6 +171,7 @@ spec:
           labels: { app.kubernetes.io/name: staging-status }
         spec:
           serviceAccountName: staging-status
+          priorityClassName: platform
           restartPolicy: Never
           securityContext:
             runAsNonRoot: true

@@ -6,6 +6,7 @@
 crds:
   enabled: true # Argo CD owns them like the chart's other objects (server-side apply)
 global:
+  priorityClassName: platform
   leaderElection:
     namespace: cert-manager # not kube-system: everything it touches stays in its namespace
 resources:

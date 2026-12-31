@@ -66,6 +66,7 @@ spec:
           labels: { app.kubernetes.io/name: bootstrap-check }
         spec:
           serviceAccountName: bootstrap-check
+          priorityClassName: batch
           restartPolicy: Never
           securityContext:
             runAsNonRoot: true

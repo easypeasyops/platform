@@ -125,6 +125,7 @@ spec:
           labels: { app.kubernetes.io/name: chaos-drill }
         spec:
           serviceAccountName: chaos-drill
+          priorityClassName: batch
           restartPolicy: Never
           securityContext:
             runAsNonRoot: true
