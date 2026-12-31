@@ -10,7 +10,8 @@ app:
   partOf: "" # default: the app's name
 
 # The environment's name (staging, prod), set by the app's file for that environment.
-# Empty: the namespace's name.
+# Empty: the namespace's name. It also picks every pod's priority class: prod's may evict
+# staging's (and ops') when a node is full; any other name gets none.
 environment: ""
 
 # The environment off, keeping its data (PT-126): nothing runs and nothing alerts, and false

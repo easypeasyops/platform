@@ -235,6 +235,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: demo
               app.kubernetes.io/instance: workers
+      priorityClassName: staging
       containers:
         - name: app
           image: ghcr.io/easypeasyops/example/demo@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -329,6 +330,7 @@ spec:
         fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      priorityClassName: staging
       containers:
         - name: consumer
           image: ghcr.io/easypeasyops/example/demo@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -402,6 +404,7 @@ spec:
         fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      priorityClassName: staging
       containers:
         - name: defaults
           image: ghcr.io/easypeasyops/example/demo@sha256:0000000000000000000000000000000000000000000000000000000000000000

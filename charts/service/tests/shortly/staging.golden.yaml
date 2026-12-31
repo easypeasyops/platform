@@ -175,6 +175,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: shortly
               app.kubernetes.io/instance: shortly
+      priorityClassName: staging
       containers:
         - name: app
           image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -299,6 +300,7 @@ spec:
             fsGroup: 10001
             seccompProfile:
               type: RuntimeDefault
+          priorityClassName: staging
           containers:
             - name: cleanup
               image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -461,6 +463,7 @@ spec:
         fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      priorityClassName: staging
       containers:
         - name: migrate
           image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000

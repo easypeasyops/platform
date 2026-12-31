@@ -90,6 +90,9 @@ spec:
                   runAsUser: 12345
                   runAsGroup: 12345
                   seccompProfile: { type: RuntimeDefault }
+                {{- with include "service.priorityClass" $ }}
+                {{- . | nindent 16 }}
+                {{- end }}
                 containers:
                   - name: k6
                     image: {{ .image }}

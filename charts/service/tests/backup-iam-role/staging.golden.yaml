@@ -196,6 +196,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: notes
               app.kubernetes.io/instance: backup-iam-role
+      priorityClassName: staging
       containers:
         - name: app
           image: ghcr.io/easypeasyops/example/notes@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -320,6 +321,7 @@ metadata:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
     argocd.argoproj.io/sync-wave: "-2"
 spec:
+  priorityClassName: staging
   instances: 1
   imageName: ghcr.io/cloudnative-pg/postgresql:17.11-minimal-trixie@sha256:87f97b9a922e469b91faaaa36ced7c2092cf890efd3622f29095d252b70b9718
   storage:

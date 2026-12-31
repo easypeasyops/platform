@@ -31,6 +31,9 @@ metadata:
     cnpg.io/hibernation: "on"
     {{- end }}
 spec:
+  {{- with include "service.priorityClass" $ }}
+  {{- . | nindent 2 }}
+  {{- end }}
   instances: {{ int .instances }}
   imageName: {{ required "database.cluster.imageName" .imageName }}
   storage:

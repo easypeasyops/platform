@@ -778,8 +778,10 @@ among the pods over their requests; kind's never does (its `evictionHard` has no
 - **The platform's pods name `platform` or `batch`**, in each chart's values;
   `tests/test_priority_classes.py` renders every one but EKS's load balancer controller, whose
   chart names `system-cluster-critical` itself, and fails on a pod without. Seven Helm hook
-  pods are the exception: their charts have no value for it. The apps' pods get theirs with the
-  service chart (PT-380's next PR).
+  pods are the exception: their charts have no value for it. The apps' pods get theirs from
+  the service chart, by the environment's name; one of a chart before it has none.
+- **A running database gets its class late.** CloudNativePG doesn't recreate an instance for it,
+  so until something else does, the database has no class (0) while its app's pods are `prod`.
 - **Staging is below no class at all.** An app's staging moves to a new chart before its prod.
   With a positive value, staging would outrank prod between the two merges.
 - **Applied before Argo CD.** The API server refuses a pod whose class doesn't exist, and Argo

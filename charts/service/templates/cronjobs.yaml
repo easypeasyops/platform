@@ -42,6 +42,9 @@ spec:
           automountServiceAccountToken: false
           securityContext:
             {{- include "service.podSecurityContext" $ | nindent 12 }}
+          {{- with include "service.priorityClass" $ }}
+          {{- . | nindent 10 }}
+          {{- end }}
           containers:
             - name: {{ $name }}
               image: {{ include "service.image" $ }}

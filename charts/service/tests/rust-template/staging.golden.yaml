@@ -135,6 +135,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: rust-template
               app.kubernetes.io/instance: rust-template
+      priorityClassName: staging
       containers:
         - name: app
           image: ghcr.io/easypeasyops/app-template/rust-template@sha256:0000000000000000000000000000000000000000000000000000000000000000

@@ -916,6 +916,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: shortly
               app.kubernetes.io/instance: shortly
+      priorityClassName: prod
       containers:
         - name: app
           image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -1041,6 +1042,7 @@ spec:
             fsGroup: 10001
             seccompProfile:
               type: RuntimeDefault
+          priorityClassName: prod
           containers:
             - name: cleanup
               image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000
