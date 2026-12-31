@@ -132,12 +132,12 @@ charts:
     digest: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
   argoRollouts: # Argo Rollouts v1.11.0: prod's canary releases
     repo: oci://ghcr.io/argoproj/argo-helm/argo-rollouts
-    version: 2.44.2
-    digest: sha256:bd72b53de09ab769891268c57325040bcfe993b21feb6c5902c81e8a1a0c4f04
+    version: 2.44.3
+    digest: sha256:6d3b0f0c846d15dcb26cc382d8e2be1bd4fc65fe13c4822426a5dd11c1b4801d
   kubePrometheusStack: # Prometheus Operator, Prometheus, Alertmanager, Grafana
     repo: oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
-    version: 96.11.0
-    digest: sha256:ffcc222ba0fb7e5a634475df6b6d4636dca8a4b69b3238a355e8a0ac5dce064a
+    version: 96.14.2
+    digest: sha256:ee8958eed09965850f84145e985459cd68a75a48721374c8a5feac83fe3166b4
   victoriaLogs: # VictoriaLogs v1.57.0 (single node): where the pods' logs are kept
     repo: oci://ghcr.io/victoriametrics/helm-charts/victoria-logs-single
     version: 0.13.16
@@ -152,8 +152,8 @@ charts:
     digest: sha256:496fae772f3347e88cfbbf387f046865b79080e9ebd227abb355e2f797abfec1
   blackboxExporter: # blackbox exporter v0.30.0: probes each app through the front door, as a user would
     repo: oci://ghcr.io/prometheus-community/charts/prometheus-blackbox-exporter
-    version: 13.0.0
-    digest: sha256:23f2c6ea47ac29fb77f771cf425de004df899d834fc3ad654d5816ce1a37fb32
+    version: 13.0.1
+    digest: sha256:fda500136c96d6c57626b2f1a32ec3700ec3ff91e23ad8f072b883b982fded35
   externalSecrets: # External Secrets Operator v2.14.0: secrets from the store (deploy/secrets/)
     repo: oci://ghcr.io/external-secrets/charts/external-secrets
     version: 2.15.0
@@ -176,14 +176,14 @@ charts:
     digest: sha256:3c22e16e3086d8ed07d771633547df9d43fa662a91e64f06869ce32dbe66f019
   otelCollector: # OpenTelemetry Collector 0.167.0: where the apps send spans, for Tempo
     repo: oci://ghcr.io/open-telemetry/opentelemetry-helm-charts/opentelemetry-collector
-    version: 0.185.0
-    digest: sha256:a8bf79ad82d495556b6872dba5c7d8b5f3b390984b996c8b4d01b1326c097f46
+    version: 0.185.2
+    digest: sha256:8cf3d8817bffbeaa58fc95e05dd0ada069ed857f6ef1a56a005d5da45427950f
   # Argo CD v3.6.7 itself: scripts/cluster.sh bootstraps it before the platform,
   # from this pin and deploy/kind/argocd-values.yaml; the `argocd` Application, the same.
   argocd:
     repo: oci://ghcr.io/argoproj/argo-helm/argo-cd
-    version: 10.20.14
-    digest: sha256:2709b205f2cc5c2e9e013e2c7bb47b6ae295978e4a2bbcd02778862ecbdcaca3
+    version: 10.21.2
+    digest: sha256:b959c0060b5ac9322dc3c787a68a301417f098ab00fe175941125ef9e3248662
   kyverno: # Kyverno v1.20.0, the engine tests/test_admission_policies.py runs
     repo: oci://ghcr.io/kyverno/charts/kyverno
     version: 3.10.0
