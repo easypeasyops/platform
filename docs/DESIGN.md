@@ -775,9 +775,11 @@ among the pods over their requests; kind's never does (its `evictionHard` has no
 | `staging` | -5 | Every pod of `<app>-staging`, and of the tools in `<app>-ops`, which no user of an app waits for |
 | `batch` | -10 | What can run later: drills, canary checks, databases restored to test a backup |
 
-- **In use by the platform's small controllers and its jobs.** Monitoring, Kyverno, the front
-  door and Argo CD follow in a merge of their own, so that the laptop's node doesn't restart
-  them all at once; then the apps' pods, with the service chart (PT-380's next PRs).
+- **The platform's pods name `platform` or `batch`**, in each chart's values;
+  `tests/test_priority_classes.py` renders every one but EKS's load balancer controller, whose
+  chart names `system-cluster-critical` itself, and fails on a pod without. Seven Helm hook
+  pods are the exception: their charts have no value for it. The apps' pods get theirs with the
+  service chart (PT-380's next PR).
 - **Staging is below no class at all.** An app's staging moves to a new chart before its prod.
   With a positive value, staging would outrank prod between the two merges.
 - **Applied before Argo CD.** The API server refuses a pod whose class doesn't exist, and Argo

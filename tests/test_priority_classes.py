@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.test_cpu_budget import _application
+from tests.test_cpu_budget import _application, _argocd
 from tests.test_platform import ALL_ON, _render
 from tests.test_restore_drill import _drill_cronjob
 
@@ -21,16 +21,16 @@ BATCH = {
     "chaos-drill",
     "provenance-canary",
 }
-# Their classes come in the next PR (PT-380): all of them at once is too many restarts for the
-# laptop's node.
-NEXT = {
-    "envoy-gateway",
-    "gateway",
-    "kyverno",
-    "logs",
-    "monitoring",
-    "trace-collector",
-    "traces",
+# Helm hooks whose charts have no value for a class (2026-12-30): they stay 0, above staging.
+# Argo CD runs the first two, during a sync; the rest only `helm test` or an uninstall would.
+NO_SETTING = {
+    "envoy-gateway: Job/eg-gateway-helm-certgen.spec.template.spec",
+    "kyverno: Job/kyverno-migrate-resources.spec.template.spec",
+    "kyverno: Job/kyverno-rm-webhooks.spec.template.spec",
+    "kyverno: Job/kyverno-scale-to-zero.spec.template.spec",
+    "kyverno: Pod/kyverno-admission-controller-metrics.spec",
+    "kyverno: Pod/kyverno-reports-controller-metrics.spec",
+    "monitoring: Pod/grafana-test.spec",
 }
 
 
@@ -95,17 +95,15 @@ def test_every_platform_pod_has_a_class(tmp_path: Path) -> None:
         *("components.backupCopy=true", "components.stagingStatus=true"),
         *("stagingStatus.app=a", "stagingStatus.appId=1", "stagingStatus.installationId=1"),
     ]
-    found: dict[str, str | None] = {}
+    found = _classes(_argocd())
     for app in _render(*ALL_ON, *more):
-        if app["metadata"]["name"] in NEXT | {"argocd"}:
-            continue
         found |= {
             f"{app['metadata']['name']}: {pod}": c
             for pod, c in _classes(_application(app, tmp_path)).items()
         }
-    assert len(found) > 15, found
+    assert len(found) > 30, found
     known = {"platform", "batch", "system-cluster-critical"}
-    assert {pod for pod, c in found.items() if c not in known} == set()
+    assert {pod for pod, c in found.items() if c not in known} == NO_SETTING
     batch = {pod.split(":")[0] for pod, c in found.items() if c == "batch"}
     assert batch == BATCH, batch
 

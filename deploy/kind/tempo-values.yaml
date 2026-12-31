@@ -22,6 +22,7 @@ tempo:
   extraVolumeMounts:
     - { name: data, mountPath: /var/tempo }
 # The pod's: the chart's own (user 10001), plus the seccomp profile "restricted" asks for.
+priorityClassName: platform
 securityContext:
   runAsUser: 10001
   runAsGroup: 10001
