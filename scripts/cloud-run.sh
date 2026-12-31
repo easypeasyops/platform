@@ -19,7 +19,7 @@
 #   scripts/cloud-run.sh <provider> private-control-plane <outputs.json> <run_id>   # fails if its public IP answers
 #   scripts/cloud-run.sh <provider> control-plane <outputs.json> <run_id>   # its status, and what runs on it
 #   terraform state pull | scripts/cloud-run.sh <provider> no-secret-in-state   # fails if it holds a generated value
-#   scripts/cloud-run.sh <provider> install              # ./scripts/cluster.sh install, once more on an /openapi/v2 timeout
+#   scripts/cloud-run.sh <provider> install              # this commit's priority classes, then ./scripts/cluster.sh install, once more on an /openapi/v2 timeout
 #
 # The hooks a provider file defines (scripts/cloud/gke.sh is GKE's):
 #
@@ -243,6 +243,12 @@ no_secret_in_state() {
 install_platform() {
   local log status=0
   log=$(mktemp)
+  # This commit's priority classes first (PT-380): the base may be older than they are, while
+  # the apps' chart pins are main's, and a pod that names a missing class is refused. Not
+  # validated, as that read is the one that times out; any other read that does is tried again.
+  local KUBE_UNREACHABLE="$KUBE_UNREACHABLE|Client\.Timeout"
+  kube ${CONTEXT:+--context "$CONTEXT"} apply --validate=false \
+    -f "$ROOT/deploy/platform/priority-classes/priority-classes.yaml" >/dev/null
   scripts/cluster.sh install 2>&1 | tee "$log" || status=$?
   if ((status != 0)) && grep -v " try [0-9]*: the API server didn't answer" "$log" \
     | grep -q 'error validating .*openapi/v2'; then
