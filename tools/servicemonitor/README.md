@@ -107,7 +107,7 @@ any other value is the one list. A box has a pill for the worst state in it, exc
 (`GROUP_BY` in `app/pages.py`):
 
 - **Status** (`status`): a box per state, the worst first; no pod ready is in Down.
-- **Component** (`component`): a box per app, then one per group of the platform's components
+- **App** (`app`): a box per app, then one per group of the platform's components
   (PT-418). Its pill is the worst of its components and its tiles. The groups are the `[[group]]`s of
   `app/components.toml`; a platform namespace none of them names is in the last, "Kubernetes
   and other tools".

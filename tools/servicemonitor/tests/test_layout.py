@@ -144,11 +144,11 @@ def test_a_refresh_keeps_what_the_tiles_are_grouped_by(
     page: Page, healthy: Cluster, uncached: None
 ) -> None:
     page.clock.install()
-    page.goto(ORIGIN + "/?group=component")
+    page.goto(ORIGIN + "/?group=app")
     page.locator('a.tile[href="#d-kyverno"]').click()
     refreshed(page)
     expect(page.locator(".proj", has_text="Kyverno").first).to_be_visible()
-    expect(page.locator('.chips a[aria-current="true"]')).to_have_text("Component")
+    expect(page.locator('.chips a[aria-current="true"]')).to_have_text("App")
     expect(page.locator(".detail:visible")).to_have_id("d-kyverno")
 
 
@@ -169,7 +169,7 @@ def test_a_name_opens_its_own_details_a_component_s_or_a_namespace_s(
     assert page.evaluate(PROBLEMS) == []
     needs.get_by_role("link", name="monitoring", exact=True).click()
     expect(opened).to_have_id("d-monitoring")
-    page.goto(ORIGIN + "/?group=component")
+    page.goto(ORIGIN + "/?group=app")
     page.locator(".boxes").get_by_role("link", name="Grafana", exact=True).click()
     expect(opened).to_have_id("c-grafana")
     refreshed(page)
@@ -259,7 +259,7 @@ def test_on_a_phone_the_tiles_are_two_across_problems_first_in_their_group(
     down = next(t for t in healthy.targets if t["labels"]["job"] == "kps-alertmanager")
     down["health"] = "down"  # monitoring's, which its box has after event-exporter
     page.set_viewport_size(WIDTHS["phone"])
-    page.goto(ORIGIN + "/?group=component")
+    page.goto(ORIGIN + "/?group=app")
     box = page.locator(".proj", has=page.locator("a[href='#d-monitoring']"))
     platform = box.locator("a.tile")
     boxes = [(tile.bounding_box() or {"x": 0, "y": 0}, tile) for tile in platform.all()]
