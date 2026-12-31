@@ -24,6 +24,19 @@ spec:
   destination: { server: {{ $dest }}, namespace: argocd }
   {{- include "platform.syncPolicy" (dict) | nindent 2 }}
 
+---
+# The priority classes (deploy/platform/priority-classes/, PT-380), before every pod that
+# names one. scripts/cluster.sh install applies them too, before Argo CD.
+{{ include "platform.meta" (dict "name" "priority-classes" "wave" -2) }}
+spec:
+  project: platform
+  source:
+    repoURL: {{ $v.repoURL }}
+    targetRevision: {{ $v.revision }}
+    path: deploy/platform/priority-classes
+  destination: { server: {{ $dest }}, namespace: kube-system }
+  {{- include "platform.syncPolicy" (dict) | nindent 2 }}
+
 # ------------------------------------------- wave -1: what the other waves' Secrets need
 ---
 # External Secrets Operator: Secrets from the platform's store (deploy/secrets/). Before

@@ -39,7 +39,8 @@ FROM_PLATFORM_YAML = (f"org={ORG}", f"repoURL={REPO}")
 # Need a slow chart running, not just its CRDs: the policies and the canary (Kyverno's webhook),
 # the chaos drill (Alertmanager).
 WAVE_1 = {"kyverno-policies", "provenance-canary", "chaos-drill"}
-WAVE_FIRST = {"platform-project"}  # wave -2: the AppProject the children are checked against
+# wave -2: the AppProject the children are checked against, the classes their pods name
+WAVE_FIRST = {"platform-project", "priority-classes"}
 WAVE_BEFORE = {"external-secrets", "cert-manager"}  # wave -1: wave 0 needs their Secrets
 
 
@@ -442,6 +443,7 @@ def test_components_can_be_switched_off() -> None:
     names = {a["metadata"]["name"] for a in _render(*ALL_OFF)}
     assert names == {
         "platform-project",
+        "priority-classes",
         "external-secrets",
         "secret-store",
         "cert-manager",

@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/changed-drills.sh"
-ALL = ["alert", "slack", "canary", "new-app"]
+ALL = ["alert", "slack", "canary", "new-app", "priority"]
 # The drills only a cloud runs: kind has no second node to drain and no base to upgrade from.
 CLOUD_ONLY = {"scripts/node-drill.sh", "scripts/upgrade-drill.sh"}
 
@@ -37,6 +37,8 @@ def _run(*args: str, paths: str = "") -> list[str]:
         ("scripts/cloud/kind.sh", ["alert", "slack"]),
         ("scripts/canary-drill.sh", ["canary"]),
         ("scripts/cloud-new-app.sh", ["new-app"]),
+        ("scripts/priority-drill.sh", ["priority"]),
+        ("deploy/platform/priority-classes/priority-classes.yaml", ["priority"]),
         ("scripts/lib/e2e-checks.sh", ALL),
         ("scripts/changed-drills.sh", ALL),
         (".github/workflows/drill-e2e.yml", ALL),

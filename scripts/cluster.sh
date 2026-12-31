@@ -164,6 +164,9 @@ install() {
   CONTEXT=${CONTEXT:-$(kubectl config current-context)}
   kubectl config use-context "$CONTEXT" >/dev/null
   trap 'applications_report; startup_report' EXIT # on success and on failure
+  # Before any pod that names one, Argo CD's first; the `priority-classes` child keeps them
+  # from git between installs.
+  apply_retry "priority classes" -f "$ROOT/deploy/platform/priority-classes/priority-classes.yaml"
   # The platform's CRDs are created while Argo CD installs, and waited for before the first
   # Application: Argo CD's controller reads a cluster only once an Application targets it
   # (v3.2, controller/cache/cache.go: isClusterHasApps, getSyncedCluster). On GKE the CRDs
