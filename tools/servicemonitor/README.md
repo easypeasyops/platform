@@ -88,7 +88,7 @@ or a monitor without targets keeps it on its own line. After 30 minutes awake si
 problem isn't the wake's any more. Nor is a target or a pod grouped that this servicemonitor
 first saw in its first 10 minutes: it may be older. The headline counts them all, and
 `/api/problems` doesn't group.
-Then the namespaces' tiles, and under them the environments and the last 24 hours. A refresh keeps what the reader opened.
+Then the namespaces' tiles, and under them the last 24 hours. A refresh keeps what the reader opened.
 
 The Overview tab is the same data at a glance: a tile per namespace that has a
 monitor, a scrape target, a workload or a CronJob (PT-360), marked by its worst monitor (Down: a target that isn't up, or a monitor with no targets; else Alert:
@@ -119,7 +119,9 @@ any other value is the one list. A box has a pill for the worst state in it, exc
   unknown it is the one list and a line says so: no namespace is said to have no project.
 
 A namespace's name opens its details under the tiles, on its tile and in the list of what needs
-you (`templates/_detail.html`); a platform component's opens the component's (PT-421, below). A namespace's open
+you (`templates/_detail.html`); a platform component's opens the component's (PT-421, below).
+A prod namespace's say "behind staging" beside its state when it runs another image than its
+app's staging, and nothing when either image is unknown. A namespace's open
 with its profile (PT-401), three groups of facts: what it is (its app and its environment,
 a row each, from its labels (PT-405); a platform namespace has neither and says so; its age, the image digests its `app` containers run), where it comes from
 (the Argo CD projects and Applications that deploy into it, whether each is Synced and
@@ -246,14 +248,6 @@ and queries are a component's is `app/components.toml`, not code: a new componen
 `[[component]]` there, naming its `[[group]]`. The app checks the file when it starts and stops on a mistake,
 saying what it is. It is marked by the rows' rules (Down also for a monitor the file
 names that doesn't exist); a query that fails leaves it Unknown, with the error.
-
-The Overview's environments panel (`app/environments.py`, `templates/environments.html`)
-has a row per app and a cell per environment (the namespaces with the app and env labels):
-the short digest its `app` container runs, with its pods (`kube_pod_container_info`'s
-`image_id`), and its Argo CD Application's sync and health (`argocd_app_info`), two
-Prometheus queries and no Kubernetes API call. It marks an environment running two digests
-at once (a rollout or a canary in progress) and says whether prod is on staging's digest.
-A digest it doesn't know (the query failed, or no pod runs) is never read as a match.
 
 The Radar tab (`/radar`, `app/radar.py`, `templates/radar.html`) is the platform's weekly self-assessment,
 read from `docs/radar/scores.json` on `main` (`RADAR_URL`, by default its
@@ -404,7 +398,7 @@ would say nothing is wrong.
 
 A page reads the monitors first (the Kubernetes API and Prometheus's targets, at once),
 then everything else it shows at once: the status's queries, the
-components, on the Overview the last 24 hours, the environments and the laptop's sleeps, on the Graph tab its own
+components, on the Overview the last 24 hours and the laptop's sleeps, on the Graph tab its own
 queries and its network policies. So it waits on its slowest source, not on their sum. The
 Overview then reads what changed before each new problem, once: an answer about the past is
 kept (one that failed, or is about the last 10 minutes, is read again after a minute).
@@ -412,7 +406,7 @@ kept (one that failed, or is about the last 10 minutes, is read again after a mi
 A page waits only on a source it has no answer for: the first load, or the load after a read
 of it failed (a failure isn't kept). Otherwise it gets the source's last answer at once,
 and once that is older than its lifetime, 15 s (`monitors.TTL`) for the monitors, the
-status, the components, the environments, the sleeps, the Graph tab and its network policies, a minute
+status, the components, the sleeps, the Graph tab and its network policies, a minute
 for the last 24 hours and the failed requests, an hour for the radar (a minute after it failed), the load also
 starts one read of it in the background, which the next load sees (`app/refresh.py`). So an
 open tab shows data up to a lifetime plus one read old, and nothing is read while no tab is
@@ -422,7 +416,7 @@ Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
 own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the
 monitors and their targets), `alerts`, `slo`, `replicas`, `containers` and `cronjobs` (the
-status), `alertmanager` (what it inhibits, read with `alerts`), `components`, `history`, `environments`, `failed`, `radar`, `changes`, `sleeps`, `skills`, `graph` and `networkpolicies` (the
+status), `alertmanager` (what it inhibits, read with `alerts`), `components`, `history`, `failed`, `radar`, `changes`, `sleeps`, `skills`, `graph` and `networkpolicies` (the
 API's policies and Prometheus's pod labels, at once). A read answered from
 the cache isn't counted. The slowest sources of a page, over the last hour:
 

@@ -38,7 +38,10 @@ def tiles() -> dict[str, dict[str, Any]]:
 def test_a_namespace_s_details_have_the_same_parts_whatever_it_runs() -> None:
     parts = {tuple(tile["detail"]) for tile in tiles().values()}
     assert parts == {
-        ("alerts", "work", "budgets", "monitors", "links", "cron", "failed", "facts", "requests")
+        (
+            *("alerts", "work", "budgets", "monitors", "links", "cron", "failed", "facts"),
+            *("requests", "behind_staging"),
+        )
     }
     assert {tuple(tile["detail"]["work"]) for tile in tiles().values()} == {
         ("pods", "restarts", "memory", "closest", "cpu", "scale", "database")
@@ -441,6 +444,34 @@ def test_the_workload_says_its_cpu_beside_what_it_requests_its_scale_and_its_dat
     assert work["cpu"] == {"used": "0.03 cores", "width": 12, "note": "of 0.25 requested"}
     assert work["scale"] == "2 to 4 pods"
     assert work["database"] == "3 connections, lag 0 s"
+
+
+@pytest.mark.parametrize(
+    ("staging", "behind"),
+    [
+        (["1d973866f3bf0123"], False),  # prod's own
+        (["2e0a1b2c3d4e5f60"], True),
+        (["1d973866f3bf0123", "2e0a1b2c3d4e5f60"], True),  # staging is rolling to the next
+        ([], False),  # no pod runs there: unknown, never said to differ
+    ],
+)
+def test_prod_s_details_say_when_it_is_behind_staging(
+    cluster: Cluster, staging: list[str], behind: bool
+) -> None:
+    profiled(cluster)
+    prod = (PROD | {"image_id": f"{IMAGE}@sha256:1d973866f3bf0123"}, 2)
+    there = {"namespace": "aipostit-staging"}
+    cluster.bodies["profile"][profile.IMAGES] = vector(
+        prod, *((there | {"image_id": f"{IMAGE}@sha256:{digest}"}, 1) for digest in staging)
+    )
+    said = {name for name, tile in tiles().items() if tile["detail"]["behind_staging"]}
+    assert said == ({"aipostit-prod"} if behind else set())
+    assert test_overview.page().count(">behind staging</span>") == behind
+
+
+def test_prod_is_not_said_to_be_behind_when_the_images_are_unknown(cluster: Cluster) -> None:
+    cluster.down.add("profile")
+    assert not any(tile["detail"]["behind_staging"] for tile in tiles().values())
 
 
 def test_the_profile_s_rows_lead_to_argo_cd_and_to_what_was_published(cluster: Cluster) -> None:

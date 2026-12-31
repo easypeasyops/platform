@@ -29,7 +29,7 @@ from typing import Any
 
 import httpx
 
-from app import environments, failed, refresh, status, upstream
+from app import failed, refresh, status, upstream
 
 TTL = 60.0
 _REQUESTS = f"http_requests_total{{{failed.NOT_A_USER}}}"
@@ -60,7 +60,9 @@ LINE = f"(sum by (namespace) (rate({_REQUESTS}[30m])) * 60)[24h:30m]"  # request
 APPLICATIONS = (
     "max by (dest_namespace, name, project, repo, sync_status, health_status) (argocd_app_info)"
 )
-IMAGES = environments.IMAGES
+# kube-state-metrics's `image_id` is the digest the node pulled; `app` is the service chart's
+# main container.
+IMAGES = 'count by (namespace, image_id) (kube_pod_container_info{container="app", image_id!=""})'
 CLUSTER = {
     # A Certificate not issued yet reports 0, as the platform's alert rule knows.
     "certificate": "min(certmanager_certificate_expiration_timestamp_seconds > 0) - time()",

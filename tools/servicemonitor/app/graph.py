@@ -24,7 +24,7 @@
   Deployment or Rollout), its memory (PT-130: used, requested by running pods, against
   allocatable), and the API server the cluster reports.
 
-Like app/environments.py, there is no last good answer: a query that fails leaves what it
+There is no last good answer: a query that fails leaves what it
 says unknown, with the error. A pod is ready, completed (a Job's), failed, or not ready.
 """
 

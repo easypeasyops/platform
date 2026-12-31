@@ -7,7 +7,8 @@
 <div class="dhead">
 <h3 id="dn-{{ ns.name }}" class="mono">{{ ns.name }}</h3>
 <span class="pill {{ ns.tone }}">{{ ns.word }}</span>
-<span class="why">{{ ns.why | join(", ") }}</span>
+{% if d.behind_staging %}<span class="pill warn" title="prod doesn't run staging's image">behind staging</span>
+{% endif %}<span class="why">{{ ns.why | join(", ") }}</span>
 <span class="links">{% for text, href in d.links.items() %}<a href="{{ href }}">{{ text }}</a>{% endfor %}</span>
 <a class="close" href="#namespaces" aria-label="Close {{ ns.name }}'s details">×</a>
 </div>

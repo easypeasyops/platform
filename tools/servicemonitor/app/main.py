@@ -31,7 +31,6 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app import (
     changes,
     components,
-    environments,
     failed,
     graph,
     groups,
@@ -86,17 +85,16 @@ async def overview_tab(request: Request, at: str | None = None, group: str = "")
     if at is not None:
         view = await past.overview(_moment(at, now), group)
         return templates.TemplateResponse(request, "overview.html", view)
-    # The monitors first: the status joins them, and the environments read their namespaces'
-    # labels. Then the rest at once, so the page waits on the slowest, not on their sum.
+    # The monitors first: the status joins them. Then the rest at once, so the page waits on
+    # the slowest, not on their sum.
     model = await monitors.read()
-    profiles = asyncio.create_task(profile.read())  # a seventh: gather types six
-    found, parts, hours, envs, slept, requests = await asyncio.gather(
+    found, parts, hours, slept, requests, profiles = await asyncio.gather(
         status.read(),
         components.read(),
         history.read(now),
-        environments.read(),
         groups.sleeps(now),
         failed.read(),
+        profile.read(),
     )
     view = pages.overview(
         model,
@@ -104,12 +102,11 @@ async def overview_tab(request: Request, at: str | None = None, group: str = "")
         parts,
         now,
         requests=requests,
-        profiles=await profiles,
+        profiles=profiles,
         labels=(monitors.last_good("kubernetes") or {}).get("labels"),
         group=group,
     )
     view["history"] = hours
-    view["environments"] = envs
     await changes.add(view["verdict"]["needs"], view["api_problems"], now)
     view["folded"] = groups.fold(view["verdict"]["needs"], view["api_problems"], slept, now)
     return templates.TemplateResponse(request, "overview.html", view)

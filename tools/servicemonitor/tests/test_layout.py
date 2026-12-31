@@ -495,7 +495,7 @@ def test_a_number_in_the_history_is_whole_or_left_to_its_cell_s_text(
         below = number["y"] >= box["y"] + box["height"]  # clipped, all of it
         assert inside or below
         if text != "20":  # it just fits a phone's cell on Linux, and just doesn't on a Mac
-            assert below is (text == "200")
+            assert below is (text == "200" and width == "phone")
 
 
 def refreshed(page: Page) -> None:
