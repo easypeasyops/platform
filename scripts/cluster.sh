@@ -171,6 +171,9 @@ install() {
   # Only before Argo CD is installed: on a cluster that has it, its controller is already
   # watching and nothing here would help.
   local crds="" t
+  # Before any pod that names one, Argo CD's first; the `priority-classes` child keeps them
+  # from git after that.
+  apply_retry "priority classes" -f "$ROOT/deploy/platform/priority-classes/priority-classes.yaml"
   if ! kubectl -n argocd get statefulset argocd-application-controller >/dev/null 2>&1; then
     precreate_crds &
     crds=$!

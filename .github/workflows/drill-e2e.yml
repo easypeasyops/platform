@@ -4,13 +4,13 @@ name: Drill e2e
 # broken drill used to show up after its merge, on a paid cluster. ci.yml's drills-e2e calls
 # this on a PR that changes a drill, with the drills to run (scripts/changed-drills.sh), each
 # with the command cloud-run.yml gives it. One kind cluster for all of them; about 19 minutes
-# for the four. Which drills run here and which only on a cloud: RUNBOOK, A platform PR's
+# for the first four. Which drills run here and which only on a cloud: RUNBOOK, A platform PR's
 # drills on kind.
 on:
   workflow_call:
     inputs:
       drills:
-        description: "The drills to run, a JSON list: alert, slack, canary, new-app"
+        description: "The drills to run, a JSON list: alert, slack, canary, new-app, priority"
         type: string
         required: true
       platform-ref:
@@ -117,6 +117,12 @@ jobs:
           GIT_AUTHOR_EMAIL: drill-e2e@users.noreply.github.com
           GIT_COMMITTER_NAME: drill-e2e
           GIT_COMMITTER_EMAIL: drill-e2e@users.noreply.github.com
+
+      # Last: it fills the node.
+      - name: A prod pod takes a staging pod's place on a full node
+        if: "!cancelled() && steps.platform.outcome == 'success' && contains(fromJSON(inputs.drills), 'priority')"
+        timeout-minutes: 10
+        run: scripts/priority-drill.sh
 
       - name: What the node and the runner had left
         if: "!cancelled()"

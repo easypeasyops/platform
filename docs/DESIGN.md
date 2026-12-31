@@ -510,7 +510,7 @@ kube context points at, and names nothing kind-specific. Another cluster gets it
 ```mermaid
 flowchart TB
   CS["scripts/cluster.sh install<br/>Helm: Argo CD, on a fresh cluster"] --> Root["Application platform (root)<br/>parameters: revision, arch, components"]
-  Root --> WP["wave -2<br/>platform-project"]
+  Root --> WP["wave -2<br/>platform-project, priority-classes"]
   WP --> WB["wave -1<br/>external-secrets, cert-manager"]
   WB --> W0["wave 0<br/>secret-store · cloudnative-pg, barman-cloud · metrics-server<br/>envoy-gateway, gateway, tool-routes · argo-rollouts · argocd<br/>monitoring, node-exporter, blackbox-exporter, logs, log-collector · kyverno · backups"]
   W0 --> W1["wave 1<br/>kyverno-policies · the platform's alerts"]
@@ -616,6 +616,7 @@ and digests are in `deploy/argocd/platform/values.yaml`; values in `deploy/kind/
 | Staging's deploy status | `staging-status` · `monitoring` | Every 5 minutes, posts `deploy/<app>-staging` on GitHub for each staging Application Synced and Healthy (only with `components.stagingStatus`; RUNBOOK, Staging's deploy status) |
 | The GitHub login's secret | `github-login` · `argocd` | Copies Argo CD's OAuth app's client ID and secret from the store (only with `components.githubLogin`, which also turns on Argo CD's Dex; [Signing in to the tools](#signing-in-to-the-tools)) |
 | Platform AppProject | `platform-project` · `argocd` | What the platform's Applications may deploy, and where (wave -2) |
+| Priority classes | `priority-classes` · cluster-wide | Which pod gives way when a node is short of room (wave -2; [Priority classes](#priority-classes)) |
 | The platform's alerts | the root (`templates/monitoring.yaml`) · component namespaces | Scrapes, probes and PrometheusRules that watch the components above (wave 1) |
 
 What the children are for:
@@ -757,6 +758,30 @@ What the children are for:
   cosign upstream), pinned by digest per architecture. An init container copies the binary
   into a volume the controller loads it from (`file://`), so a pod start downloads nothing
   and a GitHub outage can't crash-loop the controller (PT-168).
+
+### Priority classes
+
+Four classes (PT-380, `deploy/platform/priority-classes/`) say which pod gives way when a node
+is short of room: the scheduler evicts a lower pod to place a higher one, and under memory
+pressure the kubelet takes, among the pods over their requests, a lower one first.
+
+| Class | Value | For |
+| --- | --- | --- |
+| `platform` | 1000000 | What prod itself needs: controllers, Argo CD, the front door, monitoring |
+| `prod` | 100000 | Every pod of `<app>-prod`: the app, its database, workers and jobs |
+| (none) | 0 | What nobody classed: an operator's own jobs, kind's volume provisioner |
+| `staging` | -5 | Every pod of `<app>-staging`, and of the tools in `<app>-ops`, which no user of an app waits for |
+| `batch` | -10 | What can run later: drills, canary checks, databases restored to test a backup |
+
+- **Not in use yet.** No pod names a class until the platform's charts, then the service
+  chart, set one (PT-380's next PRs).
+- **Staging is below no class at all.** An app's staging moves to a new chart before its prod.
+  With a positive value, staging would outrank prod between the two merges.
+- **Applied before Argo CD.** The API server refuses a pod whose class doesn't exist, and Argo
+  CD's own pods come first on a new cluster: `cluster.sh install` applies the file, then the
+  Application keeps it.
+- **Proven on kind.** `scripts/priority-drill.sh` fills a node and asks for one more pod: without
+  classes it stays Pending, with them a staging pod is evicted for the prod one.
 
 ### Signing in to the tools
 

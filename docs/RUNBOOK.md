@@ -89,7 +89,8 @@ here: the canary's last pod stays Pending, `0/1 nodes are available: 1 Insuffici
 
 Argo CD installs the platform from `deploy/argocd/platform/` in sync waves:
 
-- **Wave -2:** the platform's AppProject (`platform-project`): what the children may deploy.
+- **Wave -2:** the platform's AppProject (`platform-project`): what the children may deploy;
+  the priority classes.
 - **Wave -1:** External Secrets, cert-manager.
 - **Wave 0:** the secret store, CloudNativePG and its Barman Cloud plugin, metrics-server,
   Envoy Gateway, the Gateway and the tool routes, Argo Rollouts, kube-prometheus-stack,
@@ -1143,14 +1144,15 @@ platform up on a kind cluster of its own at the PR's head commit and runs the dr
 changes, with the commands the cloud runs use. `scripts/changed-drills.sh` picks them from the
 changed paths (the first two after the Watchdog step above, whose receiver they read); a PR
 that changes none skips the job (`ci` counts that as passed), and a manual
-CI run runs all four.
+CI run runs them all.
 
 | Drill | On kind before the merge | When the PR changes |
 |---|---|---|
 | A real fault's alert, a refused Slack send (The chaos drill) | yes, both | `scripts/lib/alert-drill.sh`, `scripts/cloud-run.sh`, `scripts/cloud/kind.sh` |
 | The canary drill | yes | `scripts/canary-drill.sh` |
 | A new app's first deploy | yes, with `new-app.py --local` | `scripts/cloud-new-app.sh` |
-| All four | yes | `scripts/lib/e2e-checks.sh`, `scripts/changed-drills.sh`, `drill-e2e.yml` |
+| The priority drill (`scripts/priority-drill.sh`): prod takes staging's place on a full node | yes; no cloud runs it | the script, `deploy/platform/priority-classes/` |
+| All of the above | yes | `scripts/lib/e2e-checks.sh`, `scripts/changed-drills.sh`, `drill-e2e.yml` |
 | The restore drill | no: the nightly runs it on kind (below) | |
 | The node drill (`scripts/node-drill.sh`) | no: only on a cloud | |
 | The upgrade drill (`scripts/upgrade-drill.sh`) | no: only on a cloud | |
