@@ -94,11 +94,12 @@ fill staging
 newcomer prod prod
 kube -n "$NS" wait --for=condition=Ready pod/prod --timeout=90s >/dev/null ||
   die "the prod pod didn't run on a node full of staging"
-# Evicted for this pod, not for a platform pod that also came along. The event can trail the
-# pod by a moment.
+# Evicted for this pod, not for a platform pod that also came along: the event's message names
+# the pod it made way for by its UID. It can trail the pod by a moment.
+uid=$(kube -n "$NS" get pod prod -o jsonpath='{.metadata.uid}')
 for _ in $(seq 1 10); do
   evicted=$(kube -n "$NS" get events --field-selector reason=Preempted -o json |
-    jq -r '[.items[] | select(.related.name == "prod") | .involvedObject.name] | unique | join(" ")')
+    jq -r --arg uid "$uid" '[.items[] | select(.message | contains($uid)) | .involvedObject.name] | unique | join(" ")')
   [[ -z "$evicted" ]] || break
   sleep 2
 done
