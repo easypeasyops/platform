@@ -7,6 +7,20 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
+## Unreleased
+
+Every pod names the priority class of its environment, from `environment`, which each app's
+environment file already sets (PT-380): `prod` for prod, `staging` for staging and for a tool's
+`ops`, none for any other name. On a full node prod's pods then evict staging's instead of
+waiting. The cluster must have the classes (the platform's, from #1288): the API server refuses
+a pod that names a class it doesn't have. So move `platform.lock` past #1288 before this
+release's pin, or the app's e2e has pods refused.
+
+Moving to this release replaces the app's, the workers' and Redis' pods once, as any change to
+their pods does. It restarts no database: CloudNativePG 1.30.1 doesn't compare the class, so a
+running instance gets it when its pod is next recreated. Until then it has none (0): above
+staging, but below its own app's pods.
+
 ## 1.16.0
 
 A database with two or more instances switches over to an updated replica when its pods are

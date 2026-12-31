@@ -155,6 +155,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: demo
               app.kubernetes.io/instance: tools-listener
+      priorityClassName: staging
       containers:
         - name: app
           image: ghcr.io/easypeasyops/example/demo@sha256:0000000000000000000000000000000000000000000000000000000000000000

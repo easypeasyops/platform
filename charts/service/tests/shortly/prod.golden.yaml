@@ -1087,6 +1087,7 @@ spec:
             fsGroup: 10001
             seccompProfile:
               type: RuntimeDefault
+          priorityClassName: prod
           containers:
             - name: cleanup
               image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -1231,6 +1232,7 @@ spec:
                   runAsUser: 12345
                   runAsGroup: 12345
                   seccompProfile: { type: RuntimeDefault }
+                priorityClassName: prod
                 containers:
                   - name: k6
                     image: grafana/k6:2.3.0
@@ -1897,6 +1899,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: shortly
               app.kubernetes.io/instance: shortly
+      priorityClassName: prod
       containers:
         - name: app
           image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -2078,6 +2081,7 @@ spec:
         fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      priorityClassName: prod
       containers:
         - name: migrate
           image: ghcr.io/statsguy/shortly@sha256:0000000000000000000000000000000000000000000000000000000000000000

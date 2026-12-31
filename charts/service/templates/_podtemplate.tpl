@@ -31,6 +31,9 @@ spec:
       labelSelector:
         matchLabels:
           {{- include "service.selectorLabels" . | nindent 10 }}
+  {{- with include "service.priorityClass" . }}
+  {{- . | nindent 2 }}
+  {{- end }}
   containers:
     - name: app
       image: {{ include "service.image" . }}
@@ -95,6 +98,16 @@ imagePullSecrets:
 volumeMounts:
   - name: tmp
     mountPath: /tmp
+{{- end -}}
+
+{{/* The pod's priority class, by the environment's name (PT-380): prod's pods may evict staging's
+     when a node is full. A tool's `ops` counts as staging, as no app's users wait for it. Any
+     other name gets none: the platform has no class for it, and the API server refuses a pod
+     that names one it doesn't have. */}}
+{{- define "service.priorityClass" -}}
+{{- with get (dict "prod" "prod" "staging" "staging" "ops" "staging") .Values.environment -}}
+priorityClassName: {{ . }}
+{{- end }}
 {{- end -}}
 
 {{/* The pod's /tmp volume, node selector and tolerations. */}}

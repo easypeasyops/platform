@@ -215,6 +215,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: demo
               app.kubernetes.io/instance: redis
+      priorityClassName: staging
       containers:
         - name: app
           image: ghcr.io/easypeasyops/example/demo@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -356,6 +357,7 @@ spec:
         fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      priorityClassName: staging
       containers:
         - name: redis
           image: docker.io/library/redis:8.10.3-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
