@@ -1141,7 +1141,7 @@ the PR, app-template at the commit `app-ref` pins, its values files from there
 A cloud run takes main only, so a drill changed by a PR used to run for the first time after
 the merge, on a paid cluster. `ci.yml`'s `drills-e2e` (PT-349, `drill-e2e.yml`) brings the
 platform up on a kind cluster of its own at the PR's head commit and runs the drills the PR
-changes, with the commands the cloud runs use. `scripts/changed-drills.sh` picks them from the
+changes, with the commands the cloud runs use (the priority drill is kind's alone). `scripts/changed-drills.sh` picks them from the
 changed paths (the first two after the Watchdog step above, whose receiver they read); a PR
 that changes none skips the job (`ci` counts that as passed), and a manual
 CI run runs them all.

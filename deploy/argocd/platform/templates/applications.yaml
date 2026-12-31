@@ -26,7 +26,7 @@ spec:
 
 ---
 # The priority classes (deploy/platform/priority-classes/, PT-380), before every pod that
-# names one. scripts/cluster.sh applies them once, before Argo CD.
+# names one. scripts/cluster.sh install applies them too, before Argo CD.
 {{ include "platform.meta" (dict "name" "priority-classes" "wave" -2) }}
 spec:
   project: platform

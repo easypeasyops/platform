@@ -1,15 +1,14 @@
 # The platform's priority classes (PT-380; DESIGN, Priority classes). When a pod doesn't fit,
-# the scheduler evicts lower ones to make room for it; when a node runs out of memory, the
-# kubelet takes a lower pod first among those over their requests.
+# the scheduler evicts lower ones to make room for it.
 #
 # A pod without a class is 0: above staging and batch, below prod. So a pod nobody classed (an
 # operator's, kind's own) is never evicted for staging, and while an app moves to the chart
 # that sets a class, its staging, which moves first, never outranks its prod.
 #
-# scripts/cluster.sh applies this file before Argo CD, whose own pods will name a class: the
-# API server refuses a pod whose class doesn't exist. From then on the `priority-classes`
-# Application keeps it from git, and never prunes one a pod may still name. A class's value
-# can't be changed in place: use a new name.
+# scripts/cluster.sh applies this file before it installs Argo CD, whose own pods will name a
+# class: the API server refuses a pod whose class doesn't exist. From then on the
+# `priority-classes` Application keeps it from git, and never prunes one a pod may still name.
+# A class's value can't be changed in place: use a new name.
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
 metadata:

@@ -762,8 +762,10 @@ What the children are for:
 ### Priority classes
 
 Four classes (PT-380, `deploy/platform/priority-classes/`) say which pod gives way when a node
-is short of room: the scheduler evicts a lower pod to place a higher one, and under memory
-pressure the kubelet takes, among the pods over their requests, a lower one first.
+has no room for another pod's requests: the scheduler evicts a lower pod to place a higher
+one. Room is requests, not use. A kubelet that evicts for memory use also looks at the class,
+among the pods over their requests; kind's never does (its `evictionHard` has no
+`memory.available`), so on the laptop a full memory still ends as in RUNBOOK, Node memory.
 
 | Class | Value | For |
 | --- | --- | --- |
@@ -773,7 +775,7 @@ pressure the kubelet takes, among the pods over their requests, a lower one firs
 | `staging` | -5 | Every pod of `<app>-staging`, and of the tools in `<app>-ops`, which no user of an app waits for |
 | `batch` | -10 | What can run later: drills, canary checks, databases restored to test a backup |
 
-- **Not in use yet.** No pod names a class until the platform's charts, then the service
+- **Not in use yet.** No pod names one of the four until the platform's charts, then the service
   chart, set one (PT-380's next PRs).
 - **Staging is below no class at all.** An app's staging moves to a new chart before its prod.
   With a positive value, staging would outrank prod between the two merges.
