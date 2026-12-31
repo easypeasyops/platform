@@ -7,7 +7,7 @@ an app that doesn't set it) is a major version; a new optional value is a minor 
 that changes no render an app relies on is a patch. Each release's digest is in its GitHub
 Release.
 
-## Unreleased
+## 1.17.0
 
 Every pod names the priority class of its environment, from `environment`, which each app's
 environment file already sets (PT-380): `prod` for prod, `staging` for staging and for a tool's
