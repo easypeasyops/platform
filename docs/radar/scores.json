@@ -1511,6 +1511,60 @@
       "evidence": "4.5 holds. No cloud run since the push runs of 2026-12-29, red on both clouds, and the last scheduled ones (2026-12-28) were red too, so 5 still waits for a green one. New: on a Mac, a rebuilt cluster gets the staging-status key back from Keychain with no hand step, and where there is no key cluster.sh up says the poster is off (PT-402). The laptop's own job that posted staging's status is gone; the cluster posts it (PT-353, Done). The two new alerts are in the on-call agent's list as propose only. The agent put the repeat alerts of the failed restore drills on their one ticket (PT-416).",
       "gaps": "Partly fixed: the staging-status key's return is shown by tests, not by a real rebuild, and off a Mac it is still loaded by hand. Still open: the on-call drill of 2026-12-29 was red (issue 1238); the fix is a draft PR waiting for Emrah. Unchanged, checked on main: platform-bootstrap doesn't manage itself yet, so a changed one still lands at a cluster.sh up by hand (PT-352 In Progress). The keys of the backup copy, the GitHub login and Grafana's GitHub App are each loaded by hand. A foundation change is still applied by hand; applying it from CI after an approval is two open PRs (PT-381). The on-call check and drill run from launchd on the laptop. Both clouds' red-run issues are open (1177, 1179).",
       "next": "Switch platform-bootstrap to self-managed (PT-352, 2 of 2), so the last hand step in the deploy path goes."
+    },
+    {
+      "week": "2027-01-01",
+      "commit": "ae1ecb41",
+      "axis": "Supply-chain security",
+      "score": 5.0,
+      "evidence": "5 holds. Nothing in the admission rules, the signing or the dependency rules changed since 2026-12-31. The one new image on the cluster is servicemonitor 0.28.1, pinned by digest.",
+      "gaps": "Unchanged, checked today: GitHub's security alerts are off on this repo, so no bot opens a security fix ahead of the week's wait. An app release that adds a clean new package still passes with no review. For crates the week's wait rests on Dependabot's own setting. In kind the allowlist still admits the app's own :dev/:e2e build, which nothing verifies. Version-only minor and patch bumps on this repo merge on a green ci with no review. The last scheduled EKS run made no cluster, so nothing was refused there.",
+      "next": "Make an app release that adds any package wait for review, as a dependency PR that adds one already does."
+    },
+    {
+      "week": "2027-01-01",
+      "commit": "ae1ecb41",
+      "axis": "Reliability and recovery",
+      "score": 4.5,
+      "evidence": "4.5 holds. No cloud run since the push runs of 2026-12-29, red on both clouds, and the last scheduled ones (2026-12-28) were red too, so 5 still waits for a green one. The laptop cluster stalled twice on 2026-12-31, at 01:40 and 16:15, and recovered by itself both times. The likely cause of the second is the Mac running short of memory and starving the cluster's VM; the first looks the same, but its trigger is unknown. RUNBOOK now has the signs (PT-423).",
+      "gaps": "New: nothing prevents such a stall: the VM holds about 11 GB of the Mac's 16 GB, and prod is on that one kind node. Unchanged: no cloud run has tried the database switchover (PT-413); the upgrade drill failed in the last two GKE runs, with staging unanswered for 42 and 45 seconds against a limit of 30. The apps' pods have no priority class until chart 1.17.0 is tagged and pinned, which waits for a cloud run fix still open today (PT-380). The backup copy's keys are loaded by hand. Argo CD's application controller stays one replica. Every app's database shares one bucket identity.",
+      "next": "Get the upgrade drill green on GKE with the switchover (PT-413), then give the apps' pods their priority classes (PT-380)."
+    },
+    {
+      "week": "2027-01-01",
+      "commit": "ae1ecb41",
+      "axis": "Observability",
+      "score": 4.5,
+      "evidence": "4.5 holds. No cloud run since the push runs of 2026-12-29, red on both clouds, and the last scheduled ones (2026-12-28) were red too, so 5 still waits for a green one. The restart alert fired for pods in six namespaces after the stalls of 2026-12-31. RUNBOOK now says how to tell from two metrics that the Mac, not the node, ran out of memory (PT-423). servicemonitor's Overview groups by App (0.28.1).",
+      "gaps": "New: no alert names a stall of the whole node: it shows as one restart alert for each pod. Unchanged: the fix for the three alert steps that failed on EKS (PT-415) and the scrape limit's drill (PT-379) are open PRs; the date they were held until is today. The scrape limit doesn't stop a label whose values change at every scrape, nor cover the databases' metrics. The refused-Slack-send step hasn't passed on a scheduled run. The 30-day budget has less than 30 days of data until 2027-01-17, and again after a fresh volume. Traces are off on the laptop cluster.",
+      "next": "Merge the alert steps' fix (PT-415) and the scrape limit's drill (PT-379), then get both green on a scheduled run on both clouds."
+    },
+    {
+      "week": "2027-01-01",
+      "commit": "ae1ecb41",
+      "axis": "Delivery safety",
+      "score": 4.5,
+      "evidence": "4.5 holds. No cloud run since the push runs of 2026-12-29, red on both clouds, and the last scheduled ones (2026-12-28) were red too, so 5 still waits for a green one. Main's 4 CI runs since the last scoring were all green at the first try. Nothing in the delivery path changed.",
+      "gaps": "Unchanged: the canary's wait through a Prometheus restart is shown by tests of the rendered chart, not by a real restart (PT-414). The upgrade drill failed in the last two GKE runs. No Wednesday or Friday slot has started a GKE run yet; today's, due at 05:41, hadn't started by 11:07, and it is the first with new merges to try (PT-351). The many runs leave out browser and integration tests, and the slowest files get 16 runs. A PR can't run the GKE or EKS run.",
+      "next": "Get the upgrade drill green on GKE, with shortly's prod canary finishing through the Prometheus restart (PT-414)."
+    },
+    {
+      "week": "2027-01-01",
+      "commit": "ae1ecb41",
+      "axis": "Developer experience",
+      "score": 4.5,
+      "evidence": "4.5 holds. No cloud run since the push runs of 2026-12-29, red on both clouds, and the last scheduled ones (2026-12-28) were red too, so 5 still waits for a green one. Fixed: the check that another org can adopt the platform is green again, in a full run on the fix's branch. It now leaves Headlamp out, whose chart comes from github.com, which that run answers itself. A test fails when another such chart is added, and RUNBOOK says what the failure looks like (PT-429).",
+      "gaps": "Partly fixed: the adopter check has no green scheduled run yet, so its issue (1300) stays open; the next is 2027-01-07. It no longer tries Headlamp. Unchanged: no scheduled run has shown the Onboard job and the new app's first deploy green on both clouds. The GitHub login is off until both OAuth apps are loaded by hand, and a cloud run has only the shared admin login. Headlamp has no login, so it is kind only. The weekly wiki check of 2026-12-29 found 26 of 37 pages with linked files changed since their last edit (issue 806).",
+      "next": "Get the GitHub and Slack onboarding, with the app's first deploy, green on a scheduled run on both clouds."
+    },
+    {
+      "week": "2027-01-01",
+      "commit": "ae1ecb41",
+      "axis": "Operability and automation",
+      "score": 4.5,
+      "evidence": "4.5 holds. No cloud run since the push runs of 2026-12-29, red on both clouds, and the last scheduled ones (2026-12-28) were red too, so 5 still waits for a green one. The stalls of 2026-12-31 were traced to a likely cause the same day, and RUNBOOK now has the signs and what to do (PT-423). The daily schedule check named the three scheduled workflows whose last run was red.",
+      "gaps": "New: the stalls made six tickets, one for each namespace (PT-423 to PT-428), and they were tied to one cause afterwards; freeing the Mac's memory is a hand step. Unchanged, checked on main: the on-call drill of 2026-12-29 was red (issue 1238), and its fix is a draft PR. platform-bootstrap doesn't manage itself yet, so a changed one still lands at a cluster.sh up by hand (PT-352 In Progress). The staging-status key's return is shown by tests, not by a real rebuild (PT-402). The keys of the backup copy, the GitHub login and Grafana's GitHub App are each loaded by hand. A foundation change is still applied by hand; applying it from CI after an approval is two open PRs (PT-381). The on-call check and drill run from launchd on the laptop. Both clouds' red-run issues are open (1177, 1179).",
+      "next": "Switch platform-bootstrap to self-managed (PT-352, 2 of 2), so the last hand step in the deploy path goes."
     }
   ],
   "meta": [
