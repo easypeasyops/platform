@@ -1344,10 +1344,13 @@ check, `test_platform_config.py` and `test_bootstrap_check.py`.
   cluster's CoreDNS answers `github.com` with the runner, and Argo CD takes that repository
   as insecure (a self-signed certificate). Charts come from OCI registries, so only git goes
   there; a URL still naming our repo gets a 404 and the start-up fails. No apps: a made-up
-  org has no released chart or images.
+  org has no released chart or images. No Headlamp: its chart downloads from `github.com`,
+  which here is the runner (PT-429).
 - **Red at the start-up:** the retry's `kubectl -n argocd get applications` and the step
   `The git server's log` show which Application failed and what it fetched. A
-  `repository not found` for our repo is a URL that doesn't come from `repoURL`.
+  `repository not found` for our repo is a URL that doesn't come from `repoURL`. An
+  `Unknown` Application with `x509: certificate relies on legacy Common Name field` is a
+  chart that downloads from `github.com`: turn its component off there, as Headlamp's.
 - **A failure reaches you** as the issue "Adopter e2e is red" (scheduled runs only). The next
   green one closes it.
 
