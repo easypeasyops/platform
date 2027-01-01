@@ -12,7 +12,8 @@ name: Adopter e2e
 # cluster's DNS answers github.com with the runner (a CoreDNS hosts entry) and Argo CD takes
 # the repository as insecure (its self-signed certificate). Everything else Argo CD fetches
 # is a chart from an OCI registry, so a URL still naming our repo finds nothing and fails
-# the start-up. Apps are out of scope (ARGOCD_APPS=0): a made-up org has no released service
+# the start-up. A chart that downloads from github.com would fail too: its component is off
+# here (PT-429). Apps are out of scope (ARGOCD_APPS=0): a made-up org has no released service
 # chart or images.
 on:
   pull_request:
@@ -70,6 +71,14 @@ jobs:
         with:
           cluster_name: shortly
           config: deploy/kind/cluster.yaml
+
+      # Headlamp has no OCI release: its chart is a download from github.com, which the next two
+      # steps answer themselves. tests/test_adopter_e2e.py fails when another such chart comes.
+      - name: No component whose chart github.com serves
+        if: env.UP == 'true'
+        run: |
+          perl -pi -e 's/^  headlamp: true$/  headlamp: false/' deploy/argocd/platform/values.yaml
+          grep -qx '  headlamp: false' deploy/argocd/platform/values.yaml
 
       # The rewritten tree as one commit on the made-up repo's main, served on the kind
       # network's gateway (this runner) at 443, as github.com would be.
