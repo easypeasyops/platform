@@ -98,7 +98,7 @@ def tiles(text: str) -> dict[str, tuple[str, str, str]]:
             said("restarts"),
             said("memory"),
             cron and f"cron {cron}",
-            "alerts " + re.findall(r'<h4>Alerts firing <span class="sub">(.*?)</span>', detail)[0],
+            "alerts " + re.findall(r'<span class="sub">alerts firing (.*?)</span>', detail)[0],
             slo,
         ]
         tone = re.findall(r'<section class="detail (\w+)"', detail)[0]
@@ -354,10 +354,10 @@ def parts(detail: str) -> list[tuple[str, str]]:
     ]
 
 
-PARTS = ["Alerts firing", "Workload", "Error budget left", "Requests", "CronJobs", "Monitors"]
+PARTS = ["Workload", "Error budget left", "Requests", "CronJobs", "Monitors"]
 
 
-def test_every_namespace_s_details_have_the_same_six_parts_in_the_same_order() -> None:
+def test_every_namespace_s_details_have_the_same_five_parts_in_the_same_order() -> None:
     found = rows(page())
     assert len(found) == 16
     for row in found.values():
@@ -366,9 +366,8 @@ def test_every_namespace_s_details_have_the_same_six_parts_in_the_same_order() -
 
 
 def test_a_part_with_nothing_says_so_and_is_still_there() -> None:
-    """argocd in the recording: no alert, no container metrics, no SLO, no CronJob."""
-    assert parts(rows(page())["argocd"])[:5] == [
-        ("Alerts firing 0", "none"),
+    """argocd in the recording: no container metrics, no SLO, no CronJob."""
+    assert parts(rows(page())["argocd"])[:4] == [
         ("Workload", "pods 5/5 ready"),
         ("Error budget left last 30 days", "no SLO here"),
         ("Requests without probes and scrapes", "no request metrics here"),
@@ -378,8 +377,9 @@ def test_a_part_with_nothing_says_so_and_is_still_there() -> None:
 
 def test_a_part_whose_source_never_answered_says_unknown_not_none(cluster: Cluster) -> None:
     cluster.down = {"alerts", "slo_budget", "cronjobs", "failed", "profile"}
-    said = dict(parts(rows(page())["aipostit-prod"]))
-    assert said["Alerts firing unknown"].startswith("unknown")
+    row = rows(page())["aipostit-prod"]
+    said = dict(parts(row))
+    assert "Alerts unknown: Prometheus has not said which fire." in row
     assert said["Error budget left last 30 days"].startswith("unknown")
     assert said["Requests without probes and scrapes"] == (
         "rate and speed unknown: Prometheus has not answered "

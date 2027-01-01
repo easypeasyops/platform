@@ -1,7 +1,8 @@
-{# What a namespace's tile opens (PT-394): its profile (PT-401: what it is, where it comes
-   from, its guardrails) under why its tile has its colour, then six parts, each always there and in the same
-   place whichever namespace is open, so the eye needn't move. One that has nothing says so;
-   one whose source didn't answer says unknown. #}
+{# What a namespace's tile opens (PT-394), in two tabs. Alerts & warnings: why its tile has its
+   colour; a coloured tile opens on it. Information: its profile (PT-401: what it is, where it
+   comes from, its guardrails), then five parts, each always there and in the same place
+   whichever namespace is open, so the eye needn't move. One that has nothing says so; one
+   whose source didn't answer says unknown. #}
 {% set d = ns.detail %}{% set w = d.work %}
 <section class="detail {{ ns.tone }}" id="d-{{ ns.name }}" aria-labelledby="dn-{{ ns.name }}">
 <div class="dhead">
@@ -12,9 +13,15 @@
 <a class="close" href="#namespaces" aria-label="Close {{ ns.name }}'s details">×</a>
 </div>
 {% set colours = {"ok": "green", "warn": "yellow", "down": "red", "fatal": "black"} %}
+{% set wrong = ns.mark.tone in ("warn", "down", "fatal") %}
+<div class="dtabs" role="radiogroup" aria-label="Show">
+<label><input type="radio" name="t-{{ ns.name }}" id="i-{{ ns.name }}" autocomplete="off"{% if not wrong %} checked{% endif %}>Information</label>
+<label><input type="radio" class="to-alerts" name="t-{{ ns.name }}" id="a-{{ ns.name }}" autocomplete="off"{% if wrong %} checked{% endif %}>Alerts &amp; warnings <span class="count{{ " " ~ ns.mark.tone if wrong }}">{{ "?" if d.alerts is none and not d.reasons else d.reasons | length }}</span></label>
+</div>
 <div class="reasons">
-<h4>Why it is {{ colours.get(ns.mark.tone, "not coloured") }}{% if ns.mark.tone == "warn" and ns.tone != "warn" %} <span class="sub">its state stays {{ ns.word }}, so it isn't counted as needing you</span>{% endif %}</h4>
-{% if d.reasons %}<ul>
+<h4>Why it is {{ colours.get(ns.mark.tone, "not coloured") }} <span class="sub">alerts firing {{ ns.cells.alerts }}</span>{% if ns.mark.tone == "warn" and ns.tone != "warn" %} <span class="sub">· its state stays {{ ns.word }}, so it isn't counted as needing you</span>{% endif %}</h4>
+{% if d.alerts is none %}<p class="none">Alerts unknown: Prometheus has not said which fire.</p>
+{% endif %}{% if d.reasons %}<ul>
 {% for r in d.reasons %}<li>{% if r.alert %}{% set a = r.alert %}<div><b>Alert <a href="{{ a.href }}">{{ a.name }}</a> is firing</b> <span class="note">{% if a.severity %}{{ a.severity }}, {% endif %}since {{ a.since }}</span>{% if a.runbook %} <a href="{{ a.runbook }}">Runbook</a>{% endif %}
 {% if a.description or a.summary %}<p>{{ a.description or a.summary }}</p>{% endif %}</div>
 <div>{% if a.condition %}<p>{{ colours.warn | capitalize }} while this is true{% if a.held %} (it fires after {{ a.held }}){% endif %}{% if a.value %}; its value now is <b>{{ a.value }}</b>{% endif %}</p>
@@ -25,8 +32,9 @@
 <p>{{ colours[r.tone] | capitalize }} when {{ r.when }}</p>{% endif %}</li>
 {% endfor %}</ul>
 {% elif ns.mark.tone == "ok" %}<p class="none">Nothing is wrong: no alert fires here and nothing is near a limit.</p>
-{% else %}<p class="none">Nothing known is wrong, but a source didn't answer or has no data: the parts below say what is unknown.</p>{% endif %}
+{% else %}<p class="none">Nothing known is wrong, but a source didn't answer or has no data: the Information tab says what is unknown.</p>{% endif %}
 </div>
+<div class="info">
 <div class="profile">
 {% for group in d.facts %}<div class="fact">
 <h4>{{ group.title }}</h4>
@@ -34,14 +42,6 @@
 </div>
 {% endfor %}</div>
 <div class="dgrid">
-
-<div class="part">
-<h4>Alerts firing <span class="sub">{{ ns.cells.alerts }}</span></h4>
-{% if d.alerts is none %}<p class="none">unknown: Prometheus has not said which alerts fire</p>
-{% elif not d.alerts %}<p class="none">none</p>
-{% else %}{% for a in d.alerts %}{% include "_alert.html" %}
-{% endfor %}{% endif %}
-</div>
 
 <div class="part">
 <h4>Workload</h4>
@@ -106,5 +106,6 @@
 {% endfor %}
 </div>
 
+</div>
 </div>
 </section>

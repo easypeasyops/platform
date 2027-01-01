@@ -226,15 +226,24 @@ a.tile.picked, a.tile.picked:hover { outline: 2px solid var(--link); outline-off
   .proj li { order: 4 } .proj li:has(.fatal) { order: 0 } .proj li:has(.down) { order: 1 } .proj li:has(.warn) { order: 2 } .proj li:has(.unknown) { order: 3 }
 }
 /* A namespace's details: shown for the tile that was picked (the page's script, or its
-   link's target without one), six parts in the same places for every namespace. */
+   link's target without one), two tabs, each with the same places for every namespace. */
 .detail { display: none; margin: 4px 12px 10px; padding: 8px 10px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg) }
 html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: the script swaps them */
 .detail.down { border-color: var(--down-dot) } .detail.warn { border-color: var(--warn-dot) }
 .dhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 8px }
 .dhead h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere }
 .dhead .pill { font-size: 12px } .dhead .why { color: var(--ink-2) }
-/* Why the tile has its colour: of one height, like the parts, so what is below stays put. */
-.reasons { height: 176px; overflow: auto; margin-bottom: 8px; padding: 0 10px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; color: var(--ink-2) }
+/* Its two tabs are radio buttons, so they need no script: the one checked says which shows. */
+.dtabs { display: flex; gap: 4px; margin-bottom: 8px; border-bottom: 1px solid var(--border-strong) }
+.dtabs label { position: relative; padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px }
+.dtabs input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+.dtabs label:hover { color: var(--ink) } .dtabs label:has(:checked) { color: var(--ink); border-bottom-color: var(--link) }
+.dtabs label:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: -2px; border-radius: 4px }
+.dtabs .count { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; text-align: center; border-radius: 9px; background: var(--group) }
+.dtabs .warn { background: var(--warn-bg); color: var(--warn-ink) } .dtabs .down, .dtabs .fatal { background: var(--down-bg); color: var(--down-ink) }
+.detail:has(.to-alerts:checked) .info, .detail:has(.to-alerts:not(:checked)) .reasons { display: none }
+/* Why the tile has its colour: as tall as the other tab, so what is below the details stays put. */
+.reasons { height: 480px; overflow: auto; padding: 0 10px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; color: var(--ink-2) }
 .reasons h4 { position: sticky; top: 0; z-index: 1; margin: 0 -10px 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--ink); background: var(--head); border-bottom: 1px solid var(--border); border-radius: 5px 5px 0 0 }
 .reasons h4 .sub { margin-left: 6px; font-weight: 400; color: var(--muted) }
 .reasons ul { margin: 0; padding: 0; list-style: none } .reasons li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 2px 16px; padding: 4px 0; overflow-wrap: anywhere } .reasons li + li { border-top: 1px solid var(--border-soft) }
@@ -242,6 +251,8 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 .reasons pre { margin: 2px 0 0; padding: 4px 8px; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); background: var(--bg); border-radius: 4px }
 .dhead .links { margin-left: auto; font-size: 12px; gap: 2px 14px }
 .dhead .close, .dhead .close:hover { align-self: center; width: 24px; line-height: 22px; text-align: center; text-decoration: none; border: 1px solid var(--border-strong); border-radius: 6px; color: var(--ink-2) }
+/* Five parts: the last, the monitors' squares, has the sixth one's place too. */
+.info .part:last-child { grid-column: span 2 }
 /* Two rows of one height each, whatever a namespace has to say: a part with more scrolls
    inside itself, so picking another tile moves nothing. */
 .dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 176px 176px; gap: 8px }
@@ -272,7 +283,7 @@ html:not(.js) .detail:target, .detail.open { display: block } /* one at a time: 
 .failed { width: 100%; border-collapse: collapse } .failed th, .failed td { padding: 1px 0; text-align: left; font-weight: 400; border-top: 1px solid var(--border-soft) }
 .failed thead th { border-top: none; color: var(--muted) } .failed .num { width: 48px; text-align: right; font-weight: 600; color: var(--ink) }
 .failed thead .num, .failed .zero, .failed .all td { font-weight: 400; color: var(--muted) } .failed .all th { color: var(--muted) }
-@media (max-width: 900px) { .dgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none } .part { max-height: 240px } .dhead .links { margin-left: 0 } .reasons { height: auto; max-height: 360px } .reasons li { grid-template-columns: minmax(0, 1fr) } .profile { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 900px) { .dgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none } .part { max-height: 240px } .dhead .links { margin-left: 0 } .reasons { height: auto; max-height: none } .info .part:last-child { grid-column: auto } .reasons li { grid-template-columns: minmax(0, 1fr) } .profile { grid-template-columns: minmax(0, 1fr) } }
 .sq { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; vertical-align: middle }
 .sq .square:not(.down) { width: 12px; height: 12px }
 .part .sq { display: flex; padding-bottom: 3px }
@@ -459,7 +470,7 @@ const outOfDate = () => {
 };
 {% if not at %}
 // Every 15 s: this same URL again, and its #live swapped in, keeping the rows that are
-// open and the keyboard's place. No answer before the next try is a failed one.
+// open, the details' tab and the keyboard's place. No answer before the next try is a failed one.
 setInterval(async () => {
   const status = document.getElementById("status");
   try {
@@ -468,7 +479,8 @@ setInterval(async () => {
     const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
     const live = document.getElementById("live");
     folds().forEach((d) => { if (d.open !== put.get(d.id)) chosen.set(d.id, d.open); });
-    const focus = [...live.querySelectorAll("summary, a")].indexOf(document.activeElement);
+    const shown = live.querySelector(".detail.open .dtabs :checked")?.id;
+    const focus = [...live.querySelectorAll("summary, a, input")].indexOf(document.activeElement);
     live.replaceWith(fresh.getElementById("live"));
     status.replaceWith(fresh.getElementById("status"));
     document.getElementById("problems").replaceWith(fresh.getElementById("problems"));
@@ -477,7 +489,9 @@ setInterval(async () => {
     });
     notePut();
     pick();
-    document.getElementById("live").querySelectorAll("summary, a")[focus]?.focus();
+    const tab = shown && document.getElementById(shown);
+    if (tab) tab.checked = true;
+    document.getElementById("live").querySelectorAll("summary, a, input")[focus]?.focus();
     document.title = fresh.title;
     document.getElementById("icon").href = fresh.getElementById("icon").getAttribute("href");
     answered = new Date();
