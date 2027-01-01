@@ -28,4 +28,7 @@ def test_no_component_it_installs_has_a_chart_outside_an_oci_registry(tmp_path: 
     after = yaml.safe_load(values.read_text())
     http = {name for name, chart in after["charts"].items() if chart["repo"].startswith("https://")}
     assert "headlamp" in http
-    assert [name for name in sorted(http) if after["components"].get(name)] == []
+    # Never on kind: only where the create step hands over cluster.load_balancer_controller.
+    http.discard("awsLoadBalancerController")
+    # Any other must be off by its own component: one without (or gated by another) fails here.
+    assert [n for n in sorted(http) if after["components"].get(n) is not False] == []
