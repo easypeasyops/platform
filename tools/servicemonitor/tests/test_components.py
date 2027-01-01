@@ -27,6 +27,7 @@ PATHS = {
     "/apis/monitoring.coreos.com/v1/probes": "probes",
     "/api/v1/targets": "targets",
     "/api/v1/alerts": "alerts",
+    "/api/v1/rules": "rules",
 }
 NINE = [
     "Argo CD Healthy 3/3 up 0 of 27 Applications out of sync",
@@ -59,6 +60,7 @@ class Cluster:
         self.bodies["queries"] |= dict.fromkeys(
             cronjobs.QUERIES.values(), test_status.NO_SERIES
         )  # nor any CronJob
+        self.bodies["rules"] = {"data": {"groups": []}}
         self.down: set[str] = set()
         self.queries: list[str] = []
 

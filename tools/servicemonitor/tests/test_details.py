@@ -39,7 +39,17 @@ def test_a_namespace_s_details_have_the_same_parts_whatever_it_runs() -> None:
     parts = {tuple(tile["detail"]) for tile in tiles().values()}
     assert parts == {
         (
-            *("alerts", "work", "budgets", "monitors", "links", "cron", "failed", "facts"),
+            *(
+                "alerts",
+                "work",
+                "budgets",
+                "monitors",
+                "links",
+                "cron",
+                "reasons",
+                "failed",
+                "facts",
+            ),
             *("requests", "behind_staging"),
         )
     }
@@ -66,6 +76,13 @@ def test_its_alerts_are_the_ones_its_tile_counts_with_their_runbook() -> None:
             "name": "KubeJobFailed",
             "severity": "warning",
             "summary": "Job failed to complete.",
+            "description": "Job aipostit-prod/aipostit-sync-buffer-29913435 failed to complete."
+            " Removing failed job after investigation should clear this alert on cluster .",
+            "since": "998 h ago",
+            "value": "1",
+            "condition": None,  # tests/test_reasons.py has the rules
+            "left_out": 0,
+            "held": None,
             "href": "http://prometheus.localhost:8090/alerts?search=KubeJobFailed",
             "runbook": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobfailed",
         }

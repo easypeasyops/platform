@@ -422,6 +422,22 @@ def test_the_details_parts_stay_where_they_are_whichever_tile_is_picked(
     assert {name for name, found in seen.items() if found != first} == set()
 
 
+def test_the_condition_that_makes_a_tile_yellow_is_in_sight_when_it_opens(
+    page: Page, cluster: Cluster
+) -> None:
+    """Beside its reason, not under it, where the box had cut it off."""
+    alert = cluster.alerts[0]
+    rule = {"query": "kube_job_failed > 0", "duration": 900, "alerts": [alert]}
+    cluster.bodies["rules"] = {"data": {"groups": [{"rules": [rule]}]}}
+    page.set_viewport_size(WIDTHS["desktop"])
+    page.goto(f"{ORIGIN}/#d-aipostit-prod")
+    box = page.locator(".detail:visible .reasons").bounding_box()
+    condition = page.locator(".detail:visible .reasons pre").first.bounding_box()
+    assert box and condition
+    assert condition["y"] + condition["height"] <= box["y"] + box["height"]
+    assert page.evaluate(PROBLEMS) == []
+
+
 def test_the_profile_s_groups_stay_where_they_are_whichever_tile_is_picked(
     page: Page, cluster: Cluster
 ) -> None:
