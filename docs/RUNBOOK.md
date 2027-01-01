@@ -1960,9 +1960,19 @@ Explore on VictoriaLogs with its namespace's lines (`exported_namespace` or
 `route_namespace` where it has one), from an hour before it fired to half an hour after
 (Argo CD's alerts, which name only an Application: Argo CD's lines naming it);
 **Dashboard**, where the rule has a `dashboard_url` annotation, a path under Grafana's
-address (the front door's: `/d/front-door`; the node alerts: Node Exporter / Nodes);
+address (the front door's: `/d/front-door`; the node alerts: Node Exporter / Nodes), and on
+an SLO alert, the dashboard below;
 **Silence**, a new silence filled in with the group's labels. A resolved message keeps only
 the runbook. They open on the laptop only (`*.localhost:8090`).
+
+**Why an SLO alert fires, and when it will clear:** http://grafana.localhost:8090/d/slo-alert
+(`files/slo-alert-dashboard.json` in `deploy/argocd/platform`). Pick the namespace, the SLO
+and the severity; a Slack link fills them in. An SLO alert has two ways to fire, a graph
+each: a long window (is it big enough?) and a short one (is it still happening?) against one
+limit. It fires when both lines of a graph stay over the limit, with at least 5 bad requests
+in its long window (a ticket also needs the SLO spec's `min_ticket_events`, where set), and
+clears when neither graph meets that. The bar below shows when it was pending and firing. The app's own SLO
+dashboard has the budget and the traffic behind it.
 
 **Test the route end to end** (posts to the real channels: say so there first). An alert sent
 by hand, which resolves itself after its end time:

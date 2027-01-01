@@ -847,6 +847,21 @@ def test_a_firing_message_links_to_the_evidence(
 
 
 @pytest.mark.integration
+def test_an_slo_alert_links_to_why_it_fires(alertmanager_config: Path) -> None:
+    labels = {"namespace": "shortly-prod", "slo": "redirect-latency", "severity": "ticket"}
+    message = _slack(alertmanager_config, _notification("apps", "firing", labels))
+    link = urlsplit(_links(message)["Dashboard"])
+    assert (
+        f"{link.scheme}://{link.netloc}{link.path}" == "http://grafana.localhost:8090/d/slo-alert"
+    )
+    assert parse_qs(link.query) == {
+        **{f"var-{k}": [v] for k, v in labels.items()},
+        "from": [_ms(FIRED - timedelta(hours=6))],
+        "to": ["now"],
+    }
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("who", ["apps", "platform"])
 def test_a_resolved_message_keeps_only_the_runbook(alertmanager_config: Path, who: str) -> None:
     labels = {"namespace": "aipostit-prod", "severity": "page"}

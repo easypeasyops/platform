@@ -570,7 +570,8 @@ alertmanager:
     # fired. Logs: Explore on VictoriaLogs, its namespace (exported_namespace or
     # route_namespace where it has one) from an hour before it fired to half an hour after;
     # an Argo CD alert with only an Application's name, Argo CD's lines naming it. Dashboard:
-    # its dashboard_url annotation (a path), same times. Silence: a new silence, filled in
+    # its dashboard_url annotation (a path), same times; an SLO alert's (an slo label) is
+    # /d/slo-alert, from six hours before it fired until now, to see it clear. Silence: a new silence, filled in
     # with the labels the group shares. Grafana's address is grafana.ini's root_url, below
     # (tests/test_alerting.py checks they agree).
     links-slack.tmpl: |-
@@ -583,7 +584,8 @@ alertmanager:
       {{ $logs := "" }}{{ if $ns }}{{ $logs = printf `{kubernetes.pod_namespace=\"%s\"}` $ns }}{{ else if .Labels.name }}{{ $logs = printf `{kubernetes.pod_namespace=\"argocd\"} \"%s\"` .Labels.name }}{{ end -}}
       {{ with .GeneratorURL }} · <{{ . }}&g0.moment_input={{ urlquery $at }}|Query>{{ end -}}
       {{ with $logs }} · <{{ template "slack.grafana" }}/explore?schemaVersion=1&orgId=1&panes={{ urlquery (printf `{"a":{"datasource":"victorialogs","queries":[{"refId":"A","datasource":{"type":"victoriametrics-logs-datasource","uid":"victorialogs"},"expr":"%s"}],"range":{"from":"%d","to":"%d"}}}` . $from $to) }}|Logs>{{ end -}}
-      {{ with .Annotations.dashboard_url }} · <{{ template "slack.grafana" }}{{ . }}?from={{ $from }}&to={{ $to }}|Dashboard>{{ end -}}
+      {{ if .Annotations.dashboard_url }} · <{{ template "slack.grafana" }}{{ .Annotations.dashboard_url }}?from={{ $from }}&to={{ $to }}|Dashboard>
+      {{- else if .Labels.slo }} · <{{ template "slack.grafana" }}/d/slo-alert?var-namespace={{ urlquery .Labels.namespace }}&var-slo={{ urlquery .Labels.slo }}&var-severity={{ urlquery .Labels.severity }}&from={{ (.StartsAt.Add -21600000000000).UnixMilli }}&to=now|Dashboard>{{ end -}}
       {{ "" }} · <{{ $.ExternalURL }}/#/silences/new?filter={{ urlquery "{" }}{{ range $i, $p := $.CommonLabels.SortedPairs }}{{ if $i }}%2C{{ end }}{{ urlquery $p.Name "=\"" $p.Value "\"" }}{{ end }}{{ urlquery "}" }}|Silence>
       {{- end }}{{ end }}
       {{- end }}

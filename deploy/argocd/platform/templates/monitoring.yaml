@@ -198,6 +198,19 @@ metadata:
 data:
   logs.json: |-
     {{- include "platform.file" (dict "root" $ "name" "files/logs-dashboard.json") | trim | nindent 4 }}
+---
+# Why an SLO alert fires (files/slo-alert-dashboard.json, uid slo-alert): the windows it
+# compares, against their limit. Slack's SLO alerts link to it (docs/RUNBOOK.md, Slack alerts).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: slo-alert-dashboard
+  namespace: argocd
+  labels:
+    grafana_dashboard: "1"
+data:
+  slo-alert.json: |-
+    {{- include "platform.file" (dict "root" $ "name" "files/slo-alert-dashboard.json") | trim | nindent 4 }}
 {{- if .Values.components.grafanaGithub }}
 ---
 # One workflow's runs, read from GitHub (files/ci-dashboard.json, uid ci): how they ended,
