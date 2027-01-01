@@ -441,13 +441,13 @@ alertmanager:
         # tests/test_alerting.py checks they agree). The ops namespaces (<app>-ops) stay out.
         - receiver: apps
           matchers:
-            - 'namespace =~ "(oncall-drill|shortly)-(prod|staging)"'
+            - 'namespace =~ "(oncall-drill|shortly|ztest-20270101-531989012671)-(prod|staging)"'
             - 'severity =~ "page|ticket"'
           group_by: [alertname, namespace]
         - receiver: apps
           matchers:
             - 'alertname =~ "ArgoCD.+"'
-            - 'name =~ "(oncall-drill|shortly)-(prod|staging)"'
+            - 'name =~ "(oncall-drill|shortly|ztest-20270101-531989012671)-(prod|staging)"'
           group_by: [alertname, name]
         # KubeJobFailed (warning) on an app's Job made by hand: to the app's
         # channel too. It fires until the Job is gone. On a CronJob's run it is held back
@@ -457,7 +457,7 @@ alertmanager:
         - receiver: apps
           matchers:
             - 'alertname = "KubeJobFailed"'
-            - 'namespace =~ "(oncall-drill|shortly)-(prod|staging)"'
+            - 'namespace =~ "(oncall-drill|shortly|ztest-20270101-531989012671)-(prod|staging)"'
           group_by: [alertname, namespace]
         - receiver: staging # staging never pages anyone, whatever its severity
           # Any app's staging namespace, <app>-staging (platform plan, Phase 2).
