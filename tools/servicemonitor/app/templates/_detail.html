@@ -22,14 +22,16 @@
 <h4>Why it is {{ colours.get(ns.mark.tone, "not coloured") }} <span class="sub">alerts firing {{ ns.cells.alerts }}</span>{% if ns.mark.tone == "warn" and ns.tone != "warn" %} <span class="sub">· its state stays {{ ns.word }}, so it isn't counted as needing you</span>{% endif %}</h4>
 {% if d.alerts is none %}<p class="none">Alerts unknown: Prometheus has not said which fire.</p>
 {% endif %}{% if d.reasons %}<ul>
-{% for r in d.reasons %}<li>{% if r.alert %}{% set a = r.alert %}<div><b>Alert <a href="{{ a.href }}">{{ a.name }}</a> is firing</b> <span class="note">{% if a.severity %}{{ a.severity }}, {% endif %}since {{ a.since }}</span>{% if a.runbook %} <a href="{{ a.runbook }}">Runbook</a>{% endif %}
-{% if a.description or a.summary %}<p>{{ a.description or a.summary }}</p>{% endif %}</div>
+{% for r in d.reasons %}{% set a = r.alert %}<li><p class="what"><b>{{ r.what }}</b>{% if a %} <span class="note">{% if a.severity %}{{ a.severity }}, {% endif %}since {{ a.since }}</span>{% endif %}{% if r.dashboard %} <a href="{{ r.dashboard }}">Dashboard</a>{% endif %}</p>
+<details id="r-{{ ns.name }}-{{ r.id }}"><summary>Details<span class="sr"> of {{ r.what }}</span></summary>
+<div class="more">{% if a %}<div><p>Alert <a href="{{ a.href }}">{{ a.name }}</a> is firing{% if a.runbook %} · <a href="{{ a.runbook }}">Runbook</a>{% endif %}</p>
+{% if a.description %}<p>{{ a.description }}</p>{% endif %}</div>
 <div>{% if a.condition %}<p>{{ colours.warn | capitalize }} while this is true{% if a.held %} (it fires after {{ a.held }}){% endif %}{% if a.value %}; its value now is <b>{{ a.value }}</b>{% endif %}</p>
 <pre>{{ a.condition }}</pre>
 {% if a.left_out %}<p class="none">The rule can also fire in {{ a.left_out }} other {{ "way" if a.left_out == 1 else "ways" }}, not true now: see the alert in Prometheus.</p>{% endif %}
 {% else %}<p>Yellow while it fires. The rule's condition is unknown{{ ": Prometheus keeps none of the past" if at else "" }}.</p>{% endif %}</div>
-{% else %}<div><b>{{ r.what }}</b>{% if r.now %}<p>{{ r.now }}</p>{% endif %}</div>
-<p>{{ colours[r.tone] | capitalize }} when {{ r.when }}</p>{% endif %}</li>
+{% else %}{% if r.now %}<p>{{ r.now }}</p>{% endif %}
+<p>{{ colours[r.tone] | capitalize }} when {{ r.when }}</p>{% endif %}</div></details></li>
 {% endfor %}</ul>
 {% elif ns.mark.tone == "ok" %}<p class="none">Nothing is wrong: no alert fires here and nothing is near a limit.</p>
 {% else %}<p class="none">Nothing known is wrong, but a source didn't answer or has no data: the Information tab says what is unknown.</p>{% endif %}

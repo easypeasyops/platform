@@ -126,10 +126,13 @@ two tabs, **Alerts & warnings**, which every tile opens on, and **Information**;
 one picked.
 
 Alerts & warnings, with how many there are on its tab, says why the tile is yellow, red or black
-(`_reasons` in `app/pages.py`): each thing wrong, what it
-is now and the condition that gives it that colour. For an alert that is its rule's own PromQL, how long
-it must hold and what it reads now, without the alternatives (`or`) that value rules out (Prometheus's `/api/v1/rules`; while that doesn't answer, the alert is
-listed and its condition is said to be unknown). A yellow tile whose state is still Healthy says so there.
+(`_reasons` in `app/pages.py`): a line for each thing wrong, with a link to the Grafana dashboard that
+shows it where there is one (`_dashboard`): the alert rule's own (`dashboard_url`), the app's SLOs', or the
+component's, pod's, workload's or volume's the alert names. Its **Details** fold has what it is now and the
+condition that gives it that colour, and stays open over a refresh. For an alert that is its rule's own PromQL, how long
+it must hold and what it reads now, without the alternatives (`or`) that value rules out (Prometheus's
+`/api/v1/rules`; while that doesn't answer, the alert is listed and its condition is said to be unknown).
+A yellow tile whose state is still Healthy says so there.
 
 Information starts with its profile (PT-401), three groups of facts: what it is (its app and its environment,
 a row each, from its labels (PT-405); a platform namespace has neither and says so; its age, the image digests its `app` containers run), where it comes from

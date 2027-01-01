@@ -68,7 +68,7 @@ def test_a_namespace_s_details_have_the_same_parts_whatever_it_runs() -> None:
     }
 
 
-def test_its_alerts_are_the_ones_its_tile_counts_with_their_runbook() -> None:
+def test_its_alerts_are_the_ones_its_tile_counts_with_their_runbook(cluster: Cluster) -> None:
     tile = tiles()["aipostit-prod"]
     assert tile["cells"]["alerts"] == "1"
     assert tile["detail"]["alerts"] == [
@@ -83,6 +83,8 @@ def test_its_alerts_are_the_ones_its_tile_counts_with_their_runbook() -> None:
             "condition": None,  # tests/test_reasons.py has the rules
             "left_out": 0,
             "held": None,
+            "id": pages._alert_id(cluster.alerts[0]["labels"]),
+            "dashboard": None,
             "href": "http://prometheus.localhost:8090/alerts?search=KubeJobFailed",
             "runbook": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobfailed",
         }

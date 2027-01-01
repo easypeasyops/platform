@@ -435,17 +435,27 @@ def test_the_details_parts_stay_where_they_are_whichever_tile_is_picked(
     assert {name for name, found in seen.items() if found != first} == set()
 
 
-def test_the_condition_that_makes_a_tile_yellow_is_in_sight_when_it_opens(
-    page: Page, cluster: Cluster
+def test_a_reason_is_a_line_until_its_details_are_opened_and_a_refresh_keeps_them(
+    page: Page, cluster: Cluster, uncached: None
 ) -> None:
-    """Beside its reason, not under it, where the box had cut it off."""
+    """Then its condition is beside it, in sight without scrolling."""
     alert = cluster.alerts[0]
     rule = {"query": "kube_job_failed > 0", "duration": 900, "alerts": [alert]}
     cluster.bodies["rules"] = {"data": {"groups": [{"rules": [rule]}]}}
     page.set_viewport_size(WIDTHS["desktop"])
+    page.clock.install()
     page.goto(f"{ORIGIN}/#d-aipostit-prod")
+    reason = page.locator(".detail:visible .reasons li").first
+    line = reason.bounding_box()
+    assert line and line["height"] < 60
+    expect(reason.locator(".what b")).to_have_text("Job failed to complete.")
+    expect(reason.locator("pre")).to_be_hidden()
+    assert page.evaluate(PROBLEMS) == []
+    reason.locator("summary").click()
+    refreshed(page)
+    expect(reason.locator("pre")).to_be_visible()
     box = page.locator(".detail:visible .reasons").bounding_box()
-    condition = page.locator(".detail:visible .reasons pre").first.bounding_box()
+    condition = reason.locator("pre").bounding_box()
     assert box and condition
     assert condition["y"] + condition["height"] <= box["y"] + box["height"]
     assert page.evaluate(PROBLEMS) == []

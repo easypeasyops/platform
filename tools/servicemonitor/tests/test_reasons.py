@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from app import cronjobs, status
+from app import cronjobs, pages, status
 from tests import test_status
 from tests.test_containers import answer, argocd
 from tests.test_details import tiles
@@ -154,3 +154,41 @@ def test_an_alternative_the_value_rules_out_is_left_out(
 ) -> None:
     text, count = status.condition(promql, value)
     assert (" ".join(text.split()), count) == (kept, left_out)
+
+
+PODS = {"namespace": "a-prod", "pod": "a-1"}
+
+
+@pytest.mark.parametrize(
+    ("name", "labels", "path", "app", "board"),
+    [
+        ("NodeClockSkewDetected", PODS, "/d/nodes", "a", "/d/nodes"),  # the rule's own first
+        ("X", PODS, "https://elsewhere.test", None, "/d/6581e46e4e5c7ba40a07646395ef7b23?"),
+        ("ABurn", {"namespace": "a-prod", "slo": "a-get"}, None, "a", "/d/a-slo?"),
+        ("PrometheusBadConfig", PODS, None, None, "/d/9fa0d141-d019-4ad7-8bc5-42196ee308bd"),
+        ("X", {**PODS, "persistentvolumeclaim": "data"}, None, None, "&var-volume=data"),
+        ("X", {"namespace": "a-prod", "deployment": "web"}, None, None, "&var-workload=web"),
+        # kube-state-metrics' own pod, on the series of a Job: not what failed.
+        ("KubeJobFailed", {**PODS, "container": "kube-state-metrics"}, None, "a", None),
+        ("KubeQuotaExceeded", {"namespace": "a-prod"}, None, "a", None),
+    ],
+)
+def test_an_alert_s_dashboard_is_the_one_that_shows_what_it_is_about(
+    name: str, labels: dict[str, str], path: str | None, app: str | None, board: str | None
+) -> None:
+    found = pages._dashboard({"name": name, "labels": labels, "dashboard_path": path}, app)
+    assert (found is None) if board is None else (found or "").startswith(pages.GRAFANA)
+    assert (board or "") in (found or "")
+
+
+def test_what_is_near_a_limit_links_its_dashboard(healthy: Cluster) -> None:
+    for series, left in zip(healthy.budgets, ("0.08", "0.5", "0.5", "0.5"), strict=True):
+        series["value"][1] = left
+    healthy.bodies["containers"] = json.loads((FIXTURES / "containers.json").read_text())
+    answer(healthy, "restarts", [])
+    answer(healthy, "memory", [argocd(0.95, pod="argocd-redis-0", container="redis")])
+    found = tiles()
+    (budget,) = found["aipostit-prod"]["detail"]["reasons"]
+    assert budget["dashboard"] == f"{pages.GRAFANA}/d/aipostit-slo?var-namespace=aipostit-prod"
+    (memory,) = found["argocd"]["detail"]["reasons"]
+    assert memory["dashboard"].endswith("?var-namespace=argocd&var-pod=argocd-redis-0")

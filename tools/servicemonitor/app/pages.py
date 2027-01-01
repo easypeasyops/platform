@@ -26,7 +26,7 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from app import containers, failed, monitors, places, status
-from app.components import GROUPS
+from app.components import COMPONENTS, GROUPS
 
 # Where a browser reaches the tools: the front door's `tools` listener on the laptop.
 GRAFANA = os.environ.get("GRAFANA_LINK_URL", "http://grafana.localhost:8090")
@@ -406,7 +406,45 @@ def _down_ids(rows: list[dict[str, Any]]) -> set[str]:
     }
 
 
+# kube-prometheus-stack's dashboards for what an alert's labels name: the label, the
+# dashboard's UID and its variable. The first that an alert has is the one.
+LABEL_DASHBOARDS = (
+    ("persistentvolumeclaim", "919b92a8e8041bd567af9edab12c840c", "volume"),
+    ("pod", "6581e46e4e5c7ba40a07646395ef7b23", "pod"),
+    ("deployment", "a164a7f0339f99e89cea5cb47e9be617", "workload"),
+    ("statefulset", "a164a7f0339f99e89cea5cb47e9be617", "workload"),
+    ("daemonset", "a164a7f0339f99e89cea5cb47e9be617", "workload"),
+)
+NAMESPACE_PODS = "85a562078cdf77779eaa1add43ccec1e"
+
+
+def _grafana(uid: str, **variables: str) -> str:
+    return f"{GRAFANA}/d/{uid}?" + urlencode({f"var-{k}": v for k, v in variables.items()})
+
+
+def _dashboard(a: dict[str, Any], app: str | None) -> str | None:
+    """The dashboard that shows what an alert is about: its rule's own (`dashboard_url`),
+    the app's SLOs', its component's (app/components.toml), or the pod's, workload's or
+    volume's it names. None when there is none: a failed Job has no dashboard."""
+    labels = a["labels"]
+    if (a["dashboard_path"] or "").startswith("/d/"):
+        return f"{GRAFANA}{a['dashboard_path']}"
+    if "slo" in labels and app:
+        return _grafana(f"{app}-slo", namespace=labels["namespace"])
+    for component in COMPONENTS:
+        if "dashboard" in component and any(fnmatchcase(a["name"], n) for n in component["alerts"]):
+            return f"{GRAFANA}/d/{component['dashboard']}"
+    for label, uid, variable in LABEL_DASHBOARDS:
+        # On kube-state-metrics' own series `pod` is its pod, not the one the alert is about.
+        if label == "pod" and labels.get("container") == "kube-state-metrics":
+            continue
+        if label in labels and "namespace" in labels:
+            return _grafana(uid, namespace=labels["namespace"], **{variable: labels[label]})
+    return None
+
+
 def _reasons(
+    ns: dict[str, Any],
     rows: list[dict[str, Any]],
     pods: dict[str, int] | None,
     mine: dict[str, Any],
@@ -415,11 +453,17 @@ def _reasons(
 ) -> list[dict[str, Any]]:
     """Why a namespace's tile is yellow, red or black, the worst first: what is wrong `now`,
     and the condition (`when`) that gives it that colour. One for every rule of _tile's mark;
-    an alert is its own condition (`alert`), the rule's."""
+    an alert is its own condition (`alert`), the rule's. `id` is the same while its numbers
+    change, so a refresh keeps its details open."""
     found = []
 
-    def add(tone: str, what: str, when: str, now: str = "") -> None:
-        found.append({"tone": tone, "what": what, "when": when, "now": now})
+    def add(
+        tone: str, what: str, when: str, now: str = "", about: str = "", board: str | None = None
+    ) -> None:
+        key = hashlib.sha256(f"{when}|{about}".encode()).hexdigest()[:12]
+        found.append(
+            {"tone": tone, "what": what, "when": when, "now": now, "id": key, "dashboard": board}
+        )
 
     if pods and pods["none"]:
         add(
@@ -436,9 +480,15 @@ def _reasons(
                     f"{row['name']}: target {t['endpoint']} is {t['health']}",
                     "a scrape target isn't up",
                     t["error"],
+                    about=f"{row['id']} {t['endpoint']}",
                 )
         if row["tone"] == "warn":
-            add("down", f"{row['name']} has no targets", "a monitor finds nothing to scrape")
+            add(
+                "down",
+                f"{row['name']} has no targets",
+                "a monitor finds nothing to scrape",
+                about=row["id"],
+            )
     if pods and pods["short"]:
         add(
             "warn",
@@ -451,24 +501,43 @@ def _reasons(
             f"Container restarts: {mine['restarts']}",
             "a container restarted or was OOM killed in the last hour"
             " (restarts in the 10 minutes after the node boots don't count)",
+            board=_grafana(NAMESPACE_PODS, namespace=ns["name"]),
         )
     for job in detail["cron"] or []:
         if job["state"] == "failed":
-            add("warn", f"CronJob {job['name']} failed", "its latest Job failed", job["failed"])
+            add(
+                "warn",
+                f"CronJob {job['name']} failed",
+                "its latest Job failed",
+                job["failed"],
+                about=job["name"],
+            )
         elif job["tone"] == "warn":
             add(
                 "warn",
                 f"CronJob {job['name']} is {job['state']}",
                 "its last success is older than two of its intervals",
                 f"last success {job['last']}, schedule {job['schedule']}",
+                about=job["name"],
             )
-    found += [{"tone": "warn", "alert": a} for a in detail["alerts"] or []]
+    found += [
+        {
+            "tone": "warn",
+            "alert": a,
+            "what": a["summary"] or a["name"],
+            "id": a["id"],
+            "dashboard": a["dashboard"],
+        }
+        for a in detail["alerts"] or []
+    ]
     for budget in detail["budgets"] or []:
         if budget["near"]:
             add(
                 "warn",
                 f"SLO {budget['name']} has {budget['left']} of its error budget left",
                 f"{round(NEAR * 100)}% or less is left",
+                about=budget["name"],
+                board=ns["app"] and _grafana(f"{ns['app']}-slo", namespace=ns["name"]),
             )
     if memory_near:
         add(
@@ -476,6 +545,11 @@ def _reasons(
             f"Memory at {detail['work']['memory']}% of its limit",
             f"a container uses {round(containers.HIGH * 100)}% of its memory limit or more",
             detail["work"]["closest"],
+            board=_grafana(
+                LABEL_DASHBOARDS[1][1],
+                namespace=ns["name"],
+                pod=detail["work"]["closest"].split("/")[0],
+            ),
         )
     return found
 
@@ -577,7 +651,7 @@ def _tile(
         mark = {"word": "Alert", "tone": "warn"}
     elif tone in ("ok", "unknown") and near:
         mark = {"word": "Near a limit", "tone": "warn"}
-    detail["reasons"] = _reasons(rows, counts, mine, detail, memory_near)
+    detail["reasons"] = _reasons(ns, rows, counts, mine, detail, memory_near)
     return {
         "detail": detail,
         "name": ns["name"],
@@ -606,7 +680,7 @@ def _held(seconds: int) -> str:
     return f"{seconds // 60} min" if seconds >= 120 else f"{seconds} s"
 
 
-def _alert(a: dict[str, Any], now: datetime) -> dict[str, Any]:
+def _alert(a: dict[str, Any], now: datetime, app: str | None = None) -> dict[str, Any]:
     """A firing alert, as a namespace's or a component's details list it."""
     return {
         "name": a["name"],
@@ -619,6 +693,8 @@ def _alert(a: dict[str, Any], now: datetime) -> dict[str, Any]:
         "left_out": a["left_out"],
         "held": a["held_seconds"] and _held(int(a["held_seconds"])),
         "href": PROMETHEUS + a["prometheus_path"],
+        "id": _alert_id(a["labels"]),
+        "dashboard": _dashboard(a, app),
         # A link only if it is a web address: an annotation can hold anything.
         "runbook": a["runbook_url"]
         if (a["runbook_url"] or "").startswith(("https://", "http://"))
@@ -640,7 +716,7 @@ def _detail(
     alerts = None
     if all(row["alerts"] is not None for row in rows):
         about = places.about(_firing(status), name, rows)
-        alerts = about and [_alert(a, now) for a in about]
+        alerts = about and [_alert(a, now, ns["app"]) for a in about]
     budgets = None
     if all(row["slo"] is not None for row in rows):
         found = {
@@ -725,7 +801,7 @@ def _component(
         m for m in component["monitors"] if not any(fnmatchcase(row["id"], m) for row in rows)
     ]
     alerts = firing and [
-        {**_alert(alert, now), "id": _alert_id(alert["labels"])}
+        _alert(alert, now)
         for alert in firing
         if any(fnmatchcase(alert["name"], name) for name in component["alerts"])
     ]

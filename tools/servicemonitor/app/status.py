@@ -196,6 +196,7 @@ def alert(
         "left_out": left_out,  # alternatives of the rule that aren't what fires it now
         "held_seconds": rule and rule["duration"],  # how long it holds before the alert fires
         "runbook_url": annotations.get("runbook_url"),
+        "dashboard_path": annotations.get("dashboard_url"),  # under Grafana's address
         "labels": labels,
         # Under Prometheus's own address: its alerts page, filtered to this alert's rule.
         "prometheus_path": f"/alerts?search={quote(labels['alertname'])}",
