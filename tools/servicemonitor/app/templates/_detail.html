@@ -1,5 +1,5 @@
 {# What a namespace's tile opens (PT-394), in two tabs. Alerts & warnings: why its tile has its
-   colour; a coloured tile opens on it. Information: its profile (PT-401: what it is, where it
+   colour; the one that shows first. Information: its profile (PT-401: what it is, where it
    comes from, its guardrails), then five parts, each always there and in the same place
    whichever namespace is open, so the eye needn't move. One that has nothing says so; one
    whose source didn't answer says unknown. #}
@@ -15,8 +15,8 @@
 {% set colours = {"ok": "green", "warn": "yellow", "down": "red", "fatal": "black"} %}
 {% set wrong = ns.mark.tone in ("warn", "down", "fatal") %}
 <div class="dtabs" role="radiogroup" aria-label="Show">
-<label><input type="radio" name="t-{{ ns.name }}" id="i-{{ ns.name }}" autocomplete="off"{% if not wrong %} checked{% endif %}>Information</label>
-<label><input type="radio" class="to-alerts" name="t-{{ ns.name }}" id="a-{{ ns.name }}" autocomplete="off"{% if wrong %} checked{% endif %}>Alerts &amp; warnings <span class="count{{ " " ~ ns.mark.tone if wrong }}">{{ "?" if d.alerts is none and not d.reasons else d.reasons | length }}</span></label>
+<label><input type="radio" class="to-alerts" name="t-{{ ns.name }}" id="a-{{ ns.name }}" autocomplete="off" checked>Alerts &amp; warnings <span class="count{{ " " ~ ns.mark.tone if wrong }}">{{ "?" if d.alerts is none and not d.reasons else d.reasons | length }}</span></label>
+<label><input type="radio" name="t-{{ ns.name }}" id="i-{{ ns.name }}" autocomplete="off">Information</label>
 </div>
 <div class="reasons">
 <h4>Why it is {{ colours.get(ns.mark.tone, "not coloured") }} <span class="sub">alerts firing {{ ns.cells.alerts }}</span>{% if ns.mark.tone == "warn" and ns.tone != "warn" %} <span class="sub">· its state stays {{ ns.word }}, so it isn't counted as needing you</span>{% endif %}</h4>

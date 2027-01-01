@@ -327,9 +327,9 @@ def test_without_the_page_s_script_a_tile_s_link_still_shows_its_details(
     assert page.locator(".detail:visible").count() == 0
     page.locator('a.tile[href="#d-argocd"]').click()
     expect(page.locator(".detail:visible")).to_have_id("d-argocd")
-    page.locator("#d-argocd label", has_text="Alerts & warnings").click()
-    expect(page.locator("#d-argocd .reasons")).to_be_visible()
-    expect(page.locator("#d-argocd .info")).to_be_hidden()
+    page.locator("#d-argocd label", has_text="Information").click()
+    expect(page.locator("#d-argocd .info")).to_be_visible()
+    expect(page.locator("#d-argocd .reasons")).to_be_hidden()
     context.close()
 
 
@@ -451,9 +451,7 @@ def test_the_condition_that_makes_a_tile_yellow_is_in_sight_when_it_opens(
     assert page.evaluate(PROBLEMS) == []
 
 
-def test_a_coloured_tile_opens_on_its_alerts_and_a_green_one_on_its_information(
-    page: Page, cluster: Cluster
-) -> None:
+def test_every_tile_opens_on_its_alerts_the_first_tab(page: Page, cluster: Cluster) -> None:
     """And what is under the details stays where it is, whichever tab shows."""
     page.set_viewport_size(WIDTHS["desktop"])
     page.goto(ORIGIN)
@@ -462,9 +460,11 @@ def test_a_coloured_tile_opens_on_its_alerts_and_a_green_one_on_its_information(
         tone = re.findall(r"tile (\w+)", tile.get_attribute("class") or "")[0]
         tile.click()
         opened = page.locator(".detail:visible")
-        expect(opened).to_have_id((tile.get_attribute("href") or "")[1:])
+        name = (tile.get_attribute("href") or "")[3:]
+        expect(opened).to_have_id(f"d-{name}")
         alerts, information = tab(page, "Alerts & warnings"), tab(page, "Information")
-        expect(information if tone in ("ok", "unknown") else alerts).to_be_checked()
+        expect(alerts).to_be_checked()
+        expect(opened.locator(".dtabs input").first).to_have_id(f"a-{name}")
         for picked in (information, alerts):
             picked.check()
             expect(opened.locator(".info")).to_be_visible(visible=picked is information)
@@ -485,7 +485,7 @@ def test_a_refresh_keeps_the_details_tab_and_the_keyboard_changes_it(
     alerts, information = tab(page, "Alerts & warnings"), tab(page, "Information")
     expect(alerts).to_be_checked()
     alerts.focus()
-    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowRight")
     expect(information).to_be_checked()
     refreshed(page)
     expect(information).to_be_checked()

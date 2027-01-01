@@ -122,8 +122,8 @@ A namespace's name opens its details under the tiles, on its tile and in the lis
 you (`templates/_detail.html`); a platform component's opens the component's (PT-421, below).
 A prod namespace's say "behind staging" beside its state when it runs another image than its
 app's staging, and nothing when either image is unknown. A namespace's are
-two tabs. A tile with a colour opens on **Alerts & warnings**, any other on **Information**, and a
-refresh keeps the one picked.
+two tabs, **Alerts & warnings**, which every tile opens on, and **Information**; a refresh keeps the
+one picked.
 
 Alerts & warnings, with how many there are on its tab, says why the tile is yellow, red or black
 (`_reasons` in `app/pages.py`): each thing wrong, what it
