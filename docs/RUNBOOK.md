@@ -130,6 +130,21 @@ edited manifest (the API is away for under a minute):
 (where it has a cap already, change its value there).
 How free the node is: `docker exec shortly-control-plane free -m` (`available`).
 
+The Mac can run out of memory while the node has plenty (PT-423). The VM holds about 11 GB of
+the Mac's 16 GB, and when other apps need the rest, macOS appears to compress and swap out the
+VM's own memory; reading it back stalls every pod at once. On 2026-12-31 at 16:15 the display
+came on after an idle spell, and 14 seconds later kube-controller-manager and kube-scheduler
+lost their leases: load went from 0.7 to 77 with 3.6 GB available in the node. Signs:
+
+- On the Mac: `sysctl vm.swapusage` nearly full (7.1 of 8 GB then), and `sysctl
+  kern.memorystatus_vm_pressure_level` above 1.
+- In Prometheus: `sum(rate(node_cpu_seconds_total[2m]))`, every mode added up, falls well below
+  the VM's 7 cores (to 4.2 then, and 1.6 at 01:41 that day), while
+  `rate(node_vmstat_pswpin[2m]) * 4096` stays under 1 MB/s. Swap-in well above that is the
+  VM's own swap, above.
+
+It passes by itself. Quit apps on the Mac (`top -l 1 -o mem -n 15` lists the largest), not pods.
+
 `tests/test_memory_budget.py` (PT-107, PT-121) renders what the platform installs, as the CPU
 budget test does, and fails a PR when the platform's summed memory requests pass what the node
 leaves it with 3 GiB free, or its summed limits pass 120% of the node (14282Mi). The requests
@@ -2487,6 +2502,8 @@ To read one:
    event is its probe.
 3. Earlier restarts: its lines and events in the logs (Logs; Kubernetes events), around
    the steps from 1.
+4. Many pods' probes failing in the same minutes, with no node restart: the whole node
+   stalled, often because the Mac ran out of memory (Node memory, above).
 
 Many restarts at a node restart (deploybot on 2026-12-11: 15 restarts across 5 node
 restarts in 50 minutes) is a pod that needs something slow to come back first: the fix is
