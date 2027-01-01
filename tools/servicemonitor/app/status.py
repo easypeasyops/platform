@@ -43,6 +43,7 @@ import asyncio
 import logging
 import math
 import os
+import re
 import time
 from collections.abc import Awaitable, Callable
 from datetime import datetime
@@ -136,12 +137,64 @@ async def query(promql: str, at: datetime | None) -> Any:
     return await _get("/api/v1/query", **upstream.query(promql, at))
 
 
-def alert(labels: dict[str, str], active_at: str, annotations: dict[str, str]) -> dict[str, Any]:
+def _alternatives(promql: str) -> list[str]:
+    """What a condition joins with `or`, outside any bracket or string."""
+    parts, depth, start = [], 0, 0
+    for token in re.finditer(r'"(?:[^"\\]|\\.)*"|[({\[]|[)}\]]| or ', promql):
+        if token[0] in "({[":
+            depth += 1
+        elif token[0] in ")}]":
+            depth -= 1
+        elif token[0] == " or " and not depth:
+            parts.append(promql[start : token.start()])
+            start = token.end()
+    return [*parts, promql[start:]]
+
+
+def condition(promql: str, value: str | None) -> tuple[str, int]:
+    """An alert rule's PromQL, a line for each part it joins, and how many of its alternatives
+    are left out as not the one that fires. An alternative that starts `series > 0.03 and` has
+    that series' value, so one the alert's `value` doesn't fit isn't it: an SLO's burn rate
+    over a day, when it is the one over three that fires."""
+
+    def fits(part: str) -> bool:
+        first = re.match(r"\(*[\w:]+(?:{[^}]*})? ([<>]=?) ([\d.e+-]+)(?= and |\)*$)", part)
+        if value is None or not first:
+            return True
+        number, limit = float(value), float(first[2])
+        return {
+            ">": number > limit,
+            ">=": number >= limit,
+            "<": number < limit,
+            "<=": number <= limit,
+        }[first[1]]
+
+    parts = _alternatives(promql)
+    kept = [part for part in parts if fits(part)] or parts
+    text = re.sub(r" (and|or|unless) ", r"\n\1 ", " or ".join(kept))
+    return text, len(parts) - len(kept)
+
+
+def alert(
+    labels: dict[str, str],
+    active_at: str,
+    annotations: dict[str, str],
+    value: str | None = None,
+    rule: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """`value` is what its condition reads now and `rule` the one that fires it, as Prometheus
+    has them. None: unknown."""
+    text, left_out = condition(rule["query"], value) if rule else (None, 0)
     return {
         "name": labels["alertname"],
         "severity": labels.get("severity"),
         "active_at": active_at,
         "summary": annotations.get("summary"),
+        "description": annotations.get("description"),
+        "value": value and f"{float(value):.4g}",
+        "condition": text,
+        "left_out": left_out,  # alternatives of the rule that aren't what fires it now
+        "held_seconds": rule and rule["duration"],  # how long it holds before the alert fires
         "runbook_url": annotations.get("runbook_url"),
         "labels": labels,
         # Under Prometheus's own address: its alerts page, filtered to this alert's rule.
@@ -171,10 +224,29 @@ async def _inhibited() -> list[dict[str, str]]:
     ]
 
 
+async def _rules() -> list[dict[str, Any]]:
+    """The alert rules, each with its alerts. None of them while Prometheus doesn't say: an
+    alert is listed without its condition then, never left out."""
+    try:
+        groups = (await _get("/api/v1/rules", type="alert"))["groups"]
+    except httpx.HTTPError as exc:
+        log.warning("Prometheus's rules: %s", str(exc) or type(exc).__name__)
+        return []
+    return [rule for group in groups for rule in group["rules"]]
+
+
 async def _alerts() -> list[dict[str, Any]]:
-    answer, inhibited = await asyncio.gather(_get("/api/v1/alerts"), _inhibited())
+    answer, inhibited, rules = await asyncio.gather(_get("/api/v1/alerts"), _inhibited(), _rules())
+    # By the alert, not the rule's name: several rules can share one.
+    rule_of = {tuple(sorted(a["labels"].items())): r for r in rules for a in r["alerts"]}
     return [
-        alert(a["labels"], a["activeAt"], a["annotations"])
+        alert(
+            a["labels"],
+            a["activeAt"],
+            a["annotations"],
+            a.get("value"),
+            rule_of.get(tuple(sorted(a["labels"].items()))),
+        )
         for a in answer["alerts"]
         if a["state"] == "firing"  # not pending: nobody has been told yet
         and a["labels"]["alertname"] != ALWAYS_FIRING

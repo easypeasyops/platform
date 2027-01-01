@@ -23,7 +23,11 @@ from tests.test_monitors import Cluster
 cluster = test_monitors.cluster  # the recording, behind both APIs, for every test here
 client = TestClient(app)
 NOW = datetime(2026, 11, 16, 22, 4, 40, tzinfo=UTC)  # seconds after the recording
-QUIET: dict[str, Any] = {"/api/v1/alerts": {"alerts": []}, "/api/v1/query": {"result": []}}
+QUIET: dict[str, Any] = {
+    "/api/v1/alerts": {"alerts": []},
+    "/api/v1/rules": {"groups": []},
+    "/api/v1/query": {"result": []},
+}
 
 
 @pytest.fixture(autouse=True)

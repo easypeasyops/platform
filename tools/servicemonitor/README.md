@@ -47,7 +47,7 @@ cluster has none, and the link isn't shown.
 `/api/status` (`app/status.py`) adds, for each of those monitors, the alerts firing on it
 and the error budget its SLOs have left (the series the platform's SLO dashboard shows),
 and the summary line: monitors, targets up and down, alerts firing, lowest budget, and
-each namespace's replicas and containers. It reads Prometheus (`/api/v1/alerts`, nine queries), and Alertmanager's
+each namespace's replicas and containers. It reads Prometheus (`/api/v1/alerts`, `/api/v1/rules`, nine queries), and Alertmanager's
 `/api/v2/alerts` for which of those alerts it is inhibiting (PT-372). Left out everywhere: Watchdog,
 alerts with severity `none` (helpers, never sent) and the inhibited ones (held back because
 of another alert). A silenced alert is still listed. While Alertmanager doesn't answer, the
@@ -122,7 +122,11 @@ A namespace's name opens its details under the tiles, on its tile and in the lis
 you (`templates/_detail.html`); a platform component's opens the component's (PT-421, below).
 A prod namespace's say "behind staging" beside its state when it runs another image than its
 app's staging, and nothing when either image is unknown. A namespace's open
-with its profile (PT-401), three groups of facts: what it is (its app and its environment,
+with why its tile is yellow, red or black (`_reasons` in `app/pages.py`): each thing wrong, what it
+is now and the condition that gives it that colour. For an alert that is its rule's own PromQL, how long
+it must hold and what it reads now, without the alternatives (`or`) that value rules out (Prometheus's `/api/v1/rules`; while that doesn't answer, the alert is
+listed and its condition is said to be unknown). A yellow tile whose state is still Healthy says so there.
+Then its profile (PT-401), three groups of facts: what it is (its app and its environment,
 a row each, from its labels (PT-405); a platform namespace has neither and says so; its age, the image digests its `app` containers run), where it comes from
 (the Argo CD projects and Applications that deploy into it, whether each is Synced and
 Healthy, and the source), and its guardrails (the pod security level it enforces, how many
@@ -165,7 +169,7 @@ targets APIs have no past. What it can't show:
   goes to the monitor that scrapes the same endpoint today; a monitor with no target then is
   Down only if it already existed and has one today, else Unknown;
 - which problems began together (`app/groups.py`): every item is on its own line;
-- an alert's summary and runbook link, and a target's error;
+- an alert's summary, condition and runbook link, and a target's error;
 - which alerts Alertmanager was inhibiting: they are listed, as in the last 24 hours' alerts;
 - what changed before a problem; its links open the pages as they are now;
 - a time Prometheus has no data for (asleep, or older than it keeps): Unknown, never Healthy.

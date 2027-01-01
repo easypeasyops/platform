@@ -406,7 +406,83 @@ def _down_ids(rows: list[dict[str, Any]]) -> set[str]:
     }
 
 
-def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]) -> dict[str, Any]:
+def _reasons(
+    rows: list[dict[str, Any]],
+    pods: dict[str, int] | None,
+    mine: dict[str, Any],
+    detail: dict[str, Any],
+    memory_near: bool,
+) -> list[dict[str, Any]]:
+    """Why a namespace's tile is yellow, red or black, the worst first: what is wrong `now`,
+    and the condition (`when`) that gives it that colour. One for every rule of _tile's mark;
+    an alert is its own condition (`alert`), the rule's."""
+    found = []
+
+    def add(tone: str, what: str, when: str, now: str = "") -> None:
+        found.append({"tone": tone, "what": what, "when": when, "now": now})
+
+    if pods and pods["none"]:
+        add(
+            "fatal",
+            f"{_count(pods['none'], 'workload')} with no pod ready",
+            "a workload that should run has no pod ready",
+            f"{pods['ready']} of {pods['desired']} pods ready here",
+        )
+    for row in rows:
+        for t in row["targets"]:
+            if t["health"] != "up":
+                add(
+                    "down",
+                    f"{row['name']}: target {t['endpoint']} is {t['health']}",
+                    "a scrape target isn't up",
+                    t["error"],
+                )
+        if row["tone"] == "warn":
+            add("down", f"{row['name']} has no targets", "a monitor finds nothing to scrape")
+    if pods and pods["short"]:
+        add(
+            "warn",
+            f"{pods['ready']} of {pods['desired']} pods ready",
+            "a workload has been short of pods for the whole last minute",
+        )
+    if mine["alerting"]:
+        add(
+            "warn",
+            f"Container restarts: {mine['restarts']}",
+            "a container restarted or was OOM killed in the last hour"
+            " (restarts in the 10 minutes after the node boots don't count)",
+        )
+    for job in detail["cron"] or []:
+        if job["state"] == "failed":
+            add("warn", f"CronJob {job['name']} failed", "its latest Job failed", job["failed"])
+        elif job["tone"] == "warn":
+            add(
+                "warn",
+                f"CronJob {job['name']} is {job['state']}",
+                "its last success is older than two of its intervals",
+                f"last success {job['last']}, schedule {job['schedule']}",
+            )
+    found += [{"tone": "warn", "alert": a} for a in detail["alerts"] or []]
+    for budget in detail["budgets"] or []:
+        if budget["near"]:
+            add(
+                "warn",
+                f"SLO {budget['name']} has {budget['left']} of its error budget left",
+                f"{round(NEAR * 100)}% or less is left",
+            )
+    if memory_near:
+        add(
+            "warn",
+            f"Memory at {detail['work']['memory']}% of its limit",
+            f"a container uses {round(containers.HIGH * 100)}% of its memory limit or more",
+            detail["work"]["closest"],
+        )
+    return found
+
+
+def _tile(
+    ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any], now: datetime
+) -> dict[str, Any]:
     """A namespace on the Overview: its tile, marked by its worst monitor and its pods, and
     a square for each of its targets. What the page doesn't know is unknown, never healthy."""
     targets_known = all(row["tone"] != "unknown" for row in rows)
@@ -481,7 +557,7 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
     if counts and (counts["none"] or counts["short"]):
         problem_ids.add(_problem_id("replicas", ns["name"]))
     monitors = f"/monitors?q={quote(ns['name'])}"
-    detail = _detail(ns, rows, status, monitors)
+    detail = _detail(ns, rows, status, monitors, now)
     detail["cron"] = cron["rows"]
     detail["work"] = {
         "pods": cells["pods"],  # ready of desired
@@ -492,9 +568,8 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
     # and yellow also for what isn't the namespace's state: an alert that is only in it, and a
     # budget or memory near its limit. Its word is hovered or read aloud.
     used = ((status["containers"] or {}).get("namespaces", {}).get(ns["name"]) or {}).get("memory")
-    near = any(b["near"] for b in detail["budgets"] or []) or (
-        used and used["used"] >= containers.HIGH
-    )
+    memory_near = bool(used and used["used"] >= containers.HIGH)
+    near = memory_near or any(b["near"] for b in detail["budgets"] or [])
     mark = {"word": word, "tone": tone}
     if counts and counts["none"]:
         mark = {"word": "Down, no pod ready", "tone": "fatal"}
@@ -502,6 +577,7 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
         mark = {"word": "Alert", "tone": "warn"}
     elif tone in ("ok", "unknown") and near:
         mark = {"word": "Near a limit", "tone": "warn"}
+    detail["reasons"] = _reasons(rows, counts, mine, detail, memory_near)
     return {
         "detail": detail,
         "name": ns["name"],
@@ -526,12 +602,22 @@ def _tile(ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any]
     }
 
 
-def _alert(a: dict[str, Any]) -> dict[str, Any]:
+def _held(seconds: int) -> str:
+    return f"{seconds // 60} min" if seconds >= 120 else f"{seconds} s"
+
+
+def _alert(a: dict[str, Any], now: datetime) -> dict[str, Any]:
     """A firing alert, as a namespace's or a component's details list it."""
     return {
         "name": a["name"],
         "severity": a["severity"],
         "summary": a["summary"],
+        "description": a["description"],
+        "since": _ago(a["active_at"], now),
+        "value": a["value"],
+        "condition": a["condition"],
+        "left_out": a["left_out"],
+        "held": a["held_seconds"] and _held(int(a["held_seconds"])),
         "href": PROMETHEUS + a["prometheus_path"],
         # A link only if it is a web address: an annotation can hold anything.
         "runbook": a["runbook_url"]
@@ -541,7 +627,11 @@ def _alert(a: dict[str, Any]) -> dict[str, Any]:
 
 
 def _detail(
-    ns: dict[str, Any], rows: list[dict[str, Any]], status: dict[str, Any], monitors: str
+    ns: dict[str, Any],
+    rows: list[dict[str, Any]],
+    status: dict[str, Any],
+    monitors: str,
+    now: datetime,
 ) -> dict[str, Any]:
     """What a namespace's tile opens on the Overview (PT-394): its alerts, its containers'
     memory, each of its SLOs' budget, its monitors and its links. None: unknown; an empty
@@ -550,7 +640,7 @@ def _detail(
     alerts = None
     if all(row["alerts"] is not None for row in rows):
         about = places.about(_firing(status), name, rows)
-        alerts = about and [_alert(a) for a in about]
+        alerts = about and [_alert(a, now) for a in about]
     budgets = None
     if all(row["slo"] is not None for row in rows):
         found = {
@@ -623,7 +713,10 @@ def _square(row: dict[str, Any], target: dict[str, Any], href: str) -> dict[str,
 
 
 def _component(
-    component: dict[str, Any], rows: list[dict[str, Any]], firing: list[dict[str, Any]] | None
+    component: dict[str, Any],
+    rows: list[dict[str, Any]],
+    firing: list[dict[str, Any]] | None,
+    now: datetime,
 ) -> dict[str, Any]:
     """A platform component (app/components.py), as its details show it (PT-421): its monitors'
     rows by their Kind/namespace/name, the firing alerts with one of its names, its signal."""
@@ -632,7 +725,7 @@ def _component(
         m for m in component["monitors"] if not any(fnmatchcase(row["id"], m) for row in rows)
     ]
     alerts = firing and [
-        {**_alert(alert), "id": _alert_id(alert["labels"])}
+        {**_alert(alert, now), "id": _alert_id(alert["labels"])}
         for alert in firing
         if any(fnmatchcase(alert["name"], name) for name in component["alerts"])
     ]
@@ -803,7 +896,7 @@ def overview(
     namespaces = _namespaces(model, status, now, placed=True)
     every = [row for _, rows in _namespaces(model, status, now) for row in rows]
     firing = _firing(status)
-    tiles = [_tile(ns, rows, status) for ns, rows in namespaces]
+    tiles = [_tile(ns, rows, status, now) for ns, rows in namespaces]
     if past:  # Prometheus keeps no scrape's duration: unknown, not 0 ms
         for tile in tiles:
             for monitor in tile["detail"]["monitors"]:
@@ -819,7 +912,7 @@ def overview(
             now,
         )
         tile["detail"]["behind_staging"] = _behind_staging(ns["name"], labels or {}, profiles)
-    lines = [_component(c, every, firing) for c in components]
+    lines = [_component(c, every, firing, now) for c in components]
     group = group if group in GROUP_BY else ""
     at = now.isoformat() if past else None
     named = _named(tiles)
@@ -1271,8 +1364,8 @@ def verdict(
     every = [row for _, rows in _namespaces(model, status, now) for row in rows]
     firing = _firing(status)
     return _verdict(
-        [_tile(ns, rows, status) for ns, rows in namespaces],
-        [_component(c, every, firing) for c in components],
+        [_tile(ns, rows, status, now) for ns, rows in namespaces],
+        [_component(c, every, firing, now) for c in components],
     )
 
 

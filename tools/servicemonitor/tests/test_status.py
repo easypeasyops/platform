@@ -28,6 +28,7 @@ PATHS = {
     "/apis/monitoring.coreos.com/v1/probes": "probes",
     "/api/v1/targets": "targets",
     "/api/v1/alerts": "alerts",
+    "/api/v1/rules": "rules",
     "/api/v1/query": "slo_budget",
     "/api/v1/query_range": "history",  # one recording per query: tests/test_history.py
     "/api/v2/alerts": "alertmanager",  # no recording: it has nothing unless a test says
@@ -70,8 +71,9 @@ class Cluster:
         self.bodies: dict[str, Any] = {
             name: json.loads((FIXTURES / f"{name}.json").read_text())
             for name in [*PATHS.values(), "replicas"]
-            if name != "alertmanager"
+            if name not in ("alertmanager", "rules")
         }
+        self.bodies["rules"] = {"data": {"groups": []}}  # tests/test_reasons.py has some
         self.bodies["alertmanager"] = []
         deploys = json.loads((FIXTURES / "deploys.json").read_text())  # tests/test_history.py
         self.bodies["history"]["deploys"] = deploys
@@ -252,6 +254,12 @@ def test_an_alert_has_what_a_link_to_it_needs() -> None:
         "severity": "warning",
         "active_at": "2026-11-16T21:35:28.689173717Z",
         "summary": "Job failed to complete.",
+        "description": "Job aipostit-prod/aipostit-sync-buffer-29913435 failed to complete."
+        " Removing failed job after investigation should clear this alert on cluster .",
+        "value": "1",
+        "condition": None,  # the recording has no rules
+        "left_out": 0,
+        "held_seconds": None,
         "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobfailed",
         "prometheus_path": "/alerts?search=KubeJobFailed",
         "match": "namespace",
@@ -514,7 +522,7 @@ def test_the_queries_are_cached(cluster: Cluster) -> None:
     read()
     read()
     paths = [r.url.path for r in cluster.requests]
-    assert len(paths) == 23
+    assert len(paths) == 24
     queries = [r.url.params["query"] for r in cluster.requests if r.url.path == "/api/v1/query"]
     assert sorted(queries) == sorted(  # each once; read at once, so in no set order
         [
