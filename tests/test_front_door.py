@@ -269,7 +269,12 @@ def test_the_dashboard_ships_with_monitoring_and_the_runbook_links_it() -> None:
         ]
 
     shipped = {c["metadata"]["name"]: c for c in dashboards()}
-    assert set(shipped) == {"front-door-dashboard", "request-trace-dashboard", "logs-dashboard"}
+    assert set(shipped) == {
+        "front-door-dashboard",
+        "request-trace-dashboard",
+        "logs-dashboard",
+        "slo-alert-dashboard",
+    }
     values = yaml.safe_load((ROOT / "deploy/kind/monitoring-values.yaml").read_text())
     for name, config_map in shipped.items():
         (text,) = config_map["data"].values()

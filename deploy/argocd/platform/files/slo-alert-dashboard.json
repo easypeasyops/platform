@@ -1,0 +1,695 @@
+{
+  "uid": "slo-alert",
+  "title": "Why an SLO alert fires",
+  "tags": [
+    "platform",
+    "slo"
+  ],
+  "timezone": "browser",
+  "description": "One SLO burn-rate alert: the windows it compares, their limit, and when it was pending or firing. Slack and servicemonitor link here (docs/RUNBOOK.md, Slack alerts).",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus",
+        "label": "Data source",
+        "current": {}
+      },
+      {
+        "name": "namespace",
+        "type": "query",
+        "label": "Namespace",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(slo:sli_error:ratio_rate5m, namespace)",
+          "refId": "ns"
+        },
+        "definition": "label_values(slo:sli_error:ratio_rate5m, namespace)",
+        "refresh": 2,
+        "sort": 1,
+        "current": {}
+      },
+      {
+        "name": "slo",
+        "type": "query",
+        "label": "SLO",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(slo:sli_error:ratio_rate5m{namespace=\"$namespace\"}, slo)",
+          "refId": "slo"
+        },
+        "definition": "label_values(slo:sli_error:ratio_rate5m{namespace=\"$namespace\"}, slo)",
+        "refresh": 2,
+        "sort": 1,
+        "current": {}
+      },
+      {
+        "name": "severity",
+        "type": "custom",
+        "label": "Severity",
+        "query": "page,ticket",
+        "current": {
+          "text": "page",
+          "value": "page",
+          "selected": true
+        },
+        "options": [
+          {
+            "text": "page",
+            "value": "page",
+            "selected": true
+          },
+          {
+            "text": "ticket",
+            "value": "ticket",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "title": "Runbook",
+      "type": "link",
+      "icon": "doc",
+      "targetBlank": true,
+      "url": "docs/RUNBOOK.md#slack-alerts"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Fires** when both lines of either graph are over the red limit for 2 minutes (page) or 15 minutes (ticket), with at least 5 bad requests in the long window (and a minimum of all requests, if the app's SLO spec sets one).  \n**Clears** at once when neither graph has both lines over its limit: usually the short window drops first."
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Now, as a share of the limit",
+      "description": "Each window's share of bad requests against its limit: over 100% is over the limit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "label_replace(slo:sli_error:ratio_rate1h{namespace=\"$namespace\", slo=\"$slo\"} / on (slo) group_left () (14.4 * (1 - slo:objective:ratio{slo=\"$slo\"})), \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "1h",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "label_replace(slo:sli_error:ratio_rate5m{namespace=\"$namespace\", slo=\"$slo\"} / on (slo) group_left () (14.4 * (1 - slo:objective:ratio{slo=\"$slo\"})), \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "5m",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "C",
+          "expr": "label_replace(slo:sli_error:ratio_rate6h{namespace=\"$namespace\", slo=\"$slo\"} / on (slo) group_left () (6 * (1 - slo:objective:ratio{slo=\"$slo\"})), \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "6h",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "D",
+          "expr": "label_replace(slo:sli_error:ratio_rate30m{namespace=\"$namespace\", slo=\"$slo\"} / on (slo) group_left () (6 * (1 - slo:objective:ratio{slo=\"$slo\"})), \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "30m",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "E",
+          "expr": "label_replace(slo:sli_error:ratio_rate1d{namespace=\"$namespace\", slo=\"$slo\"} / on (slo) group_left () (3 * (1 - slo:objective:ratio{slo=\"$slo\"})), \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "1d",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "F",
+          "expr": "label_replace(slo:sli_error:ratio_rate2h{namespace=\"$namespace\", slo=\"$slo\"} / on (slo) group_left () (3 * (1 - slo:objective:ratio{slo=\"$slo\"})), \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "2h",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "G",
+          "expr": "label_replace(slo:sli_error:ratio_rate3d{namespace=\"$namespace\", slo=\"$slo\"} / on (slo) group_left () (1 * (1 - slo:objective:ratio{slo=\"$slo\"})), \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "3d",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "H",
+          "expr": "label_replace(slo:sli_error:ratio_rate6h{namespace=\"$namespace\", slo=\"$slo\"} / on (slo) group_left () (1 * (1 - slo:objective:ratio{slo=\"$slo\"})), \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "6h",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Requests in the long windows",
+      "description": "How many requests the long windows hold, and how many of them were bad.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "label_replace(slo:sli_error:ratio_rate1h{namespace=\"$namespace\", slo=\"$slo\"} * slo:sli_events:increase1h{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "bad, 1h",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "label_replace(slo:sli_events:increase1h{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "all, 1h",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "C",
+          "expr": "label_replace(slo:sli_error:ratio_rate6h{namespace=\"$namespace\", slo=\"$slo\"} * slo:sli_events:increase6h{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "bad, 6h",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "D",
+          "expr": "label_replace(slo:sli_events:increase6h{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "all, 6h",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "E",
+          "expr": "label_replace(slo:sli_error:ratio_rate1d{namespace=\"$namespace\", slo=\"$slo\"} * slo:sli_events:increase1d{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "bad, 1d",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "F",
+          "expr": "label_replace(slo:sli_events:increase1d{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "all, 1d",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "G",
+          "expr": "label_replace(slo:sli_error:ratio_rate3d{namespace=\"$namespace\", slo=\"$slo\"} * slo:sli_events:increase3d{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "bad, 3d",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "H",
+          "expr": "label_replace(slo:sli_events:increase3d{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "all, 3d",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "First way to fire: both lines over the limit",
+      "description": "The share of bad requests over a long and a short window, and the limit for both. The alert can fire while both lines are over the limit, and this way of firing ends when either is not. A gap: Prometheus recorded nothing (the laptop slept). The scale is logarithmic above 0.1%.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "label_replace(slo:sli_error:ratio_rate1h{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "1h: is it big enough?"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "label_replace(slo:sli_error:ratio_rate5m{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "5m: is it still happening?"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "C",
+          "expr": "label_replace(14.4 * (1 - slo:objective:ratio{slo=\"$slo\"}), \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "limit"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "D",
+          "expr": "label_replace(slo:sli_error:ratio_rate1d{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "1d: is it big enough?"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "E",
+          "expr": "label_replace(slo:sli_error:ratio_rate2h{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "2h: is it still happening?"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "F",
+          "expr": "label_replace(3 * (1 - slo:objective:ratio{slo=\"$slo\"}), \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "limit"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "scaleDistribution": {
+              "type": "symlog",
+              "log": 10,
+              "linearThreshold": 0.001
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "limit"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Second way to fire: both lines over the limit",
+      "description": "The share of bad requests over a long and a short window, and the limit for both. The alert can fire while both lines are over the limit, and this way of firing ends when either is not. A gap: Prometheus recorded nothing (the laptop slept). The scale is logarithmic above 0.1%.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "label_replace(slo:sli_error:ratio_rate6h{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "6h: is it big enough?"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "label_replace(slo:sli_error:ratio_rate30m{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "30m: is it still happening?"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "C",
+          "expr": "label_replace(6 * (1 - slo:objective:ratio{slo=\"$slo\"}), \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "limit"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "D",
+          "expr": "label_replace(slo:sli_error:ratio_rate3d{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "3d: is it big enough?"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "E",
+          "expr": "label_replace(slo:sli_error:ratio_rate6h{namespace=\"$namespace\", slo=\"$slo\"}, \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "6h: is it still happening?"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "F",
+          "expr": "label_replace(1 * (1 - slo:objective:ratio{slo=\"$slo\"}), \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "limit"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "scaleDistribution": {
+              "type": "symlog",
+              "log": 10,
+              "linearThreshold": 0.001
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "limit"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "state-timeline",
+      "title": "The alert",
+      "description": "Pending: the condition holds, but not for long enough yet. A gap: nothing was recorded.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "2 * max(ALERTS{namespace=\"$namespace\", slo=\"$slo\", severity=\"$severity\", alertstate=\"firing\"}) or max(ALERTS{namespace=\"$namespace\", slo=\"$slo\", severity=\"$severity\", alertstate=\"pending\"}) or 0 * max(slo:sli_error:ratio_rate5m{namespace=\"$namespace\", slo=\"$slo\"})",
+          "legendFormat": "alert"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "spanNulls": false
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Not firing",
+                  "color": "green"
+                },
+                "1": {
+                  "text": "Pending",
+                  "color": "yellow"
+                },
+                "2": {
+                  "text": "Firing",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "legend": {
+          "showLegend": false
+        }
+      }
+    }
+  ]
+}
