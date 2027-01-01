@@ -6,7 +6,7 @@
     "slo"
   ],
   "timezone": "browser",
-  "description": "One SLO burn-rate alert: the windows it compares, their limit, and when it was pending or firing. Slack and servicemonitor link here (docs/RUNBOOK.md, Slack alerts).",
+  "description": "One SLO burn-rate alert: the windows it compares, their limit, and when it was pending or firing. Slack links here (docs/RUNBOOK.md, Slack alerts).",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
@@ -105,7 +105,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Fires** when both lines of either graph are over the red limit for 2 minutes (page) or 15 minutes (ticket), with at least 5 bad requests in the long window (and a minimum of all requests, if the app's SLO spec sets one).  \n**Clears** at once when neither graph has both lines over its limit: usually the short window drops first."
+        "content": "**Fires** when both lines of either graph are over the red limit for 2 minutes (page) or 15 minutes (ticket), with at least 5 bad requests in that graph's long window (a ticket also needs a minimum of all requests, if the app's SLO spec sets one).  \n**Clears** at once when neither graph meets all of that: usually the short window drops first."
       }
     },
     {
@@ -368,7 +368,7 @@
       "id": 4,
       "type": "timeseries",
       "title": "First way to fire: both lines over the limit",
-      "description": "The share of bad requests over a long and a short window, and the limit for both. The alert can fire while both lines are over the limit, and this way of firing ends when either is not. A gap: Prometheus recorded nothing (the laptop slept). The scale is logarithmic above 0.1%.",
+      "description": "The share of bad requests over a long and a short window, and the limit for both. The alert can fire while both lines are over the limit, and this way of firing ends when either is not. A gap: no requests in the window, or Prometheus recorded nothing (the laptop slept). The scale is logarithmic above 0.1%.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -500,7 +500,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "Second way to fire: both lines over the limit",
-      "description": "The share of bad requests over a long and a short window, and the limit for both. The alert can fire while both lines are over the limit, and this way of firing ends when either is not. A gap: Prometheus recorded nothing (the laptop slept). The scale is logarithmic above 0.1%.",
+      "description": "The share of bad requests over a long and a short window, and the limit for both. The alert can fire while both lines are over the limit, and this way of firing ends when either is not. A gap: no requests in the window, or Prometheus recorded nothing (the laptop slept). The scale is logarithmic above 0.1%.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -650,7 +650,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "2 * max(ALERTS{namespace=\"$namespace\", slo=\"$slo\", severity=\"$severity\", alertstate=\"firing\"}) or max(ALERTS{namespace=\"$namespace\", slo=\"$slo\", severity=\"$severity\", alertstate=\"pending\"}) or 0 * max(slo:sli_error:ratio_rate5m{namespace=\"$namespace\", slo=\"$slo\"})",
+          "expr": "2 * max(ALERTS{namespace=\"$namespace\", slo=\"$slo\", severity=\"$severity\", alertstate=\"firing\"}) or max(ALERTS{namespace=\"$namespace\", slo=\"$slo\", severity=\"$severity\", alertstate=\"pending\"}) or 0 * max(slo:sli_events:increase1h{namespace=\"$namespace\", slo=\"$slo\"})",
           "legendFormat": "alert"
         }
       ],

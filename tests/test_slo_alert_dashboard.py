@@ -79,6 +79,12 @@ def test_the_long_windows_requests_are_counted() -> None:
         )
 
 
+def test_an_idle_app_s_alert_reads_not_firing() -> None:
+    """Without requests an error ratio is NaN; a count of requests is 0."""
+    (expr,) = _exprs("The alert")
+    assert expr.endswith(f" or 0 * max(slo:sli_events:increase1h{SELECTOR})")
+
+
 def test_it_reads_only_series_the_generator_records() -> None:
     spec: dict[str, Any] = {
         "window": "30d",

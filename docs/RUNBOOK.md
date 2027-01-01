@@ -1969,8 +1969,9 @@ the runbook. They open on the laptop only (`*.localhost:8090`).
 (`files/slo-alert-dashboard.json` in `deploy/argocd/platform`). Pick the namespace, the SLO
 and the severity; a Slack link fills them in. An SLO alert has two ways to fire, a graph
 each: a long window (is it big enough?) and a short one (is it still happening?) against one
-limit. It fires when both lines of a graph stay over the limit, and clears when neither graph
-has both over. The bar below shows when it was pending and firing. The app's own SLO
+limit. It fires when both lines of a graph stay over the limit, with at least 5 bad requests
+in its long window (a ticket also needs the SLO spec's `min_ticket_events`, where set), and
+clears when neither graph meets that. The bar below shows when it was pending and firing. The app's own SLO
 dashboard has the budget and the traffic behind it.
 
 **Test the route end to end** (posts to the real channels: say so there first). An alert sent
