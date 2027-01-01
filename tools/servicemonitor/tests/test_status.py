@@ -260,6 +260,7 @@ def test_an_alert_has_what_a_link_to_it_needs() -> None:
         "condition": None,  # the recording has no rules
         "left_out": 0,
         "held_seconds": None,
+        "dashboard_path": None,
         "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobfailed",
         "prometheus_path": "/alerts?search=KubeJobFailed",
         "match": "namespace",
