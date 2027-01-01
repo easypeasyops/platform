@@ -31,7 +31,7 @@ def rule(alert: dict[str, Any], query: str = QUERY) -> dict[str, Any]:
 def box(text: str, namespace: str) -> str:
     """The reasons' box of a namespace's details, as text."""
     return text_of(
-        rows(text)[namespace].split('<div class="reasons">')[1].split('<div class="profile">')[0]
+        rows(text)[namespace].split('<div class="reasons">')[1].split('<div class="info">')[0]
     )
 
 
@@ -47,7 +47,7 @@ def test_a_yellow_tile_for_an_alert_says_the_rule_s_condition_and_its_value(
     text = page()
     assert mark(text, "aipostit-prod") == ("warn", "Alert")
     said = box(text, "aipostit-prod")
-    assert said.startswith("Why it is yellow its state stays Healthy")
+    assert said.startswith("Why it is yellow alerts firing 1 · its state stays Healthy")
     assert "Alert KubeJobFailed is firing" in said
     assert "Job aipostit-prod/aipostit-sync-buffer-29913435 failed to complete." in said
     assert "Yellow while this is true (it fires after 15 min); its value now is 1" in said
@@ -87,7 +87,7 @@ def test_a_target_that_is_down_is_red_with_its_error(healthy: Cluster) -> None:
     target = next(t for t in healthy.targets if t["labels"]["job"] == "aipostit")
     target |= {"health": "down", "lastError": "connection refused"}
     said = box(page(), "aipostit-prod")
-    assert said.startswith("Why it is red aipostit: target ")
+    assert said.startswith("Why it is red alerts firing 0 aipostit: target ")
     assert "is down connection refused Red when a scrape target isn't up" in said
 
 
@@ -121,7 +121,7 @@ def test_every_coloured_tile_has_a_reason_and_a_green_one_says_nothing_is_wrong(
         wrong = tile["mark"]["tone"] in ("warn", "down", "fatal")
         assert bool(tile["detail"]["reasons"]) == wrong, name
         if tile["mark"]["tone"] == "ok":
-            assert box(text, name).startswith("Why it is green Nothing is wrong")
+            assert box(text, name).startswith("Why it is green alerts firing 0 Nothing is wrong")
 
 
 def test_a_short_workload_and_one_with_no_pod_say_so(cluster: Cluster) -> None:

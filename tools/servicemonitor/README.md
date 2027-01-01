@@ -121,19 +121,24 @@ any other value is the one list. A box has a pill for the worst state in it, exc
 A namespace's name opens its details under the tiles, on its tile and in the list of what needs
 you (`templates/_detail.html`); a platform component's opens the component's (PT-421, below).
 A prod namespace's say "behind staging" beside its state when it runs another image than its
-app's staging, and nothing when either image is unknown. A namespace's open
-with why its tile is yellow, red or black (`_reasons` in `app/pages.py`): each thing wrong, what it
+app's staging, and nothing when either image is unknown. A namespace's are
+two tabs, **Alerts & warnings**, which every tile opens on, and **Information**; a refresh keeps the
+one picked.
+
+Alerts & warnings, with how many there are on its tab, says why the tile is yellow, red or black
+(`_reasons` in `app/pages.py`): each thing wrong, what it
 is now and the condition that gives it that colour. For an alert that is its rule's own PromQL, how long
 it must hold and what it reads now, without the alternatives (`or`) that value rules out (Prometheus's `/api/v1/rules`; while that doesn't answer, the alert is
 listed and its condition is said to be unknown). A yellow tile whose state is still Healthy says so there.
-Then its profile (PT-401), three groups of facts: what it is (its app and its environment,
+
+Information starts with its profile (PT-401), three groups of facts: what it is (its app and its environment,
 a row each, from its labels (PT-405); a platform namespace has neither and says so; its age, the image digests its `app` containers run), where it comes from
 (the Argo CD projects and Applications that deploy into it, whether each is Synced and
 Healthy, and the source), and its guardrails (the pod security level it enforces, how many
-NetworkPolicies it has, how many pods its disruption budget lets go down). Then six parts
+NetworkPolicies it has, how many pods its disruption budget lets go down). Then five parts
 that are always there, in the same place and of the same size whichever tile is picked (one
 with more to say scrolls inside itself), so the eye needn't
-move: the alerts firing, each with its summary and runbook; the workload (pods and
+move: the workload (pods and
 how far they scale, restarts, memory, CPU used beside what is requested, the database's
 connections and lag); each SLO's budget left, its objective beside it; its requests (a
 minute now, a line of the last 24 hours, how fast half and 99% were answered in the last

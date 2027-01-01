@@ -18,7 +18,7 @@ from typing import Literal
 
 import pytest
 from fastapi.testclient import TestClient
-from playwright.sync_api import Browser, Page, Route, ViewportSize, expect, sync_playwright
+from playwright.sync_api import Browser, Locator, Page, Route, ViewportSize, expect, sync_playwright
 
 from app import pages
 from app.main import app
@@ -88,6 +88,11 @@ def browser() -> Iterator[Browser]:
         browser = playwright.chromium.launch()
         yield browser
         browser.close()
+
+
+def tab(page: Page, name: str) -> Locator:
+    """A tab of the open details, by what it is called: its radio button."""
+    return page.locator(".detail:visible").get_by_role("radio", name=name)
 
 
 def serve(route: Route) -> None:
@@ -208,7 +213,9 @@ def test_the_overview_and_its_details_lay_out(
     for namespace in ("aipostit-prod", "argocd"):
         page.locator(f'a.tile[href="#d-{namespace}"]').click()
         expect(page.locator(".detail:visible")).to_have_id(f"d-{namespace}")
-        assert page.evaluate(PROBLEMS) == []
+        for name in ("Information", "Alerts & warnings"):
+            tab(page, name).check()
+            assert page.evaluate(PROBLEMS) == []
 
 
 def contrast(one: str, other: str) -> float:
@@ -234,6 +241,7 @@ def test_a_down_square_stands_out_from_an_up_one(
     page.goto(ORIGIN)
     page.locator("a.tile.down").click()  # the squares are in its details
     expect(page.locator(".detail:visible")).to_have_id("d-aipostit-prod")
+    tab(page, "Information").check()
 
     def style(selector: str, name: str) -> str:
         shown = f"getComputedStyle(document.querySelector('{selector}')).{name}"
@@ -267,13 +275,13 @@ def test_on_a_phone_the_tiles_are_two_across_problems_first_in_their_group(
     assert top.locator(".mono").inner_text() == "monitoring"
     assert "Down" in top.inner_text()
     assert len({box["x"] for box, _ in boxes}) == 2
-    # Its details' six parts are one under another, in the same order as on a desktop.
+    # Its details' five parts are one under another, in the same order as on a desktop.
     top.click()
     expect(page.locator(".detail:visible")).to_have_id("d-monitoring")
+    tab(page, "Information").check()
     parts = page.locator(".detail:visible .part")
     assert len({(part.bounding_box() or {"x": 0})["x"] for part in parts.all()}) == 1
     assert [part.locator("h4").inner_text().split()[0] for part in parts.all()] == [
-        "Alerts",
         "Workload",
         "Error",
         "Requests",
@@ -294,6 +302,7 @@ def test_an_slo_s_name_is_on_one_line_in_the_details(
     page.set_viewport_size(WIDTHS[width])
     page.goto(ORIGIN)
     page.locator('a.tile[href="#d-aipostit-prod"]').click()
+    tab(page, "Information").check()
     names = page.locator("#d-aipostit-prod .budget .mono")
     expect(names.first).to_be_visible()
     assert names.count() == 2
@@ -318,6 +327,9 @@ def test_without_the_page_s_script_a_tile_s_link_still_shows_its_details(
     assert page.locator(".detail:visible").count() == 0
     page.locator('a.tile[href="#d-argocd"]').click()
     expect(page.locator(".detail:visible")).to_have_id("d-argocd")
+    page.locator("#d-argocd label", has_text="Information").click()
+    expect(page.locator("#d-argocd .info")).to_be_visible()
+    expect(page.locator("#d-argocd .reasons")).to_be_hidden()
     context.close()
 
 
@@ -411,13 +423,14 @@ def test_the_details_parts_stay_where_they_are_whichever_tile_is_picked(
         name = (tile.get_attribute("href") or "")[1:]
         tile.click()
         expect(page.locator(".detail:visible")).to_have_id(name)
+        tab(page, "Information").check()
         panel = page.locator(".detail:visible").bounding_box()
         assert panel
         top = panel["y"]
         boxes = [part.bounding_box() for part in page.locator(".detail:visible .part").all()]
         seen[name] = [(b["x"], b["y"] - top, b["width"], b["height"]) for b in boxes if b]
     first = seen["d-aipostit-prod"]
-    assert len(seen) == 16 and len(first) == 6
+    assert len(seen) == 16 and len(first) == 5
     assert len({x for x, *_ in first}) == 3 and len({y for _, y, *_ in first}) == 2
     assert {name for name, found in seen.items() if found != first} == set()
 
@@ -438,6 +451,47 @@ def test_the_condition_that_makes_a_tile_yellow_is_in_sight_when_it_opens(
     assert page.evaluate(PROBLEMS) == []
 
 
+def test_every_tile_opens_on_its_alerts_the_first_tab(page: Page, cluster: Cluster) -> None:
+    """And what is under the details stays where it is, whichever tab shows."""
+    page.set_viewport_size(WIDTHS["desktop"])
+    page.goto(ORIGIN)
+    tones, heights = set(), set()
+    for tile in page.locator("a.tile").all():
+        tone = re.findall(r"tile (\w+)", tile.get_attribute("class") or "")[0]
+        tile.click()
+        opened = page.locator(".detail:visible")
+        name = (tile.get_attribute("href") or "")[3:]
+        expect(opened).to_have_id(f"d-{name}")
+        alerts, information = tab(page, "Alerts & warnings"), tab(page, "Information")
+        expect(alerts).to_be_checked()
+        expect(opened.locator(".dtabs input").first).to_have_id(f"a-{name}")
+        for picked in (information, alerts):
+            picked.check()
+            expect(opened.locator(".info")).to_be_visible(visible=picked is information)
+            expect(opened.locator(".reasons")).to_be_visible(visible=picked is alerts)
+            panes = opened.locator(".info, .reasons").locator("visible=true")
+            box = panes.bounding_box()
+            heights.add(box and box["height"])
+        tones.add(tone)
+    assert {"ok", "warn"} <= tones
+    assert len(heights) == 1
+
+
+def test_a_refresh_keeps_the_details_tab_and_the_keyboard_changes_it(
+    page: Page, cluster: Cluster, uncached: None
+) -> None:
+    page.clock.install()
+    page.goto(f"{ORIGIN}/#d-aipostit-prod")
+    alerts, information = tab(page, "Alerts & warnings"), tab(page, "Information")
+    expect(alerts).to_be_checked()
+    alerts.focus()
+    page.keyboard.press("ArrowRight")
+    expect(information).to_be_checked()
+    refreshed(page)
+    expect(information).to_be_checked()
+    expect(information).to_be_focused()
+
+
 def test_the_profile_s_groups_stay_where_they_are_whichever_tile_is_picked(
     page: Page, cluster: Cluster
 ) -> None:
@@ -449,6 +503,7 @@ def test_the_profile_s_groups_stay_where_they_are_whichever_tile_is_picked(
         name = (tile.get_attribute("href") or "")[1:]
         tile.click()
         expect(page.locator(".detail:visible")).to_have_id(name)
+        tab(page, "Information").check()
         panel = page.locator(".detail:visible").bounding_box()
         assert panel
         boxes = [fact.bounding_box() for fact in page.locator(".detail:visible .fact").all()]
