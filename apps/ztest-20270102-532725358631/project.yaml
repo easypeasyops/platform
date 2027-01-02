@@ -1,0 +1,20 @@
+# ztest-20270102-532725358631's Argo CD project. Least privilege, as every app's: the service chart, its
+# repo, the platform's repo, and its own namespaces.
+
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: ztest-20270102-532725358631
+  namespace: argocd
+spec:
+  description: ztest-20270102-532725358631's environments (apps/ztest-20270102-532725358631/envs)
+  sourceRepos:
+    - oci://ghcr.io/easypeasyops/charts/service
+    - https://github.com/easypeasyops/ztest-20270102-532725358631.git
+    - https://github.com/easypeasyops/platform.git
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: ztest-20270102-532725358631-staging }
+  clusterResourceWhitelist: # by name: its own namespaces, no other
+    - { group: "", kind: Namespace, name: ztest-20270102-532725358631-staging }
+  namespaceResourceWhitelist:
+    - { group: "*", kind: "*" }
