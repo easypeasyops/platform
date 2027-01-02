@@ -77,6 +77,8 @@ netpol_probe() {
   http=$(kube -n "$ns" get service "$svc" -o jsonpath='{.spec.ports[?(@.name=="http")].port}')
   metrics=$(kube -n "$ns" get service "$svc" -o jsonpath='{.spec.ports[?(@.name=="metrics")].port}')
   kube create namespace "$NETPOL_PROBE_NS" --dry-run=client -o yaml | kube apply -f - >/dev/null
+  # As in watchdog_check: a bare pod is refused until the namespace has its service account.
+  kube -n "$NETPOL_PROBE_NS" wait --for=create serviceaccount/default --timeout=60s >/dev/null
   # Restricted Pod Security, as any namespace may require it. --overrides replaces the
   # container whole (run 47042260154), so it carries the image and command too.
   overrides=$(jq -nc --arg image "$NETPOL_PROBE_IMAGE" --arg code "$NETPOL_PROBE_PY" \
@@ -245,6 +247,9 @@ watchdog_check() {
   manifest=$(mktemp)
   kubectl create namespace "$ns" --dry-run=client -o yaml >"$manifest"
   kube apply -f "$manifest" >/dev/null
+  # Kubernetes makes a namespace's default service account a moment later, and refuses a pod
+  # until then (EKS run 52505450928, PT-415).
+  kube -n "$ns" wait --for=create serviceaccount/default --timeout=60s >/dev/null
   jq -nc --arg ns "$ns" --arg image "$NETPOL_PROBE_IMAGE" --arg code "$WATCHDOG_PROBE_PY" '{apiVersion: "v1", kind: "List", items: [
     {apiVersion: "v1", kind: "Pod", metadata: {name: "watchdog-probe", namespace: $ns, labels: {app: "watchdog-probe"}},
       spec: {securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: "RuntimeDefault"}},
