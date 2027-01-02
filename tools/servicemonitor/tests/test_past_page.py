@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import changes, history, pages, past, status
+from app import changes, history, pages, past, refresh, status
 from app.main import app
 from tests import test_past_sources, test_status
 from tests.test_overview import page, tiles
@@ -66,15 +66,21 @@ def test_a_past_page_can_be_grouped_and_stays_at_its_moment() -> None:
 def test_the_live_page_is_unchanged_after_a_past_one(cluster: Cluster) -> None:
     cluster.targets[0]["health"] = "down"  # a problem since the live page first saw it
 
-    def live() -> str:
-        return re.sub(r"<time.*?</time>", "", page())
+    with TestClient(app) as tab:  # one event loop for every load, like the server's
 
-    before = live()
-    kept = dict(pages._SEEN), dict(changes._cache), history._cache, status._cache
-    assert kept[0]
-    assert "As it was at" in page(URL)
-    assert (pages._SEEN, changes._cache, history._cache, status._cache) == kept
-    assert live() == before
+        def live() -> str:
+            return re.sub(r"<time.*?</time>", "", tab.get("/").text)
+
+        live()
+        assert tab.portal is not None
+        tab.portal.call(refresh.settle)  # its lines on what changed are read behind it (PT-432)
+        before = live()
+        kept = dict(pages._SEEN), dict(changes._cache), history._cache, status._cache
+        assert kept[0]
+        assert kept[1]
+        assert "As it was at" in tab.get(URL).text
+        assert (pages._SEEN, changes._cache, history._cache, status._cache) == kept
+        assert live() == before
 
 
 @pytest.mark.parametrize("offset", ["Z", "%2B00:00", "+00:00", "-08:00"])

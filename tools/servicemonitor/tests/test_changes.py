@@ -3,21 +3,24 @@ needs you. The recording (tests/test_status.py) has KubeJobFailed in aipostit-pr
 2026-11-16 21:35:28 UTC; Argo CD's metrics here are scraped every 30 s in the day before it,
 and tests/fixtures/merges.json has a PR merged at 20:10 and one at 19:40."""
 
+import asyncio
+import html
 import re
 from datetime import datetime
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import changes
+from app import changes, refresh
 from app.main import app
 from tests import test_status
 from tests.conftest import ArgoCD, GitHub
-from tests.test_overview import page, text_of
+from tests.test_overview import text_of
 from tests.test_status import Cluster
+from tests.test_upstream import _reads
 
 cluster = test_status.cluster  # the recording, behind both APIs, for every test here
-client = TestClient(app)
 SINCE = int(datetime.fromisoformat("2026-11-16T21:35:28+00:00").timestamp())
 SYNC = SINCE - 80 * 60  # 20:15:28
 APP = ("aipostit-prod", "Succeeded")
@@ -32,6 +35,15 @@ def scraped(argocd: ArgoCD) -> None:
 def counted(argocd: ArgoCD, start: int, count: int = 1) -> dict[int, int]:
     """A sync counter that Argo CD's metrics have from `start` on."""
     return {t: count for t in argocd.scrapes if t >= start}
+
+
+def page() -> str:
+    """The Overview once its lines on what changed are read: the load after the first."""
+    with TestClient(app) as tab:  # one event loop for both, like the server's
+        assert tab.get("/").status_code == 200
+        assert tab.portal is not None
+        tab.portal.call(refresh.settle)
+        return html.unescape(tab.get("/").text)
 
 
 def needs() -> dict[str, str]:
@@ -147,3 +159,25 @@ def test_an_old_problem_s_answer_is_read_once(argocd: ArgoCD, merges: GitHub) ->
     assert asked
     page()
     assert len(argocd.requests) == asked
+
+
+def test_the_page_does_not_wait_for_a_new_problem_s_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PT-432: it answers while the read is still running, and a later load has the line."""
+    done = asyncio.Event()
+
+    async def slow(*key: Any) -> dict[str, Any]:
+        await asyncio.wait_for(done.wait(), 5)  # a page that waits fails, not hangs
+        return {"syncs": [], "hours": None}
+
+    monkeypatch.setattr(changes, "_changed", slow)
+    waited = _reads("/", "changes")
+    with TestClient(app) as tab:
+        assert tab.portal is not None
+        first = tab.get("/")
+        assert first.status_code == 200
+        assert "KubeJobFailed" in first.text
+        assert 'class="changed"' not in first.text
+        tab.portal.call(done.set)
+        tab.portal.call(refresh.settle)
+        assert "No change in the 24 h before KubeJobFailed" in tab.get("/").text
+    assert _reads("/", "changes") == waited

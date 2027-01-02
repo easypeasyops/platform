@@ -78,7 +78,8 @@ An item with an alert of its own firing also has a line on what changed before i
 in the 30 minutes before that sync. With several alerts, it is about the one that started
 last. A hint, not a cause; the other kinds of problem have no start that outlives a restart,
 so they get no line. No sync in those hours says so, with how many of them Prometheus has
-data for; a read that fails leaves a note of what is unknown.
+data for; a read that fails leaves a note of what is unknown. The page doesn't wait for a new
+alert's line (PT-432): it is read in the background, and is there from the next load.
 Items that began with one cause are folded under it: a closed line with the cause, when, and
 how many, that opens (`app/groups.py`, PT-363). The causes, in order: the laptop woke (a hole of
 5 minutes or more in Prometheus's scrapes of itself), the node, the API server, the front door.
@@ -413,10 +414,10 @@ A page reads the monitors first (the Kubernetes API and Prometheus's targets, at
 then everything else it shows at once: the status's queries, the
 components, on the Overview the last 24 hours and the laptop's sleeps, on the Graph tab its own
 queries and its network policies. So it waits on its slowest source, not on their sum. The
-Overview then reads what changed before each new problem, once: an answer about the past is
+Overview then reads what changed before each new problem in the background, once: an answer about the past is
 kept (one that failed, or is about the last 10 minutes, is read again after a minute).
 
-A page waits only on a source it has no answer for: the first load, or the load after a read
+Apart from that, a page waits only on a source it has no answer for: the first load, or the load after a read
 of it failed (a failure isn't kept). Otherwise it gets the source's last answer at once,
 and once that is older than its lifetime, 15 s (`monitors.TTL`) for the monitors, the
 status, the components, the sleeps, the Graph tab and its network policies, a minute
@@ -429,7 +430,7 @@ Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
 own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the
 monitors and their targets), `alerts`, `slo`, `replicas`, `containers` and `cronjobs` (the
-status), `alertmanager` (what it inhibits, read with `alerts`), `components`, `history`, `failed`, `radar`, `changes`, `sleeps`, `skills`, `graph` and `networkpolicies` (the
+status), `alertmanager` (what it inhibits, read with `alerts`), `components`, `history`, `failed`, `radar`, `changes` (only with `route="none"`: no page waits on it), `sleeps`, `skills`, `graph` and `networkpolicies` (the
 API's policies and Prometheus's pod labels, at once). A read answered from
 the cache isn't counted. The slowest sources of a page, over the last hour:
 

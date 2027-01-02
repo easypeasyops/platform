@@ -131,14 +131,13 @@ async def _changed(application: str | None, namespace: str | None, since: str) -
     }
 
 
-async def _read(key: tuple[str | None, str | None, str]) -> dict[str, Any]:
+async def _read(key: tuple[str | None, str | None, str]) -> None:
     with upstream.timed("changes"):
         try:
             answer = await _changed(*key)
         except Unknown as exc:
             answer = {"error": str(exc)}
     _cache[key] = (time.monotonic(), answer)
-    return answer
 
 
 def _alert(item: dict[str, Any], problems: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -152,21 +151,23 @@ def _alert(item: dict[str, Any], problems: list[dict[str, Any]]) -> dict[str, An
     return max(mine, key=lambda p: p["since"], default=None)
 
 
-async def add(items: list[dict[str, Any]], problems: list[dict[str, Any]], now: datetime) -> None:
+def add(items: list[dict[str, Any]], problems: list[dict[str, Any]], now: datetime) -> None:
     """Puts `changed` on each of the Overview's items that need you (None: no line), from
-    `/api/problems`' list."""
+    `/api/problems`' list. The page never waits for one (PT-432): a new problem's is read in
+    the background, and is there from the next load."""
     alerts = [_alert(item, problems) for item in items]
     keys = [(p["application"], p["namespace"], p["since"]) if p else None for p in alerts]
     for gone in _cache.keys() - set(keys):
         del _cache[gone]
 
-    async def answer(key: tuple[str | None, str | None, str]) -> dict[str, Any]:
+    def answer(key: tuple[str | None, str | None, str]) -> dict[str, Any] | None:
         kept = _cache.get(key)
         settled = now - datetime.fromisoformat(key[2]) > SETTLED
         ttl = math.inf if kept and "error" not in kept[1] and settled else history.TTL
-        return await refresh.cached(f"changes {key}", kept, ttl, lambda: _read(key))
+        if kept is None or time.monotonic() - kept[0] >= ttl:
+            refresh.start(f"changes {key}", lambda: _read(key))
+        return kept and kept[1]
 
-    wanted = list(dict.fromkeys(key for key in keys if key))
-    answers = dict(zip(wanted, await asyncio.gather(*map(answer, wanted)), strict=True))
     for item, alert, key in zip(items, alerts, keys, strict=True):
-        item["changed"] = {**answers[key], "alert": alert["name"]} if alert and key else None
+        found = answer(key) if key else None
+        item["changed"] = {**found, "alert": alert["name"]} if alert and found else None
