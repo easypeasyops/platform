@@ -107,7 +107,7 @@ async def overview_tab(request: Request, at: str | None = None, group: str = "")
         group=group,
     )
     view["history"] = hours
-    await changes.add(view["verdict"]["needs"], view["api_problems"], now)
+    changes.add(view["verdict"]["needs"], view["api_problems"], now)
     view["folded"] = groups.fold(view["verdict"]["needs"], view["api_problems"], slept, now)
     return templates.TemplateResponse(request, "overview.html", view)
 
