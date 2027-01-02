@@ -3866,7 +3866,8 @@ waits until GCP has, before `destroy`.
 `gke-e2e.yml` (PT-120) does the run above as CI, Mondays at 05:41 in Los Angeles (06:41 in
 summer: the cron is 13:41 UTC) and on a merge that changes it (below): create (`terraform apply`, run ID `gh-<run id>-<attempt>`),
 install the platform with `PROFILE=gke` at the commit of the last green scheduled run, by
-that commit's own `cluster.sh`, then the upgrade drill (`scripts/upgrade-drill.sh`, PT-338:
+that commit's own `cluster.sh` (after this commit's priority classes, which the apps' pods
+may name and an older commit doesn't have), then the upgrade drill (`scripts/upgrade-drill.sh`, PT-338:
 Argo CD moved to the run's commit as a merge moves prod's, while shortly's `/readyz` is
 asked through the front door every second; with no green scheduled run, or apps off, the
 run's commit is installed fresh and there is no upgrade), the checks kind's e2e runs on
@@ -3969,6 +3970,7 @@ It is dormant until the foundation is bootstrapped: it skips without
     (PT-338) may predate those retries: when its validation read of `/openapi/v2` timed out,
     that apply applied nothing, and the whole install (which only applies) runs once more after
     `install: kubectl's validation read of /openapi/v2 timed out` (`cloud-run.sh install`).
+    The priority classes, applied first, are tried up to 20 times, 6 s apart.
   - *The apps, as kind's e2e checks them*: the `FAIL:` line names the namespace and check,
     followed by the namespace's state, as kind's e2e prints it.
     `FAIL: admission: <ns> admitted <image>` means that policy isn't in Deny there, or

@@ -1017,15 +1017,47 @@ def _install(
         f"if [[ -f {tmp_path}/error$n ]]; then cat {tmp_path}/error$n >&2; exit 3; fi\n"
     )
     cluster.chmod(0o755)
+    fakes = tmp_path / "bin"  # never the real client: here it would reach the laptop's cluster
+    fakes.mkdir()
+    client = fakes / "kubectl"
+    client.write_text(
+        f'#!/usr/bin/env bash\necho "$* after $(cat {tmp_path}/calls 2>/dev/null || echo 0)"'
+        f" >>{tmp_path}/client\n"
+        f"if [[ -f {tmp_path}/no-answer ]]; then rm {tmp_path}/no-answer\n"
+        "echo 'request canceled (Client.Timeout exceeded while awaiting headers)' >&2; exit 1; fi\n"
+    )
+    client.chmod(0o755)
+    (fakes / "sleep").symlink_to("/usr/bin/true")
     run = subprocess.run(
         [ROOT / "scripts/cloud-run.sh", provider, "install"],
         cwd=tmp_path,
+        env={**os.environ, "PATH": f"{fakes}:{os.environ['PATH']}", "CONTEXT": "cloud"},
         capture_output=True,
         text=True,
         check=False,
     )
     calls = tmp_path / "calls"
     return run, int(calls.read_text()) if calls.exists() else 0
+
+
+def test_an_install_adds_this_commit_s_priority_classes_before_the_base_s(tmp_path: Path) -> None:
+    """PT-380: a base older than the classes installs none, and the apps' chart pins come from
+    main: an app on a chart whose pods name one would have them all refused."""
+    run, calls = _install(tmp_path)
+    assert (run.returncode, calls) == (0, 1), run.stderr
+    classes = ROOT / "deploy/platform/priority-classes/priority-classes.yaml"
+    assert (tmp_path / "client").read_text().splitlines() == [
+        f"--context cloud apply --validate=false -f {classes} after 0"
+    ]
+
+
+def test_the_priority_classes_are_applied_again_when_a_new_control_plane_times_out(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "no-answer").touch()
+    run, calls = _install(tmp_path)
+    assert (run.returncode, calls) == (0, 1), run.stderr
+    assert len((tmp_path / "client").read_text().splitlines()) == 2
 
 
 def test_an_install_tries_again_once_after_kubectls_validation_timeout(tmp_path: Path) -> None:
