@@ -6,7 +6,7 @@
 # Exits as `terraform plan -detailed-exitcode` does: 0 no changes, 1 the plan failed, 2
 # changes. For the run's issue (scripts/terraform-plan-report.sh) it sets the step outputs
 # `kind` and `summary`. Changes are `pending` on a push that changed this foundation: main
-# waits for its by-hand apply, it hasn't drifted (PT-342). Any other changes are
+# waits for its apply, it hasn't drifted (PT-342). Any other changes are
 # `changes`, a failed plan `failed`. The summary lists what would change, by action and
 # address and never a value (the repository is public), or says the plan failed.
 # On a pull request the plan is the PR's own (`proposed`, or `none`), never takes the state

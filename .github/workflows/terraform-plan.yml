@@ -15,7 +15,7 @@ name: Terraform plan
 # week rather than at the next infra push (PT-173). A red run opens or updates the issue
 # "Terraform plan is red", saying what differs from main or that the plan failed; a green
 # one closes it (the `report` job, scripts/terraform-plan-report.sh). A merge that changes
-# a foundation waits for its by-hand apply: its run opens "Terraform plan awaits apply of
+# a foundation waits for its apply: its run opens "Terraform plan awaits apply of
 # <sha>" instead (PT-342).
 #
 # A PR that changes a foundation gets its plan as a comment (PT-342, the `pr-comment` job):
@@ -208,7 +208,7 @@ jobs:
           # A job that failed before its plan (auth, init) leaves no summary.
           if [[ "$GCP_RESULT" == failure && -z "$GCP_PLAN" ]]; then GCP_PLAN="The GCP foundation's plan failed before planning: see the run."; fi
           if [[ "$AWS_RESULT" == failure && -z "$AWS_PLAN" ]]; then AWS_PLAN="The AWS foundation's plan failed before planning: see the run."; fi
-          body="**Terraform plan** for $HEAD_SHA ([run]($RUN)). Applied by hand after the merge (RUNBOOK.md)."
+          body="**Terraform plan** for $HEAD_SHA ([run]($RUN)). Applied after the merge (RUNBOOK.md)."
           for plan in "$GCP_PLAN" "$AWS_PLAN"; do
             if [[ -n "$plan" ]]; then body+=$'\n\n'"$plan"; fi
           done

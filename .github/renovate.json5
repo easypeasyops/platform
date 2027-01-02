@@ -69,10 +69,10 @@
       datasourceTemplate: "docker",
     },
     {
-      // The Terraform that ci.yml's terraform job, terraform-plan.yml and cloud-run.yml install,
-      // and (next) the tflint that ci.yml installs.
+      // The Terraform that ci.yml's terraform job, terraform-plan.yml, foundation-apply.yml and
+      // cloud-run.yml install, and (next) the tflint that ci.yml installs.
       customType: "regex",
-      managerFilePatterns: ["/^\\.github/workflows/(ci|terraform-plan|cloud-run)\\.yml$/"],
+      managerFilePatterns: ["/^\\.github/workflows/(ci|terraform-plan|foundation-apply|cloud-run)\\.yml$/"],
       matchStrings: ["TERRAFORM_VERSION: (?<currentValue>\\S+)"],
       depNameTemplate: "hashicorp/terraform",
       datasourceTemplate: "github-releases",
@@ -134,7 +134,7 @@
       // The upstream charts, the tool images, and Terraform's providers and tools: minor and
       // patch updates in one PR.
       matchManagers: ["custom.regex", "terraform", "tflint-plugin"], // not the workflows' actions
-      matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", ".github/workflows/cloud-run.yml", "infra/**"],
+      matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", ".github/workflows/foundation-apply.yml", ".github/workflows/cloud-run.yml", "infra/**"],
       matchUpdateTypes: ["minor", "patch"],
       groupName: "upstream minor and patch",
     },
@@ -147,7 +147,7 @@
       // the wait can't be measured, and holding it would hold that chart for good. "strict":
       // no PR until the release is old enough.
       matchManagers: ["custom.regex", "terraform", "tflint-plugin"], // not the workflows' actions
-      matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", ".github/workflows/cloud-run.yml", "infra/**"],
+      matchFileNames: ["deploy/argocd/platform/values.yaml", ".github/workflows/ci.yml", ".github/workflows/terraform-plan.yml", ".github/workflows/foundation-apply.yml", ".github/workflows/cloud-run.yml", "infra/**"],
       minimumReleaseAge: "7 days",
       minimumReleaseAgeBehaviour: "timestamp-optional",
       internalChecksFilter: "strict",
