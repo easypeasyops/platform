@@ -4036,7 +4036,30 @@ It is dormant until the foundation is bootstrapped: it skips without
     the other node, or the repo server (two) couldn't render; the *Argo CD state* step and
     `argocd` pods follow. The last phase is the operation's.
   - *Drain*, *Destroy* or *Nothing left in the cloud*: something may be left and costing money.
-    Clean up by hand (below), now.
+    Now: *Destroy* red or not reached, rerun the Teardown (below); *Destroy* green, clean up
+    by hand what is named (below), as the state a rerun would read is empty.
+  - *The state holds what the run made*: the state is empty though the run made a cluster, or
+    didn't say how far it got. The Teardown was rerun after one that destroyed everything, or
+    the state was lost: *Nothing left in the cloud*, below it, says which. Clean up by hand
+    what it names.
+- **Rerun the Teardown** (PT-395), when it failed on something that has passed. Alone, by its
+  job's ID:
+
+  ```sh
+  gh run view <run id> --json jobs --jq '.jobs[] | select(.name | endswith("Teardown")) | .databaseId'
+  gh run rerun --job <that ID>
+  ```
+
+  It tears down the cluster the run made: the run ID is the *Cloud run* job's
+  (`gh-<run id>-<its attempt>`), not the rerun's own attempt. With everything already destroyed
+  it is red at *The state holds what the run made* (unless *Create the cluster* had failed). If
+  the first one got as far as deleting the cluster, *Kube context* may be red, and *Destroy*
+  still takes the rest. `gh run rerun <run id> --failed` is not the same
+  when *Cloud run* is red too: that starts a new cluster, and its Teardown destroys only the
+  new one. *Nothing left in the cloud* looks for every attempt's run ID, so it is red, naming
+  what an earlier attempt left: clean that up by hand, or leave it to the reaper. On GKE an
+  earlier attempt's load balancer and disks carry no run ID and aren't named once its cluster
+  is gone: those are the reaper's.
 - **Clean up by hand**, with the run's ID from its log (`RUN_ID`) and the project's:
 
   ```sh
@@ -4124,6 +4147,9 @@ reaper deletes it after 3 hours: destroy it within that.
   `elbv2.k8s.aws/cluster=platform-<run>`) or `volume` (EBS CSI's, tag `run-id`).
   *Nothing left in the cloud*: everything tagged `run-id=<run>`, the controllers' resources
   and the backup bucket, by kind and ID. Anything left is costing money: clean up now.
+- **Rerun the Teardown** as the GKE run's, above (PT-395): its job alone destroys the cluster
+  the run made, whichever attempt the rerun is. While *Destroy the cluster* hasn't been green,
+  try it before cleaning up by hand: it acts as CI's role, which the cluster admits.
 - **Clean up by hand**, on the laptop's AWS credentials (The AWS foundation, above). A
   cluster a CI run made admits only CI's role, so the laptop's `kubectl` is refused ("the
   server has asked for the client to provide credentials", 2026-12-27) and can't `drain` it

@@ -77,12 +77,16 @@ jobs:
     timeout-minutes: 120
     outputs:
       start: ${{ steps.start.outputs.at }}
+      # Which cluster teardown destroys, and whether the apply making it ran (PT-395).
+      run-id: ${{ steps.start.outputs.run-id }}
+      create: ${{ steps.create.outcome }}
     steps:
       # Create's outputs, which install reads as CLUSTER_OUTPUTS, go to $OUTPUTS.
       - name: When the run began
         id: start
         run: |
           echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a "$GITHUB_OUTPUT"
+          echo "run-id=$RUN_ID" >>"$GITHUB_OUTPUT"
           echo "OUTPUTS=$RUNNER_TEMP/outputs.json" >>"$GITHUB_ENV"
           [[ $STAGING_REPLICAS =~ ^[0-9]*$ ]] || { echo "staging-replicas: not a number: $STAGING_REPLICAS"; exit 1; }
         env:
@@ -340,14 +344,18 @@ jobs:
           done
 
   # Teardown, whatever happened above: a failed or cancelled run deletes what it made. A
-  # job of its own starts from the run's state in the bucket, not from the run job's files:
-  # what the state doesn't hold was never made.
+  # job of its own starts from the run's state in the bucket, not from the run job's files.
   teardown:
     name: Teardown
     needs: run
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    env:
+      # The run job's, not this job's attempt: rerun alone, this job is a later attempt than
+      # the one that made the cluster, and GitHub hands it that attempt's outputs (PT-395).
+      # A run job that handed on none (its runner was lost): this attempt's.
+      RUN_ID: ${{ needs.run.outputs.run-id || format('gh-{0}-{1}', github.run_id, github.run_attempt) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -394,6 +402,26 @@ jobs:
         timeout-minutes: 20
         run: scripts/cloud-run.sh "$PROVIDER" drain "$RUN_ID"
 
+      # An empty state is not a teardown: run 52393476323's rerun read the wrong one and was
+      # green with the cluster up (PT-395). Only a run that never reached its apply, or whose
+      # apply failed before making anything, may have one; the last step still looks in the
+      # cloud. The destroy and that step run whatever this one says.
+      - name: The state holds what the run made
+        if: always() && steps.init.outcome == 'success'
+        run: |
+          state=$(terraform -chdir="$TF_ROOT" state pull)
+          made=$(jq '[.resources[]? | select(.mode == "managed")] | length' <<<"$state")
+          if ((${made:-0} > 0)); then
+            echo "$RUN_ID's state holds $made resources"
+          elif [[ $CREATE == skipped || $CREATE == failure ]]; then
+            echo "$RUN_ID's state is empty, and so it may be: Create the cluster was '$CREATE'"
+          else
+            echo "$RUN_ID's state is empty, though Create the cluster was '${CREATE:-unknown}': already torn down, or its state is lost (RUNBOOK, Rerun the Teardown)"
+            exit 1
+          fi
+        env:
+          CREATE: ${{ needs.run.outputs.create }}
+
       - name: Destroy the cluster
         if: always() && steps.init.outcome == 'success'
         timeout-minutes: 25
@@ -412,9 +440,17 @@ jobs:
             -var "state_bucket=$STATE_BUCKET" -var "run_id=$RUN_ID"
 
       # Since the run began; without that (its runner was lost before saying so), since
-      # the longest a run job lasts.
+      # the longest a run job lasts. Every attempt's run ID: a rerun that made a cluster of
+      # its own destroys only that one, and is red if an earlier attempt's is still up. (GKE's
+      # load balancers and disks carry no run ID: an earlier attempt's are the reaper's.)
       - name: Nothing left in the cloud
         if: always() && steps.init.outcome == 'success'
-        run: scripts/cloud-run.sh "$PROVIDER" leftovers "$RUN_ID" "${START:-$(date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%SZ)}"
+        run: |
+          since=${START:-$(date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%SZ)}
+          left=0
+          for ((n = 1; n <= GITHUB_RUN_ATTEMPT; n++)); do
+            scripts/cloud-run.sh "$PROVIDER" leftovers "gh-$GITHUB_RUN_ID-$n" "$since" || left=1
+          done
+          exit "$left"
         env:
           START: ${{ needs.run.outputs.start }}
