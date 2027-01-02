@@ -2,6 +2,7 @@
   "optional": [
     "appValues.shortly-staging.replicaCount",
     "components.apps",
+    "components.argocd",
     "components.backupCopy",
     "components.githubLogin",
     "components.grafanaGithub",
@@ -9,21 +10,19 @@
     "components.stagingStatus",
     "components.traces",
     "githubLogin.adminTeam",
+    "org",
     "profile",
+    "repoURL",
     "stagingStatus.app",
     "stagingStatus.appId",
     "stagingStatus.installationId"
   ],
-  "repoURL": "https://github.com/easypeasyops/platform.git",
   "required": {
     "arch": null,
-    "components.argocd": "true",
     "components.backups": null,
     "components.monitoring": null,
     "components.policies": null,
     "components.slack": null,
-    "org": "easypeasyops",
-    "repoURL": "https://github.com/easypeasyops/platform.git",
     "revision": null
   },
   "spec": {

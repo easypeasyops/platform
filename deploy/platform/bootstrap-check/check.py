@@ -1,17 +1,16 @@
 """The bootstrap check (PT-286; docs/RUNBOOK.md, Platform bootstrap drift).
 
-scripts/cluster.sh applies the Application platform-bootstrap at `up` and nothing applies
-it again, so a merge that changes deploy/argocd/platform-bootstrap.yaml or cluster.sh's
-root parameters reaches the cluster only at the next `up`. This compares the live
+The Application platform-bootstrap manages itself from git (PT-352), but for what
+scripts/cluster.sh set at `up`. This says when that stopped working: it compares the live
 Application with what git says (expected.json, beside this file, which
 scripts/gen_bootstrap_expected.py writes from them) and exits 1, naming each difference and
 the fix, when they differ. A failed run is servicemonitor's CronJob problem
 (monitoring/bootstrap-check) in /api/problems, and KubeJobFailed.
 
 What cluster.sh sets per cluster (the revision, the node's architecture, the components)
-may be anything; what git fixes must match: the spec but those, the repo URL, the
-parameters cluster.sh always passes and those of them whose value git fixes, and no
-parameter cluster.sh no longer passes.
+may be anything; the rest must match: the spec but those, the parameters cluster.sh always
+passes, and no parameter cluster.sh no longer passes. The org, the repo URL and the fixed
+parameters are git's, set by the root chart over whatever is here, so they aren't compared.
 
 Runs in the cluster (the CronJob beside this file), with the standard library only.
 """
@@ -30,7 +29,7 @@ APP = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/platform-bootst
 SA = "/var/run/secrets/kubernetes.io/serviceaccount"
 EXPECTED = Path(__file__).with_name("expected.json")
 REACH_WITHIN = 300  # seconds: a run on wake may start before the cluster's DNS is back
-FIX = "run scripts/cluster.sh up (docs/RUNBOOK.md, Platform bootstrap drift)"
+FIX = "docs/RUNBOOK.md, Platform bootstrap drift, says what to do"
 
 
 def differences(live: dict[str, Any], expected: dict[str, Any]) -> list[str]:
@@ -44,10 +43,7 @@ def differences(live: dict[str, Any], expected: dict[str, Any]) -> list[str]:
         for key in sorted(set(spec) | set(expected["spec"]))
         if spec.get(key) != expected["spec"].get(key)
     ]
-    # valuesObject's revision and repoURL: what platform() in scripts/cluster.sh sets.
-    url = values.get("repoURL")
-    if url != expected["repoURL"]:
-        found.append(f"valuesObject.repoURL: live {url!r}, git {expected['repoURL']!r}")
+    # valuesObject's revision: what platform() in scripts/cluster.sh sets.
     if values.get("revision") != revision:
         found.append(f"valuesObject.revision: {values.get('revision')!r}, not {revision!r}")
     params = {p.get("name"): p.get("value") for p in values.get("parameters") or []}

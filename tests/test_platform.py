@@ -69,13 +69,23 @@ def _render(*sets: str) -> list[dict[str, Any]]:
 
 @pytest.mark.parametrize(("chart", "missing"), [("platform", "org"), ("root", "repoURL")])
 def test_a_render_without_platform_yaml_s_values_fails_naming_it(chart: str, missing: str) -> None:
-    """No default of ours stands in for a value cluster.sh didn't pass (PT-281)."""
+    """No default of ours stands in for a value cluster.sh didn't pass (PT-281). The root's is
+    git's own while the bootstrap manages itself (PT-352), so it's asked with that off."""
     if shutil.which("helm") is None:
         if os.environ.get("CI"):
             pytest.fail("helm is required in CI")
         pytest.skip("helm not installed")
     out = subprocess.run(
-        ["helm", "template", "x", str(ROOT / f"deploy/argocd/{chart}"), "--set", "arch=amd64"],
+        [
+            "helm",
+            "template",
+            "x",
+            str(ROOT / f"deploy/argocd/{chart}"),
+            "--set",
+            "arch=amd64",
+            "--set",
+            "selfManaged=false",
+        ],
         capture_output=True,
         text=True,
     )
@@ -1646,7 +1656,7 @@ def test_the_root_takes_what_cluster_sh_sets() -> None:
     )
     helm = root["spec"]["source"]["helm"]
     assert root["spec"]["source"]["targetRevision"] == "0123abc"
-    assert helm["parameters"] == params
+    assert helm["parameters"][: len(params)] == params  # then git's org and repoURL
     assert helm["valueFiles"][-1] == "../../profiles/gke/platform.yaml"
     assert helm["valuesObject"] == {"cluster": {"name": "run-1"}}
     plain = _root()["spec"]["source"]["helm"]

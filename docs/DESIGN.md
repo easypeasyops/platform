@@ -492,11 +492,26 @@ nothing else is put in the cluster by hand. From then on Argo CD manages its own
 (the `argocd` child), and the root itself: `platform-bootstrap` renders the root Application
 `platform` from `deploy/argocd/root/`, with the values git can't know (the node's
 architecture, the revision, the components, a profile, the create step's outputs) set by
-`cluster.sh` (PT-188). A change to the root lands on merge; the bootstrap never needs to
-change, and never prunes the root, which would take every child with it.
-The root chart can also render `platform-bootstrap` itself, less what belongs to the cluster
-(its revision and its values), so that a change to it lands on merge too (PT-352). That is
-off (`selfManaged: false` in the chart's values) until the switch.
+`cluster.sh` (PT-188). A change to the root lands on merge, and the bootstrap never prunes
+the root, which would take every child with it. It manages itself too (PT-352): the root
+chart renders `deploy/argocd/platform-bootstrap.yaml` beside the root, so a change to that
+file lands on merge (a field removed from it, at the next `up`: `cluster.sh` still owns it).
+
+- **What is git's, what is the cluster's.** The rendered bootstrap leaves out
+  `targetRevision` and `valuesObject`, which `cluster.sh` writes. Server-side apply leaves a
+  field it isn't sent as it is, so git can't undo them, nor a revision the upgrade drill
+  moves. They stay in the live Application, not an object of their own: Argo CD renders Helm
+  with no access to the cluster, so a chart couldn't read one. Parameters every cluster gets
+  (`org`, `repoURL`, the chart's `fixedParameters`) are git's: they win over `cluster.sh`'s
+  copies, which an install's first render needs.
+- **A bad change.** One that doesn't render, or that the API server refuses, applies nothing
+  to the bootstrap: the last good spec keeps running and the next good commit lands. A valid
+  one that stops it reading this chart (its path, its automated sync) would lock itself out,
+  so a test fixes those fields; past it, `cluster.sh up` is the repair.
+- **The way back.** `selfManaged: false` in the root chart's values: the bootstrap stays as
+  it last was (`Prune=false`, `IgnoreExtraneous`) and `cluster.sh up` is again what changes it.
+
+`scripts/bootstrap-drill.sh` proves each on kind in the adopter run (RUNBOOK, Adopter e2e).
 
 `up` is two steps, split where a cluster stops being kind's (PT-116). `cluster.sh create`
 makes what only kind needs: the cluster, a LoadBalancer implementation (cloud-provider-kind,
@@ -612,7 +627,7 @@ and digests are in `deploy/argocd/platform/values.yaml`; values in `deploy/kind/
 | Admission policies | `kyverno-policies` · `kyverno` | Release provenance and the image allowlist for app namespaces (below, Admission policies) |
 | Provenance canary | `provenance-canary` · `provenance-canary` | Every 15 minutes, a dry-run Pod with a released image, so a policy that refuses releases is noticed before a deploy |
 | Chaos drill | `chaos-drill` · `monitoring` | Every Monday, kills the External Secrets controller's pod and keeps it unscraped until its alert reaches Alertmanager, then checks both come back (RUNBOOK, The chaos drill) |
-| Bootstrap check | `bootstrap-check` · `monitoring` | Every day, compares the live `platform-bootstrap` with git's and fails, a problem in servicemonitor, when a `scripts/cluster.sh up` is needed (RUNBOOK, Platform bootstrap drift) |
+| Bootstrap check | `bootstrap-check` · `monitoring` | Every day, compares the live `platform-bootstrap` with git's and fails, a problem in servicemonitor, when a merge didn't reach it (RUNBOOK, Platform bootstrap drift) |
 | Staging's deploy status | `staging-status` · `monitoring` | Every 5 minutes, posts `deploy/<app>-staging` on GitHub for each staging Application Synced and Healthy (only with `components.stagingStatus`; RUNBOOK, Staging's deploy status) |
 | The GitHub login's secret | `github-login` · `argocd` | Copies Argo CD's OAuth app's client ID and secret from the store (only with `components.githubLogin`, which also turns on Argo CD's Dex; [Signing in to the tools](#signing-in-to-the-tools)) |
 | Platform AppProject | `platform-project` · `argocd` | What the platform's Applications may deploy, and where (wave -2) |

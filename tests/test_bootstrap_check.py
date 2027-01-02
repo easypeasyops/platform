@@ -59,21 +59,22 @@ def test_a_live_application_that_matches_git_has_no_differences() -> None:
     assert check.differences(live_application(), EXPECTED) == []
 
 
-def test_a_live_application_without_org_is_a_difference() -> None:
-    # 2026-12-14: the live root had no org or repoURL.
+def test_a_missing_parameter_only_the_cluster_can_answer_is_a_difference() -> None:
     app = live_application()
-    parameters(app)[:] = [p for p in parameters(app) if p["name"] != "org"]
+    parameters(app)[:] = [p for p in parameters(app) if p["name"] != "arch"]
     (problem,) = check.differences(app, EXPECTED)
-    assert "org" in problem
+    assert "arch" in problem
 
 
-def test_a_wrong_fixed_value_is_a_difference() -> None:
+@pytest.mark.parametrize("name", ["org", "repoURL", "components.argocd"])
+def test_git_s_own_parameters_are_no_difference_stale_or_missing(name: str) -> None:
+    """The root chart sets them over the cluster's copies (PT-352;
+    test_bootstrap_self_managed.py), so an old one needs no `cluster.sh up`."""
+    assert name not in EXPECTED["required"]
     app = live_application()
-    for p in parameters(app):
-        if p["name"] == "components.argocd":
-            p["value"] = "false"
-    (problem,) = check.differences(app, EXPECTED)
-    assert "components.argocd" in problem
+    parameters(app).append({"name": name, "value": "old"})
+    app["spec"]["source"]["helm"]["valuesObject"]["repoURL"] = "https://github.com/old/old.git"
+    assert check.differences(app, EXPECTED) == []
 
 
 def test_a_changed_sync_policy_is_a_difference() -> None:

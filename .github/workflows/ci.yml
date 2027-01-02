@@ -70,8 +70,8 @@ jobs:
           # The root Application, as platform-bootstrap renders it, plain and with a profile.
           helm template platform-root deploy/argocd/root --set "repoURL=$repo" | kc -
           helm template platform-root deploy/argocd/root --set "repoURL=$repo" --set profile=gke --set-json 'cluster={"name":"x"}' | kc -
-          # And the bootstrap itself, as it renders once it is self-managed (PT-352).
-          helm template platform-root deploy/argocd/root --set "repoURL=$repo" --set selfManaged=true | kc -
+          # And without the bootstrap itself, the way back (PT-352).
+          helm template platform-root deploy/argocd/root --set "repoURL=$repo" --set selfManaged=false | kc -
           # The child Applications the platform chart renders, for both CPU architectures and
           # with every optional component switched off once, and with the gke profile as
           # cluster.sh's PROFILE=gke sets it, with the values file the root adds

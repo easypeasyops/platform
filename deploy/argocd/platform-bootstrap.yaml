@@ -1,8 +1,11 @@
 # What scripts/cluster.sh applies to start the platform: an Application that renders the
 # root Application "platform" from git (deploy/argocd/root/, PT-188). cluster.sh sets the
 # values git can't know (the node's architecture, the git revision, the components to
-# install, a profile, the create step's outputs), and this file never needs to change, so
-# applying it at `up` is the only step by hand. A change to the root merges and lands.
+# install, a profile, the create step's outputs). From then on it manages itself: the same
+# chart renders this file less those values (PT-352), so a change here lands when it merges
+# (a field removed here, at the next `up`: cluster.sh still owns it).
+# Keep it able to take the next one: tests/test_bootstrap_self_managed.py fixes the fields
+# (path, project, automated sync) a wrong value of which only `cluster.sh up` could repair.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
