@@ -430,7 +430,7 @@ Each read of an upstream source that a page waits on is timed in
 `servicemonitor_upstream_seconds{route, source}` (`app/upstream.py`), next to the page's
 own `http_request_duration_seconds`: `source` is `kubernetes` and `prometheus` (the
 monitors and their targets), `alerts`, `slo`, `replicas`, `containers` and `cronjobs` (the
-status), `alertmanager` (what it inhibits, read with `alerts`), `components`, `history`, `failed`, `radar`, `changes`, `sleeps`, `skills`, `graph` and `networkpolicies` (the
+status), `alertmanager` (what it inhibits, read with `alerts`), `components`, `history`, `failed`, `radar`, `changes` (only with `route="none"`: no page waits on it), `sleeps`, `skills`, `graph` and `networkpolicies` (the
 API's policies and Prometheus's pod labels, at once). A read answered from
 the cache isn't counted. The slowest sources of a page, over the last hour:
 

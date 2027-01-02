@@ -4,7 +4,8 @@
 Each source keeps its last answer as `(when it was read, the answer)`. Once that is older
 than the source's lifetime, `cached` still hands it back at once and starts one read in the
 background, which replaces it when it lands. Only a source with no answer yet (the first
-load, or after a failed read dropped it) is read while the page waits. So an open tab sees
+load, or after a failed read dropped it) is read while the page waits; `changes` never is
+(PT-432): the page leaves its line out until it is read. So an open tab sees
 data up to one lifetime plus one read old, and nothing is read while no one is looking.
 
 A background read is timed with route `none` (app/upstream.py): no page waited on it.
