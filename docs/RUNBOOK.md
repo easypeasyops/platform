@@ -1976,10 +1976,12 @@ clears when neither graph meets that. **What to do**, at the top:
 
 - **Still happening: look into it.** In the last 10 minutes (a page) or hour (a ticket), the
   share of bad requests was over the alert's limit.
-- **Recovering: wait.** It was not: the alert only waits for its windows to empty.
+- **Recovering: wait.** It was not: the alert only waits for its windows to empty. No requests
+  at all reads as recovering too, so check that the app gets traffic.
   **Clears at the latest** says until when, if nothing goes over the limit again: 30 minutes
   after the last time for a page, 6 hours for a ticket. A time that keeps moving later is a
-  problem that keeps coming back.
+  problem that keeps coming back. After a gap in the data (the laptop slept) it can be too
+  early: what went wrong in the gap is in the windows, but not in this time.
 
 The bar below shows when it was pending and firing. The app's own SLO
 dashboard has the budget and the traffic behind it.

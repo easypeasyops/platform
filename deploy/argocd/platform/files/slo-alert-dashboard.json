@@ -97,7 +97,7 @@
       "id": 7,
       "type": "stat",
       "title": "What to do",
-      "description": "Still happening: in the last 10 minutes (page) or hour (ticket), the share of bad requests was over the alert's limit. Recovering: it was not, and the alert only waits for its windows to empty.",
+      "description": "Still happening: in the last 10 minutes (page) or hour (ticket), the share of bad requests was over the alert's limit. Recovering: it was not, and the alert only waits for its windows to empty. No requests at all reads as recovering too: check that the app gets traffic.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -187,7 +187,7 @@
       "id": 8,
       "type": "stat",
       "title": "Clears at the latest",
-      "description": "If the share of bad requests stays within the limit from now on. Each time it goes over, this moves later. Empty: not firing.",
+      "description": "If the share of bad requests stays within the limit from now on. Each time it goes over, this moves later. After a gap in the data (the laptop slept) it can be too early. Empty: not firing, or nothing recorded over the limit.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -253,7 +253,7 @@
       "id": 9,
       "type": "stat",
       "title": "Bad requests, last hour",
-      "description": "",
+      "description": "An estimate from the scrapes. Empty: no requests in that hour.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
