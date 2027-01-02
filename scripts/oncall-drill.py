@@ -522,11 +522,12 @@ def verdict(
         if at - merged > APPEAR:
             return "red", f"no Argo CD or {NAMESPACE} problem {APPEAR} after the merge"
         return "wait", "no problem listed yet"
-    first = min(ours.values())
-    if at > first + SETTLE + RESPOND:
-        return "red", f"no ticket from the agent by {local(first + SETTLE + RESPOND)} " \
+    # The newest: an earlier one may have cleared before the agent could start on it.
+    newest = max(ours.values())
+    if at > newest + SETTLE + RESPOND:
+        return "red", f"no ticket from the agent by {local(newest + SETTLE + RESPOND)} " \
                       f"for {', '.join(ours)}"  # fmt: skip
-    return "wait", f"{', '.join(ours)} first seen {local(first)}"
+    return "wait", f"{', '.join(ours)}, the newest first seen {local(newest)}"
 
 
 def agent_runs(since: datetime) -> dict[str, dict[str, str]]:
