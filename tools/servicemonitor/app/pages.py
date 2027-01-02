@@ -422,15 +422,15 @@ def _grafana(uid: str, **variables: str) -> str:
     return f"{GRAFANA}/d/{uid}?" + urlencode({f"var-{k}": v for k, v in variables.items()})
 
 
-def _dashboard(a: dict[str, Any], app: str | None) -> str | None:
+def _dashboard(a: dict[str, Any]) -> str | None:
     """The dashboard that shows what an alert is about: its rule's own (`dashboard_url`),
-    the app's SLOs', its component's (app/components.toml), or the pod's, workload's or
+    why an SLO's fires, its component's (app/components.toml), or the pod's, workload's or
     volume's it names. None when there is none: a failed Job has no dashboard."""
     labels = a["labels"]
     if (a["dashboard_path"] or "").startswith("/d/"):
         return f"{GRAFANA}{a['dashboard_path']}"
-    if "slo" in labels and app:
-        return _grafana(f"{app}-slo", namespace=labels["namespace"])
+    if "slo" in labels:
+        return _grafana("slo-alert", **{k: labels[k] for k in ("namespace", "slo", "severity")})
     for component in COMPONENTS:
         if "dashboard" in component and any(fnmatchcase(a["name"], n) for n in component["alerts"]):
             return f"{GRAFANA}/d/{component['dashboard']}"
@@ -680,7 +680,7 @@ def _held(seconds: int) -> str:
     return f"{seconds // 60} min" if seconds >= 120 else f"{seconds} s"
 
 
-def _alert(a: dict[str, Any], now: datetime, app: str | None = None) -> dict[str, Any]:
+def _alert(a: dict[str, Any], now: datetime) -> dict[str, Any]:
     """A firing alert, as a namespace's or a component's details list it."""
     return {
         "name": a["name"],
@@ -694,7 +694,7 @@ def _alert(a: dict[str, Any], now: datetime, app: str | None = None) -> dict[str
         "held": a["held_seconds"] and _held(int(a["held_seconds"])),
         "href": PROMETHEUS + a["prometheus_path"],
         "id": _alert_id(a["labels"]),
-        "dashboard": _dashboard(a, app),
+        "dashboard": _dashboard(a),
         # A link only if it is a web address: an annotation can hold anything.
         "runbook": a["runbook_url"]
         if (a["runbook_url"] or "").startswith(("https://", "http://"))
@@ -716,7 +716,7 @@ def _detail(
     alerts = None
     if all(row["alerts"] is not None for row in rows):
         about = places.about(_firing(status), name, rows)
-        alerts = about and [_alert(a, now, ns["app"]) for a in about]
+        alerts = about and [_alert(a, now) for a in about]
     budgets = None
     if all(row["slo"] is not None for row in rows):
         found = {

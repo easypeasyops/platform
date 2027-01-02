@@ -160,23 +160,28 @@ PODS = {"namespace": "a-prod", "pod": "a-1"}
 
 
 @pytest.mark.parametrize(
-    ("name", "labels", "path", "app", "board"),
+    ("name", "labels", "path", "board"),
     [
-        ("NodeClockSkewDetected", PODS, "/d/nodes", "a", "/d/nodes"),  # the rule's own first
-        ("X", PODS, "https://elsewhere.test", None, "/d/6581e46e4e5c7ba40a07646395ef7b23?"),
-        ("ABurn", {"namespace": "a-prod", "slo": "a-get"}, None, "a", "/d/a-slo?"),
-        ("PrometheusBadConfig", PODS, None, None, "/d/9fa0d141-d019-4ad7-8bc5-42196ee308bd"),
-        ("X", {**PODS, "persistentvolumeclaim": "data"}, None, None, "&var-volume=data"),
-        ("X", {"namespace": "a-prod", "deployment": "web"}, None, None, "&var-workload=web"),
+        ("NodeClockSkewDetected", PODS, "/d/nodes", "/d/nodes"),  # the rule's own first
+        ("X", PODS, "https://elsewhere.test", "/d/6581e46e4e5c7ba40a07646395ef7b23?"),
+        (
+            "ABurn",
+            {"namespace": "a-prod", "slo": "a-get", "severity": "page"},
+            None,
+            "/d/slo-alert?var-namespace=a-prod&var-slo=a-get&var-severity=page",
+        ),
+        ("PrometheusBadConfig", PODS, None, "/d/9fa0d141-d019-4ad7-8bc5-42196ee308bd"),
+        ("X", {**PODS, "persistentvolumeclaim": "data"}, None, "&var-volume=data"),
+        ("X", {"namespace": "a-prod", "deployment": "web"}, None, "&var-workload=web"),
         # kube-state-metrics' own pod, on the series of a Job: not what failed.
-        ("KubeJobFailed", {**PODS, "container": "kube-state-metrics"}, None, "a", None),
-        ("KubeQuotaExceeded", {"namespace": "a-prod"}, None, "a", None),
+        ("KubeJobFailed", {**PODS, "container": "kube-state-metrics"}, None, None),
+        ("KubeQuotaExceeded", {"namespace": "a-prod"}, None, None),
     ],
 )
 def test_an_alert_s_dashboard_is_the_one_that_shows_what_it_is_about(
-    name: str, labels: dict[str, str], path: str | None, app: str | None, board: str | None
+    name: str, labels: dict[str, str], path: str | None, board: str | None
 ) -> None:
-    found = pages._dashboard({"name": name, "labels": labels, "dashboard_path": path}, app)
+    found = pages._dashboard({"name": name, "labels": labels, "dashboard_path": path})
     assert (found is None) if board is None else (found or "").startswith(pages.GRAFANA)
     assert (board or "") in (found or "")
 

@@ -6,7 +6,7 @@
     "slo"
   ],
   "timezone": "browser",
-  "description": "One SLO burn-rate alert: the windows it compares, their limit, and when it was pending or firing. Slack links here (docs/RUNBOOK.md, Slack alerts).",
+  "description": "One SLO burn-rate alert: the windows it compares, their limit, and when it was pending or firing. Slack and servicemonitor link here (docs/RUNBOOK.md, Slack alerts).",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,

@@ -127,7 +127,8 @@ one picked.
 
 Alerts & warnings, with how many there are on its tab, says why the tile is yellow, red or black
 (`_reasons` in `app/pages.py`): a line for each thing wrong, with a link to the Grafana dashboard that
-shows it where there is one (`_dashboard`): the alert rule's own (`dashboard_url`), the app's SLOs', or the
+shows it where there is one (`_dashboard`): the alert rule's own (`dashboard_url`), why an SLO's
+alert fires (`/d/slo-alert`), or the
 component's, pod's, workload's or volume's the alert names. Its **Details** fold has what it is now and the
 condition that gives it that colour, and stays open over a refresh. For an alert that is its rule's own PromQL, how long
 it must hold and what it reads now, without the alternatives (`or`) that value rules out (Prometheus's
