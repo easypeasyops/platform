@@ -119,7 +119,7 @@ tests:
         exp_alerts: &slept
           - exp_labels: {severity: none}
             exp_annotations:
-              summary: Holds back the alerts on jobs that failed, ran late or didn't run while the laptop slept
+              summary: Holds back the alerts on jobs that failed, ran late or didn't run while the laptop slept, and servicemonitor's latency ticket
               runbook_url: docs/RUNBOOK.md#what-a-laptop-sleep-holds-back
       - eval_time: 365m
         alertname: LaptopSleptInhibitor
