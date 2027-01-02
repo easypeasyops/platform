@@ -9,7 +9,8 @@
 # stretch, if CloudNativePG hasn't promoted
 # the replica on the other node within NODE_DRILL_FAILOVER seconds, if the drain doesn't
 # finish within NODE_DRILL_DRAIN seconds, or if Argo CD doesn't sync shortly-staging within
-# NODE_DRILL_SYNC seconds while the node is still cordoned (PT-302). The cloud profiles give
+# NODE_DRILL_SYNC seconds while the node is still cordoned (PT-302). The other node is full of
+# batch pods first (PT-380), and it fails too if none was evicted. The cloud profiles give
 # what it needs: two nodes, shortly-staging's two pods (their PodDisruptionBudget the chart's) and two database
 # instances, and two front door proxies (appValues, frontDoorReplicas).
 set -euo pipefail
@@ -20,6 +21,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/lib/e2e-checks.sh"
 
 NS=shortly-staging
+FILLER=node-drill-filler # a namespace of its own, gone at the end
 # Seconds unanswered in one stretch: the switchover's. They took 11 to 16 s on the runs that
 # passed (2026-12-17), so 30 is about twice the longest; GKE run 49980118013's 51 s, with its
 # old primary crashing, fails. Seconds, not probes: a probe that times out takes 3 s, one
@@ -30,6 +32,11 @@ DRAIN=${NODE_DRILL_DRAIN:-420}          # seconds for kubectl drain
 SYNC=${NODE_DRILL_SYNC:-300}            # seconds for the sync during the drain (PT-302)
 
 NODE="" PROBER="" FOLLOWERS=() LOG=$(mktemp)
+# The batch pods evicted so far.
+evictions() {
+  kube -n "$FILLER" get events --field-selector reason=Preempted -o json |
+    jq '[.items[].involvedObject.name] | unique | length'
+}
 finish() {
   local rc=$?
   [[ -z "$PROBER" ]] || kill "$PROBER" 2>/dev/null || true
@@ -39,6 +46,7 @@ finish() {
   done
   [[ -z "$NODE" ]] || kube uncordon "$NODE" >/dev/null || true
   if ((rc != 0)); then
+    kubectl -n "$FILLER" get events --field-selector reason=Preempted | tail -40 || true
     kubectl get nodes -o wide || true
     kubectl -n "$NS" get pods,pdb -o wide || true
     kubectl -n "$NS" get clusters.postgresql.cnpg.io -o wide || true
@@ -51,6 +59,7 @@ finish() {
         --since="$(($(date +%s) - cordoned + 30))s" | grep -F "$NS" | tail -150 || true
     fi
   fi
+  kubectl delete namespace "$FILLER" --ignore-not-found --wait=false >/dev/null || true
   # What the two instances did (PT-348): when the old primary stopped and released its lease,
   # when the new one took it and promoted, and what the backup plugin did on both, such as each
   # WAL or timeline file PostgreSQL asked it for on the way. On a pass too: a slow cloud is
@@ -92,6 +101,32 @@ echo "primary $primary on $NODE; shortly's pods on: $(kube -n "$NS" get pods \
 leader=$(kube -n cnpg-system get lease db9c8771.cnpg.io -o jsonpath='{.spec.holderIdentity}' || true)
 echo "CloudNativePG's leader: ${leader%%_*} on $(kube -n cnpg-system get pod "${leader%%_*}" \
   -o jsonpath='{.spec.nodeName}' || true)"
+
+# The other node full of batch pods (PT-380): what the drain moves finds room only by evicting
+# them. 40 of 250m, more than its 4 CPUs; full once each either runs or has no room.
+kube create namespace "$FILLER" >/dev/null
+jq -nc --arg node "$NODE" '{
+  apiVersion: "apps/v1", kind: "Deployment", metadata: {name: "filler"},
+  spec: {replicas: 40, selector: {matchLabels: {app: "filler"}}, template: {
+    metadata: {labels: {app: "filler"}},
+    spec: {
+      priorityClassName: "batch", terminationGracePeriodSeconds: 0,
+      affinity: {nodeAffinity: {requiredDuringSchedulingIgnoredDuringExecution: {nodeSelectorTerms: [
+        {matchFields: [{key: "metadata.name", operator: "NotIn", values: [$node]}]}]}}},
+      containers: [{name: "pause", image: "registry.k8s.io/pause:3.10",
+        resources: {requests: {cpu: "250m"}}}]}}}}' >"$LOG.filler"
+kube -n "$FILLER" apply -f "$LOG.filler" >/dev/null
+filled="" running=0 waiting=0
+for _ in $(seq 1 30); do
+  read -r running waiting < <(kube -n "$FILLER" get pods -o json | jq -r '
+    "\([.items[] | select(.status.phase == "Running")] | length) \([.items[]
+      | select(any(.status.conditions[]?; .type == "PodScheduled" and .reason == "Unschedulable"))] | length)"')
+  if ((running > 0 && waiting > 0 && running + waiting == 40)); then filled=1 && break; fi
+  sleep 4
+done
+[[ -n "$filled" ]] || die "the filler never filled the other node: of 40 pods $running run, $waiting have no room"
+echo "the other node is full: $running batch pods run, $waiting have no room"
+early=$(evictions) # by a pod of the platform's that came before the cordon: not the drill's
 
 # The probe: one line per second, its time and the answer's code (000: none within 2 s).
 (
@@ -195,10 +230,13 @@ longest=$(awk '$2 != "200" { if (from == "") from = $1; last = $1; next }
   from != "" { if ($1 - from > max) max = $1 - from; from = "" }
   END { if (from != "" && last + 1 - from > max) max = last + 1 - from; print max + 0 }' "$LOG")
 echo "longest outage: ${longest}s (at most ${MAX_OUTAGE}s)"
+evicted=$(($(evictions) - early))
+echo "batch pods evicted for the drained node's: $evicted"
 [[ -n "$sync_done" ]] || sync_done="never (last phase ${phase:-none})"
 echo "moments (s from the cordon): new primary ${failover:-never}, labelled ${labelled:-never}, drain done $drained (exit $rc), sync asked ${asked:-never}, sync done $sync_done"
 [[ -n "$failover" ]] || die "$NS/$db: no new ready primary ${FAILOVER}s after cordoning $NODE (still $primary)"
 ((rc == 0)) || die "kubectl drain $NODE failed after ${drained}s"
 ((longest <= MAX_OUTAGE)) || die "$host/readyz unanswered for ${longest}s in one stretch (at most ${MAX_OUTAGE}s)"
 [[ -n "$synced" ]] || die "Argo CD didn't sync $NS within ${SYNC}s while $NODE was drained (last phase: ${phase:-none})"
-pass "node drill: drained $NODE in ${drained}s, $db failed over to $now in ${failover}s, $total probes of $host/readyz, $failed failed, longest outage ${longest}s (at most ${MAX_OUTAGE}s); a sync of $NS during the drain in ${synced}s"
+((evicted > 0)) || die "no batch pod was evicted: the other node wasn't full, or the classes don't work"
+pass "node drill: drained $NODE in ${drained}s, $db failed over to $now in ${failover}s, $total probes of $host/readyz, $failed failed, longest outage ${longest}s (at most ${MAX_OUTAGE}s), $evicted batch pods evicted; a sync of $NS during the drain in ${synced}s"

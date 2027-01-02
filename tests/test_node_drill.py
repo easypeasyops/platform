@@ -8,6 +8,7 @@ logged at second n, whatever the machine does), and the fake sleep that isn't th
 waits until the whole list has been probed, so the drill's steps all happen after it.
 """
 
+import json
 import os
 import re
 import signal
@@ -86,6 +87,18 @@ case "$*" in
   *"get pods -l cnpg.io/cluster=shortly-db,cnpg.io/instanceRole=primary"*)
     if (($(n labelled) < 2)); then echo; else echo shortly-db-2; fi ;;
   *"cordon node-a"*) ;;
+  # The batch pods on the other node: 12 run, 28 have no room. FAKE_EVICTED of them make way.
+  "create namespace node-drill-filler" | "delete namespace node-drill-filler "*) ;;
+  "-n node-drill-filler apply -f "*) cp "$5" "$d/filler" ;;
+  "-n node-drill-filler get pods -o json")
+    jq -nc '{items: ([range(12) | {status: {phase: "Running"}}] + [range(28) | {status:
+      {phase: "Pending", conditions: [{type: "PodScheduled", reason: "Unschedulable"}]}}])}' ;;
+  "-n node-drill-filler get events --field-selector reason=Preempted -o json")
+    # FAKE_EARLY of them before the cordon, when the drill first asks.
+    if (($(n evictions) < 1)); then e=0; else e=${FAKE_EVICTED:-3}; fi
+    jq -nc --argjson n "$((${FAKE_EARLY:-0} + e))" \
+      '{items: [range($n) | {involvedObject: {name: "filler-\(.)"}}]}' ;;
+  "-n node-drill-filler get events "*) ;;
   "drain node-a"*)
     # Not before each container's logs were read twice (or are being followed for good), so
     # that the repeats are there however slowly the followers start.
@@ -244,6 +257,31 @@ def test_the_limit_is_node_drill_max_outage(tmp_path: Path) -> None:
     run, _ = _drill(tmp_path, _answers(*_stretch(11)), NODE_DRILL_MAX_OUTAGE="5")
     assert run.returncode == 1
     assert "unanswered for 11s in one stretch (at most 5s)" in run.stderr
+
+
+def test_the_other_node_is_full_of_batch_pods_and_some_make_way(tmp_path: Path) -> None:
+    """PT-380: the drained node's pods find room only by evicting batch ones, which are put on
+    any node but the drained one before its cordon, and gone at the end."""
+    run, calls = _drill(tmp_path, _answers(*_stretch(11)))
+    assert run.returncode == 0, run.stderr + run.stdout
+    assert "3 batch pods evicted" in run.stdout
+    pod = json.loads((tmp_path / "filler").read_text())["spec"]["template"]["spec"]
+    assert pod["priorityClassName"] == "batch"
+    required = pod["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+    (field,) = required["nodeSelectorTerms"][0]["matchFields"]
+    assert (field["operator"], field["values"]) == ("NotIn", ["node-a"])
+    filled = next(i for i, c in enumerate(calls) if c.startswith("-n node-drill-filler apply"))
+    cordoned = next(i for i, c in enumerate(calls) if c.endswith("cordon node-a"))
+    assert filled < cordoned
+    assert any(c.startswith("delete namespace node-drill-filler") for c in calls[cordoned:])
+
+
+def test_a_drill_that_evicted_no_batch_pod_fails(tmp_path: Path) -> None:
+    """Not even when some were evicted before the cordon; and the batch pods are gone."""
+    run, calls = _drill(tmp_path, _answers(*_stretch(11)), FAKE_EVICTED="0", FAKE_EARLY="2")
+    assert run.returncode == 1
+    assert "no batch pod was evicted" in run.stderr
+    assert any(c.startswith("delete namespace node-drill-filler") for c in calls)
 
 
 ACCOUNT_HEADER = "--- shortly-staging/shortly-db: both instances since the cordon ---"
