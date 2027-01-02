@@ -61,6 +61,7 @@ def test_the_eks_run_starts_beside_the_gke_run_and_on_a_merge_that_changes_it() 
         "deploy/profiles/eks/**",
         "scripts/cloud/eks.sh",
         "scripts/canary-drill.sh",
+        "scripts/sample-limit-drill.sh",
         "scripts/lib/alert-drill.sh",
         "scripts/node-drill.sh",
     } <= set(on["push"]["paths"])
