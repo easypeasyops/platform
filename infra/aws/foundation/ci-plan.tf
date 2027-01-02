@@ -35,6 +35,7 @@ resource "aws_iam_role" "ci_plan" {
   description          = "A pull request's terraform plan in ${var.github_repository}, read only"
   assume_role_policy   = data.aws_iam_policy_document.ci_plan_trust.json
   max_session_duration = 3600
+  permissions_boundary = aws_iam_policy.boundary.arn # ci-apply.tf
 }
 
 resource "aws_iam_role_policy_attachment" "ci_plan_read" {
