@@ -94,12 +94,224 @@
   ],
   "panels": [
     {
+      "id": 7,
+      "type": "stat",
+      "title": "What to do",
+      "description": "Still happening: in the last 10 minutes (page) or hour (ticket), the share of bad requests was over the alert's limit. Recovering: it was not, and the alert only waits for its windows to empty.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 10,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "label_replace(max(ALERTS{namespace=\"$namespace\", slo=\"$slo\", severity=\"$severity\", alertstate=\"firing\"}) + (time() - max(max_over_time(timestamp(slo:sli_error:ratio_rate5m{namespace=\"$namespace\", slo=\"$slo\"} > on (slo) group_left () (6 * (1 - slo:objective:ratio{slo=\"$slo\"})))[30m:1m])) < bool 600 or vector(0)) or 0 * max(slo:sli_events:increase1h{namespace=\"$namespace\", slo=\"$slo\"}), \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "verdict",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "label_replace(max(ALERTS{namespace=\"$namespace\", slo=\"$slo\", severity=\"$severity\", alertstate=\"firing\"}) + (time() - max(max_over_time(timestamp(slo:sli_error:ratio_rate5m{namespace=\"$namespace\", slo=\"$slo\"} > on (slo) group_left () (1 * (1 - slo:objective:ratio{slo=\"$slo\"})))[6h:1m])) < bool 3600 or vector(0)) or 0 * max(slo:sli_events:increase1h{namespace=\"$namespace\", slo=\"$slo\"}), \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "verdict",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Not firing"
+                },
+                "1": {
+                  "text": "Recovering: wait"
+                },
+                "2": {
+                  "text": "Still happening: look into it"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Clears at the latest",
+      "description": "If the share of bad requests stays within the limit from now on. Each time it goes over, this moves later. Empty: not firing.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "label_replace(1000 * (max(max_over_time(timestamp(slo:sli_error:ratio_rate5m{namespace=\"$namespace\", slo=\"$slo\"} > on (slo) group_left () (6 * (1 - slo:objective:ratio{slo=\"$slo\"})))[30m:1m])) + 1800) and on () max(ALERTS{namespace=\"$namespace\", slo=\"$slo\", severity=\"$severity\", alertstate=\"firing\"}), \"severity\", \"page\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "clears",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "label_replace(1000 * (max(max_over_time(timestamp(slo:sli_error:ratio_rate5m{namespace=\"$namespace\", slo=\"$slo\"} > on (slo) group_left () (1 * (1 - slo:objective:ratio{slo=\"$slo\"})))[6h:1m])) + 21600) and on () max(ALERTS{namespace=\"$namespace\", slo=\"$slo\", severity=\"$severity\", alertstate=\"firing\"}), \"severity\", \"ticket\", \"\", \"\") and on (severity) label_replace(vector(1), \"severity\", \"$severity\", \"\", \"\")",
+          "legendFormat": "clears",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "time:ddd HH:mm",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Bad requests, last hour",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "slo:sli_error:ratio_rate1h{namespace=\"$namespace\", slo=\"$slo\"} * slo:sli_events:increase1h{namespace=\"$namespace\", slo=\"$slo\"}",
+          "legendFormat": "bad",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
       "id": 1,
       "type": "text",
       "title": "",
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 4,
         "w": 24,
         "h": 4
       },
@@ -119,7 +331,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 8,
         "w": 12,
         "h": 4
       },
@@ -249,7 +461,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 4,
+        "y": 8,
         "w": 12,
         "h": 4
       },
@@ -375,7 +587,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 8,
+        "y": 12,
         "w": 24,
         "h": 8
       },
@@ -507,7 +719,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 20,
         "w": 24,
         "h": 8
       },
@@ -639,7 +851,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 28,
         "w": 24,
         "h": 4
       },

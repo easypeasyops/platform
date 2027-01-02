@@ -1972,7 +1972,16 @@ and the severity; a Slack link fills them in. An SLO alert has two ways to fire,
 each: a long window (is it big enough?) and a short one (is it still happening?) against one
 limit. It fires when both lines of a graph stay over the limit, with at least 5 bad requests
 in its long window (a ticket also needs the SLO spec's `min_ticket_events`, where set), and
-clears when neither graph meets that. The bar below shows when it was pending and firing. The app's own SLO
+clears when neither graph meets that. **What to do**, at the top:
+
+- **Still happening: look into it.** In the last 10 minutes (a page) or hour (a ticket), the
+  share of bad requests was over the alert's limit.
+- **Recovering: wait.** It was not: the alert only waits for its windows to empty.
+  **Clears at the latest** says until when, if nothing goes over the limit again: 30 minutes
+  after the last time for a page, 6 hours for a ticket. A time that keeps moving later is a
+  problem that keeps coming back.
+
+The bar below shows when it was pending and firing. The app's own SLO
 dashboard has the budget and the traffic behind it.
 
 **Test the route end to end** (posts to the real channels: say so there first). An alert sent
