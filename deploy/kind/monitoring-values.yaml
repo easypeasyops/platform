@@ -491,10 +491,11 @@ alertmanager:
       # a page or a critical alert, nor one about something down now (ProvenanceCanaryFailing
       # is one: new pods may be refused). A new alert on a job goes on this list;
       # CronJobRunMissed, DatabaseBackupTooOld and ShortlyCleanupNotRunning read the signal in
-      # their expressions.
+      # their expressions. And servicemonitor's latency ticket, never its page (PT-386): in a
+      # dozing laptop's short wakes the node is near full CPU, and it answers slowly.
       - source_matchers: ['alertname = "LaptopSleptInhibitor"']
         target_matchers:
-          - 'alertname =~ "CronJobLastRunFailed|DatabaseRestoreDrillFailed|KubeJobFailed|KubeJobNotCompleted|ShortlyBackupNotRunning"'
+          - 'alertname =~ "CronJobLastRunFailed|DatabaseRestoreDrillFailed|KubeJobFailed|KubeJobNotCompleted|ServicemonitorLatencyBudgetBurn|ShortlyBackupNotRunning"'
           - 'severity !~ "page|critical"'
       # And a Job that failed as the laptop slept or just after, for as long as it is kept: its
       # alerts outlive the signal, and a short sleep doesn't set it. DatabaseRestoreDrillFailed

@@ -115,7 +115,7 @@ groups:
         labels:
           severity: none
         annotations:
-          summary: Holds back the alerts on jobs that failed, ran late or didn't run while the laptop slept
+          summary: Holds back the alerts on jobs that failed, ran late or didn't run while the laptop slept, and servicemonitor's latency ticket
           runbook_url: docs/RUNBOOK.md#what-a-laptop-sleep-holds-back
       # The Jobs that failed as the laptop slept or within 25 minutes of its wake: a failed
       # Job is kept for hours or days, long after the signal above is 0 again, and a sleep far
