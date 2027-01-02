@@ -2202,6 +2202,7 @@ back, all but the last row's in one list, Alertmanager's `inhibit_rules`
 | Held back | For how long |
 | --- | --- |
 | `KubeJobNotCompleted`, `ShortlyBackupNotRunning` | While the signal is 1 |
+| `ServicemonitorLatencyBudgetBurn`, the ticket only: in a dozing laptop's short wakes the node is near full CPU, and servicemonitor answers slowly (PT-386) | While the signal is 1 |
 | `KubeJobFailed`, `CronJobLastRunFailed`, `DatabaseRestoreDrillFailed` | While the signal is 1; and, for a Job that failed as the laptop slept or within 25 minutes of the wake, as long as that Job is kept |
 | `CronJobRunMissed`, `DatabaseBackupTooOld`, `ChaosDrillMissed`, shortly's `ShortlyCleanupNotRunning` | While the signal is 1, in their own expressions |
 
@@ -2221,6 +2222,9 @@ fail then too, and one that starts with no data marks every failed Job there is.
   servicemonitor's own CronJob problem still shows them, and `ChaosDrillMissed` says a week
   went without a chaos drill (The chaos drill). A Job run by hand has no later run:
   look at it yourself.
+- **`ServicemonitorLatencyBudgetBurn` can come back after the signal clears:** the slow answers
+  of the doze stay in its 6-hour window for up to 6 hours, the signal for 2h15m. Its
+  dashboard (Slack alerts) then says whether it is recovering.
 - **Never held back:** a page or a critical alert, and an alert about something down now.
   `ProvenanceCanaryFailing` counts as that (new pods may be refused); its next run, within 15
   minutes of the wake, clears it.

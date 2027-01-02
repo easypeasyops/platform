@@ -483,6 +483,9 @@ SLEEP_HOLDS_BACK = [
     _alert("KubeJobFailed", "warning", namespace="monitoring", job_name="chaos-drill-1"),
     _alert("KubeJobNotCompleted", "warning", namespace="monitoring", job_name="chaos-drill-1"),
     _alert("ShortlyBackupNotRunning", "ticket", namespace="shortly-prod"),
+    # Not a job's: a dozing laptop answers slowly (PT-386).
+    _alert("ServicemonitorLatencyBudgetBurn", "ticket", namespace="servicemonitor-ops",
+           slo="servicemonitor-latency"),
 ]  # fmt: skip
 HELD = [
     *[([SLEPT], alert) for alert in SLEEP_HOLDS_BACK],
@@ -507,6 +510,12 @@ SENT = [
     ([SLEPT], _alert("ShortlyBackupNotRunning", "page", namespace="shortly-prod")),
     ([SLEPT], _alert("KubeJobFailed", "critical", namespace="monitoring", job_name="x")),
     ([SLEPT], _alert("ShortlyDown", "page", namespace="shortly-prod")),
+    ([SLEPT], _alert("ServicemonitorLatencyBudgetBurn", "page", namespace="servicemonitor-ops")),
+    (
+        [SLEPT],
+        _alert("ServicemonitorAvailabilityBudgetBurn", "ticket", namespace="servicemonitor-ops"),
+    ),
+    ([SLEPT], _alert("ShortlyLatencyBudgetBurn", "ticket", namespace="shortly-prod")),
     ([SLEPT], _alert("CloudNativePGOperatorDown", "warning", namespace="cnpg-system")),
     ([SLEPT], _alert("DatabaseArchivingFailing", "warning", namespace="cnpg-system")),
     ([SLEPT], _alert("ProvenanceCanaryFailing", "warning", namespace="kyverno")),
